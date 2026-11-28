@@ -1,18 +1,18 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261127v542";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261127v561";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js";
-import { vistaClientes } from "./clientes.js";
-import { vistaCatalogo } from "./catalogo.js?v=20261127v561";
-import { vistaFactura } from "./factura.js?v=20261127v561";
-import { vistaPagos } from "./pagos.js?v=20261127v561";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261127v561";
-import { vistaInformes } from "./informes.js?v=20261127v561";
-import { generarQrSvg } from "./qr.js";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261123v502";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261128v562";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261128v562";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261128v562";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261128v562";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261128v562";
+import { vistaClientes } from "./clientes.js?v=20261128v562";
+import { vistaCatalogo } from "./catalogo.js?v=20261128v562";
+import { vistaFactura } from "./factura.js?v=20261128v562";
+import { vistaPagos } from "./pagos.js?v=20261128v562";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261128v562";
+import { vistaInformes } from "./informes.js?v=20261128v562";
+import { generarQrSvg } from "./qr.js?v=20261128v562";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261128v562";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261128v562";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -65,9 +65,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.6.1)</span>
-  <p class="suave">Descarga el paquete completo <b>v5.6.1 — IGTF Parcial (SNAT/2022/000013), Separación Fiscal Exento/Exonerado/No Sujeto (Arts. 70 y 72 RLIVA), Blindaje Costos RBAC, BCV Oficial &amp; Streaming R2 (.zip compatible con WinRAR, Windows, Android y Mac)</b>:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.6.1)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.6.2)</span>
+  <p class="suave">Descarga el paquete completo <b>v5.6.2 — Nuevo Home Comercial, SEO facturayave.com, README Técnico/Fiscal, IGTF Parcial (SNAT/2022/000013), Exento/Exonerado/No Sujeto (Arts. 70 y 72 RLIVA) &amp; Cloudflare package-lock sincronizado (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.6.2)</button>
   <div class="dos-botones">
     <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
     <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>
@@ -353,9 +353,9 @@ function vistaLogin() {
           <span>FacturaYa Venezuela</span>
         </button>
         <nav class="portada-nav" aria-label="Secciones principales">
-          <button type="button" class="portada-nav-link" data-scroll="capacidades">Capacidades</button>
-          <button type="button" class="portada-nav-link" data-scroll="marco-legal">Marco legal</button>
-          <button type="button" class="portada-nav-link" data-scroll="equipos">Roles</button>
+          <button type="button" class="portada-nav-link" data-scroll="capacidades">Soluciones</button>
+          <button type="button" class="portada-nav-link" data-scroll="seguridad">Seguridad</button>
+          <button type="button" class="portada-nav-link" data-scroll="marco-legal">Cumplimiento</button>
           <button type="button" class="portada-nav-link" data-scroll="contacto">Contacto</button>
         </nav>
         <div class="portada-nav-accion">
@@ -369,27 +369,30 @@ function vistaLogin() {
 
       <section class="portada-hero" aria-labelledby="hero-titulo">
         <div class="portada-hero-texto">
-          <p class="portada-kicker">facturayave.com · Facturación digital · Normativa SENIAT</p>
-          <h1 id="hero-titulo">Facturación digital y libros contables claros para tu negocio.</h1>
-          <p class="portada-lead">Emite facturas, presupuestos, notas de crédito y recibos con tu logo en Bolívares y Dólares a la tasa oficial BCV. Opera desde celular, tablet o computadora y entrega los libros listos a tu contador.</p>
+          <p class="portada-kicker">FACTURAYAVE.COM · PLATAFORMA EMPRESARIAL PARA VENEZUELA</p>
+          <h1 id="hero-titulo">Factura en segundos, vende en dos monedas y cumple con el SENIAT sin dolores de cabeza.</h1>
+          <p class="portada-lead">Tu negocio merece verse como una gran empresa. Emite facturas, presupuestos y recibos con tu logo en Bolívares y Dólares a la tasa oficial del BCV desde el celular, tablet o computadora, y entrega los libros listos a tu contador con un clic.</p>
           <div class="portada-hero-ctas">
             ${wa
-              ? `<a class="portada-btn-wa" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Solicitar activación por WhatsApp</span></a>
+              ? `<a class="portada-btn-wa" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Activar mi empresa por WhatsApp</span></a>
                  <button type="button" class="portada-btn-sec" data-scroll="acceso-empresa">Ya soy cliente, ingresar ↓</button>`
               : `<button type="button" class="portada-btn-wa" data-scroll="acceso-empresa">Ingresar al sistema ↓</button>
-                 <button type="button" class="portada-btn-sec" data-scroll="marco-legal">Ver respaldo legal</button>`}
+                 <button type="button" class="portada-btn-sec" data-scroll="marco-legal">Ver cumplimiento SENIAT</button>`}
           </div>
-          <p class="portada-meta">Respaldo legal verificable · SNAT/2011/0071 · SNAT/2024/000102 · Art. 128 Ley BCV · Art. 70 y 72 RLIVA</p>
+          <p class="portada-meta">Respaldo legal verificable · SNAT/2011/0071 · SNAT/2024/000102 · SNAT/2022/000013 (IGTF 3% total y parcial) · Arts. 70 y 72 RLIVA · Art. 128 Ley BCV</p>
         </div>
 
-        <div class="portada-visual" aria-hidden="true">
-          <div class="doc-demo">
+        <div class="portada-hero-media">
+          <figure class="portada-hero-foto">
+            <img src="/img/home-hero.jpg" alt="Dirección moderna operando FacturaYa Venezuela en laptop y teléfono" width="1280" height="720" fetchpriority="high" referrerpolicy="no-referrer">
+          </figure>
+          <div class="doc-demo" aria-hidden="true">
             <div class="doc-demo-cab">
               <div class="doc-demo-emisor">
-                <img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="40" height="40" style="border-radius:10px">
+                <img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="36" height="36">
                 <div>
                   <strong>Tu Empresa C.A.</strong>
-                  <span>RIF J-00000000-0 · Caracas</span>
+                  <span>RIF J-00000000-0 · Imprenta Digital</span>
                 </div>
               </div>
               <div class="doc-demo-num">
@@ -400,102 +403,170 @@ function vistaLogin() {
             </div>
             <div class="doc-demo-filas">
               <div class="doc-demo-fila">
-                <div><strong>Servicio técnico especializado</strong><span>Cant. 1 · Alícuota IVA 16%</span></div>
+                <div><strong>Servicio corporativo mensual</strong><span>Cant. 1 · IVA 16%</span></div>
                 <b>Bs. 12.915,00</b>
               </div>
               <div class="doc-demo-fila">
-                <div><strong>Mantenimiento preventivo mensual</strong><span>Cant. 1 · Alícuota IVA 16%</span></div>
+                <div><strong>Consultoría técnica exenta</strong><span>Cant. 1 · Exento (Art. 18)</span></div>
                 <b>Bs. 5.535,00</b>
               </div>
             </div>
             <div class="doc-demo-totales">
-              <div><span>Base imponible</span><b>Bs. 18.450,00</b></div>
-              <div><span>IVA (16%)</span><b>Bs. 2.952,00</b></div>
-              <div class="doc-demo-total-final"><span>Total legal en Bolívares</span><b>Bs. 21.402,00</b></div>
-              <div class="doc-demo-ref"><span>Referencia BCV (Art. 128 Ley BCV)</span><span>USD 320,00</span></div>
+              <div><span>Base imponible + Exento</span><b>Bs. 18.450,00</b></div>
+              <div><span>IVA (16%) · IGTF 3% parcial</span><b>Bs. 2.416,50</b></div>
+              <div class="doc-demo-total-final"><span>Total legal en Bolívares</span><b>Bs. 20.866,50</b></div>
+              <div class="doc-demo-ref"><span>Ref. Tasa BCV Oficial (Art. 128)</span><span>USD 312,00</span></div>
             </div>
             <div class="doc-demo-pie">
-              <span>PDF con tu logo</span>
+              <span>PDF con tu marca</span>
               <span>·</span>
-              <span>Listo para WhatsApp y correo</span>
+              <span>Envío por WhatsApp</span>
               <span>·</span>
-              <span>Libro de Ventas al instante</span>
+              <span>Libro de Ventas automático</span>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section class="portada-metricas" aria-label="Ventajas comprobables">
+        <div class="metrica-item">
+          <strong class="metrica-val">0</strong>
+          <span class="metrica-tit">Errores de redondeo</span>
+          <p>Cada monto se calcula al céntimo exacto para que tus facturas y libros cuadren siempre.</p>
+        </div>
+        <div class="metrica-item">
+          <strong class="metrica-val">3</strong>
+          <span class="metrica-tit">Regímenes SENIAT</span>
+          <p>Se adapta a Contribuyente Formal, Ordinario y Especial (SPE con IGTF 3% total o parcial).</p>
+        </div>
+        <div class="metrica-item">
+          <strong class="metrica-val">100%</strong>
+          <span class="metrica-tit">En cualquier dispositivo</span>
+          <p>Instálalo en Android, iPhone, tablet o computadora sin programas pesados ni licencias extras.</p>
+        </div>
+        <div class="metrica-item">
+          <strong class="metrica-val">10 años</strong>
+          <span class="metrica-tit">Archivo fiscal protegido</span>
+          <p>Tus facturas, correlativos y respaldos cifrados quedan guardados en la nube a prueba de extravíos.</p>
         </div>
       </section>
 
       <section class="portada-seccion" id="capacidades" aria-labelledby="tit-capacidades">
         <div class="portada-sec-cab">
-          <p class="portada-kicker">Capacidades del sistema</p>
-          <h2 id="tit-capacidades">Todo el ciclo comercial y contable en una sola plataforma</h2>
+          <p class="portada-kicker">HECHO PARA VENDER MÁS Y ADMINISTRAR MEJOR</p>
+          <h2 id="tit-capacidades">Una experiencia ágil en caja y orden total en tu contabilidad</h2>
+          <p class="portada-sec-sub">Sin menús confusos ni palabras complicadas: tu equipo aprende a facturar en minutos mientras el sistema cuida cada requisito fiscal detrás de escena.</p>
         </div>
         <div class="portada-bento">
-          <article class="bento-card bento-wide">
-            <span class="bento-num">01. Facturación, presupuestos y notas</span>
-            <h3>Documentos fiscales con tu marca listos en segundos</h3>
-            <p>Emite Facturas, Presupuestos convertibles en factura con un toque, Notas de Crédito, Notas de Débito y Recibos de Pago en PDF con tu logotipo, para enviar directo al WhatsApp o correo de tu cliente.</p>
-            <p class="bento-ley">Sustento legal: Providencias SNAT/2011/0071 y SNAT/2024/000102 (compatible con Sistema Digital SENIAT e Imprenta Digital Autorizada).</p>
+          <article class="bento-card bento-wide bento-con-foto">
+            <div class="bento-texto">
+              <span class="bento-num">01 · Ventas, pagos mixtos y envío inmediato</span>
+              <h3>Emite documentos impecables con tu logotipo en segundos</h3>
+              <p>Crea Facturas, Presupuestos convertibles en factura con un toque, Notas de Crédito, Notas de Débito y Recibos de Pago. Acepta pagos mixtos (por ejemplo, parte en Pago Móvil y parte en divisas) aplicando el IGTF del 3% solo sobre la fracción pagada en moneda extranjera.</p>
+              <p class="bento-ley">Cumple SNAT/2011/0071, SNAT/2024/000102 (Imprenta Digital) y SNAT/2022/000013.</p>
+            </div>
+            <figure class="bento-foto">
+              <img src="/img/home-pos.jpg" alt="Comercio moderno emitiendo facturas digitales desde teléfono y tablet" width="960" height="720" loading="lazy" referrerpolicy="no-referrer">
+            </figure>
           </article>
+
           <article class="bento-card">
-            <span class="bento-num">02. Bimoneda BCV y regímenes SENIAT</span>
-            <h3>Cálculo exacto para Formal, Ordinario y Especial</h3>
-            <p>Sincroniza la tasa oficial del BCV o ajústala manualmente, congela la tasa en cada factura y adapta automáticamente IVA (0%, 8% y 16%) e IGTF del 3% exclusivo para Contribuyentes Especiales (SPE).</p>
-            <p class="bento-ley">Sustento legal: Art. 128 Ley del BCV, Art. 8 Ley de IVA y Providencia SNAT/2022/000013.</p>
+            <span class="bento-num">02 · Tasa oficial BCV y regímenes fiscales</span>
+            <h3>Tu bimoneda al día sin sacar cuentas a mano</h3>
+            <p>Sincroniza la tasa oficial del BCV todos los días con semáforo de vigencia, congela la tasa exacta al emitir cada documento y ajusta automáticamente alícuotas de IVA (16%, 8%, Exento, Exonerado y No Sujeto) según tu tipo de contribuyente.</p>
+            <p class="bento-ley">Respaldo: Art. 128 Ley del BCV y Art. 8 Ley de IVA.</p>
           </article>
-          <article class="bento-card">
-            <span class="bento-num">03. Libros contables y retenciones</span>
-            <h3>Listos para declarar en PDF y Excel</h3>
-            <p>Genera Libro de Ventas, Libro de Compras (mercancía, gastos operativos y servicios), Resumen de IVA, Retenciones IVA (75% / 100%), Retenciones ISLR y Cierre Diario Z.</p>
-            <p class="bento-ley">Sustento legal: Art. 70 y 72 RLIVA · Providencia SNAT/2025/000054 · Decreto 1.808.</p>
+
+          <article class="bento-card" id="equipos">
+            <span class="bento-num">03 · Inventario, gastos y control por roles</span>
+            <h3>Delega con tranquilidad y protege tus ganancias</h3>
+            <p>Separa el inventario de tu mercancía de los gastos operativos del negocio. Crea accesos para Administrador, Supervisor, Cajero, Bodega y Contador: los cajeros facturan y cobran rápido sin ver tus costos ni tus márgenes reales.</p>
+            <p class="bento-ley">Control estricto por usuario validado siempre en el servidor.</p>
           </article>
-          <article class="bento-card bento-wide" id="equipos">
-            <span class="bento-num">04. Inventario, gastos y control por roles</span>
-            <h3>Tu equipo trabaja ordenado y tus márgenes quedan protegidos</h3>
-            <p>Asigna accesos independientes para Administrador, Supervisor, Cajero, Bodega y Contador. Los cajeros facturan y cobran sin ver costos ni ganancias, y tu contador entra en modo solo lectura para descargar los libros del mes.</p>
-            <p class="bento-ley">Privacidad y respaldo: datos aislados por empresa y copias de seguridad automáticas firmadas en la nube.</p>
+
+          <article class="bento-card bento-wide bento-con-foto">
+            <div class="bento-texto">
+              <span class="bento-num">04 · Libros oficiales y cierre mensual en un clic</span>
+              <h3>Tu contador recibe todo listo para declarar al SENIAT</h3>
+              <p>Descarga en PDF y Excel el Libro de Ventas, Libro de Compras (separando Exento, Exonerado y No Sujeto), Resumen de IVA, Retenciones IVA (75% / 100%), Retenciones ISLR y Cierre Diario Z. Incluso puedes darle a tu contador un acceso de solo lectura o enviarle el paquete mensual directo a su correo.</p>
+              <p class="bento-ley">Cumple Arts. 70 y 72 RLIVA · Providencia SNAT/2025/000054 · Decreto 1.808.</p>
+            </div>
+            <figure class="bento-foto">
+              <img src="/img/home-libros.jpg" alt="Gerente y contador revisando Libros de Ventas y Compras en pantalla" width="960" height="720" loading="lazy" referrerpolicy="no-referrer">
+            </figure>
           </article>
+        </div>
+      </section>
+
+      <section class="portada-seguridad" id="seguridad" aria-labelledby="tit-seguridad">
+        <div class="portada-seguridad-contenido">
+          <div class="portada-seguridad-texto">
+            <p class="portada-kicker claro">INFRAESTRUCTURA EN LA NUBE DE NIVEL CORPORATIVO</p>
+            <h2 id="tit-seguridad">Velocidad instantánea hoy, tranquilidad fiscal por años</h2>
+            <p class="portada-seguridad-lead">Olvídate de computadoras lentas, virus que borran tu facturación o discos dañados. FacturaYa Venezuela corre sobre infraestructura global de alta disponibilidad diseñada para empresas que no pueden detenerse.</p>
+            <div class="seguridad-pilares">
+              <div class="seguridad-pilar">
+                <strong>Bóveda aislada para cada empresa</strong>
+                <p>Tus clientes, facturas, precios y libros viven completamente separados y cifrados bajo tus propias credenciales.</p>
+              </div>
+              <div class="seguridad-pilar">
+                <strong>Documentos fiscales inmutables</strong>
+                <p>Una vez emitida una factura real, nadie puede alterarla ni borrarla; las correcciones siempre dejan rastro legal mediante Notas de Crédito o Débito.</p>
+              </div>
+              <div class="seguridad-pilar">
+                <strong>Copias de seguridad nocturnas automáticas</strong>
+                <p>Tus respaldos se generan y resguardan en la nube cada madrugada, sin frenar tus ventas durante el día.</p>
+              </div>
+              <div class="seguridad-pilar">
+                <strong>Verificación en 2 pasos (2FA) y modo sin cortes</strong>
+                <p>Protege a tus administradores con códigos temporales y sigue trabajando fluido desde cualquier conexión móvil o Wi-Fi.</p>
+              </div>
+            </div>
+          </div>
+          <figure class="portada-seguridad-foto">
+            <img src="/img/home-nube.jpg" alt="Infraestructura empresarial segura en la nube para resguardo fiscal" width="1280" height="720" loading="lazy" referrerpolicy="no-referrer">
+          </figure>
         </div>
       </section>
 
       <section class="portada-seccion" id="marco-legal" aria-labelledby="tit-legal">
         <div class="portada-sec-cab">
-          <p class="portada-kicker">Transparencia normativa</p>
-          <h2 id="tit-legal">Base legal que respalda cada proceso</h2>
-          <p class="portada-sec-sub">Referenciamos cada norma venezolana para que tú y tu contador puedan verificar con claridad el porqué de cada cálculo y reporte.</p>
+          <p class="portada-kicker">CUMPLIMIENTO FISCAL VERIFICABLE</p>
+          <h2 id="tit-legal">Normativa venezolana integrada en cada cálculo y reporte</h2>
+          <p class="portada-sec-sub">Cada comprobante, correlativo y libro contable responde punto por punto a las providencias vigentes del SENIAT y del BCV.</p>
         </div>
         <div class="legal-lista">
           <div class="legal-item">
             <strong>Providencia SNAT/2011/0071</strong>
-            <p>Requisitos formales de emisión de facturas, notas de crédito, notas de débito y correlativos consecutivos.</p>
+            <p>Requisitos formales de emisión, correlativos consecutivos atómicos sin saltos y respaldo mediante Notas de Crédito y Débito.</p>
           </div>
           <div class="legal-item">
             <strong>Providencia SNAT/2024/000102</strong>
-            <p>Modalidades de facturación digital: Sistema Digital SENIAT e integración con Imprenta Digital autorizada.</p>
+            <p>Preparado para facturación digital moderna e integración con Imprenta Digital autorizada, número de control y código QR legal.</p>
           </div>
           <div class="legal-item">
             <strong>Art. 128 · Ley del BCV</strong>
-            <p>Expresión obligatoria de los montos legales en Bolívares junto a su referencia en divisas a la tasa oficial vigente.</p>
+            <p>Expresión obligatoria de montos legales en Bolívares junto a su referencia en divisas a la tasa oficial vigente congelada al emitir.</p>
           </div>
           <div class="legal-item">
             <strong>Providencia SNAT/2022/000013</strong>
-            <p>Cálculo, desglose y declaración quincenal del IGTF (3%) aplicable a pagos en moneda extranjera percibidos por Sujetos Pasivos Especiales (SPE).</p>
+            <p>Percepción y desglose exacto del IGTF (3%) en pagos totales o parciales en moneda extranjera para Sujetos Pasivos Especiales (SPE).</p>
           </div>
           <div class="legal-item">
-            <strong>Art. 70 y Art. 72 · RLIVA</strong>
-            <p>Estructura oficial del Libro de Compras (crédito fiscal de mercancía, gastos y servicios) y Libro de Ventas.</p>
+            <strong>Arts. 70 y 72 · Reglamento Ley IVA</strong>
+            <p>Libros oficiales de Ventas y Compras con separación de operaciones Gravadas, Exentas, Exoneradas y No Sujetas.</p>
           </div>
           <div class="legal-item">
             <strong>SNAT/2025/000054 · Decreto 1.808</strong>
-            <p>Registro y control de comprobantes de Retención de IVA (75% y 100%) y Retenciones de ISLR.</p>
+            <p>Emisión y control organizado de comprobantes de Retención de IVA (75% / 100%) y Retenciones de ISLR listos para declarar.</p>
           </div>
         </div>
       </section>
 
       <section class="portada-cta-banda" id="contacto" aria-labelledby="tit-contacto">
         <div>
-          <h2 id="tit-contacto">Activa FacturaYa Venezuela en tu empresa</h2>
-          <p>Te ayudamos a configurar tu RIF, logotipo, usuarios y modalidad de facturación para empezar a emitir el mismo día.</p>
+          <h2 id="tit-contacto">Activa FacturaYa Venezuela en tu empresa hoy mismo</h2>
+          <p>Te acompañamos paso a paso para cargar tu RIF, logotipo, equipo de trabajo y régimen fiscal para que empieces a facturar el mismo día.</p>
         </div>
         <div class="portada-cta-botones">
           ${wa ? `<a class="portada-btn-wa grande" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Escribir por WhatsApp</span></a>` : ""}
@@ -505,12 +576,12 @@ function vistaLogin() {
 
       <section class="portada-acceso" id="acceso-empresa" aria-labelledby="tit-acceso">
         <div class="portada-acceso-info">
-          <p class="portada-kicker">Acceso para empresas activas</p>
-          <h2 id="tit-acceso">Ingresa a tu negocio</h2>
-          <p>Inicia sesión en <b>www.facturayave.com</b> con el correo y la contraseña asignados a tu empresa. Funciona igual en teléfono, tablet y computadora.</p>
+          <p class="portada-kicker">ACCESO PARA EMPRESAS ACTIVAS</p>
+          <h2 id="tit-acceso">Ingresa a tu cuenta empresarial</h2>
+          <p>Inicia sesión en <b>facturayave.com</b> con el correo y la contraseña asignados a tu empresa. Funciona igual de rápido en teléfono, tablet y computadora.</p>
           <ul class="portada-acceso-puntos">
-            <li>Acceso por usuario y rol (Administrador, Supervisor, Cajero, Bodega o Contador).</li>
-            <li>Sesiones cifradas con verificación en 2 pasos (2FA) disponible para administradores.</li>
+            <li>Acceso diferenciado para Administrador, Supervisor, Cajero, Bodega y Contador.</li>
+            <li>Sesiones cifradas con verificación en 2 pasos (2FA) opcional para administradores.</li>
             <li>¿Olvidaste tu clave? Solicita una clave temporal al correo principal del Administrador.</li>
           </ul>
         </div>
@@ -531,7 +602,7 @@ function vistaLogin() {
       </section>
 
       <footer class="portada-pie">
-        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · www.facturayave.com · Facturación Digital y Libros Contables</span>
+        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · facturayave.com · Facturación Digital y Libros Contables</span>
         <div class="portada-pie-enlaces">
           ${wa ? `<a href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">WhatsApp comercial</a>` : ""}
           <button type="button" class="portada-pie-btn" data-correo-comercial>Correo de solicitudes</button>

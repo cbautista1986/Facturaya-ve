@@ -1,7 +1,7 @@
 // Pantalla RESTAURAR RESPALDO (Fase 7.2, solo el administrador): elegir el archivo, ver qué trae, confirmar con la contraseña y seguir el avance.
 // El trabajo pesado (leer, verificar la huella, enviar por lotes) está en restaurar-nucleo.js; el servidor decide si el sistema está vacío y valida todo.
-import { $, raiz, esc, api, aviso, campo, ERROR } from "./comun.js";
-import { leerRespaldo, restaurar } from "./restaurar-nucleo.js";
+import { $, raiz, esc, api, aviso, campo, ERROR } from "./comun.js?v=20261128v562";
+import { leerRespaldo, restaurar } from "./restaurar-nucleo.js?v=20261128v562";
 
 const leerArchivo = (f) => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => mal(new Error("No se pudo leer el archivo.")); r.readAsText(f); });
 const NOMBRES = { documentos: "documentos", clientes: "clientes", catalogo: "productos y servicios", pagos: "pagos", compras: "compras", proveedores: "proveedores", movimientos_stock: "movimientos de existencias", usuarios: "usuarios" };

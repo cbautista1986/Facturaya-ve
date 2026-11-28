@@ -4,30 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0B2732">
-  <title>FacturaYa Venezuela — Sistema de Facturación Digital SENIAT y Libros Contables</title>
-  <meta name="description" content="Sistema de facturación digital en Venezuela conforme al SENIAT (SNAT/2011/0071 y SNAT/2024/000102). Emite facturas en Bolívares y Dólares a tasa BCV oficial, gestiona presupuestos, inventario, IGTF 3%, retenciones IVA/ISLR y libros contables desde celular o PC.">
-  <meta name="keywords" content="facturación digital Venezuela, sistema de facturación SENIAT, factura digital Venezuela, imprenta digital Venezuela, tasa BCV facturación, libro de ventas y compras SENIAT, software contable Venezuela, facturación electrónica Venezuela, SNAT 2024 000102, IGTF Venezuela">
+  <title>FacturaYa Venezuela — Facturación Digital SENIAT y Libros</title>
+  <meta name="description" content="Factura en Bolívares y Dólares a tasa BCV cumpliendo con el SENIAT. IGTF 3% total o parcial, libros IVA Exento/Exonerado/No Sujeto e Imprenta Digital.">
+  <meta name="keywords" content="facturación digital Venezuela, sistema de facturación SENIAT, factura digital Venezuela, imprenta digital Venezuela, The Factory HKA, tasa BCV facturación, IGTF 3% parcial Venezuela, libro de ventas y compras SENIAT, exento exonerado no sujeto IVA Venezuela, software contable Venezuela, SNAT 2024 000102, SNAT 2022 000013">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <meta name="author" content="FacturaYa Venezuela">
+  <meta name="geo.region" content="VE">
+  <meta name="geo.placename" content="Venezuela">
   <link rel="canonical" href="https://facturayave.com/">
   <link rel="alternate" hreflang="es-VE" href="https://facturayave.com/">
+  <link rel="alternate" hreflang="x-default" href="https://facturayave.com/">
 
   <meta property="og:type" content="website">
   <meta property="og:locale" content="es_VE">
   <meta property="og:site_name" content="FacturaYa Venezuela">
   <meta property="og:url" content="https://facturayave.com/">
-  <meta property="og:title" content="FacturaYa Venezuela — Facturación Digital SENIAT y Libros Contables">
-  <meta property="og:description" content="Emite facturas, presupuestos, notas de crédito y recibos en Bolívares y Dólares a tasa oficial BCV. Libros de Ventas, Compras, IVA, IGTF y Retenciones listos para declarar.">
+  <meta property="og:title" content="FacturaYa Venezuela — Facturación Digital SENIAT y Libros">
+  <meta property="og:description" content="Emite facturas, presupuestos y notas en Bolívares y Dólares a tasa oficial BCV. IGTF 3% parcial, retenciones IVA/ISLR y libros SENIAT listos para tu contador.">
   <meta property="og:image" content="https://facturayave.com/og-facturaya.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="FacturaYa Venezuela — Sistema de Facturación Digital SENIAT">
+  <meta property="og:image:alt" content="FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT">
 
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="FacturaYa Venezuela — Facturación Digital SENIAT y Libros Contables">
-  <meta name="twitter:description" content="Sistema de facturación digital en Venezuela a tasa oficial BCV conforme a SNAT/2011/0071 y SNAT/2024/000102.">
+  <meta name="twitter:title" content="FacturaYa Venezuela — Facturación Digital SENIAT y Libros">
+  <meta name="twitter:description" content="Factura en Bs. y USD a tasa BCV oficial desde celular o PC. Cumplimiento SENIAT, IGTF parcial 3%, Imprenta Digital y Libros de Ventas y Compras al instante.">
   <meta name="twitter:image" content="https://facturayave.com/og-facturaya.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="mobile-web-app-capable" content="yes">
@@ -38,7 +45,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261123v501">
   <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261123v501">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261123v501">
-  <link rel="stylesheet" href="/estilos.css?v=20261127v541">
+  <link rel="stylesheet" href="/estilos.css?v=20261128v562">
 
   <script type="application/ld+json">
   {
@@ -57,7 +64,15 @@
         "contactPoint": [
           {
             "@type": "ContactPoint",
+            "contactType": "sales",
+            "email": "contacto@facturayave.com",
+            "availableLanguage": ["Spanish"],
+            "areaServed": "VE"
+          },
+          {
+            "@type": "ContactPoint",
             "contactType": "customer support",
+            "email": "soporte@facturayave.com",
             "availableLanguage": ["Spanish"],
             "areaServed": "VE"
           }
@@ -77,25 +92,30 @@
         "@type": "SoftwareApplication",
         "@id": "https://facturayave.com/#software",
         "name": "FacturaYa Venezuela",
+        "softwareVersion": "5.6.2",
         "applicationCategory": "BusinessApplication",
+        "applicationSubCategory": "Accounting & Digital Invoicing",
         "operatingSystem": "Web, Android, iOS, Windows, macOS",
         "inLanguage": "es-VE",
         "url": "https://facturayave.com/",
-        "description": "Plataforma web de facturación digital, presupuestos, inventario, compras, cuentas por cobrar y libros contables SENIAT en Bolívares y Dólares a tasa oficial BCV.",
+        "screenshot": "https://facturayave.com/img/home-hero.jpg",
+        "description": "Plataforma web de facturación digital en Venezuela para Contribuyentes Formales, Ordinarios y Especiales (SPE): emisión bimoneda a tasa oficial BCV, IGTF 3% total o parcial en pagos mixtos, separación IVA Exento/Exonerado/No Sujeto, Imprenta Digital y Libros Contables SENIAT.",
         "offers": {
           "@type": "Offer",
           "price": "5.00",
           "priceCurrency": "USD",
           "availability": "https://schema.org/InStock",
+          "url": "https://facturayave.com/",
           "description": "Tarifa promocional inicial de USD 5/mes durante los primeros 3 meses y USD 10/mes a partir del mes 4 (calculado a tasa oficial BCV)."
         },
         "featureList": [
           "Facturas, presupuestos, notas de crédito, notas de débito y recibos en PDF con logo",
-          "Conversión automática a Bolívares según tasa oficial BCV (Art. 128 Ley del BCV)",
+          "Conversión exacta al centavo a Bolívares según tasa oficial BCV (Art. 128 Ley del BCV)",
           "Compatibilidad con Sistema Digital SENIAT e Imprenta Digital Autorizada (SNAT/2024/000102)",
-          "Contribuyentes Formales, Ordinarios y Especiales (IGTF 3% SNAT/2022/000013)",
-          "Libro de Ventas, Libro de Compras, Resumen de IVA, Retenciones IVA e ISLR en PDF y Excel",
-          "Control por roles: Administrador, Supervisor, Cajero, Bodega y Contador"
+          "IGTF 3% total y parcial en pagos mixtos para Contribuyentes Especiales (SNAT/2022/000013)",
+          "Libros de Ventas y Compras con separación fiscal Exento, Exonerado y No Sujeto (Arts. 70 y 72 RLIVA)",
+          "Retenciones IVA 75% / 100% (SNAT/2025/000054) e ISLR (Decreto 1.808)",
+          "Control por roles con aislamiento de costos y respaldo automático cifrado en la nube"
         ],
         "publisher": {
           "@id": "https://facturayave.com/#organization"
@@ -110,23 +130,39 @@
             "name": "¿FacturaYa Venezuela cumple con la normativa del SENIAT?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Sí. Incorpora correlativos atómicos inmutables conforme a la Providencia SNAT/2011/0071, modalidades digitales de la Providencia SNAT/2024/000102 (Sistema Digital SENIAT e Imprenta Digital Autorizada), expresión dual en Bolívares y Dólares a tasa BCV (Art. 128 Ley BCV) y Libros de Ventas y Compras (Art. 70 y 72 RLIVA)."
+              "text": "Sí. Incorpora correlativos atómicos inmutables conforme a la Providencia SNAT/2011/0071, modalidades digitales de la Providencia SNAT/2024/000102 (Sistema Digital SENIAT e Imprenta Digital Autorizada), expresión dual en Bolívares y Dólares a tasa BCV (Art. 128 Ley BCV) y Libros de Ventas y Compras con separación Exento, Exonerado y No Sujeto (Arts. 70 y 72 RLIVA)."
             }
           },
           {
             "@type": "Question",
-            "name": "¿Funciona para Contribuyentes Formales, Ordinarios y Especiales (IGTF)?",
+            "name": "¿Soporta IGTF 3% parcial cuando un cliente paga parte en divisas y parte en bolívares?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Sí. Permite configurar el régimen fiscal de cada negocio: Contribuyente Formal (exento de IVA), Contribuyente Ordinario (IVA 16%, 8% o exento sin IGTF) y Contribuyente Especial o SPE (IVA más percepción y reporte de IGTF 3% según SNAT/2022/000013)."
+              "text": "Sí. Para Contribuyentes Especiales (SPE), puedes indicar el monto exacto pagado en divisas y el sistema calcula el 3% de IGTF únicamente sobre esa porción conforme a la Providencia SNAT/2022/000013, reflejándolo en la factura, notas de crédito, informe de IGTF e Imprenta Digital."
             }
           },
           {
             "@type": "Question",
-            "name": "¿Puedo facturar desde el celular y entregar los libros a mi contador?",
+            "name": "¿Separa operaciones Exentas, Exoneradas y No Sujetas en los libros contables?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Sí. Funciona en cualquier teléfono, tablet o computadora sin instalar programas. Además puedes crear un usuario Contador de solo lectura para que descargue los libros contables y retenciones cada mes."
+              "text": "Sí. En el catálogo, la facturación y las compras puedes clasificar cada renglón al 0% como Exento, Exonerado o No Sujeto, generando columnas separadas en el Libro de Ventas, Libro de Compras, Resumen de IVA y cierre mensual por correo según los Arts. 70 y 72 del RLIVA."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Funciona para Contribuyentes Formales, Ordinarios y Especiales?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sí. Cada negocio se configura según su condición fiscal ante el SENIAT: Contribuyente Formal (exento de IVA con leyenda legal), Contribuyente Ordinario (IVA 16%, 8% o 0% sin IGTF) o Contribuyente Especial (IVA más IGTF 3% total o parcial)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Puedo facturar desde el celular y dar acceso a mi contador sin exponer claves?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sí. Funciona desde cualquier teléfono, tablet o computadora sin instalar programas. Puedes crear usuarios para cajeros (sin ver costos ni ganancias) y un usuario Contador de solo lectura para descargar libros contables y retenciones cada mes."
             }
           }
         ]
@@ -140,12 +176,12 @@
   <main id="app" aria-live="polite">
     <section class="tarjeta seo-prehidratacion">
       <h1>FacturaYa Venezuela — Facturación Digital SENIAT y Libros Contables</h1>
-      <p>Plataforma web en Venezuela para emitir facturas digitales, presupuestos, notas de crédito, notas de débito y recibos en Bolívares y Dólares a tasa oficial del BCV.</p>
-      <p>Cumplimiento verificable con Providencia SNAT/2011/0071, SNAT/2024/000102 (Sistema Digital SENIAT e Imprenta Digital Autorizada), Art. 128 Ley del BCV, Art. 70 y 72 RLIVA y Providencia SNAT/2022/000013 (IGTF 3%).</p>
+      <p>Emite facturas digitales, presupuestos, notas de crédito, notas de débito y recibos en Bolívares y Dólares a tasa oficial del BCV desde tu celular o computadora.</p>
+      <p>Cumplimiento fiscal verificable: Providencias SNAT/2011/0071 y SNAT/2024/000102 (Sistema Digital SENIAT e Imprenta Digital Autorizada), IGTF 3% total o parcial en pagos mixtos (SNAT/2022/000013), Libros de Ventas y Compras con separación Exento, Exonerado y No Sujeto (Arts. 70 y 72 RLIVA), Art. 128 Ley del BCV y Retenciones IVA/ISLR.</p>
       <p class="cargando">Cargando plataforma…</p>
     </section>
   </main>
   <div id="burbuja" class="burbuja" hidden></div>
-  <script type="module" src="/app.js?v=20261127v561"></script>
+  <script type="module" src="/app.js?v=20261128v562"></script>
 </body>
 </html>

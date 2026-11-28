@@ -1624,7 +1624,7 @@ documentos.get("/:id/imprenta-pdf", async (c) => {
     return falla(c, pdfRes.status as 404 | 502, pdfRes.error);
   }
   const disposicion = c.req.query("descarga") === "1" ? "attachment" : "inline";
-  return new Response(pdfRes.bytes, {
+  return new Response(new Uint8Array(pdfRes.bytes), {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",

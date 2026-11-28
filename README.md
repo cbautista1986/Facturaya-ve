@@ -1,97 +1,90 @@
-# FacturaYa Venezuela — Especificación Técnica y Contable
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables
 
-Software de facturación digital, control administrativo, inventario y generación de libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
+Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
+
+Sitio oficial: **[https://facturayave.com](https://facturayave.com)**
 
 ---
 
-## 1. Marco Normativo Implementado
+## 1. Marco Normativo Fiscal Implementado (Venezuela)
 
-El sistema estructura sus flujos de emisión, cobro, registro de compras y reportes fiscales conforme a la normativa tributaria vigente en Venezuela, adaptando pantallas, validaciones y libros según el tipo de contribuyente configurado (`FORMAL`, `ORDINARIO` o `ESPECIAL`):
+El motor fiscal adapta automáticamente formularios, validaciones del servidor, comprobantes PDF y libros contables según la condición tributaria de cada empresa (`FORMAL`, `ORDINARIO` o `ESPECIAL`):
 
-| Norma | Alcance implementado en el software |
+| Norma Tributaria | Alcance técnico y contable implementado |
 | :--- | :--- |
-| **Providencia Administrativa SNAT/2011/0071** | Emisión de Facturas, Notas de Crédito (`NC`), Notas de Débito (`ND`) y Presupuestos con identificación completa del emisor, receptor, RIF, domicilio fiscal, detalle de alícuotas de IVA (Exento, 8% y 16%), totales legales y leyenda obligatoria `CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL` cuando aplica. |
-| **Providencia Administrativa SNAT/2024/000102** | Soporte para modalidades de facturación digital: operación con Sistema Digital SENIAT y conector API para Imprenta Digital Autorizada con idempotencia de emisión y trazabilidad de números de control. |
-| **Art. 70 y Art. 72 del Reglamento de la Ley del IVA (RLIVA)** | Generación y exportación en PDF y CSV del **Libro de Compras** (mercancía de inventario, gastos operativos y servicios con crédito fiscal) y del **Libro de Ventas** (o *Relación de Ventas / Compras* para Contribuyente Formal). |
-| **Art. 128 de la Ley del Banco Central de Venezuela (BCV)** | Expresión bimoneda con monto legal obligatorio en Bolívares (`Bs.`) calculado a la tasa oficial del BCV (sincronizada o manual) congelada históricamente en cada documento y pago emitido. |
-| **Providencia SNAT/2022/000013 (IGTF 3%)** | Habilitado exclusivamente para **Sujetos Pasivos Especiales (SPE)**: cálculo, registro por método de pago en divisas, desglose en comprobantes y relación quincenal de IGTF (Forma 99032); oculto y bloqueado en servidor para Formales y Ordinarios. |
-| **Providencia SNAT/2025/000054** | Registro de comprobantes de retención de IVA (75% y 100%, aplicable a Ordinarios y Especiales — G.O. N.º 43.171, que derogó la SNAT/2015/0049), control de cierre quincenal (Art. 11) e imputación en el período correspondiente dentro del Libro de Ventas. |
-| **Decreto 1.808** | Registro y relación de comprobantes de retención de ISLR (alícuotas configurables: 1%, 2%, 3%, 5%). |
+| **Providencia SNAT/2011/0071** | Emisión de Facturas, Notas de Crédito (`NC`), Notas de Débito (`ND`) y Presupuestos con identificación completa del emisor y receptor, RIF, domicilio fiscal, correlativos atómicos sin saltos y leyenda obligatoria `CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL` cuando aplica. |
+| **Providencia SNAT/2024/000102** | Operación dual para **Sistema Digital SENIAT** e integración API con **Imprentas Digitales Autorizadas** (conectores productivos para **Corporación Gráfica / CG** y **The Factory HKA**) con idempotencia de emisión, trazabilidad de números de control y códigos QR de verificación. |
+| **Providencia SNAT/2022/000013 (IGTF 3% total y parcial)** | Exclusivo para **Sujetos Pasivos Especiales (SPE)** (oculto y bloqueado en servidor para Formales y Ordinarios). Soporta **IGTF 3% total o parcial en pagos mixtos** (porción en divisas + remanente en Bolívares) en Facturas, Notas de Débito y Notas de Crédito proporcionales con tope de base disponible, registro congelado (`igtf_base_usd` / `igtf_base_bs`), relación quincenal Forma 99032 y envío dividido de `FormasPago` (`09` USD + `02` VES) a The Factory HKA. |
+| **Arts. 70 y 72 del RLIVA** | **Libro de Ventas** y **Libro de Compras** (o *Relación de Ventas / Compras* para Contribuyente Formal) con **separación contable explícita de operaciones al 0% en Exentas, Exoneradas y No Sujetas**, además de bases gravadas al 8% y 16%, crédito/débito fiscal, Resumen de IVA, Alcaldía y exportación directa en PDF y Excel/CSV. |
+| **Art. 128 de la Ley del BCV** | Doble expresión bimoneda con monto legal obligatorio en Bolívares (`Bs.`) a tasa oficial del Banco Central de Venezuela congelada históricamente en cada documento y pago, semáforo diario de vigencia y bloqueo fiscal en Modo Real ante tasa vencida (con soporte de feriados bancarios y *override* auditado para Administradores). |
+| **Providencia SNAT/2025/000054** | Registro, control quincenal (Art. 11) e imputación en Libro de Ventas de comprobantes de **Retención de IVA (75% y 100%)** conforme a G.O. N.º 43.171. |
+| **Decreto 1.808** | Registro, relación y exportación de comprobantes de **Retención de ISLR** con alícuotas configurables (1%, 2%, 3% y 5%). |
 
 ---
 
-## 2. Controles de Integridad Contable y Auditoría
+## 2. Reglas Contables e Invariantes de Integridad
 
-El núcleo contable aplica reglas estrictas a nivel de servidor y base de datos para garantizar consistencia y auditabilidad:
-
-1. **Aritmética monetaria en centavos enteros:** Todos los importes en Bolívares y Dólares se procesan y almacenan exclusivamente como números enteros en centavos (sin aritmética de punto flotante), evitando errores de redondeo en libros fiscales y resúmenes de impuestos.
-2. **Inmutabilidad fiscal en Modo Real:** Una vez emitido un documento, pago, compra o movimiento de existencias en Modo Real, los *triggers* de SQLite impiden su edición o eliminación física. Cualquier corrección se canaliza únicamente mediante anulación justificada o emisión de Notas de Crédito / Notas de Débito.
-3. **Correlativos atómicos sin saltos:** Los números de factura, notas de crédito, notas de débito, presupuestos, control interno y recibos de pago se incrementan dentro de la misma transacción atómica de emisión, sin saltos ni reutilización de numeraciones anuladas.
-4. **Separación de inventario y gastos operativos:** Las facturas de proveedores admiten renglones de mercancía (con trazabilidad en Kardex / existencias) y renglones de gastos operativos o servicios que impactan el Libro de Compras y el crédito fiscal de IVA sin alterar existencias físicas.
-5. **Control de acceso basado en roles (RBAC):** Validación estricta en servidor para cada petición según rol (**Administrador**, **Supervisor**, **Cajero**, **Bodega** y **Contador** en solo lectura), aplicando aislamiento de costos y márgenes de ganancia.
-6. **Bitácora de auditoría:** Registro cronológico de emisiones, anulaciones, cambios de configuración fiscal, acceso de usuarios, migraciones y respaldos.
+1. **Aritmética monetaria en centavos enteros (`BigInt`):** Todos los montos en Bolívares y Dólares y las tasas BCV (`tasa_e8`, escala $10^8$) se procesan y almacenan exclusivamente como enteros exactos. Jamás se usa aritmética de punto flotante en cálculos monetarios ni en impuestos.
+2. **Inmutabilidad fiscal a nivel de base de datos (Modo Real):** 16 *triggers* nativos de SQLite bloquean cualquier `UPDATE` o `DELETE` sobre documentos, renglones, impuestos, pagos, compras y movimientos de stock emitidos en Modo Real (incluyendo el congelamiento de `igtf_base_usd` e `igtf_base_bs`). Las correcciones solo proceden vía anulación justificada, Nota de Crédito o Nota de Débito.
+3. **Correlativos atómicos y guardas anti-concurrencia:** Los contadores de Facturas, NC, ND, Presupuestos, Control Interno y Recibos se incrementan dentro del mismo `db.batch()` atómico de emisión, junto con verificaciones SQL que impiden devoluciones o reversiones de IGTF superiores al disponible original.
+4. **Migraciones estrictamente acumulativas:** El esquema evoluciona mediante migraciones numeradas (`0001` a `0024_igtf_parcial_y_exenciones_iva`) aplicadas de forma idempotente sin alterar migraciones desplegadas previamente; los registros históricos al 0% clasifican automáticamente como `EXENTA`.
+5. **Separación de inventario y gastos operativos:** Las facturas de proveedores combinan productos de Kardex (con costo promedio ponderado) y gastos operativos o servicios que alimentan el Libro de Compras sin distorsionar existencias.
+6. **Aislamiento de costos y RBAC en servidor:** Roles **Súper Admin**, **Administrador**, **Supervisor**, **Cajero**, **Bodega** y **Contador** (solo lectura) validados en cada petición. `CAJERO`, `SUPERVISOR` y `BODEGA` jamás reciben costos ni ganancias desde SQL, protegidos adicionalmente por el filtro central `sinCostos()`.
 
 ---
 
-## 3. Arquitectura Técnica de Referencia
+## 3. Arquitectura Técnica (Edge Serverless Multi-Inquilino)
 
-- **Entorno de ejecución:** Cloudflare Workers (TypeScript estricto + Hono), arquitectura *serverless* en el borde.
-- **Base de datos relacional:** Cloudflare D1 (SQLite distribuido) con migraciones versionadas acumulativas e inmutables y aislamiento lógico/físico por contribuyente.
-- **Almacenamiento de respaldos:** Cloudflare R2 privado con copias diarias por empresa (retención de 30 días), archivo mensual fiscal inmutable de larga conservación (10 años), firma de integridad criptográfica (HMAC-SHA256) y descarga en *streaming*.
-- **Seguridad de acceso y transporte:**
-  - Contraseñas derivadas con PBKDF2-SHA256 y sesiones HTTP-only con límite de intentos por IP.
-  - Autenticación en dos pasos (**2FA TOTP · RFC 6238**) para Súper Administrador y Administradores de empresa, con límite de intentos fallidos, generación local de códigos QR (SVG sin dependencias externas) y códigos de respaldo de un solo uso.
-  - Cifrado AES-256-GCM en reposo para credenciales de integraciones externas mediante secreto administrado fuera del repositorio (`MASTER_KEY`).
-  - Cabeceras de seguridad estrictas en el cliente web y la API (`Strict-Transport-Security`, `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`).
-- **Cliente web:** Aplicación modular en JavaScript estándar sin rastreadores externos, generación local de documentos PDF y exportación CSV para contabilidad.
-
----
-
-## 4. Verificación y Pruebas Automatizadas
-
-El repositorio incluye suites automatizadas en `tests/` que validan:
-- Precisión contable en centavos enteros, cálculo de IVA/IGTF, retenciones y cuadre de Libros de Ventas y Compras.
-- Inmutabilidad en Modo Real y cumplimiento de *triggers* de base de datos.
-- Integridad de migraciones, correlativos atómicos y aislamiento multi-contribuyente.
-- Compras de mercancía, gastos operativos y servicios mixtos.
-- Controles criptográficos (AES-256-GCM, firmas HMAC, 2FA TOTP RFC 6238, rate limiting y respaldos en R2).
-- Correo de plataforma multi-inquilino (failover Brevo → Resend → Zoho ZeptoMail, cuotas UTC, circuitos, rebotes duros/blandos, quejas de spam, bloqueos HMAC-SHA256 y webhooks autenticados).
+- **Runtime:** Cloudflare Workers con Hono v4 y TypeScript estricto (`src/index.ts`), sirviendo la aplicación web estática (`public/`) desde Cloudflare Assets sin consumo innecesario del Worker.
+- **Base de datos:** Cloudflare D1 (SQLite distribuido) con aislamiento por empresa mediante bases D1 dedicadas o espacios prefijados administrados, diagnóstico automático de salud (`src/salud-bd.ts`) y verificación de integridad centavo a centavo.
+- **Respaldos y archivo fiscal en Cloudflare R2:**
+  - Exportación en *streaming* comprimido (`.json.gz` vía `CompressionStream("gzip")`), paginación *keyset*, subida multipart y firma criptográfica **`hmac:v2`** (SHA-256 *streaming*) sin cargar bases completas en memoria.
+  - Copias diarias retenidas 30 días, archivo fiscal mensual de conservación de larga duración (10 años, Arts. 55 y 155 COT) y archivado de retención (>12 meses) para `auditoria` y `correo_envios`.
+- **Correo transaccional multi-proveedor:** Failover automático `Brevo → Resend → Zoho ZeptoMail` con cuotas diarias UTC, `Message-ID` RFC 5322, `Idempotency-Key`, estado previo `INTENTANDO`/`INDETERMINADO`, webhooks autenticados (fail-closed) y bloqueos almacenados solo como HMAC-SHA256.
+- **Tasa BCV oficial primero:** Prioriza `bcv.org.ve` con extracción de `fecha_valor` real, validación cruzada con respaldo secundario (>0.5% prioriza BCV oficial) y guardia anti-anomalías (>15% retenido para aprobación explícita).
+- **Seguridad:**
+  - Contraseñas con PBKDF2-SHA256 + *pepper* HMAC (`pbkdf2p$`) y sesiones `HttpOnly` / `Secure` / `SameSite=Lax`.
+  - Autenticación en dos pasos (**2FA TOTP · RFC 6238**) con QR SVG local y códigos de respaldo de un solo uso.
+  - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas mediante secreto fuera del repositorio.
+  - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile en acceso público y cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`).
+- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero dependencias externas de rastreo), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* que jamás cachea rutas `/api/*`.
 
 ---
 
-## 5. Correo de Plataforma Multi-Inquilino (v4.7.0)
+## 4. Automatización Nocturna y Silencio Diurno
 
-El envío de facturas, recibos, cierres contables y recuperación de claves opera de forma centralizada mediante secretos de Cloudflare Workers (sin exigir cuentas externas a cada inquilino):
+`wrangler.toml` separa la operación comercial diurna del mantenimiento nocturno para escalar a más de 100 empresas dentro de los límites de Workers:
 
-- **Orden de proveedores (failover automático):** `Brevo → Resend → Zoho ZeptoMail` (Zoho permanece inactivo hasta configurar su clave).
-- **Secretos recomendados (`wrangler secret put`):**
-  - `BREVO_API_KEY`, `RESEND_API_KEY`, `ZEPTOMAIL_API_KEY` (si ninguno está configurado, el sistema conserva el modo legado por inquilino sin borrar claves previas).
-  - `BREVO_WEBHOOK_SECRET`, `RESEND_WEBHOOK_SECRET` (soporta firma Svix `whsec_...` o token), `ZEPTOMAIL_WEBHOOK_SECRET` para los endpoints `POST /api/correo/eventos/{brevo|resend|zeptomail}` (fail-closed si falta el secreto).
-- **Variables públicas opcionales (`wrangler.toml`):**
-  - `EMAIL_REMITENTE` (dirección validada del dominio de plataforma) y `EMAIL_NOMBRE_PLATAFORMA`.
-  - Cuotas diarias UTC opcionales: `BREVO_CUOTA_DIARIA` (300), `RESEND_CUOTA_DIARIA` (100), `ZEPTOMAIL_CUOTA_DIARIA` (10000).
-- **Identidad y privacidad:** los correos de documentos, recibos y cierre mensual salen como `<Nombre del negocio> (vía FacturaYa)` con `Reply-To` directo al correo del negocio. Los bloqueos globales (`_mt_correos_bloqueos`) se almacenan únicamente como HMAC-SHA256 con `MASTER_KEY`.
-
----
-
-## 6. Cron Triggers, Silencio Diurno y Escala Multi-Inquilino (v5.6.0)
-
-`wrangler.toml` programa 3 expresiones Cron separando estrictamente la operación comercial diurna del mantenimiento nocturno:
-
-| Cron (UTC) | Horario Venezuela (VET, UTC-4) | Alcance exacto |
+| Cron (UTC) | Hora Venezuela (VET) | Proceso ejecutado |
 | :--- | :--- | :--- |
-| `0 6 * * *` | **2:00 AM VET** | Inicio del mantenimiento nocturno: auto-bindings D1, primer lote de salud/sanación/optimización, respaldos R2 streaming `.json.gz`, archivado de retención (>12 meses) en R2, cierre mensual (días 1–5) y cobros SaaS (día 1). |
-| `15,30,45 6 * * *` | **2:15, 2:30 y 2:45 AM VET** | Continuación por lotes (hasta 4 tandas/noche) con **rotación circular multi-día** para 100+ empresas: las empresas que no alcanzan en una madrugada retoman al día siguiente desde el puntero persistido; si alguna pasa >2 días sin respaldo R2 se dispara alerta crítica. |
-| `0 12,17,22 * * *` | **8:00 AM, 1:00 PM y 6:00 PM VET** | **Silencio diurno estricto (6:00 AM – 9:00 PM VET):** ejecuta **únicamente** la consulta de tasa BCV oficial (1 fila global en la BD principal) y limpieza de `DB_DEMO` expirada. Cero respaldos R2, cero auditorías masivas y cero toques a bases de clientes en horario comercial. |
+| `0 6 * * *` | **2:00 AM** | Inicio de mantenimiento nocturno: salud y migración de inquilinos, respaldos R2 `.json.gz`, archivado >12 meses, cierre mensual por correo (días 1–5) y facturación de suscripciones (día 1). |
+| `15,30,45 6 * * *` | **2:15 / 2:30 / 2:45 AM** | Lotes adicionales con **rotación circular multi-día** (retoma desde puntero persistido; alerta crítica si alguna empresa supera 2 días sin respaldo R2). |
+| `0 12,17,22 * * *` | **8:00 AM / 1:00 PM / 6:00 PM** | **Silencio diurno (6:00 AM – 9:00 PM VET):** consulta únicamente la tasa BCV oficial global y limpia entornos `DB_DEMO` expirados. |
 
 ---
 
-## 7. Novedades de la versión v5.6.0
+## 5. Configuración de Secretos y Despliegue
 
-- **Aislamiento total de costos y ganancias (RBAC + DTOs explícitos):** `CAJERO`, `SUPERVISOR` y `BODEGA` nunca reciben `costo_centavos`, `valor_usd`, `valor_total_usd` ni costos unitarios de compra desde SQL ni en `GET /api/informes/ganancias` (403), respaldado además por el filtro central `sinCostos()`.
-- **Bloqueo fiscal de tasa BCV desactualizada en servidor (`REAL`):** emitir facturas, NC, ND o cobros en Bolívares con tasa vencida devuelve `409 TASA_DESACTUALIZADA`; soporte de feriados bancarios / días sin publicación (`POST /api/sistema/tasa-bcv/feriados`) y *override* auditado (`TASA_VIEJA_OVERRIDE`) exclusivo para `ADMIN` / `SUPER_ADMIN`.
-- **Tasa BCV oficial primero + guardia anti-anomalías:** prioriza `bcv.org.ve` con extracción real de `fecha_valor` (`fecha_valor_asumida = 0|1`), validación cruzada (>0.5% alerta priorizando BCV oficial) y retención en pendiente ante saltos >15% hasta aprobación explícita del Súper Administrador (`POST /api/sistema/tasa-bcv/aprobar-pendiente`).
-- **Respaldos R2 en streaming `.json.gz` con paginación keyset y firma `hmac:v2`:** compresión `CompressionStream("gzip")`, carga multipart en R2, hash SHA-256 streaming sin materializar la BD completa en RAM y compatibilidad transparente de restauración con respaldos legados `.json` (`hmac:v1`).
-- **Endurecimiento de seguridad y eficiencia:** CSRF estricto basado en `c.req.url` + `Sec-Fetch-Site`, *pepper* HMAC con `MASTER_KEY` en contraseñas (`pbkdf2p$`) con migración transparente al iniciar sesión, cachés cortas de *isolate* (15–20 s) para mantenimiento/inquilino/restauración, archivado en R2 de `auditoria`/`correo_envios` (>12 meses) y `Message-ID` RFC 5322 + registro `INTENTANDO`/`INDETERMINADO` en failover de correo.
+> **Seguridad:** Ninguna clave privada, token ni contraseña forma parte de este repositorio. Todas las credenciales se configuran exclusivamente en **Cloudflare Dashboard → Workers → Variables and Secrets** (o mediante `wrangler secret put`).
 
+Consulta `.env.example` para ver el listado de variables de entorno admitidas (sin valores reales):
+- Requeridos en producción: `MASTER_KEY` y `SUPER_ADMIN_EMAIL`.
+- Opcionales según integraciones activas: claves de proveedores de correo y sus secretos de webhook, `TURNSTILE_SECRET_KEY` y `WHATSAPP_CONTACTO`.
 
+---
+
+## 6. Pruebas Automatizadas (95 pruebas)
+
+El repositorio cuenta con **95 pruebas unitarias y de integración** en `tests/` ejecutables con:
+
+```bash
+npm ci
+npm run tipos
+npm test
+```
+
+Cobertura verificada:
+- Precisión en centavos enteros (`public/dinero.js`) y reglas fiscales (`src/reglas-fiscales.ts`).
+- IGTF parcial (SNAT/2022/000013), inmutabilidad D1, informe IGTF, NC proporcional y división `FormasPago` en TFHKA.
+- Separación fiscal IVA 0% (`EXENTA`, `EXONERADA`, `NO_SUJETA`) en Catálogo, Facturación, Compras, Libro de Ventas, Libro de Compras, Resumen IVA, cierre mensual CSV, compatibilidad histórica e Imprentas Digitales (CG y TFHKA).
+- RBAC de costos, tasa BCV oficial + guardia anti-anomalías + bloqueo de tasa vencida, escala multi-inquilino (130+ empresas), respaldos R2 *streaming* `.json.gz`, failover de correo, CSRF, PBKDF2 *pepper* y 2FA TOTP.

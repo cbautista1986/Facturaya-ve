@@ -1,7 +1,7 @@
 // Módulo de interfaz del Correo de Plataforma (v4.7.0):
 // 1) Panel Global del Súper Admin en Mis Inquilinos -> Correos de Plataforma (cuotas UTC, circuitos, métricas por inquilino, alertas, bloqueos y prueba).
 // 2) Historial propio de envíos y rebotes en Ajustes -> Servicio de Correo para cada inquilino.
-import { $, api, aviso, esc } from "./comun.js?v=20261128v580";
+import { $, api, aviso, esc } from "./comun.js?v=20261129v590";
 
 const ETIQ_ESTADO = {
   ENVIADO: { txt: "Enviado", cls: "azul" },

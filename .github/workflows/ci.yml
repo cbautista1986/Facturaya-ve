@@ -32,5 +32,8 @@ jobs:
       - name: Verificar tipos TypeScript (tsc --noEmit)
         run: npx tsc --noEmit
 
-      - name: Ejecutar suite completa de pruebas
+      - name: Ejecutar suite completa de pruebas (incluye integridad frontend y protección de datos)
         run: npx tsx --test tests/*.test.ts
+
+      - name: Ensayo de empaquetado Cloudflare Workers (dry-run)
+        run: npx wrangler deploy --dry-run

@@ -1005,7 +1005,7 @@ export async function crearEntornoDemo(
       const reglasPago = JSON.stringify({ leyenda_recibo: "Recibo de pago demostrativo sin valor fiscal.", es_demo: true });
 
       if (fp.pago.conRetencionIva && calc.iva_usd > 0) {
-        const retUsd = Math.round(calc.iva_usd * 0.75);
+        const retUsd = Math.floor((calc.iva_usd * 75 + 50) / 100);
         if (retUsd > 0 && retUsd < saldoRestanteUsd) {
           seqRecibo++;
           const retBs = usdABs(retUsd, tasaFacE8);
@@ -1025,7 +1025,7 @@ export async function crearEntornoDemo(
       }
 
       if (fp.pago.conRetencionIslr && calc.subtotal_usd > 0) {
-        const retIslrUsd = Math.round(calc.subtotal_usd * 0.02);
+        const retIslrUsd = Math.floor((calc.subtotal_usd * 2 + 50) / 100);
         if (retIslrUsd > 0 && retIslrUsd < saldoRestanteUsd) {
           seqRecibo++;
           const retIslrBs = usdABs(retIslrUsd, tasaFacE8);

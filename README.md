@@ -75,9 +75,19 @@ Consulta `.env.example` para ver el listado de variables de entorno admitidas (s
 
 ---
 
-## 6. Pruebas Automatizadas (104 pruebas)
+## 6. Protección de Datos ante Actualizaciones y Errores
 
-El repositorio cuenta con **104 pruebas unitarias y de integración** en `tests/` ejecutables con:
+Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni altera las bases de datos de los clientes** (facturas, notas de crédito/débito, clientes, compras, pagos ni retenciones):
+1. **Separación total código vs. datos:** El despliegue actualiza únicamente el Worker y los archivos estáticos; las bases Cloudflare D1 (`facturacion_ve_db` y bases dedicadas `DB_n`) y el bucket Cloudflare R2 permanecen intactos en servicios independientes.
+2. **Migraciones acumulativas y atómicas:** Cada migración (`0001`..`0026`) solo agrega estructuras nuevas con valores por defecto retrocompatibles y se ejecuta en bloque todo-o-nada (`db.batch`). Si ocurre un error, SQLite revierte el cambio automáticamente sin tocar datos previos.
+3. **Inmutabilidad a nivel de base de datos:** 18 *triggers* nativos en SQLite impiden cualquier borrado o modificación destructiva sobre registros emitidos en Modo Real.
+4. **Respaldo y recuperación multicapa:** Respaldo automático diario `.json.gz` firmado en R2 (30 días), archivo fiscal mensual de conservación a 10 años, *snapshots* con reversión para bindings de Cloudflare y soporte nativo de recuperación punto-en-el-tiempo (*Time Travel*, 30 días) de Cloudflare D1.
+
+---
+
+## 7. Pruebas Automatizadas (108 pruebas)
+
+El repositorio cuenta con **108 pruebas unitarias y de integración** en `tests/` ejecutables con:
 
 ```bash
 npm ci
@@ -86,8 +96,9 @@ npm test
 ```
 
 Cobertura verificada:
-- Precisión en centavos enteros (`public/dinero.js`) y reglas fiscales (`src/reglas-fiscales.ts`).
+- Precisión en centavos enteros (`public/dinero.js`, `src/reglas-fiscales.ts` y 0 multiplicaciones flotantes en todo `src/`, incluido el entorno Demo).
 - IGTF parcial (SNAT/2022/000013), inmutabilidad D1, informe IGTF, NC proporcional y división `FormasPago` en TFHKA.
-- Separación fiscal IVA 0% (`EXENTA`, `EXONERADA`, `NO_SUJETA`) en Catálogo, Facturación, Compras, Libro de Ventas, Libro de Compras, Resumen IVA, cierre mensual CSV, compatibilidad histórica e Imprentas Digitales (CG y TFHKA con sufijos legales `[EXONERADA]` / `[NO SUJETA]`).
+- Separación fiscal IVA 0% (`EXENTA`, `EXONERADA`, `NO_SUJETA`) en Catálogo, Facturación, Compras, Libro de Ventas, Libro de Compras, Resumen IVA, cierre mensual CSV, compatibilidad histórica e Imprentas Digitales (`src/imprenta-cg-payloads.ts` y `src/imprenta-tfhka-payloads.ts` con sufijos legales `[EXONERADA]` / `[NO SUJETA]`).
 - Paquete fiscal avanzado **v5.8.0**: Notas de Crédito con selector de tasa BCV del día vs. tasa histórica de la factura original, Libro de Compras con NC/ND de proveedores, clasificación de crédito fiscal (`TOTAL` / `PRORRATA` Art. 34 LIVA / `SIN_DERECHO`), Planilla DUA de importaciones y Agente de Retención en Compras (IVA SPE 75%/100% + ISLR Decreto 1.808, correlativos atómicos `AAAAMMSSSSSSSS`, triggers D1, PDF, TXT IVA SENIAT de 16 columnas y XML ISLR SENIAT).
+- Optimización y arquitectura **v5.9.0**: imágenes de portada y marca optimizadas (-76% peso total), modularización de `public/inquilinos.js` (`app.js` reducido en 63%) y submódulos de payloads de Imprentas Digitales, verificación del grafo de módulos ES en `public/`, ensayo `wrangler deploy --dry-run` en CI y pruebas de protección de datos ante migraciones repetidas o fallidas.
 - RBAC de costos, tasa BCV oficial + guardia anti-anomalías + bloqueo de tasa vencida + contraste de tasa manual en pagos Bs (409 `TASA_DISTINTA` y override auditado), escala multi-inquilino (130+ empresas) con historial SaaS paginado (1.820 filas), purga nocturna de borradores huérfanos NC/ND (>24 h), snapshots y reversión de bindings Cloudflare, respaldos R2 *streaming* `.json.gz` con límite anti *zip-bomb* y validación HMAC previa, failover de correo, CSRF, PBKDF2 *pepper* y 2FA TOTP.

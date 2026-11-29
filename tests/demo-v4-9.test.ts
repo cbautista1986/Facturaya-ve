@@ -461,10 +461,12 @@ test("2. E2E completo: aislamiento físico (DB principal + DB_1 real + DB_DEMO),
 
 test("v4.9.1 UI: sin formularios de API Key propia de correo y vista previa DB_DEMO limpia", () => {
   const appJs = readFileSync(resolve(process.cwd(), "public/app.js"), "utf8");
-  assert.equal(appJs.includes("correo-legado-wrap"), false, "No debe existir formulario legado de API Key de correo en Ajustes");
-  assert.equal(appJs.includes("correo-cfg-form"), false, "No debe existir #correo-cfg-form en Ajustes");
-  assert.equal(appJs.includes('campo("correo_clave"'), false, "No debe existir campo correo_clave en Alta Cliente");
-  assert.ok(appJs.includes('activo === "DB_DEMO"'), "Mis Inquilinos debe resolver el nombre real de DB_DEMO");
+  const inqJs = readFileSync(resolve(process.cwd(), "public/inquilinos.js"), "utf8");
+  const ambos = `${appJs}\n${inqJs}`;
+  assert.equal(ambos.includes("correo-legado-wrap"), false, "No debe existir formulario legado de API Key de correo en Ajustes");
+  assert.equal(ambos.includes("correo-cfg-form"), false, "No debe existir #correo-cfg-form en Ajustes");
+  assert.equal(ambos.includes('campo("correo_clave"'), false, "No debe existir campo correo_clave en Alta Cliente");
+  assert.ok(inqJs.includes('activo === "DB_DEMO"'), "Mis Inquilinos debe resolver el nombre real de DB_DEMO");
   assert.ok(appJs.includes('if (cod === "DB_DEMO") return ""'), "barraSuper no debe duplicarse sobre barraDemo");
 });
 

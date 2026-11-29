@@ -127,7 +127,7 @@ async function comprimirGzip(texto: string): Promise<Uint8Array> {
 // ============================================================================
 test("v5.7 (3.1): limpieza nocturna purga borradores huérfanos NC/ND >24h y respeta recientes, facturas borrador y emitidos", async () => {
   const { db, env } = await inicializarBase();
-  const ahoraMs = Date.parse("2026-11-28T12:00:00.000Z");
+  const ahoraMs = Date.now();
   const hace30h = new Date(ahoraMs - 30 * 3_600_000).toISOString();
   const hace48h = new Date(ahoraMs - 48 * 3_600_000).toISOString().replace("T", " ").slice(0, 19);
   const hace4h = new Date(ahoraMs - 4 * 3_600_000).toISOString();

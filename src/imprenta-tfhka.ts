@@ -6,6 +6,7 @@
 
 import { cifrarSecreto, descifrarSecreto } from "./cifrado";
 import { usdABs } from "../public/dinero.js";
+import { etiquetaExencionImprenta } from "./reglas-fiscales";
 import {
   PROVEEDOR_TFHKA,
   alicuotaATipoImpuestoCg,
@@ -286,7 +287,8 @@ export function construirDocumentoElectronicoTfhka(
     const precioUnitDesc =
       descItem > 0 ? Math.floor((descItem * 1000 + Math.floor(cantMilli / 2)) / cantMilli) : 0;
 
-    const desc = limpiarTextoTfhka(r.descripcion, 200, `Renglón ${i + 1}`);
+    const descBase = limpiarTextoTfhka(r.descripcion, 200, `Renglón ${i + 1}`);
+    const desc = etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 200);
     const esProducto = String(r.tipo ?? "").toUpperCase() === "PRODUCTO";
     return {
       NumeroLinea: String(i + 1),

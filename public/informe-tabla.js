@@ -2,7 +2,7 @@
 // la vista del celular, el CSV y el PDF (los tres salen del MISMO modelo, así nunca dicen cosas distintas).
 // Modelo: { clave, titulo, periodo, resumen: [[etiqueta, valor]], notas: [texto], secciones: [{ titulo, columnas: [{ t, der }], filas: [[texto]], totales: [[texto]] }] }
 // Solo muestra números que ya calculó el servidor; aquí no se hace ninguna cuenta de dinero salvo sumas de la propia pantalla.
-import { cantidadTexto } from "./dinero.js?v=20261128v562";
+import { cantidadTexto } from "./dinero.js?v=20261128v580";
 
 export const num = (c) => (c == null ? "" : (c / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const fecha = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
@@ -22,6 +22,7 @@ export const INFORMES = [
   { clave: "compras", icono: "📕", nombre: "Libro de compras (Art. 70 RLIVA)", ayuda: "Compras e IVA crédito fiscal en Bs.", periodo: true },
   { clave: "resumen-iva", icono: "🧮", nombre: "Resumen mensual de IVA y Alcaldía", ayuda: "Cuota tributaria SENIAT, retenciones e Ingresos Brutos Municipales", periodo: true },
   { clave: "islr", icono: "📑", nombre: "Retenciones de ISLR (Decreto 1.808)", ayuda: "Comprobantes recibidos (1% a 34%) y base para relación ARC", periodo: true },
+  { clave: "retenciones-compras", icono: "🏛️", nombre: "Retenciones Practicadas (IVA / ISLR)", ayuda: "Comprobantes emitidos a proveedores, TXT IVA y XML ISLR SENIAT", periodo: true },
   { clave: "igtf", icono: "💵", nombre: "Declaración de IGTF (3% SENIAT)", ayuda: "Auxiliar de IGTF percibido en divisas (SNAT/2022/000013)", periodo: true },
   { clave: "ganancias", icono: "💰", nombre: "Ganancias", ayuda: "Ingresos menos costos por ítem y cliente", periodo: true },
   { clave: "por-cobrar", icono: "💳", nombre: "Cuentas por cobrar", ayuda: "Saldos pendientes y antigüedad por cliente", periodo: false },
@@ -37,6 +38,7 @@ export function informesDisponibles(estado, esAdmin) {
     if (i.clave === "ganancias" && !esAdmin) return false;
     if (i.clave === "igtf" && !mostrarIgtf) return false;
     if (i.clave === "resumen-iva" && esFormal) return false;
+    if (i.clave === "retenciones-compras" && esFormal) return false;
     return true;
   }).map((i) => {
     if (esFormal && i.clave === "ventas") {
@@ -120,20 +122,52 @@ function modeloVentas(r, opts = {}) {
 
 const tasaTxt = (e8) => (e8 == null ? "Sin tasa" : (e8 / 1e8).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 4 }));
 const TIPO_COMPRA_TXT = { PRODUCTO: "Mercancía", GASTO: "Gasto / Servicio", MIXTA: "Mixta" };
+const TIPO_DOC_COMPRA_TXT = { FACTURA: "Factura", NOTA_CREDITO: "Nota de crédito", NOTA_DEBITO: "Nota de débito" };
+const TIPO_CREDITO_TXT = { TOTAL: "100% Deducible", PRORRATA: "Prorrata (Art. 34)", SIN_DERECHO: "Sin derecho" };
 function modeloCompras(r, opts = {}) {
   const esFormal = opts?.tipo_contribuyente === "FORMAL";
   const alic = r.alicuotas.map((a) => a.alicuota_cent);
-  const columnas = [izq("Fecha"), izq("RIF proveedor"), izq("Proveedor"), izq("N.º factura"), izq("N.º control"), izq("Tipo"), izq("Estado"), der("Tasa BCV"),
+  const hayImport = r.filas.some((f) => f.planilla_importacion || f.expediente_importacion);
+  const hayRetIva = r.filas.some((f) => f.iva_retenido_bs);
+  const hayRetIslr = r.filas.some((f) => f.islr_retenido_bs);
+  const hayNotas = r.filas.some((f) => f.tipo_documento && f.tipo_documento !== "FACTURA");
+  const columnas = [
+    izq("Fecha"), izq("RIF proveedor"), izq("Proveedor"),
+    ...(hayNotas ? [izq("Doc."), izq("Doc. afectado")] : []),
+    izq("N.º doc."), izq("N.º control"),
+    ...(hayImport ? [izq("Planilla DUA")] : []),
+    izq("Tipo"),
+    ...(!esFormal ? [izq("Crédito fiscal")] : []),
+    izq("Estado"), der("Tasa BCV"),
     ...alic.flatMap((a) => (a === 0
       ? [der("Exentas (Bs)"), der("Exoneradas (Bs)"), der("No Sujetas (Bs)")]
       : [der(`Base ${alicuota(a)} (Bs)`), der(`IVA ${alicuota(a)} (Bs)`)])),
-    der("Total (Bs)"), der("Total (USD)")];
-  const vacias = () => [...alic.flatMap((a) => (a === 0 ? ["", "", ""] : ["", ""])), ""];
+    ...(hayRetIva ? [izq("Comp. Ret. IVA"), der("IVA Retenido (Bs)")] : []),
+    ...(hayRetIslr ? [izq("Comp. Ret. ISLR"), der("ISLR Retenido (Bs)")] : []),
+    der("Total (Bs)"), der("Total (USD)"),
+  ];
+  const vacias = () => [
+    ...alic.flatMap((a) => (a === 0 ? ["", "", ""] : ["", ""])),
+    ...(hayRetIva ? ["", ""] : []),
+    ...(hayRetIslr ? ["", ""] : []),
+    "",
+  ];
   const filas = r.filas.map((f) => {
     const anulada = f.estado === "ANULADA", tipoTxt = TIPO_COMPRA_TXT[f.tipo_compra] || "Mercancía";
-    const base = [fecha(f.fecha), f.proveedor_rif, f.proveedor_nombre, f.factura_numero, f.control_numero || "", tipoTxt, anulada ? "ANULADA" : "Registrada", anulada ? "" : tasaTxt(f.tasa_e8)];
+    const docTxt = TIPO_DOC_COMPRA_TXT[f.tipo_documento || "FACTURA"] || "Factura";
+    const credTxt = TIPO_CREDITO_TXT[f.tipo_credito_fiscal || "TOTAL"] || "100% Deducible";
+    const base = [
+      fecha(f.fecha), f.proveedor_rif, f.proveedor_nombre,
+      ...(hayNotas ? [docTxt, f.factura_afectada_numero || ""] : []),
+      f.factura_numero, f.control_numero || "",
+      ...(hayImport ? [f.planilla_importacion || ""] : []),
+      tipoTxt,
+      ...(!esFormal ? [credTxt] : []),
+      anulada ? "ANULADA" : "Registrada",
+      anulada ? "" : tasaTxt(f.tasa_e8),
+    ];
     if (anulada) return [...base, ...vacias(), ""];
-    if (f.tasa_e8 == null) return [...base, ...vacias(), num(f.total_usd)]; // compra anterior a la tasa: sin Bs, solo USD
+    if (f.tasa_e8 == null) return [...base, ...vacias(), num(f.total_usd)];
     const celdas = alic.flatMap((a) => {
       const i = f.impuestos.find((x) => x.alicuota_cent === a);
       if (a === 0) {
@@ -144,26 +178,67 @@ function modeloCompras(r, opts = {}) {
       }
       return [num(i?.base_bs ?? 0), num(i?.iva_bs ?? 0)];
     });
-    return [...base, ...celdas, num(f.total_bs), num(f.total_usd)];
+    return [
+      ...base,
+      ...celdas,
+      ...(hayRetIva ? [f.comprobante_retencion_iva || "", num(f.iva_retenido_bs ?? 0)] : []),
+      ...(hayRetIslr ? [f.comprobante_retencion_islr || "", num(f.islr_retenido_bs ?? 0)] : []),
+      num(f.total_bs),
+      num(f.total_usd),
+    ];
   });
-  const totales = [["TOTAL", "", "", "", "", "", `${r.n_vigentes} registrada(s)`, "", ...alic.flatMap((a) => {
-    const t = r.alicuotas.find((x) => x.alicuota_cent === a);
-    if (a === 0) {
-      const exo = t?.exonerada_bs ?? r.compras_exoneradas_bs ?? 0;
-      const ns = t?.no_sujeta_bs ?? r.compras_no_sujetas_bs ?? 0;
-      const ex = t?.exenta_bs ?? r.compras_exentas_bs ?? ((t?.base_bs ?? 0) - exo - ns);
-      return [num(ex), num(exo), num(ns)];
-    }
-    return [num(t.base_bs), num(t.iva_bs)];
-  }), num(r.total_bs), num(r.total_usd)]];
-  return { clave: "compras", titulo: esFormal ? "Relación de compras (Contribuyente Formal)" : "Libro de compras (Art. 70 RLIVA)", periodo: periodo(r),
-    resumen: [["Compras registradas", String(r.n_vigentes)], ["Anuladas (no suman)", String(r.n_anuladas)], ...(!esFormal ? [["IVA crédito fiscal (Bs)", num(r.iva_bs)]] : [["IVA soportado como costo (Bs)", num(r.iva_bs)]]), ["Total en Bs", num(r.total_bs)],
-      ...(r.n_sin_tasa ? [["Sin tasa (no suman en Bs)", String(r.n_sin_tasa)]] : [])],
-    notas: [esFormal
-      ? "Relación de compras para Contribuyente Formal del IVA (Art. 8 Ley de IVA y SNAT/2011/0071). El IVA pagado en compras forma parte del costo o gasto deducible de ISLR y no genera crédito fiscal."
-      : "Conforme al Art. 70 del Reglamento de la Ley de IVA. Incluye compras de mercancía, gastos operativos y servicios con operaciones al 0% separadas en Exentas, Exoneradas y No Sujetas, en Bolívares a la tasa BCV de cada factura.",
-      ...(r.n_sin_tasa ? [`${r.n_sin_tasa} compra(s) previas no registran tasa BCV.`] : [])],
-    secciones: [{ titulo: "Compras", columnas, filas, totales }] };
+  const totPrefijo = [
+    "TOTAL", "", "",
+    ...(hayNotas ? ["", ""] : []),
+    "", "",
+    ...(hayImport ? [""] : []),
+    "",
+    ...(!esFormal ? [""] : []),
+    `${r.n_vigentes} reg.${r.n_notas_credito ? ` (${r.n_notas_credito} NC)` : ""}${r.n_notas_debito ? ` (${r.n_notas_debito} ND)` : ""}`,
+    "",
+  ];
+  const totales = [[
+    ...totPrefijo,
+    ...alic.flatMap((a) => {
+      const t = r.alicuotas.find((x) => x.alicuota_cent === a);
+      if (a === 0) {
+        const exo = t?.exonerada_bs ?? r.compras_exoneradas_bs ?? 0;
+        const ns = t?.no_sujeta_bs ?? r.compras_no_sujetas_bs ?? 0;
+        const ex = t?.exenta_bs ?? r.compras_exentas_bs ?? ((t?.base_bs ?? 0) - exo - ns);
+        return [num(ex), num(exo), num(ns)];
+      }
+      return [num(t.base_bs), num(t.iva_bs)];
+    }),
+    ...(hayRetIva ? ["", num(r.iva_retenido_practicado_bs ?? 0)] : []),
+    ...(hayRetIslr ? ["", num(r.islr_retenido_practicado_bs ?? 0)] : []),
+    num(r.total_bs),
+    num(r.total_usd),
+  ]];
+  return {
+    clave: "compras",
+    titulo: esFormal ? "Relación de compras (Contribuyente Formal)" : "Libro de compras (Art. 70 RLIVA)",
+    periodo: periodo(r),
+    resumen: [
+      ["Documentos vigentes", String(r.n_vigentes)],
+      ...(r.n_notas_credito ? [["NC proveedores (restan)", String(r.n_notas_credito)]] : []),
+      ...(r.n_notas_debito ? [["ND proveedores (suman)", String(r.n_notas_debito)]] : []),
+      ["Anuladas (no suman)", String(r.n_anuladas)],
+      ...(!esFormal ? [["IVA en compras (Bs)", num(r.iva_bs)]] : [["IVA soportado como costo (Bs)", num(r.iva_bs)]]),
+      ...(!esFormal && r.iva_credito_prorrata_bs ? [["IVA sujeto a prorrata (Bs)", num(r.iva_credito_prorrata_bs)]] : []),
+      ...(!esFormal && r.iva_sin_derecho_bs ? [["IVA sin derecho (Bs)", num(r.iva_sin_derecho_bs)]] : []),
+      ...(r.iva_retenido_practicado_bs ? [["IVA retenido a prov. (Bs)", num(r.iva_retenido_practicado_bs)]] : []),
+      ...(r.islr_retenido_practicado_bs ? [["ISLR retenido a prov. (Bs)", num(r.islr_retenido_practicado_bs)]] : []),
+      ["Total neto en Bs", num(r.total_bs)],
+      ...(r.n_sin_tasa ? [["Sin tasa (no suman en Bs)", String(r.n_sin_tasa)]] : []),
+    ],
+    notas: [
+      esFormal
+        ? "Relación de compras para Contribuyente Formal del IVA (Art. 8 Ley de IVA y SNAT/2011/0071). El IVA pagado en compras forma parte del costo o gasto deducible de ISLR y no genera crédito fiscal."
+        : "Conforme al Art. 70 del Reglamento de la Ley de IVA. Incluye facturas, Notas de Crédito y Notas de Débito de proveedores, clasificación de crédito fiscal (100%, Prorrata Art. 34 LIVA o Sin derecho), importaciones (DUA) y retenciones practicadas en Bolívares a tasa BCV.",
+      ...(r.n_sin_tasa ? [`${r.n_sin_tasa} compra(s) previas no registran tasa BCV.`] : []),
+    ],
+    secciones: [{ titulo: "Compras, Notas de Crédito/Débito y Retenciones Practicadas", columnas, filas, totales }],
+  };
 }
 
 const mesTxt = (m) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
@@ -171,6 +246,7 @@ const resultadoIva = (d) => (d > 0 ? "A pagar" : d < 0 ? "Crédito a favor" : "-
 function modeloResumenIva(r) {
   const cuotaDe = (x) => x.cuota_tributaria_bs ?? (x.diferencia_bs - (x.retenciones_bs ?? 0));
   const sinIvaVentas = (x) => x.ventas_sin_iva_bs ?? ((x.ventas_exentas_bs ?? 0) + (x.ventas_exoneradas_bs ?? 0) + (x.ventas_no_sujetas_bs ?? 0));
+  const hayProrrataONoDed = r.filas.some((x) => (x.credito_comun_bs ?? 0) !== 0 || (x.iva_no_deducible_total_bs ?? 0) !== 0);
   const fila = (mes, x) => [
     mes,
     num(x.ventas_gravadas_bs),
@@ -182,6 +258,7 @@ function modeloResumenIva(r) {
     num(x.compras_exentas_bs),
     num(x.compras_exoneradas_bs ?? 0),
     num(x.compras_no_sujetas_bs ?? 0),
+    ...(hayProrrataONoDed ? [mes === "TOTAL" ? "" : `${((x.prorrata_pct_cent ?? 10000) / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 })}%`, num(x.iva_no_deducible_total_bs ?? 0)] : []),
     num(x.credito_bs),
     num(x.diferencia_bs),
     num(x.retenciones_bs ?? 0),
@@ -193,18 +270,27 @@ function modeloResumenIva(r) {
   return { clave: "resumen-iva", titulo: "Resumen mensual de IVA y Alcaldía", periodo: periodo(r),
     resumen: [
       ["Débito fiscal (ventas)", num(t.debito_bs)],
-      ["Crédito fiscal (compras)", num(t.credito_bs)],
-      ...(t.retenciones_bs ? [["Retenciones de IVA (Bs)", num(t.retenciones_bs)]] : []),
+      ["Crédito fiscal deducible", num(t.credito_bs)],
+      ...(t.iva_no_deducible_total_bs ? [["IVA no deducible / costo", num(t.iva_no_deducible_total_bs)]] : []),
+      ...(t.retenciones_bs ? [["Retenciones IVA recibidas (Bs)", num(t.retenciones_bs)]] : []),
       [cuotaTotal < 0 ? "Excedente / Crédito a favor" : "Cuota neta a pagar SENIAT", num(Math.abs(cuotaTotal))],
+      ...(t.iva_retenido_practicado_bs ? [["Retenciones IVA a enterar (SPE)", num(t.iva_retenido_practicado_bs)]] : []),
       ["Ingresos Brutos Alcaldía (Bs)", num(t.ingresos_brutos_bs ?? (t.ventas_gravadas_bs + sinIvaVentas(t)))],
     ],
     notas: [
-      "1. Declaración de IVA (Forma 000030 SENIAT): Débito fiscal menos Crédito fiscal menos Retenciones de IVA soportadas en el período. Discrimina operaciones Exentas, Exoneradas y No Sujetas (Arts. 70 y 72 RLIVA).",
+      "1. Declaración de IVA (Forma 000030 SENIAT): Débito fiscal menos Crédito fiscal deducible (Art. 34 LIVA: crédito 100% + porción prorrateada de compras comunes; excluye compras sin derecho) menos Retenciones de IVA soportadas en el período.",
       "2. Declaración Municipal de Actividades Económicas (Alcaldía): Ingresos Brutos = Ventas gravadas (base imponible sin IVA) + Ventas sin IVA (exentas, exoneradas y no sujetas), netas de Notas de Crédito (excluye IVA e IGTF).",
+      ...(t.iva_retenido_practicado_bs ? [`3. Como Agente de Retención (SPE), enterar Bs. ${num(t.iva_retenido_practicado_bs)} de Retenciones de IVA practicadas a proveedores mediante archivo TXT en el Portal SENIAT.`] : []),
       ...(t.compras_sin_tasa ? [`${t.compras_sin_tasa} compra(s) sin tasa BCV no están incluidas en el crédito fiscal.`] : []),
     ],
     secciones: [
-      { titulo: "Declaración de IVA por mes (SENIAT Forma 000030)", columnas: [izq("Mes"), der("Vtas. grav. (base)"), der("Vtas. exentas"), der("Vtas. exoner."), der("Vtas. no suj."), der("Débito fiscal"), der("Comp. grav. (base)"), der("Comp. exentas"), der("Comp. exoner."), der("Comp. no suj."), der("Crédito fiscal"), der("Cuota previa"), der("Retenc. IVA"), der("Cuota neta"), izq("Resultado")],
+      { titulo: "Declaración de IVA por mes (SENIAT Forma 000030)",
+        columnas: [
+          izq("Mes"), der("Vtas. grav. (base)"), der("Vtas. exentas"), der("Vtas. exoner."), der("Vtas. no suj."), der("Débito fiscal"),
+          der("Comp. grav. (base)"), der("Comp. exentas"), der("Comp. exoner."), der("Comp. no suj."),
+          ...(hayProrrataONoDed ? [der("Prorrata %"), der("IVA no ded.")] : []),
+          der("Crédito deducible"), der("Cuota previa"), der("Retenc. IVA"), der("Cuota neta"), izq("Resultado"),
+        ],
         filas: r.filas.map((x) => fila(mesTxt(x.mes), x)), totales: r.filas.length ? [fila("TOTAL", t)] : [] },
       { titulo: "Ingresos Brutos Municipales (Alcaldía / Actividades Económicas)", columnas: [izq("Mes"), der("Ventas gravadas sin IVA (Bs)"), der("Ventas sin IVA (Bs)"), der("Ingresos Brutos Netos (Bs)"), der("Ingresos Brutos Ref. (USD)")],
         filas: r.filas.map((x) => filaMuni(mesTxt(x.mes), x)), totales: r.filas.length ? [filaMuni("TOTAL", t)] : [] },
@@ -431,12 +517,74 @@ function modeloInventario(r) {
         filas: r.movimientos.map((m) => [fecha(m.fecha), m.producto, MOV[m.tipo] || m.tipo, MOTIVO[m.motivo] || "", cantidadTexto(m.cantidad_milli), num(m.valor_usd)]), totales: [] }] };
 }
 
+function modeloRetencionesCompras(r) {
+  const filas = (r.filas || []).map((f) => {
+    const anulada = f.estado === "ANULADA";
+    return [
+      fecha(f.fecha_retencion),
+      f.tipo_impuesto,
+      f.numero_comprobante || "",
+      f.proveedor_rif || "",
+      f.proveedor_nombre || "",
+      f.factura_numero || "",
+      f.control_numero || "",
+      f.tipo_impuesto === "ISLR" ? `${f.concepto_codigo || "001"}` : "IVA",
+      anulada ? "ANULADA" : "Vigente",
+      anulada ? "" : `${(Number(f.porcentaje_cent || 0) / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 })}%`,
+      anulada ? "" : num(f.base_imponible_bs ?? 0),
+      anulada ? "" : (f.tipo_impuesto === "IVA" ? num(f.iva_compra_bs ?? 0) : num(f.sustraendo_bs ?? 0)),
+      anulada ? "" : num(f.monto_retenido_bs ?? 0),
+    ];
+  });
+  const totales = filas.length
+    ? [["TOTAL", "", `${r.n_vigentes ?? 0} comp.`, "", "", "", "", "", "", "", "", "", num(r.total_retenido_bs ?? 0)]]
+    : [];
+  return {
+    clave: "retenciones-compras",
+    titulo: "Retenciones Practicadas a Proveedores (IVA / ISLR)",
+    periodo: periodo(r),
+    resumen: [
+      ["Comprobantes vigentes", String(r.n_vigentes ?? 0)],
+      ...(r.n_iva ? [["Retenciones IVA (SPE)", `${r.n_iva} · Bs. ${num(r.total_iva_retenido_bs ?? 0)}`]] : []),
+      ...(r.n_islr ? [["Retenciones ISLR (1.808)", `${r.n_islr} · Bs. ${num(r.total_islr_retenido_bs ?? 0)}`]] : []),
+      ...(r.n_anuladas ? [["Anuladas (no suman)", String(r.n_anuladas)]] : []),
+      ["Total retenido (Bs)", num(r.total_retenido_bs ?? 0)],
+    ],
+    notas: [
+      "Relación oficial de comprobantes de retención practicados a proveedores como Agente de Retención: IVA (Providencia SENIAT SNAT/2025/000054, enteramiento quincenal vía TXT) e ISLR (Decreto 1.808, declaración mensual vía XML). Usa los botones de descarga abajo para generar el archivo TXT IVA o XML ISLR oficial del Portal SENIAT.",
+    ],
+    secciones: [
+      {
+        titulo: "Comprobantes de Retención Emitidos en Compras",
+        columnas: [
+          izq("Fecha"),
+          izq("Impuesto"),
+          izq("N.º Comprobante"),
+          izq("RIF Proveedor"),
+          izq("Proveedor"),
+          izq("N.º Factura"),
+          izq("N.º Control"),
+          izq("Cód."),
+          izq("Estado"),
+          der("% Ret."),
+          der("Base Imp. (Bs)"),
+          der("IVA / Sustr. (Bs)"),
+          der("Retenido (Bs)"),
+        ],
+        filas,
+        totales,
+      },
+    ],
+  };
+}
+
 export const construirModelo = (clave, datos, opts = {}) => ({
   "cierre-caja": modeloCierreCaja,
   ventas: modeloVentas,
   compras: modeloCompras,
   "resumen-iva": modeloResumenIva,
   islr: modeloIslr,
+  "retenciones-compras": modeloRetencionesCompras,
   igtf: modeloIgtf,
   ganancias: modeloGanancias,
   "por-cobrar": modeloPorCobrar,

@@ -35,6 +35,7 @@ export const TABLAS_INQUILINO = [
   "correo_envios",
   "imprenta_envios",
   "imprenta_plan_recargas",
+  "retenciones_compras",
 ] as const;
 
 export const TRIGGERS_CONOCIDOS_INQUILINO = [
@@ -58,6 +59,8 @@ export const TRIGGERS_CONOCIDOS_INQUILINO = [
   "compra_inmutable",
   "compra_impuestos_no_cambiar",
   "compra_impuestos_no_borrar",
+  "retencion_compra_no_borrar",
+  "retencion_compra_inmutable",
 ] as const;
 
 export const OBJETOS_ESQUEMA_INQUILINO = [
@@ -74,6 +77,7 @@ export const OBJETOS_ESQUEMA_INQUILINO = [
   "idx_pago_numero",
   "idx_pago_documento",
   "idx_compra_factura",
+  "idx_compras_afectada",
   "idx_mov_producto",
   "idx_mov_documento",
   "idx_renglones_doc",
@@ -86,6 +90,10 @@ export const OBJETOS_ESQUEMA_INQUILINO = [
   "idx_correo_envios_msgid",
   "idx_imprenta_envios_estado",
   "idx_imprenta_recargas_fecha",
+  "idx_doc_borrador_notas",
+  "idx_ret_compras_compra",
+  "idx_ret_compras_comprobante",
+  "idx_ret_compras_fecha",
 ] as const;
 
 const REGEX_OBJETOS = new RegExp(`\\b(${[...OBJETOS_ESQUEMA_INQUILINO].sort((a, b) => b.length - a.length).join("|")})\\b`, "g");
@@ -416,6 +424,9 @@ export async function asegurarTablasMultiTenant(rawDb: D1Database, env: Record<s
         pagado_en TEXT DEFAULT NULL,
         UNIQUE(inquilino_codigo, periodo_ym)
       )`),
+      rawDb.prepare(
+        `CREATE INDEX IF NOT EXISTS idx_mt_cobros_saas_inq_periodo ON _mt_cobros_saas (inquilino_codigo, periodo_ym DESC, id DESC)`
+      ),
       rawDb.prepare(`CREATE TABLE IF NOT EXISTS _mt_demo_estado (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         activo INTEGER NOT NULL DEFAULT 0,
@@ -591,7 +602,7 @@ export async function eliminarInquilinoDefinitivo(
   const dbInq = obtenerDbInquilino({ ...envObj, DB: rawDb }, codigo);
   const ordenTablas = [
     "imprenta_envios", "imprenta_plan_recargas", "correo_envios",
-    "pagos", "movimientos_stock", "compra_impuestos", "compras", "compras_vieja",
+    "pagos", "movimientos_stock", "retenciones_compras", "compra_impuestos", "compras", "compras_vieja",
     "documento_impuestos", "documento_renglones", "documentos", "catalogo", "clientes", "proveedores",
     "medio_historial", "metodos_cobro", "integraciones", "parametros_fiscales", "contadores", "ajustes",
     "verificaciones", "auditoria", "intentos_login", "sesiones", "usuarios", "emisor_logos", "perfil_emisor", "_migraciones",

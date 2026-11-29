@@ -6,6 +6,12 @@ import { PAGADO, auditar, falla, fechaCaracas, leerJson, modoActual, requiereSes
 import { enviarCierreMensualInquilino } from "../tasa-bcv";
 import { leerTipoContribuyente } from "../regimen";
 import { veCostos } from "../permisos";
+import {
+  aplicarProrrataCreditoBs,
+  calcularProrrataIva,
+  generarTxtRetencionIvaSeniat,
+  generarXmlRetencionIslrSeniat,
+} from "../reglas-fiscales";
 import { clasificarRenglonesCompra } from "./compras";
 
 const informes = new Hono<Env>();
@@ -31,8 +37,10 @@ informes.get("/ventas", async (c) => {
   const [docs, imp, rets] = await Promise.all([
     db.prepare(`SELECT d.id, d.es_nota_credito, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.factura_afectada_id,
           (SELECT fa.numero FROM documentos fa WHERE fa.id = d.factura_afectada_id) AS factura_afectada_numero,
+          (SELECT fa.tasa_e8 FROM documentos fa WHERE fa.id = d.factura_afectada_id) AS factura_afectada_tasa_e8,
           d.numero, d.control_interno, d.control_fiscal, d.medio, d.fecha_emision,
-          d.cliente_rif, d.cliente_nombre, d.estado, d.tasa_e8, d.aplica_igtf, d.igtf_base_usd, d.igtf_base_bs, d.igtf_usd, d.igtf_bs, d.total_usd, d.total_bs
+          d.cliente_rif, d.cliente_nombre, d.estado, d.tasa_e8, d.parametros_json,
+          d.aplica_igtf, d.igtf_base_usd, d.igtf_base_bs, d.igtf_usd, d.igtf_bs, d.total_usd, d.total_bs
         FROM documentos d WHERE d.tipo = 'FACTURA' AND d.modo = ? AND d.estado IN ('EMITIDO', 'ANULADO') AND d.fecha_emision BETWEEN ? AND ? ORDER BY d.fecha_emision, d.id`)
       .bind(modo, r.desde, r.hasta).all<Fila>(),
     db.prepare(`SELECT i.documento_id, i.alicuota_cent, i.base_bs, i.iva_bs, COALESCE(i.exonerada_bs, 0) AS exonerada_bs, COALESCE(i.no_sujeta_bs, 0) AS no_sujeta_bs FROM documento_impuestos i JOIN documentos d ON d.id = i.documento_id
@@ -81,8 +89,16 @@ informes.get("/ventas", async (c) => {
       };
     });
     const imp0 = imps.find((x) => x.alicuota_cent === 0);
+    let usarTasaFactura = false;
+    if (d.parametros_json) {
+      try {
+        usarTasaFactura = Boolean(JSON.parse(String(d.parametros_json)).usar_tasa_factura);
+      } catch {}
+    }
+    const { parametros_json: _pj, ...dLimpio } = d;
     return {
-      ...d,
+      ...dLimpio,
+      usar_tasa_factura: d.es_nota_credito ? usarTasaFactura : false,
       comprobante_retencion: d.estado === "EMITIDO" ? (rt?.comprobante_retencion ?? "") : "",
       iva_retenido_bs: d.estado === "EMITIDO" ? (rt?.iva_retenido_bs ?? 0) : 0,
       exenta_bs: imp0?.exenta_bs ?? 0,
@@ -130,19 +146,40 @@ informes.get("/ventas", async (c) => {
   });
 });
 
-// ---------------------------------------------------------------- libro de compras
+// ---------------------------------------------------------------- libro de compras (4.4 + 4.3 completo: NC/ND, crédito fiscal, DUA y retenciones practicadas)
 informes.get("/compras", async (c) => {
   const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
   const modo = await modoActual(c.env.DB), db = c.env.DB;
-  const [docs, imp] = await Promise.all([
-    db.prepare(`SELECT id, fecha, proveedor_rif, proveedor_nombre, factura_numero, control_numero, estado, tasa_e8, subtotal_usd, iva_usd, total_usd, subtotal_bs, iva_bs, total_bs, renglones_json
-        FROM compras WHERE modo = ? AND fecha BETWEEN ? AND ? ORDER BY fecha, id`).bind(modo, r.desde, r.hasta).all<Fila>(),
+  const [docs, imp, rets] = await Promise.all([
+    db.prepare(`SELECT c.id, c.fecha, c.proveedor_rif, c.proveedor_nombre, c.factura_numero, c.control_numero, c.estado, c.tasa_e8,
+        COALESCE(c.tipo_documento, 'FACTURA') AS tipo_documento, c.compra_afectada_id,
+        (SELECT ca.factura_numero FROM compras ca WHERE ca.id = c.compra_afectada_id) AS compra_afectada_factura,
+        COALESCE(c.tipo_credito_fiscal, 'TOTAL') AS tipo_credito_fiscal, c.planilla_importacion, c.expediente_importacion,
+        c.subtotal_usd, c.iva_usd, c.total_usd, c.subtotal_bs, c.iva_bs, c.total_bs, c.renglones_json
+        FROM compras c WHERE c.modo = ? AND c.fecha BETWEEN ? AND ? ORDER BY c.fecha, c.id`).bind(modo, r.desde, r.hasta).all<Fila>(),
     db.prepare(`SELECT i.compra_id, i.alicuota_cent, i.base_bs, i.iva_bs, COALESCE(i.exonerada_bs, 0) AS exonerada_bs, COALESCE(i.no_sujeta_bs, 0) AS no_sujeta_bs FROM compra_impuestos i JOIN compras c ON c.id = i.compra_id
         WHERE c.modo = ? AND c.fecha BETWEEN ? AND ?`).bind(modo, r.desde, r.hasta).all<Fila>(),
+    db.prepare(`SELECT compra_id, tipo_impuesto, numero_comprobante, monto_retenido_bs, porcentaje_cent, fecha_retencion
+        FROM retenciones_compras WHERE modo = ? AND estado = 'VIGENTE' AND compra_id IN (SELECT id FROM compras WHERE modo = ? AND fecha BETWEEN ? AND ?)`)
+      .bind(modo, modo, r.desde, r.hasta).all<Fila>().catch(() => ({ results: [] as Fila[] })),
   ]);
   const porCompra = new Map<number, Fila[]>();
   for (const i of imp.results) porCompra.set(i.compra_id, [...(porCompra.get(i.compra_id) ?? []), i]);
+  const retPorCompra = new Map<number, { ivaComp: string; ivaBs: number; islrComp: string; islrBs: number }>();
+  for (const rt of rets.results) {
+    const prev = retPorCompra.get(rt.compra_id) ?? { ivaComp: "", ivaBs: 0, islrComp: "", islrBs: 0 };
+    if (rt.tipo_impuesto === "IVA") {
+      prev.ivaComp = [prev.ivaComp, rt.numero_comprobante].filter(Boolean).join(" / ");
+      prev.ivaBs += Number(rt.monto_retenido_bs ?? 0) || 0;
+    } else if (rt.tipo_impuesto === "ISLR") {
+      prev.islrComp = [prev.islrComp, rt.numero_comprobante].filter(Boolean).join(" / ");
+      prev.islrBs += Number(rt.monto_retenido_bs ?? 0) || 0;
+    }
+    retPorCompra.set(rt.compra_id, prev);
+  }
   const filas: Fila[] = docs.results.map(({ renglones_json, ...d }) => {
+    const signo = d.tipo_documento === "NOTA_CREDITO" ? -1 : 1;
+    const rt = retPorCompra.get(d.id);
     const imps = (porCompra.get(d.id) ?? []).map((i) => {
       const esCero = Number(i.alicuota_cent) === 0;
       const exonerada = esCero ? (Number(i.exonerada_bs ?? 0) || 0) : 0;
@@ -150,15 +187,29 @@ informes.get("/compras", async (c) => {
       const exenta = esCero ? Math.max(0, (Number(i.base_bs ?? 0) || 0) - exonerada - noSujeta) : 0;
       return {
         alicuota_cent: i.alicuota_cent,
-        base_bs: i.base_bs,
-        iva_bs: i.iva_bs,
-        ...(esCero ? { exenta_bs: exenta, exonerada_bs: exonerada, no_sujeta_bs: noSujeta } : {}),
+        base_bs: (Number(i.base_bs ?? 0) || 0) * signo,
+        iva_bs: (Number(i.iva_bs ?? 0) || 0) * signo,
+        ...(esCero ? { exenta_bs: exenta * signo, exonerada_bs: exonerada * signo, no_sujeta_bs: noSujeta * signo } : {}),
       };
     });
     const imp0 = imps.find((x) => x.alicuota_cent === 0);
+    const ivaBsSigned = d.iva_bs == null ? null : (Number(d.iva_bs) || 0) * signo;
     return {
       ...d,
       tipo_compra: clasificarRenglonesCompra(renglones_json),
+      subtotal_usd: (Number(d.subtotal_usd ?? 0) || 0) * signo,
+      iva_usd: (Number(d.iva_usd ?? 0) || 0) * signo,
+      total_usd: (Number(d.total_usd ?? 0) || 0) * signo,
+      subtotal_bs: d.subtotal_bs == null ? null : (Number(d.subtotal_bs) || 0) * signo,
+      iva_bs: ivaBsSigned,
+      total_bs: d.total_bs == null ? null : (Number(d.total_bs) || 0) * signo,
+      iva_sin_derecho_bs: d.tipo_credito_fiscal === "SIN_DERECHO" ? (ivaBsSigned ?? 0) : 0,
+      iva_credito_prorrata_bs: d.tipo_credito_fiscal === "PRORRATA" ? (ivaBsSigned ?? 0) : 0,
+      iva_credito_total_bs: d.tipo_credito_fiscal === "TOTAL" ? (ivaBsSigned ?? 0) : 0,
+      comprobante_retencion_iva: d.estado === "REGISTRADA" ? (rt?.ivaComp ?? "") : "",
+      iva_retenido_bs: d.estado === "REGISTRADA" ? (rt?.ivaBs ?? 0) : 0,
+      comprobante_retencion_islr: d.estado === "REGISTRADA" ? (rt?.islrComp ?? "") : "",
+      islr_retenido_bs: d.estado === "REGISTRADA" ? (rt?.islrBs ?? 0) : 0,
       exenta_bs: imp0?.exenta_bs ?? 0,
       exonerada_bs: imp0?.exonerada_bs ?? 0,
       no_sujeta_bs: imp0?.no_sujeta_bs ?? 0,
@@ -179,21 +230,34 @@ informes.get("/compras", async (c) => {
     porAlicuota.set(i.alicuota_cent, t);
   }
   const alicuotas = [...porAlicuota].sort((a, b) => a[0] - b[0]).map(([alicuota_cent, t]) => ({ alicuota_cent, ...t }));
-  return c.json({ ok: true, modo, desde: r.desde, hasta: r.hasta, filas, alicuotas, n_vigentes: vigentes.length, n_anuladas: filas.length - vigentes.length,
+  return c.json({
+    ok: true, modo, desde: r.desde, hasta: r.hasta, filas, alicuotas,
+    n_vigentes: vigentes.length,
+    n_facturas: vigentes.filter((f) => f.tipo_documento === "FACTURA").length,
+    n_notas_credito: vigentes.filter((f) => f.tipo_documento === "NOTA_CREDITO").length,
+    n_notas_debito: vigentes.filter((f) => f.tipo_documento === "NOTA_DEBITO").length,
+    n_anuladas: filas.length - vigentes.length,
     n_sin_tasa: vigentes.filter((f) => f.tasa_e8 == null).length,
     compras_exentas_bs: suma(vigentes, "exenta_bs"),
     compras_exoneradas_bs: suma(vigentes, "exonerada_bs"),
     compras_no_sujetas_bs: suma(vigentes, "no_sujeta_bs"),
+    iva_credito_total_bs: suma(vigentes, "iva_credito_total_bs"),
+    iva_credito_prorrata_bs: suma(vigentes, "iva_credito_prorrata_bs"),
+    iva_sin_derecho_bs: suma(vigentes, "iva_sin_derecho_bs"),
+    iva_retenido_practicado_bs: suma(vigentes, "iva_retenido_bs"),
+    islr_retenido_practicado_bs: suma(vigentes, "islr_retenido_bs"),
     subtotal_bs: suma(vigentes, "subtotal_bs"), iva_bs: suma(vigentes, "iva_bs"), total_bs: suma(vigentes, "total_bs"),
-    subtotal_usd: suma(vigentes, "subtotal_usd"), iva_usd: suma(vigentes, "iva_usd"), total_usd: suma(vigentes, "total_usd") });
+    subtotal_usd: suma(vigentes, "subtotal_usd"), iva_usd: suma(vigentes, "iva_usd"), total_usd: suma(vigentes, "total_usd"),
+  });
 });
 
-// ---------------------------------------------------------------- resumen mensual de IVA + Ingresos Brutos Municipales (Alcaldía)
+// ---------------------------------------------------------------- resumen mensual de IVA + Prorrata (Art. 34 LIVA) + Ingresos Brutos Municipales (Alcaldía)
 informes.get("/resumen-iva", async (c) => {
   const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
   const modo = await modoActual(c.env.DB), db = c.env.DB;
   const signo = `(CASE WHEN d.es_nota_credito = 1 THEN -1 ELSE 1 END)`;
-  const [ventas, compras, sinTasa, retenciones] = await Promise.all([
+  const signoCompra = `(CASE WHEN COALESCE(c.tipo_documento, 'FACTURA') = 'NOTA_CREDITO' THEN -1 ELSE 1 END)`;
+  const [ventas, compras, sinTasa, retenciones, retPracticadas] = await Promise.all([
     db.prepare(`SELECT substr(d.fecha_emision, 1, 7) AS mes,
         SUM(CASE WHEN i.alicuota_cent > 0 THEN i.base_bs * ${signo} ELSE 0 END) AS gravadas_bs,
         SUM(CASE WHEN i.alicuota_cent = 0 THEN (i.base_bs - COALESCE(i.exonerada_bs, 0) - COALESCE(i.no_sujeta_bs, 0)) * ${signo} ELSE 0 END) AS exentas_bs,
@@ -206,11 +270,15 @@ informes.get("/resumen-iva", async (c) => {
         SUM(i.iva_bs * ${signo}) AS iva_bs
         FROM documento_impuestos i JOIN documentos d ON d.id = i.documento_id
         WHERE d.tipo = 'FACTURA' AND d.estado = 'EMITIDO' AND d.modo = ? AND d.fecha_emision BETWEEN ? AND ? GROUP BY mes`).bind(modo, r.desde, r.hasta).all<Fila>(),
-    db.prepare(`SELECT substr(c.fecha, 1, 7) AS mes, SUM(CASE WHEN i.alicuota_cent > 0 THEN i.base_bs ELSE 0 END) AS gravadas_bs,
-        SUM(CASE WHEN i.alicuota_cent = 0 THEN (i.base_bs - COALESCE(i.exonerada_bs, 0) - COALESCE(i.no_sujeta_bs, 0)) ELSE 0 END) AS exentas_bs,
-        SUM(CASE WHEN i.alicuota_cent = 0 THEN COALESCE(i.exonerada_bs, 0) ELSE 0 END) AS exoneradas_bs,
-        SUM(CASE WHEN i.alicuota_cent = 0 THEN COALESCE(i.no_sujeta_bs, 0) ELSE 0 END) AS no_sujetas_bs,
-        SUM(i.iva_bs) AS iva_bs
+    db.prepare(`SELECT substr(c.fecha, 1, 7) AS mes,
+        SUM(CASE WHEN i.alicuota_cent > 0 THEN i.base_bs * ${signoCompra} ELSE 0 END) AS gravadas_bs,
+        SUM(CASE WHEN i.alicuota_cent = 0 THEN (i.base_bs - COALESCE(i.exonerada_bs, 0) - COALESCE(i.no_sujeta_bs, 0)) * ${signoCompra} ELSE 0 END) AS exentas_bs,
+        SUM(CASE WHEN i.alicuota_cent = 0 THEN COALESCE(i.exonerada_bs, 0) * ${signoCompra} ELSE 0 END) AS exoneradas_bs,
+        SUM(CASE WHEN i.alicuota_cent = 0 THEN COALESCE(i.no_sujeta_bs, 0) * ${signoCompra} ELSE 0 END) AS no_sujetas_bs,
+        SUM(CASE WHEN COALESCE(c.tipo_credito_fiscal, 'TOTAL') = 'TOTAL' THEN i.iva_bs * ${signoCompra} ELSE 0 END) AS credito_directo_bs,
+        SUM(CASE WHEN COALESCE(c.tipo_credito_fiscal, 'TOTAL') = 'PRORRATA' THEN i.iva_bs * ${signoCompra} ELSE 0 END) AS credito_comun_bs,
+        SUM(CASE WHEN COALESCE(c.tipo_credito_fiscal, 'TOTAL') = 'SIN_DERECHO' THEN i.iva_bs * ${signoCompra} ELSE 0 END) AS iva_sin_derecho_bs,
+        SUM(i.iva_bs * ${signoCompra}) AS iva_bruto_bs
         FROM compra_impuestos i JOIN compras c ON c.id = i.compra_id
         WHERE c.estado = 'REGISTRADA' AND c.modo = ? AND c.fecha BETWEEN ? AND ? GROUP BY mes`).bind(modo, r.desde, r.hasta).all<Fila>(),
     db.prepare(`SELECT substr(fecha, 1, 7) AS mes, COUNT(*) AS n FROM compras WHERE estado = 'REGISTRADA' AND tasa_e8 IS NULL AND modo = ? AND fecha BETWEEN ? AND ? GROUP BY mes`)
@@ -220,12 +288,19 @@ informes.get("/resumen-iva", async (c) => {
         FROM pagos p JOIN documentos d ON d.id = p.documento_id
         WHERE p.estado = 'VIGENTE' AND p.es_retencion_iva = 1 AND d.tipo = 'FACTURA' AND d.modo = ? AND p.fecha_pago BETWEEN ? AND ? GROUP BY mes`)
       .bind(modo, r.desde, r.hasta).all<Fila>(),
+    db.prepare(`SELECT substr(fecha_retencion, 1, 7) AS mes,
+        COALESCE(SUM(CASE WHEN tipo_impuesto = 'IVA' THEN monto_retenido_bs ELSE 0 END), 0) AS iva_practicado_bs,
+        COALESCE(SUM(CASE WHEN tipo_impuesto = 'ISLR' THEN monto_retenido_bs ELSE 0 END), 0) AS islr_practicado_bs
+        FROM retenciones_compras WHERE estado = 'VIGENTE' AND modo = ? AND fecha_retencion BETWEEN ? AND ? GROUP BY mes`)
+      .bind(modo, r.desde, r.hasta).all<Fila>().catch(() => ({ results: [] as Fila[] })),
   ]);
   const V = new Map(ventas.results.map((x) => [x.mes, x])), C = new Map(compras.results.map((x) => [x.mes, x]));
   const S = new Map(sinTasa.results.map((x) => [x.mes, x.n])), R = new Map(retenciones.results.map((x) => [x.mes, x.retenido_bs]));
-  const meses = [...new Set([...V.keys(), ...C.keys(), ...S.keys(), ...R.keys()])].sort();
+  const RP = new Map(retPracticadas.results.map((x) => [x.mes, x]));
+  const meses = [...new Set([...V.keys(), ...C.keys(), ...S.keys(), ...R.keys(), ...RP.keys()])].sort();
   const filas = meses.map((mes) => {
-    const v = V.get(mes) ?? {}, k = C.get(mes) ?? {}, debito_bs = v.iva_bs ?? 0, credito_bs = k.iva_bs ?? 0, retenciones_bs = R.get(mes) ?? 0;
+    const v = V.get(mes) ?? {}, k = C.get(mes) ?? {}, rp = RP.get(mes) ?? {};
+    const debito_bs = v.iva_bs ?? 0, retenciones_bs = R.get(mes) ?? 0;
     const ventas_gravadas_bs = v.gravadas_bs ?? 0;
     const ventas_exentas_bs = v.exentas_bs ?? 0;
     const ventas_exoneradas_bs = v.exoneradas_bs ?? 0;
@@ -241,12 +316,31 @@ informes.get("/resumen-iva", async (c) => {
     const compras_exoneradas_bs = k.exoneradas_bs ?? 0;
     const compras_no_sujetas_bs = k.no_sujetas_bs ?? 0;
     const compras_sin_iva_bs = compras_exentas_bs + compras_exoneradas_bs + compras_no_sujetas_bs;
+
+    // Cálculo Art. 34 LIVA: crédito total (100%) + crédito común (prorrateado) + IVA sin derecho (0% deducible)
+    const credito_directo_bs = k.credito_directo_bs ?? 0;
+    const credito_comun_bs = k.credito_comun_bs ?? 0;
+    const iva_sin_derecho_bs = k.iva_sin_derecho_bs ?? 0;
+    const prorrata = calcularProrrataIva(ventas_gravadas_bs, ventas_sin_iva_bs);
+    const pror = aplicarProrrataCreditoBs(credito_comun_bs, prorrata.factor_e6);
+    const credito_bs = credito_directo_bs + pror.deducible_bs;
+    const iva_no_deducible_total_bs = iva_sin_derecho_bs + pror.no_deducible_bs;
+
     const diferencia_bs = debito_bs - credito_bs;
     const cuota_tributaria_bs = diferencia_bs - retenciones_bs;
     return {
       mes, ventas_gravadas_bs, ventas_exentas_bs, ventas_exoneradas_bs, ventas_no_sujetas_bs, ventas_sin_iva_bs, debito_bs,
       compras_gravadas_bs, compras_exentas_bs, compras_exoneradas_bs, compras_no_sujetas_bs, compras_sin_iva_bs,
+      credito_directo_bs, credito_comun_bs,
+      prorrata_aplica: prorrata.aplica && credito_comun_bs !== 0,
+      prorrata_pct_cent: prorrata.porcentaje_cent,
+      credito_prorrata_deducible_bs: pror.deducible_bs,
+      credito_prorrata_no_deducible_bs: pror.no_deducible_bs,
+      iva_sin_derecho_bs,
+      iva_no_deducible_total_bs,
       credito_bs, diferencia_bs, retenciones_bs, cuota_tributaria_bs,
+      iva_retenido_practicado_bs: rp.iva_practicado_bs ?? 0,
+      islr_retenido_practicado_bs: rp.islr_practicado_bs ?? 0,
       ingresos_brutos_bs: ventas_gravadas_bs + ventas_sin_iva_bs,
       ingresos_brutos_usd: ventas_gravadas_usd + ventas_sin_iva_usd,
       ventas_gravadas_usd, ventas_exentas_usd, ventas_exoneradas_usd, ventas_no_sujetas_usd, ventas_sin_iva_usd,
@@ -269,8 +363,16 @@ informes.get("/resumen-iva", async (c) => {
       compras_exoneradas_bs: t("compras_exoneradas_bs"),
       compras_no_sujetas_bs: t("compras_no_sujetas_bs"),
       compras_sin_iva_bs: t("compras_sin_iva_bs"),
+      credito_directo_bs: t("credito_directo_bs"),
+      credito_comun_bs: t("credito_comun_bs"),
+      credito_prorrata_deducible_bs: t("credito_prorrata_deducible_bs"),
+      credito_prorrata_no_deducible_bs: t("credito_prorrata_no_deducible_bs"),
+      iva_sin_derecho_bs: t("iva_sin_derecho_bs"),
+      iva_no_deducible_total_bs: t("iva_no_deducible_total_bs"),
       credito_bs: t("credito_bs"),
       diferencia_bs: t("diferencia_bs"), retenciones_bs: t("retenciones_bs"), cuota_tributaria_bs: t("cuota_tributaria_bs"),
+      iva_retenido_practicado_bs: t("iva_retenido_practicado_bs"),
+      islr_retenido_practicado_bs: t("islr_retenido_practicado_bs"),
       ingresos_brutos_bs: t("ingresos_brutos_bs"), ingresos_brutos_usd: t("ingresos_brutos_usd"),
       ventas_gravadas_usd: t("ventas_gravadas_usd"),
       ventas_exentas_usd: t("ventas_exentas_usd"),
@@ -589,6 +691,145 @@ informes.get("/islr", async (c) => {
     retenido_usd: totalRetUsd,
     total_retenido_bs: totalRetBs,
     total_retenido_usd: totalRetUsd,
+  });
+});
+
+// ---------------------------------------------------------------- 4.3 Retenciones practicadas a proveedores (Agente de Retención IVA SPE / ISLR Decreto 1.808)
+informes.get("/retenciones-compras", async (c) => {
+  const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
+  const modo = await modoActual(c.env.DB), db = c.env.DB;
+  const tipo = texto(c.req.query("tipo"), 10).toUpperCase();
+  const condTipo = tipo === "IVA" || tipo === "ISLR" ? ` AND rc.tipo_impuesto = ?` : "";
+  const binds: (string | number)[] = [modo, r.desde, r.hasta];
+  if (condTipo) binds.push(tipo);
+
+  const { results } = await db
+    .prepare(
+      `SELECT rc.id, rc.compra_id, rc.tipo_impuesto, rc.periodo_ym, rc.correlativo, rc.numero_comprobante, rc.fecha_retencion,
+              rc.proveedor_rif, rc.proveedor_nombre, rc.factura_numero, rc.control_numero, rc.compra_tipo_documento,
+              rc.base_imponible_bs, rc.iva_compra_bs, rc.porcentaje_cent, rc.sustraendo_bs, rc.monto_retenido_bs,
+              rc.concepto_codigo, rc.concepto_descripcion, rc.estado, rc.motivo_anulacion,
+              co.fecha AS fecha_documento, co.total_bs AS total_compra_bs, co.expediente_importacion,
+              (SELECT ca.factura_numero FROM compras ca WHERE ca.id = co.compra_afectada_id) AS documento_afectado
+       FROM retenciones_compras rc JOIN compras co ON co.id = rc.compra_id
+       WHERE rc.modo = ? AND rc.fecha_retencion BETWEEN ? AND ?${condTipo}
+       ORDER BY rc.fecha_retencion ASC, rc.id ASC`
+    )
+    .bind(...binds)
+    .all<Fila>();
+
+  const vigentes = results.filter((x) => x.estado === "VIGENTE");
+  const vigIva = vigentes.filter((x) => x.tipo_impuesto === "IVA");
+  const vigIslr = vigentes.filter((x) => x.tipo_impuesto === "ISLR");
+  const tipo_contribuyente = await leerTipoContribuyente(db);
+  return c.json({
+    ok: true,
+    modo,
+    tipo_contribuyente,
+    desde: r.desde,
+    hasta: r.hasta,
+    filas: results,
+    n_vigentes: vigentes.length,
+    n_iva: vigIva.length,
+    n_islr: vigIslr.length,
+    n_anuladas: results.length - vigentes.length,
+    total_iva_retenido_bs: suma(vigIva, "monto_retenido_bs"),
+    total_islr_retenido_bs: suma(vigIslr, "monto_retenido_bs"),
+    total_retenido_bs: suma(vigentes, "monto_retenido_bs"),
+  });
+});
+
+// Exportación TXT oficial SENIAT (Providencia SNAT/2025/000054) para enteramiento quincenal de Retenciones de IVA practicadas
+informes.get("/retenciones-compras/txt-iva", async (c) => {
+  const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
+  const modo = await modoActual(c.env.DB), db = c.env.DB;
+  const [perfil, rets] = await Promise.all([
+    db.prepare(`SELECT rif FROM perfil_emisor WHERE id = 1`).first<{ rif: string }>(),
+    db
+      .prepare(
+        `SELECT rc.compra_id, rc.numero_comprobante, rc.proveedor_rif, rc.factura_numero, rc.control_numero,
+                rc.compra_tipo_documento, rc.base_imponible_bs, rc.monto_retenido_bs, rc.periodo_ym,
+                co.fecha AS fecha_documento, co.total_bs AS total_compra_bs, co.expediente_importacion,
+                (SELECT ca.factura_numero FROM compras ca WHERE ca.id = co.compra_afectada_id) AS documento_afectado,
+                (SELECT COALESCE(SUM(ci.base_bs), 0) FROM compra_impuestos ci WHERE ci.compra_id = co.id AND ci.alicuota_cent = 0) AS monto_exento_bs,
+                (SELECT COALESCE(MAX(ci.alicuota_cent), 1600) FROM compra_impuestos ci WHERE ci.compra_id = co.id AND ci.alicuota_cent > 0) AS alicuota_cent
+         FROM retenciones_compras rc JOIN compras co ON co.id = rc.compra_id
+         WHERE rc.modo = ? AND rc.tipo_impuesto = 'IVA' AND rc.estado = 'VIGENTE' AND rc.fecha_retencion BETWEEN ? AND ?
+         ORDER BY rc.numero_comprobante ASC, rc.id ASC`
+      )
+      .bind(modo, r.desde, r.hasta)
+      .all<Fila>(),
+  ]);
+  const periodoYm = r.desde.slice(0, 7);
+  const txt = generarTxtRetencionIvaSeniat(
+    String(perfil?.rif ?? ""),
+    periodoYm,
+    rets.results.map((x) => ({
+      fecha_documento: String(x.fecha_documento ?? ""),
+      tipo_documento: String(x.compra_tipo_documento ?? "FACTURA"),
+      proveedor_rif: String(x.proveedor_rif ?? ""),
+      factura_numero: String(x.factura_numero ?? ""),
+      control_numero: x.control_numero ?? null,
+      total_compra_bs: Number(x.total_compra_bs ?? 0) || 0,
+      base_imponible_bs: Number(x.base_imponible_bs ?? 0) || 0,
+      monto_retenido_bs: Number(x.monto_retenido_bs ?? 0) || 0,
+      documento_afectado: x.documento_afectado ?? null,
+      numero_comprobante: String(x.numero_comprobante ?? ""),
+      monto_exento_bs: Number(x.monto_exento_bs ?? 0) || 0,
+      alicuota_cent: Number(x.alicuota_cent ?? 1600) || 1600,
+      expediente_importacion: x.expediente_importacion ?? null,
+    }))
+  );
+  const nombre = `Retenciones-IVA-SENIAT-${r.desde}_${r.hasta}${modo === "PRACTICA" ? "-PRACTICA" : ""}.txt`;
+  return new Response(txt, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${nombre}"`,
+      "Cache-Control": "no-store",
+    },
+  });
+});
+
+// Exportación XML oficial SENIAT (Decreto 1.808) para declaración mensual de Retenciones de ISLR practicadas
+informes.get("/retenciones-compras/xml-islr", async (c) => {
+  const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
+  const modo = await modoActual(c.env.DB), db = c.env.DB;
+  const [perfil, rets] = await Promise.all([
+    db.prepare(`SELECT rif FROM perfil_emisor WHERE id = 1`).first<{ rif: string }>(),
+    db
+      .prepare(
+        `SELECT rc.proveedor_rif, rc.factura_numero, rc.control_numero, rc.fecha_retencion,
+                rc.concepto_codigo, rc.base_imponible_bs, rc.porcentaje_cent
+         FROM retenciones_compras rc
+         WHERE rc.modo = ? AND rc.tipo_impuesto = 'ISLR' AND rc.estado = 'VIGENTE' AND rc.fecha_retencion BETWEEN ? AND ?
+         ORDER BY rc.numero_comprobante ASC, rc.id ASC`
+      )
+      .bind(modo, r.desde, r.hasta)
+      .all<Fila>(),
+  ]);
+  const periodoYm = r.desde.slice(0, 7);
+  const xml = generarXmlRetencionIslrSeniat(
+    String(perfil?.rif ?? ""),
+    periodoYm,
+    rets.results.map((x) => ({
+      proveedor_rif: String(x.proveedor_rif ?? ""),
+      factura_numero: String(x.factura_numero ?? ""),
+      control_numero: x.control_numero ?? null,
+      fecha_operacion: String(x.fecha_retencion ?? ""),
+      concepto_codigo: String(x.concepto_codigo ?? "001"),
+      base_imponible_bs: Number(x.base_imponible_bs ?? 0) || 0,
+      porcentaje_cent: Number(x.porcentaje_cent ?? 0) || 0,
+    }))
+  );
+  const nombre = `Retenciones-ISLR-SENIAT-${r.desde}_${r.hasta}${modo === "PRACTICA" ? "-PRACTICA" : ""}.xml`;
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${nombre}"`,
+      "Cache-Control": "no-store",
+    },
   });
 });
 

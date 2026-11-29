@@ -196,7 +196,9 @@ export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
         OR new.proveedor_nombre IS NOT old.proveedor_nombre OR new.factura_numero IS NOT old.factura_numero OR new.control_numero IS NOT old.control_numero
         OR new.fecha IS NOT old.fecha OR new.subtotal_usd IS NOT old.subtotal_usd OR new.iva_usd IS NOT old.iva_usd OR new.total_usd IS NOT old.total_usd
         OR new.tasa_e8 IS NOT old.tasa_e8 OR new.subtotal_bs IS NOT old.subtotal_bs OR new.iva_bs IS NOT old.iva_bs OR new.total_bs IS NOT old.total_bs
-        OR new.nota IS NOT old.nota OR new.renglones_json IS NOT old.renglones_json OR new.registrado_en IS NOT old.registrado_en OR new.registrado_por IS NOT old.registrado_por)
+        OR new.nota IS NOT old.nota OR new.renglones_json IS NOT old.renglones_json OR new.registrado_en IS NOT old.registrado_en OR new.registrado_por IS NOT old.registrado_por
+        OR new.tipo_documento IS NOT old.tipo_documento OR new.compra_afectada_id IS NOT old.compra_afectada_id
+        OR new.tipo_credito_fiscal IS NOT old.tipo_credito_fiscal OR new.planilla_importacion IS NOT old.planilla_importacion OR new.expediente_importacion IS NOT old.expediente_importacion)
       BEGIN SELECT RAISE(ABORT, 'Compra registrada: solo se puede anular.'); END`,
   },
   {
@@ -210,6 +212,29 @@ export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
     sql: `CREATE TRIGGER IF NOT EXISTS compra_impuestos_no_borrar BEFORE DELETE ON compra_impuestos
       WHEN (SELECT modo FROM compras WHERE id = old.compra_id) = 'REAL'
       BEGIN SELECT RAISE(ABORT, 'Compra registrada: sus impuestos no se pueden borrar.'); END`,
+  },
+  {
+    nombre: "retencion_compra_no_borrar",
+    sql: `CREATE TRIGGER IF NOT EXISTS retencion_compra_no_borrar BEFORE DELETE ON retenciones_compras
+      WHEN old.modo = 'REAL'
+      BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: no se puede borrar, solo anular.'); END`,
+  },
+  {
+    nombre: "retencion_compra_inmutable",
+    sql: `CREATE TRIGGER IF NOT EXISTS retencion_compra_inmutable BEFORE UPDATE ON retenciones_compras
+      WHEN old.modo = 'REAL' AND (
+        old.estado = 'ANULADA'
+        OR new.estado NOT IN ('VIGENTE', 'ANULADA')
+        OR new.modo IS NOT old.modo OR new.compra_id IS NOT old.compra_id OR new.tipo_impuesto IS NOT old.tipo_impuesto
+        OR new.periodo_ym IS NOT old.periodo_ym OR new.correlativo IS NOT old.correlativo OR new.numero_comprobante IS NOT old.numero_comprobante
+        OR new.fecha_retencion IS NOT old.fecha_retencion OR new.proveedor_rif IS NOT old.proveedor_rif OR new.proveedor_nombre IS NOT old.proveedor_nombre
+        OR new.factura_numero IS NOT old.factura_numero OR new.control_numero IS NOT old.control_numero
+        OR new.compra_tipo_documento IS NOT old.compra_tipo_documento OR new.base_imponible_bs IS NOT old.base_imponible_bs
+        OR new.iva_compra_bs IS NOT old.iva_compra_bs OR new.porcentaje_cent IS NOT old.porcentaje_cent
+        OR new.sustraendo_bs IS NOT old.sustraendo_bs OR new.monto_retenido_bs IS NOT old.monto_retenido_bs
+        OR new.concepto_codigo IS NOT old.concepto_codigo OR new.concepto_descripcion IS NOT old.concepto_descripcion
+        OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por)
+      BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: solo se puede anular.'); END`,
   },
 ];
 
@@ -624,6 +649,7 @@ const TABLAS_EXPORTAR = [
   "ajustes", "auditoria", "catalogo", "clientes", "compra_impuestos", "compras",
   "contadores", "documento_impuestos", "documento_renglones", "documentos", "emisor_logos",
   "medio_historial", "metodos_cobro", "movimientos_stock", "pagos", "perfil_emisor", "proveedores",
+  "retenciones_compras",
 ];
 
 const huellaHex = async (t: string) =>
@@ -662,6 +688,8 @@ export async function generarRespaldoNegocio(db: D1Database, opts?: { anio?: num
         return db.prepare(`SELECT * FROM compras WHERE substr(COALESCE(fecha, creado_en), 1, 4) = ?`).bind(anioStr);
       case "compra_impuestos":
         return db.prepare(`SELECT * FROM compra_impuestos WHERE compra_id IN (SELECT id FROM compras WHERE substr(COALESCE(fecha, creado_en), 1, 4) = ?)`).bind(anioStr);
+      case "retenciones_compras":
+        return db.prepare(`SELECT * FROM retenciones_compras WHERE substr(COALESCE(fecha_retencion, creado_en), 1, 4) = ?`).bind(anioStr);
       case "movimientos_stock":
         return db.prepare(`SELECT * FROM movimientos_stock WHERE substr(COALESCE(fecha, creado_en), 1, 4) = ?`).bind(anioStr);
       case "auditoria":
@@ -874,7 +902,7 @@ export function crearHasherSha256Streaming(): HasherSha256Streaming {
 const TABLAS_CON_ID = new Set([
   "auditoria", "catalogo", "clientes", "compra_impuestos", "compras",
   "documento_impuestos", "documento_renglones", "documentos",
-  "medio_historial", "movimientos_stock", "pagos", "perfil_emisor", "proveedores", "usuarios",
+  "medio_historial", "movimientos_stock", "pagos", "perfil_emisor", "proveedores", "retenciones_compras", "usuarios",
 ]);
 const PAGE_SIZE_RESPALDO = 2000;
 

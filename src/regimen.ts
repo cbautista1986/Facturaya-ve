@@ -14,6 +14,8 @@ export interface ReglasRegimen {
   cobraIgtf: boolean;
   recibeRetencionIva: boolean;
   recibeRetencionIslr: boolean;
+  practicaRetencionIva: boolean;
+  practicaRetencionIslr: boolean;
   muestraResumenIva: boolean;
   leyendaPdf: string;
 }
@@ -29,6 +31,8 @@ const INFO_REGIMEN: Record<TipoContribuyente, ReglasRegimen> = {
     cobraIgtf: false,
     recibeRetencionIva: false,
     recibeRetencionIslr: true,
+    practicaRetencionIva: false,
+    practicaRetencionIslr: false,
     muestraResumenIva: false,
     leyendaPdf: "CONTRIBUYENTE FORMAL · SIN DERECHO A CREDITO FISCAL",
   },
@@ -42,6 +46,8 @@ const INFO_REGIMEN: Record<TipoContribuyente, ReglasRegimen> = {
     cobraIgtf: false,
     recibeRetencionIva: true,
     recibeRetencionIslr: true,
+    practicaRetencionIva: false,
+    practicaRetencionIslr: true,
     muestraResumenIva: true,
     leyendaPdf: "",
   },
@@ -50,11 +56,13 @@ const INFO_REGIMEN: Record<TipoContribuyente, ReglasRegimen> = {
     etiqueta: "Contribuyente Especial / SPE (SENIAT)",
     etiquetaCorta: "Especial (SPE)",
     icono: "🏢",
-    descripcion: "Sujeto Pasivo Especial notificado formalmente por el SENIAT (SNAT/2026/00099). Cobra IVA y percibe IGTF (3%) por pagos en divisas o criptoactivos.",
+    descripcion: "Sujeto Pasivo Especial notificado formalmente por el SENIAT (SNAT/2026/00099). Cobra IVA, percibe IGTF (3%) y actúa como Agente de Retención de IVA e ISLR en compras.",
     cobraIva: true,
     cobraIgtf: true,
     recibeRetencionIva: true,
     recibeRetencionIslr: true,
+    practicaRetencionIva: true,
+    practicaRetencionIslr: true,
     muestraResumenIva: true,
     leyendaPdf: "",
   },

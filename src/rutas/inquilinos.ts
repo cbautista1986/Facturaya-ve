@@ -28,8 +28,10 @@ import {
   eliminarBaseD1EnCloudflare,
   guardarConfigCloudflare,
   leerConfigCloudflare,
+  listarSnapshotsBindingsCloudflare,
   obtenerUuidBdPrincipal,
   relanzarBuildCloudflare,
+  revertirBindingsD1Cloudflare,
   rollbackWorkerCloudflare,
   sincronizarBindingsD1Cloudflare,
 } from "../cloudflare-api";
@@ -179,6 +181,7 @@ inquilinos.get("/", async (c) => {
   const tasaE8Prin = aTasaE8(String(perfilPrin?.tasa_bcv ?? ""));
   const alicuotaPrin = reglasRegimen(perfilPrin?.tipo_contribuyente, perfilPrin?.igtf_activo).cobraIva ? 1600 : 0;
 
+  // v5.7 (3.2): consulta particionada por inquilino apoyada en idx_mt_cobros_saas_inq_periodo (sin tope global LIMIT 1200)
   const { results: todosCobros } = await rawDb
     .prepare(
       `SELECT * FROM (
@@ -188,12 +191,7 @@ inquilinos.get("/", async (c) => {
        ORDER BY periodo_ym DESC, id DESC`
     )
     .all<FilaCobroSaas>()
-    .catch(async () =>
-      rawDb
-        .prepare(`SELECT * FROM _mt_cobros_saas ORDER BY periodo_ym DESC, id DESC LIMIT 1200`)
-        .all<FilaCobroSaas>()
-        .catch(() => ({ results: [] as FilaCobroSaas[] }))
-    );
+    .catch(() => ({ results: [] as FilaCobroSaas[] }));
   const cobrosPorInq = new Map<string, FilaCobroSaas[]>();
   for (const cb of todosCobros || []) {
     const arr = cobrosPorInq.get(cb.inquilino_codigo) || [];
@@ -244,6 +242,78 @@ inquilinos.get("/", async (c) => {
     periodo_actual: periodoActual,
     tasa_bcv_principal: Number(perfilPrin?.tasa_bcv || 0),
     medio_principal: perfilPrin?.medio_facturacion === "IMPRENTA_DIGITAL" ? "IMPRENTA_DIGITAL" : "APP_SENIAT",
+  });
+});
+
+// Historial global paginado y filtrable de cobros SaaS (v5.7 · 3.2: sin tope arbitrario de 1200 filas)
+inquilinos.get("/cobros", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  await asegurarTablasMultiTenant(rawDb);
+  const filtroInq = texto(c.req.query("inquilino"), 20);
+  const filtroPeriodo = texto(c.req.query("periodo"), 7);
+  const filtroDesde = texto(c.req.query("desde"), 7);
+  const filtroHasta = texto(c.req.query("hasta"), 7);
+  const filtroEstado = texto(c.req.query("estado"), 20).toUpperCase();
+  const paginaRaw = Math.trunc(Number(c.req.query("pagina") || 1));
+  const limiteRaw = Math.trunc(Number(c.req.query("limite") || 50));
+  const pagina = Number.isFinite(paginaRaw) && paginaRaw >= 1 ? paginaRaw : 1;
+  const limite = Number.isFinite(limiteRaw) ? Math.min(200, Math.max(1, limiteRaw)) : 50;
+  const offset = (pagina - 1) * limite;
+
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (filtroInq) {
+    where.push(`inquilino_codigo = ?`);
+    params.push(filtroInq);
+  }
+  if (filtroPeriodo) {
+    if (!/^\d{4}-\d{2}$/.test(filtroPeriodo)) return falla(c, 400, "El período debe tener formato AAAA-MM.");
+    where.push(`periodo_ym = ?`);
+    params.push(filtroPeriodo);
+  }
+  if (filtroDesde) {
+    if (!/^\d{4}-\d{2}$/.test(filtroDesde)) return falla(c, 400, "El parámetro «desde» debe tener formato AAAA-MM.");
+    where.push(`periodo_ym >= ?`);
+    params.push(filtroDesde);
+  }
+  if (filtroHasta) {
+    if (!/^\d{4}-\d{2}$/.test(filtroHasta)) return falla(c, 400, "El parámetro «hasta» debe tener formato AAAA-MM.");
+    where.push(`periodo_ym <= ?`);
+    params.push(filtroHasta);
+  }
+  if (filtroEstado) {
+    if (!["EMITIDO", "PAGADO", "ANULADO"].includes(filtroEstado)) return falla(c, 400, "Estado de cobro inválido.");
+    where.push(`estado = ?`);
+    params.push(filtroEstado);
+  }
+  const clausulaWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
+
+  const [conteo, paginaRows] = await Promise.all([
+    rawDb
+      .prepare(`SELECT COUNT(*) AS total FROM _mt_cobros_saas ${clausulaWhere}`)
+      .bind(...params)
+      .first<{ total: number }>(),
+    rawDb
+      .prepare(
+        `SELECT * FROM _mt_cobros_saas ${clausulaWhere}
+         ORDER BY periodo_ym DESC, id DESC
+         LIMIT ? OFFSET ?`
+      )
+      .bind(...params, limite, offset)
+      .all<FilaCobroSaas>(),
+  ]);
+
+  const total = Number(conteo?.total || 0);
+  const cobros = paginaRows.results || [];
+  const totalPaginas = Math.max(1, Math.ceil(total / limite));
+  return c.json({
+    ok: true,
+    cobros,
+    total,
+    pagina,
+    limite,
+    total_paginas: totalPaginas,
+    hay_mas: offset + cobros.length < total,
   });
 });
 
@@ -941,16 +1011,45 @@ inquilinos.post("/:codigo/cobrar", async (c) => {
   }
 });
 
-// Historial de cobros mensuales SaaS de una empresa
+// Historial de cobros mensuales SaaS de una empresa (con paginación y filtro por período opcional, v5.7 · 3.2)
 inquilinos.get("/:codigo/cobros", async (c) => {
   const rawDb = c.get("rawDb") || c.env.DB;
   await asegurarTablasMultiTenant(rawDb);
   const codigo = texto(c.req.param("codigo"), 20);
-  const { results } = await rawDb
-    .prepare(`SELECT * FROM _mt_cobros_saas WHERE inquilino_codigo = ? ORDER BY periodo_ym DESC, id DESC LIMIT 36`)
-    .bind(codigo)
-    .all<FilaCobroSaas>();
-  return c.json({ ok: true, cobros: results || [] });
+  const filtroPeriodo = texto(c.req.query("periodo"), 7);
+  const paginaRaw = Math.trunc(Number(c.req.query("pagina") || 1));
+  const limiteRaw = Math.trunc(Number(c.req.query("limite") || 36));
+  const pagina = Number.isFinite(paginaRaw) && paginaRaw >= 1 ? paginaRaw : 1;
+  const limite = Number.isFinite(limiteRaw) ? Math.min(200, Math.max(1, limiteRaw)) : 36;
+  const offset = (pagina - 1) * limite;
+
+  const where = [`inquilino_codigo = ?`];
+  const params: unknown[] = [codigo];
+  if (filtroPeriodo) {
+    if (!/^\d{4}-\d{2}$/.test(filtroPeriodo)) return falla(c, 400, "El período debe tener formato AAAA-MM.");
+    where.push(`periodo_ym = ?`);
+    params.push(filtroPeriodo);
+  }
+  const clausulaWhere = `WHERE ${where.join(" AND ")}`;
+
+  const [conteo, { results }] = await Promise.all([
+    rawDb.prepare(`SELECT COUNT(*) AS total FROM _mt_cobros_saas ${clausulaWhere}`).bind(...params).first<{ total: number }>(),
+    rawDb
+      .prepare(`SELECT * FROM _mt_cobros_saas ${clausulaWhere} ORDER BY periodo_ym DESC, id DESC LIMIT ? OFFSET ?`)
+      .bind(...params, limite, offset)
+      .all<FilaCobroSaas>(),
+  ]);
+  const total = Number(conteo?.total || 0);
+  const cobros = results || [];
+  return c.json({
+    ok: true,
+    cobros,
+    total,
+    pagina,
+    limite,
+    total_paginas: Math.max(1, Math.ceil(total / limite)),
+    hay_mas: offset + cobros.length < total,
+  });
 });
 
 // Registrar pago recibido (emite recibo atómico en tu negocio principal y marca el período PAGADO)
@@ -1304,6 +1403,65 @@ inquilinos.post("/cloudflare/sincronizar-bindings", async (c) => {
     detalle_json: JSON.stringify(res),
   });
   await auditar(c, c.get("usuario").id, "CLOUDFLARE_BINDINGS_SYNC", `${res.cambios} enlazado(s): ${res.enlazados.join(", ") || "sin cambios"}`);
+  const estado = await consultarEstadoCloudflare(rawDb, envObj);
+  if (!res.ok) return c.json({ ok: false, error: res.error, permiso_faltante: res.permiso_faltante, resultado: res, estado }, 400);
+  return c.json({ ok: true, resultado: res, estado });
+});
+
+inquilinos.get("/cloudflare/bindings-snapshots", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  await asegurarTablasMultiTenant(rawDb);
+  const lista = await listarSnapshotsBindingsCloudflare(rawDb);
+  return c.json({
+    ok: true,
+    snapshots: lista.map((s) => ({
+      id: s.id,
+      creado_en: s.creado_en,
+      worker_name: s.worker_name,
+      motivo: s.motivo,
+      cambios_previstos: s.cambios_previstos,
+      total_bindings: s.bindings.length,
+      d1_bindings: s.bindings
+        .filter((b) => String(b.type || "") === "d1")
+        .map((b) => String(b.name || "")),
+    })),
+  });
+});
+
+inquilinos.post("/cloudflare/bindings-revertir", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const envObj = c.env as unknown as Record<string, unknown>;
+  await asegurarTablasMultiTenant(rawDb);
+  const b = await leerJson(c);
+  const clave = String(b.clave ?? "");
+  if (!clave || !(await verificarClaveSuperAdmin(rawDb, clave, envObj))) {
+    return falla(c, 401, "Tu contraseña de Súper Administrador no es correcta.");
+  }
+  const snapshotId = texto(b.snapshot_id, 80) || undefined;
+  const t0 = Date.now();
+  const iniciadoEn = new Date().toISOString();
+  const res = await revertirBindingsD1Cloudflare(rawDb, envObj, snapshotId);
+  await guardarLogMantenimiento(rawDb, {
+    tipo: "BINDINGS_SYNC",
+    estado: res.ok ? "OK" : "ADVERTENCIA",
+    iniciado_en: iniciadoEn,
+    finalizado_en: new Date().toISOString(),
+    duracion_ms: Date.now() - t0,
+    empresas_revisadas: res.d1_bindings.length,
+    empresas_sanas: res.d1_bindings.length,
+    bindings_sanados: res.ok ? res.restaurados : 0,
+    respaldos_ok: 0,
+    sesiones_purgadas: 0,
+    alertas_count: res.ok ? 0 : 1,
+    resumen: res.ok ? (res.mensaje || "Bindings D1 revertidos.") : (res.error || "No se pudo revertir los bindings D1."),
+    detalle_json: JSON.stringify(res),
+  });
+  await auditar(
+    c,
+    c.get("usuario").id,
+    "CLOUDFLARE_BINDINGS_REVERTIR",
+    `${res.snapshot_id || "ultimo"} -> ${res.ok ? `OK (${res.d1_bindings.join(", ")})` : `ERROR: ${res.error}`}`
+  );
   const estado = await consultarEstadoCloudflare(rawDb, envObj);
   if (!res.ok) return c.json({ ok: false, error: res.error, permiso_faltante: res.permiso_faltante, resultado: res, estado }, 400);
   return c.json({ ok: true, resultado: res, estado });

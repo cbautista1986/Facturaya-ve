@@ -962,6 +962,104 @@ export const MIGRACIONES: Migracion[] = [
         BEGIN SELECT RAISE(ABORT, 'Documento emitido: no se puede modificar, solo anular.'); END`,
     ],
   },
+  // 0025: v5.7.0 — Índices de soporte para purga nocturna de borradores huérfanos NC/ND (3.1)
+  // y consulta filtrada/paginada del historial de cobros SaaS sin tope global (3.2).
+  // Append-only: no modifica tablas ni triggers fiscales existentes.
+  {
+    id: "0025_v5_7_indices_cobros_y_notas",
+    antes: async (db) => {
+      const existeCobros = await db
+        .prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_mt_cobros_saas'`)
+        .first()
+        .catch(() => null);
+      if (existeCobros) {
+        await db
+          .prepare(
+            `CREATE INDEX IF NOT EXISTS idx_mt_cobros_saas_inq_periodo ON _mt_cobros_saas (inquilino_codigo, periodo_ym DESC, id DESC)`
+          )
+          .run()
+          .catch(() => {});
+      }
+    },
+    sql: [
+      `CREATE INDEX IF NOT EXISTS idx_doc_borrador_notas ON documentos (estado, numero, es_nota_credito, creado_en)`,
+    ],
+  },
+  // 0026: v5.8.0 — Paquete Fiscal Avanzado:
+  // - 4.4 Libro de Compras completo: NC/ND de proveedores, clasificación de crédito fiscal (TOTAL / PRORRATA / SIN_DERECHO) e importaciones (DUA).
+  // - 4.3 Agente de Retención en Compras (IVA 75%/100% SPE e ISLR Decreto 1.808) con tabla `retenciones_compras` y triggers de inmutabilidad SENIAT.
+  {
+    id: "0026_v5_8_fiscal_avanzado",
+    sql: [
+      `ALTER TABLE compras ADD COLUMN tipo_documento TEXT NOT NULL DEFAULT 'FACTURA' CHECK (tipo_documento IN ('FACTURA','NOTA_CREDITO','NOTA_DEBITO'))`,
+      `ALTER TABLE compras ADD COLUMN compra_afectada_id INTEGER REFERENCES compras(id)`,
+      `ALTER TABLE compras ADD COLUMN tipo_credito_fiscal TEXT NOT NULL DEFAULT 'TOTAL' CHECK (tipo_credito_fiscal IN ('TOTAL','PRORRATA','SIN_DERECHO'))`,
+      `ALTER TABLE compras ADD COLUMN planilla_importacion TEXT`,
+      `ALTER TABLE compras ADD COLUMN expediente_importacion TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_compras_afectada ON compras (compra_afectada_id)`,
+      `DROP TRIGGER IF EXISTS compra_inmutable`,
+      `CREATE TRIGGER compra_inmutable BEFORE UPDATE ON compras
+        WHEN old.modo = 'REAL' AND (
+          old.estado = 'ANULADA'
+          OR new.estado NOT IN ('REGISTRADA', 'ANULADA')
+          OR new.modo IS NOT old.modo OR new.proveedor_id IS NOT old.proveedor_id OR new.proveedor_rif IS NOT old.proveedor_rif
+          OR new.proveedor_nombre IS NOT old.proveedor_nombre OR new.factura_numero IS NOT old.factura_numero OR new.control_numero IS NOT old.control_numero
+          OR new.fecha IS NOT old.fecha OR new.subtotal_usd IS NOT old.subtotal_usd OR new.iva_usd IS NOT old.iva_usd OR new.total_usd IS NOT old.total_usd
+          OR new.tasa_e8 IS NOT old.tasa_e8 OR new.subtotal_bs IS NOT old.subtotal_bs OR new.iva_bs IS NOT old.iva_bs OR new.total_bs IS NOT old.total_bs
+          OR new.nota IS NOT old.nota OR new.renglones_json IS NOT old.renglones_json OR new.registrado_en IS NOT old.registrado_en OR new.registrado_por IS NOT old.registrado_por
+          OR new.tipo_documento IS NOT old.tipo_documento OR new.compra_afectada_id IS NOT old.compra_afectada_id
+          OR new.tipo_credito_fiscal IS NOT old.tipo_credito_fiscal OR new.planilla_importacion IS NOT old.planilla_importacion OR new.expediente_importacion IS NOT old.expediente_importacion)
+        BEGIN SELECT RAISE(ABORT, 'Compra registrada: solo se puede anular.'); END`,
+      `CREATE TABLE IF NOT EXISTS retenciones_compras (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        modo TEXT NOT NULL CHECK (modo IN ('PRACTICA','REAL')),
+        compra_id INTEGER NOT NULL REFERENCES compras(id),
+        tipo_impuesto TEXT NOT NULL CHECK (tipo_impuesto IN ('IVA','ISLR')),
+        periodo_ym TEXT NOT NULL,
+        correlativo INTEGER NOT NULL,
+        numero_comprobante TEXT NOT NULL,
+        fecha_retencion TEXT NOT NULL,
+        proveedor_rif TEXT NOT NULL,
+        proveedor_nombre TEXT NOT NULL,
+        factura_numero TEXT NOT NULL,
+        control_numero TEXT,
+        compra_tipo_documento TEXT NOT NULL DEFAULT 'FACTURA',
+        base_imponible_bs INTEGER NOT NULL DEFAULT 0,
+        iva_compra_bs INTEGER NOT NULL DEFAULT 0,
+        porcentaje_cent INTEGER NOT NULL,
+        sustraendo_bs INTEGER NOT NULL DEFAULT 0,
+        monto_retenido_bs INTEGER NOT NULL,
+        concepto_codigo TEXT,
+        concepto_descripcion TEXT,
+        estado TEXT NOT NULL DEFAULT 'VIGENTE' CHECK (estado IN ('VIGENTE','ANULADA')),
+        creado_en TEXT NOT NULL DEFAULT (datetime('now')),
+        creado_por INTEGER REFERENCES usuarios(id),
+        anulado_en TEXT,
+        anulado_por INTEGER REFERENCES usuarios(id),
+        motivo_anulacion TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_ret_compras_compra ON retenciones_compras (compra_id)`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_ret_compras_comprobante ON retenciones_compras (modo, tipo_impuesto, numero_comprobante)`,
+      `CREATE INDEX IF NOT EXISTS idx_ret_compras_fecha ON retenciones_compras (modo, tipo_impuesto, fecha_retencion)`,
+      `CREATE TRIGGER IF NOT EXISTS retencion_compra_no_borrar BEFORE DELETE ON retenciones_compras
+        WHEN old.modo = 'REAL'
+        BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: no se puede borrar, solo anular.'); END`,
+      `CREATE TRIGGER IF NOT EXISTS retencion_compra_inmutable BEFORE UPDATE ON retenciones_compras
+        WHEN old.modo = 'REAL' AND (
+          old.estado = 'ANULADA'
+          OR new.estado NOT IN ('VIGENTE', 'ANULADA')
+          OR new.modo IS NOT old.modo OR new.compra_id IS NOT old.compra_id OR new.tipo_impuesto IS NOT old.tipo_impuesto
+          OR new.periodo_ym IS NOT old.periodo_ym OR new.correlativo IS NOT old.correlativo OR new.numero_comprobante IS NOT old.numero_comprobante
+          OR new.fecha_retencion IS NOT old.fecha_retencion OR new.proveedor_rif IS NOT old.proveedor_rif OR new.proveedor_nombre IS NOT old.proveedor_nombre
+          OR new.factura_numero IS NOT old.factura_numero OR new.control_numero IS NOT old.control_numero
+          OR new.compra_tipo_documento IS NOT old.compra_tipo_documento OR new.base_imponible_bs IS NOT old.base_imponible_bs
+          OR new.iva_compra_bs IS NOT old.iva_compra_bs OR new.porcentaje_cent IS NOT old.porcentaje_cent
+          OR new.sustraendo_bs IS NOT old.sustraendo_bs OR new.monto_retenido_bs IS NOT old.monto_retenido_bs
+          OR new.concepto_codigo IS NOT old.concepto_codigo OR new.concepto_descripcion IS NOT old.concepto_descripcion
+          OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por)
+        BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: solo se puede anular.'); END`,
+    ],
+  },
 ];
 
 export async function migrar(db: D1Database) {

@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, ERROR } from "./comun.js?v=20261128v562";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261128v562";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261128v562";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261128v562";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, ERROR } from "./comun.js?v=20261128v580";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261128v580";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261128v580";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261128v580";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -486,6 +486,7 @@ async function ver(estado, id) {
     ${esNc || esNd ? `<section class="tarjeta"><span class="etiqueta">${esNd ? "📈 FACTURA AFECTADA POR NOTA DE DÉBITO (SENIAT)" : "↩️ FACTURA AFECTADA (NORMATIVA SENIAT)"}</span>
       <div class="tot"><span>Factura original</span><b>${FA ? `<a href="#/factura/${FA.id}">Factura ${String(FA.numero).padStart(8, "0")}</a>` : esc(String(reglas.factura_afectada_numero ?? "").padStart(8, "0"))}</b></div>
       <div class="tot"><span>Fecha factura original</span><b>${fechaDoc(FA?.fecha_emision ?? reglas.factura_afectada_fecha)}</b></div>
+      ${esNc && reglas.usar_tasa_factura ? `<div class="tot"><span>Criterio tasa BCV</span><b>Tasa histórica de la factura original (Bs. ${bs((D.tasa_e8 ?? 0) / 1e8)})</b></div>` : ""}
       <div class="tot"><span>Motivo de ${esNd ? "la nota de débito" : "la devolución"}</span><b>${esc(D.motivo_nc || "")}</b></div></section>` : ""}
     <section class="tarjeta">
       <div class="tot"><span>Cliente</span><b>${cliente ? esc(cliente.nombre) : "(sin elegir)"}</b></div>
@@ -564,6 +565,12 @@ async function ver(estado, id) {
           </div>`;
         }).join("")}
       </div>
+      <label for="dev_usar_tasa_factura" style="margin-top:8px">💱 Tasa BCV para emitir la Nota de Crédito
+        <select id="dev_usar_tasa_factura">
+          <option value="0" selected>Tasa BCV del día de hoy (Bs. ${bs((tasaInfo(estado).e8 || D.tasa_e8) / 1e8)}) — estándar SENIAT</option>
+          <option value="1">Tasa histórica de la factura original (Bs. ${bs((D.tasa_e8 || 0) / 1e8)})</option>
+        </select>
+      </label>
       ${permitirIgtfNc ? `<label class="opcion"><input type="checkbox" id="dev_igtf" ${D.aplica_igtf ? "checked" : ""}> Incluir reverso de IGTF (3%) en la Nota de Crédito</label>
         <div id="caja-dev-igtf-base" ${D.aplica_igtf ? "" : "hidden"} style="margin-top:6px">
           ${campo("dev_igtf_base_usd", "💵 Base en divisas a reversar (USD) — vacío = proporcional automático", "", "text", 'inputmode="decimal" placeholder="Vacío = proporcional automático"')}
@@ -630,10 +637,12 @@ async function ver(estado, id) {
       return;
     }
     try {
+      const usarTasaOrig = $("#dev_usar_tasa_factura")?.value === "1";
+      const tasaEfectivaNc = usarTasaOrig ? D.tasa_e8 : tasaNc;
       const aplicaIgtfNc = Boolean($("#dev_igtf")?.checked);
       const opcNc = { aplica_igtf: aplicaIgtfNc };
       if (aplicaIgtfNc) {
-        const previo = calcular(seleccion, tasaNc, { aplica_igtf: false });
+        const previo = calcular(seleccion, tasaEfectivaNc, { aplica_igtf: false });
         const totConIvaNc = previo.subtotal_usd + previo.iva_usd;
         const totConIvaOrig = (D.subtotal_usd ?? 0) + (D.iva_usd ?? 0);
         const txtBase = String($("#dev_igtf_base_usd")?.value || "").trim();
@@ -658,10 +667,11 @@ async function ver(estado, id) {
           else opcNc.aplica_igtf = false;
         }
       }
-      const calc = calcular(seleccion, tasaNc, opcNc);
+      const calc = calcular(seleccion, tasaEfectivaNc, opcNc);
       const nuevoSaldo = Math.max((saldo_usd ?? 0) - calc.total_usd, 0);
       const esParcialNc = calc.igtf_usd > 0 && calc.igtf_base_usd < calc.subtotal_usd + calc.iva_usd;
       caja.innerHTML = `<span class="etiqueta">📋 RESUMEN DE LA NOTA DE CRÉDITO</span>
+        <div class="tot"><span>Tasa BCV aplicada</span><b>Bs. ${bs(tasaEfectivaNc / 1e8)}${usarTasaOrig ? " (histórica)" : " (hoy)"}</b></div>
         <div class="tot"><span>Subtotal a reversar</span><b>-${usd(calc.subtotal_usd)}${calc.subtotal_bs != null ? ` · -Bs. ${bs(calc.subtotal_bs / 100)}` : ""}</b></div>
         <div class="tot"><span>IVA a reversar</span><b>-${usd(calc.iva_usd)}${calc.iva_bs != null ? ` · -Bs. ${bs(calc.iva_bs / 100)}` : ""}</b></div>
         ${esParcialNc ? `<div class="tot"><span>Base IGTF a reversar</span><b>-${usd(calc.igtf_base_usd)}${calc.igtf_base_bs != null ? ` · -Bs. ${bs(calc.igtf_base_bs / 100)}` : ""}</b></div>` : ""}
@@ -798,6 +808,7 @@ async function ver(estado, id) {
   $("#dev-todo")?.addEventListener("click", () => { raiz.querySelectorAll("[data-dev-orden]").forEach((inp) => (inp.value = inp.dataset.max)); recalcularNc(); });
   $("#dev-cero")?.addEventListener("click", () => { raiz.querySelectorAll("[data-dev-orden]").forEach((inp) => (inp.value = "0")); recalcularNc(); });
   $("#devolver-lineas")?.addEventListener("input", recalcularNc);
+  $("#dev_usar_tasa_factura")?.addEventListener("change", recalcularNc);
   $("#dev_igtf")?.addEventListener("change", () => {
     const c = $("#caja-dev-igtf-base");
     if (c) c.hidden = !$("#dev_igtf").checked;
@@ -857,6 +868,7 @@ async function ver(estado, id) {
     const baseDevTxt = $("#dev_igtf")?.checked ? String($("#dev_igtf_base_usd")?.value || "").trim() : "";
     const r = await api(`documentos/${id}/devolver`, "POST", {
       motivo: v.motivo_nc,
+      usar_tasa_factura: $("#dev_usar_tasa_factura")?.value === "1",
       aplica_igtf: Boolean($("#dev_igtf")?.checked),
       ...(baseDevTxt ? { igtf_base_usd: baseDevTxt } : {}),
       lineas: ls,

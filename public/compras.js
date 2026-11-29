@@ -1,8 +1,9 @@
 // Módulo COMPRAS (pantallas): facturas de compra, proveedores y existencias de cada producto.
 // Las existencias y el costo promedio los calcula el servidor; aquí solo se muestran y se registran movimientos.
-import { $, raiz, esc, usd, bs, api, aviso, campo, enviar, navegacion, activar, telefono, ERROR } from "./comun.js?v=20261128v562";
-import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto } from "./dinero.js?v=20261128v562";
-import { fijarFiltro } from "./catalogo.js?v=20261128v562";
+import { $, raiz, esc, usd, bs, api, aviso, campo, enviar, navegacion, activar, telefono, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261128v580";
+import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto, redondear } from "./dinero.js?v=20261128v580";
+import { construirPdfComprobanteRetencion, nombreComprobanteRetencion } from "./pdf.js?v=20261128v580";
+import { fijarFiltro } from "./catalogo.js?v=20261128v580";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (Art. 17–19 LIVA)"],
@@ -29,6 +30,17 @@ const BADGE_TIPO_COMPRA = (t) =>
     : t === "MIXTA"
       ? `<span class="insignia azul">📦+💼 Mixta</span>`
       : "";
+const BADGE_TIPO_DOC = (td) =>
+  td === "NOTA_CREDITO"
+    ? `<span class="insignia ambar">↩️ NC Prov.</span>`
+    : td === "NOTA_DEBITO"
+      ? `<span class="insignia azul">📈 ND Prov.</span>`
+      : "";
+const TEXTO_TIPO_DOC = (td) => (td === "NOTA_CREDITO" ? "Nota de Crédito de proveedor" : td === "NOTA_DEBITO" ? "Nota de Débito de proveedor" : "Factura de compra");
+const TEXTO_CREDITO_FISCAL = (tc) =>
+  tc === "PRORRATA" ? "Uso común / Prorrata (Art. 34 LIVA)"
+    : tc === "SIN_DERECHO" ? "Sin derecho a crédito fiscal (Costo / Gasto)"
+      : "Crédito fiscal 100% deducible";
 const TEXTO_TIPO_COMPRA = (t) => (t === "GASTO" ? "Gasto / Servicio (sin inventario)" : t === "MIXTA" ? "Mixta (mercancía + gastos)" : "Mercancía (inventario)");
 const pestanas = () => `<div class="chips tres">${[["PRODUCTO", "📦 Productos"], ["SERVICIO", "🛠️ Servicios"], ["COMPRAS", "🧾 Compras"]]
   .map(([v, t]) => `<button class="chip ${v === "COMPRAS" ? "activo" : ""}" data-f="${v}">${t}</button>`).join("")}</div>`;
@@ -40,7 +52,7 @@ const cablearPestanas = () => raiz.querySelectorAll(".chip").forEach((b) => b.ad
 export async function vistaCompras(estado, id) {
   try {
     if (id === "nueva") return nuevaCompra(estado);
-    if (id) return await verCompra(id);
+    if (id) return await verCompra(id, estado);
   } catch (e) { aviso(e.message); location.hash = "#/compras"; return; }
   listaCompras();
 }
@@ -72,8 +84,9 @@ function listaCompras() {
       const { compras } = await api(`compras?q=${encodeURIComponent($("#buscar").value)}`);
       const caja = $("#lista"); if (!caja) return;
       caja.innerHTML = compras.length ? compras.map((x) => `<article class="fila ${x.estado === "ANULADA" ? "apagado" : ""}" data-id="${x.id}">
-        <div class="dato"><strong>Factura ${esc(x.factura_numero)} · ${esc(x.proveedor_nombre)}</strong><small class="suave">${fechaDoc(x.fecha)} · ${usd(x.total_usd)}</small></div>
-        ${BADGE_TIPO_COMPRA(x.tipo_compra)}${x.estado === "ANULADA" ? `<span class="insignia rojo">Anulada</span>` : ""}${x.modo === "PRACTICA" ? `<span class="insignia">🧪</span>` : ""}</article>`).join("")
+        <div class="dato"><strong>${x.tipo_documento === "NOTA_CREDITO" ? "NC" : x.tipo_documento === "NOTA_DEBITO" ? "ND" : "Factura"} ${esc(x.factura_numero)} · ${esc(x.proveedor_nombre)}</strong>
+          <small class="suave">${fechaDoc(x.fecha)}${x.total_usd != null ? ` · ${x.tipo_documento === "NOTA_CREDITO" ? "-" : ""}${usd(x.total_usd)}` : ""}${x.planilla_importacion ? ` · DUA ${esc(x.planilla_importacion)}` : ""}</small></div>
+        ${BADGE_TIPO_DOC(x.tipo_documento)}${BADGE_TIPO_COMPRA(x.tipo_compra)}${x.estado === "ANULADA" ? `<span class="insignia rojo">Anulada</span>` : ""}${x.modo === "PRACTICA" ? `<span class="insignia">🧪</span>` : ""}</article>`).join("")
         : `<p class="suave">${$("#buscar").value ? "Sin resultados." : "Aún no has registrado compras. Toca ＋ para registrar la primera."}</p>`;
       caja.querySelectorAll("[data-id]").forEach((el) => el.addEventListener("click", () => (location.hash = `#/compras/${el.dataset.id}`)));
     } catch (e) { if ($("#lista")) $("#lista").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
@@ -85,15 +98,41 @@ function listaCompras() {
 // ------------------------------------------------------------------ registrar una compra
 function nuevaCompra(estado) {
   const hoy = hoyCaracas(), d = { proveedor: null, lineas: [] }, tasaInicial = String(estado?.negocio?.tasa_bcv ?? "").replace(".", ",");
+  const esFormal = (estado?.negocio?.tipo_contribuyente || "ORDINARIO") === "FORMAL";
   raiz.innerHTML = `
     <header class="encabezado"><button class="icono" id="atras" data-ayuda="Volver" aria-label="Volver">←</button><h1>Registrar compra</h1></header>
     <section class="tarjeta" id="sec-prov"></section>
-    <section class="tarjeta"><span class="etiqueta">🧾 FACTURA DEL PROVEEDOR</span>
-      ${campo("factura_numero", "Número de la factura", "", "text", 'required maxlength="40"')}
+    <section class="tarjeta"><span class="etiqueta">🧾 DOCUMENTO DEL PROVEEDOR</span>
+      <label for="tipo_documento">Tipo de documento (Art. 70 RLIVA)
+        <select id="tipo_documento">
+          <option value="FACTURA" selected>Factura de compra</option>
+          <option value="NOTA_CREDITO">↩️ Nota de Crédito de proveedor (resta IVA / devolución)</option>
+          <option value="NOTA_DEBITO">📈 Nota de Débito de proveedor (suma ajuste / recargo)</option>
+        </select>
+      </label>
+      <div id="caja-compra-afectada" hidden>
+        <label for="compra_afectada_id">Factura afectada del proveedor (opcional si es histórica)
+          <select id="compra_afectada_id"><option value="">— Selecciona primero el proveedor —</option></select>
+        </label>
+      </div>
+      ${campo("factura_numero", "Número del documento (Factura / NC / ND)", "", "text", 'required maxlength="40"')}
       ${campo("control_numero", "Número de control (opcional)", "", "text", 'maxlength="40"')}
-      ${campo("fecha", "📅 Fecha de la factura", hoy, "date", `max="${hoy}" required`)}
-      ${campo("tasa_bcv", "💱 Tasa BCV de la fecha de la factura (Bs por USD)", tasaInicial, "text", 'required inputmode="decimal" maxlength="20"')}
-      <p class="pista">Con esta tasa se pasa la compra a bolívares para el libro de compras. Si la factura es de otro día, escribe la tasa de ese día.</p></section>
+      ${campo("fecha", "📅 Fecha del documento", hoy, "date", `max="${hoy}" required`)}
+      ${campo("tasa_bcv", "💱 Tasa BCV de la fecha del documento (Bs por USD)", tasaInicial, "text", 'required inputmode="decimal" maxlength="20"')}
+      <p class="pista">Con esta tasa se pasa el documento a bolívares para el Libro de Compras. Si es de otro día, escribe la tasa BCV de ese día.</p>
+      ${!esFormal ? `<label for="tipo_credito_fiscal" style="margin-top:8px">⚖️ Tratamiento del IVA en Libro de Compras (Art. 34 LIVA)
+        <select id="tipo_credito_fiscal">
+          <option value="TOTAL" selected>Crédito fiscal 100% deducible (ventas gravadas)</option>
+          <option value="PRORRATA">Uso común / Prorrata automática (ventas gravadas y exentas)</option>
+          <option value="SIN_DERECHO">Sin derecho a crédito fiscal (IVA va al costo / gasto)</option>
+        </select>
+      </label>` : `<input type="hidden" id="tipo_credito_fiscal" value="SIN_DERECHO">`}
+      <details style="margin-top:8px"><summary class="suave" style="cursor:pointer">🚢 Importación (Planilla DUA / Expediente — opcional)</summary>
+        <div style="margin-top:6px">
+          ${campo("planilla_importacion", "Planilla de Importación (DUA)", "", "text", 'maxlength="40" placeholder="Ej: C-2026-000123"')}
+          ${campo("expediente_importacion", "N.º Expediente de Importación", "", "text", 'maxlength="40" placeholder="Ej: EXP-2026-045"')}
+        </div>
+      </details></section>
     <section class="tarjeta"><span class="etiqueta">📦 PRODUCTOS O 💼 GASTOS / SERVICIOS</span><div id="lineas"></div>
       <div class="dos-botones">
         <button type="button" class="boton chico morado" id="add-prod">🏷️ Agregar producto</button>
@@ -106,11 +145,34 @@ function nuevaCompra(estado) {
     <button class="boton verde" type="button" id="registrar">REGISTRAR COMPRA</button>`;
   $("#atras").addEventListener("click", () => (location.hash = "#/compras"));
 
+  const cargarFacturasProveedor = async () => {
+    const sel = $("#compra_afectada_id");
+    if (!sel) return;
+    if (!d.proveedor) {
+      sel.innerHTML = `<option value="">— Selecciona primero el proveedor —</option>`;
+      return;
+    }
+    try {
+      const { compras: facs } = await api(`compras?proveedor_id=${d.proveedor.id}&tipo_documento=FACTURA&solo_vigentes=1`);
+      sel.innerHTML = `<option value="">— Sin vincular (factura histórica fuera del sistema) —</option>`
+        + facs.map((f) => `<option value="${f.id}">Factura ${esc(f.factura_numero)} · ${fechaDoc(f.fecha)}${f.total_usd != null ? ` · ${usd(f.total_usd)}` : ""}</option>`).join("");
+    } catch {
+      sel.innerHTML = `<option value="">— Sin vincular —</option>`;
+    }
+  };
+  $("#tipo_documento").addEventListener("change", () => {
+    const td = $("#tipo_documento").value;
+    $("#caja-compra-afectada").hidden = td === "FACTURA";
+    if (td !== "FACTURA") cargarFacturasProveedor();
+  });
+
   const pintarProv = () => {
     const s = $("#sec-prov");
     if (d.proveedor) {
       s.innerHTML = `<span class="etiqueta">👥 PROVEEDOR</span><div class="fila sin-borde"><div class="dato"><strong>${esc(d.proveedor.nombre)}</strong><small class="suave">${esc(d.proveedor.rif)}</small></div><button type="button" class="boton chico" id="prov-cambiar">Cambiar</button></div>`;
-      $("#prov-cambiar").addEventListener("click", () => { d.proveedor = null; pintarProv(); }); return;
+      $("#prov-cambiar").addEventListener("click", () => { d.proveedor = null; pintarProv(); cargarFacturasProveedor(); });
+      if ($("#tipo_documento").value !== "FACTURA") cargarFacturasProveedor();
+      return;
     }
     s.innerHTML = `<span class="etiqueta">👥 PROVEEDOR</span>
       <input id="prov-q" type="search" placeholder="🔎 Buscar proveedor" autocomplete="off" aria-label="Buscar proveedor"><div id="prov-res" class="lista"></div>
@@ -253,8 +315,15 @@ function nuevaCompra(estado) {
           : "Entrarán a las existencias y se actualiza el costo promedio.";
       if (!confirm(`¿Registrar la factura ${$("#factura_numero").value} de ${d.proveedor.nombre} por ${usd(c.r.total_usd)} (${bs(c.r.total_bs / 100)} a tasa ${$("#tasa_bcv").value})?\n\n${notaStock}`
         + (nuevos.length ? `\n\nEmpezarán a controlar existencias: ${[...new Set(nuevos)].join(", ")}.` : ""))) return;
+      const tipoDoc = $("#tipo_documento").value || "FACTURA";
+      const compraAfId = tipoDoc !== "FACTURA" ? Number($("#compra_afectada_id")?.value || 0) || null : null;
       const r = await api("compras", "POST", {
         proveedor_id: d.proveedor.id,
+        tipo_documento: tipoDoc,
+        ...(compraAfId ? { compra_afectada_id: compraAfId } : {}),
+        tipo_credito_fiscal: $("#tipo_credito_fiscal")?.value || "TOTAL",
+        planilla_importacion: $("#planilla_importacion")?.value || "",
+        expediente_importacion: $("#expediente_importacion")?.value || "",
         factura_numero: $("#factura_numero").value,
         control_numero: $("#control_numero").value,
         fecha: $("#fecha").value,
@@ -264,33 +333,60 @@ function nuevaCompra(estado) {
           ? { tipo: "GASTO", categoria: l.categoria, descripcion: l.descripcion, cantidad: l.cantidad, costo_usd: l.costo, alicuota_iva: l.alicuota_iva, tipo_exencion: l.alicuota_iva === 0 ? (l.tipo_exencion || "EXENTA") : "EXENTA" }
           : { tipo: "PRODUCTO", producto_id: l.producto_id, cantidad: l.cantidad, costo_usd: l.costo, alicuota_iva: l.alicuota_iva, tipo_exencion: l.alicuota_iva === 0 ? (l.tipo_exencion || "EXENTA") : "EXENTA" }),
       });
-      aviso("Compra registrada ✅"); location.hash = `#/compras/${r.id}`;
+      aviso(`${tipoDoc === "NOTA_CREDITO" ? "Nota de Crédito" : tipoDoc === "NOTA_DEBITO" ? "Nota de Débito" : "Compra"} registrada ✅`);
+      location.hash = `#/compras/${r.id}`;
     } catch (e) { err.textContent = e.message; err.hidden = false; } finally { btn.disabled = false; }
   });
   pintarProv(); pintarLineas();
 }
 
 // ------------------------------------------------------------------ ver una compra
-async function verCompra(id) {
-  const { compra: C, renglones, impuestos } = await api(`compras/${encodeURIComponent(id)}`), anulada = C.estado === "ANULADA";
+async function verCompra(id, estado) {
+  const res = await api(`compras/${encodeURIComponent(id)}`);
+  const { compra: C, renglones, impuestos = [], notas_relacionadas: notasRel = [], retenciones = [] } = res;
+  const anulada = C.estado === "ANULADA";
+  const tipoContrib = estado?.negocio?.tipo_contribuyente || "ORDINARIO";
+  const esEspecial = tipoContrib === "ESPECIAL";
+  const esFormal = tipoContrib === "FORMAL";
+  const puedeEmitirRet = !anulada && C.tasa_e8 != null && !esFormal && (puede("admin") || puede("informes_contador"));
+  const puedeAnular = !anulada && puede("admin");
+  const esDemo = Boolean(estado?.demo?.activo);
+  const hoy = hoyCaracas();
+  const retIvaVigente = retenciones.find((r) => r.tipo_impuesto === "IVA" && r.estado === "VIGENTE");
+  const retIslrVigente = retenciones.find((r) => r.tipo_impuesto === "ISLR" && r.estado === "VIGENTE");
+  const puedeRetIva = puedeEmitirRet && esEspecial && (C.iva_bs ?? 0) > 0 && !retIvaVigente;
+  const puedeRetIslr = puedeEmitirRet && (C.subtotal_bs ?? 0) > 0 && !retIslrVigente;
+  const tipoDocTitulo = C.tipo_documento === "NOTA_CREDITO" ? "NC Proveedor" : C.tipo_documento === "NOTA_DEBITO" ? "ND Proveedor" : "Compra";
+
   raiz.innerHTML = `
-    <header class="encabezado"><button class="icono" id="atras" data-ayuda="Volver" aria-label="Volver">←</button><h1>Compra ${esc(C.factura_numero)}</h1>
+    <header class="encabezado"><button class="icono" id="atras" data-ayuda="Volver" aria-label="Volver">←</button><h1>${tipoDocTitulo} ${esc(C.factura_numero)}</h1>
       <span class="insignia ${anulada ? "rojo" : "verde"}">${anulada ? "Anulada" : "Registrada"}</span></header>
     ${C.modo === "PRACTICA" ? `<section class="aviso-practica"><b>🧪 MODO PRÁCTICA</b> · compra de prueba.</section>` : ""}
     ${anulada ? `<section class="aviso-anulado">⛔ ANULADA el ${fechaDoc(C.anulado_en)} · Motivo: ${esc(C.motivo_anulacion)}</section>` : ""}
     <section class="tarjeta">
       <div class="tot"><span>Proveedor</span><b>${esc(C.proveedor_nombre)}</b></div><div class="tot"><span>RIF</span><b>${esc(C.proveedor_rif)}</b></div>
-      <div class="tot"><span>Tipo</span><b>${esc(TEXTO_TIPO_COMPRA(C.tipo_compra))}</b></div>
-      <div class="tot"><span>Fecha de la factura</span><b>${fechaDoc(C.fecha)}</b></div>${C.control_numero ? `<div class="tot"><span>N.º de control</span><b>${esc(C.control_numero)}</b></div>` : ""}</section>
+      <div class="tot"><span>Documento</span><b>${esc(TEXTO_TIPO_DOC(C.tipo_documento))}</b></div>
+      ${C.compra_afectada ? `<div class="tot"><span>Factura afectada</span><b><a href="#/compras/${C.compra_afectada.id}">Factura ${esc(C.compra_afectada.factura_numero)} (${fechaDoc(C.compra_afectada.fecha)})</a></b></div>` : ""}
+      <div class="tot"><span>Clasificación</span><b>${esc(TEXTO_TIPO_COMPRA(C.tipo_compra))}</b></div>
+      ${!esFormal ? `<div class="tot"><span>Crédito fiscal IVA</span><b>${esc(TEXTO_CREDITO_FISCAL(C.tipo_credito_fiscal))}</b></div>` : ""}
+      <div class="tot"><span>Fecha del documento</span><b>${fechaDoc(C.fecha)}</b></div>
+      ${C.control_numero ? `<div class="tot"><span>N.º de control</span><b>${esc(C.control_numero)}</b></div>` : ""}
+      ${C.planilla_importacion ? `<div class="tot"><span>Planilla Importación (DUA)</span><b>${esc(C.planilla_importacion)}</b></div>` : ""}
+      ${C.expediente_importacion ? `<div class="tot"><span>Expediente Importación</span><b>${esc(C.expediente_importacion)}</b></div>` : ""}
+    </section>
+    ${notasRel.length ? `<section class="tarjeta"><span class="etiqueta">🔗 NOTAS DE CRÉDITO / DÉBITO VINCULADAS</span>
+      ${notasRel.map((n) => `<div class="reng-ver ${n.estado === "ANULADA" ? "apagado" : "enlace"}" data-compra="${n.id}">
+        <div><b>${n.tipo_documento === "NOTA_CREDITO" ? "↩️ NC" : "📈 ND"} ${esc(n.factura_numero)}</b>${n.estado === "ANULADA" ? " · anulada" : ""}<br><small class="suave">${fechaDoc(n.fecha)}</small></div>
+        ${n.total_usd != null ? `<b>${n.tipo_documento === "NOTA_CREDITO" ? "-" : "+"}${usd(n.total_usd)}</b>` : ""}</div>`).join("")}</section>` : ""}
     <section class="tarjeta"><span class="etiqueta">${C.tipo_compra === "GASTO" ? "💼 GASTOS Y SERVICIOS" : C.tipo_compra === "MIXTA" ? "📦 PRODUCTOS Y 💼 GASTOS" : "📦 PRODUCTOS"}</span>${renglones.map((l) => {
       const esGasto = l.tipo === "GASTO" || l.producto_id == null;
       const cat = esGasto && l.categoria ? ` · ${ETIQUETA_CAT_GASTO[l.categoria] || l.categoria}` : "";
       return `<div class="reng-ver"><div><b>${esGasto ? "💼" : "📦"} ${esc(l.descripcion)}</b><br>
-      <small class="suave">${cantidadTexto(l.cantidad_milli)} × ${usd(l.costo_usd)} · ${l.alicuota_cent ? "IVA " + l.alicuota_cent / 100 + "%" : etiquetaExencion(l.tipo_exencion)}${esc(cat)}</small></div><b>${usd(l.monto_usd)}</b></div>`;
+      <small class="suave">${cantidadTexto(l.cantidad_milli)}${l.costo_usd != null ? ` × ${usd(l.costo_usd)}` : ""} · ${l.alicuota_cent ? "IVA " + l.alicuota_cent / 100 + "%" : etiquetaExencion(l.tipo_exencion)}${esc(cat)}</small></div>${l.monto_usd != null ? `<b>${usd(l.monto_usd)}</b>` : ""}</div>`;
     }).join("")}</section>
-    <section class="tarjeta"><div class="tot"><span>Subtotal</span><b>${usd(C.subtotal_usd)}</b></div><div class="tot"><span>IVA</span><b>${usd(C.iva_usd)}</b></div>
-      <div class="tot grande"><span>TOTAL</span><b>${usd(C.total_usd)}</b></div></section>
-    ${C.tasa_e8 ? `<section class="tarjeta"><span class="etiqueta">🇻🇪 EN BOLÍVARES (libro de compras)</span>
+    ${C.total_usd != null ? `<section class="tarjeta"><div class="tot"><span>Subtotal</span><b>${usd(C.subtotal_usd)}</b></div><div class="tot"><span>IVA</span><b>${usd(C.iva_usd)}</b></div>
+      <div class="tot grande"><span>TOTAL</span><b>${usd(C.total_usd)}</b></div></section>` : ""}
+    ${C.tasa_e8 && C.total_bs != null ? `<section class="tarjeta"><span class="etiqueta">🇻🇪 EN BOLÍVARES (Libro de Compras)</span>
       <div class="tot"><span>Tasa BCV usada</span><b>${(C.tasa_e8 / 1e8).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</b></div>
       ${impuestos.flatMap((i) => {
         if (i.alicuota_cent !== 0) return [`<div class="tot"><span>Base ${i.alicuota_cent / 100}% · IVA ${bs(i.iva_bs / 100)}</span><b>${bs(i.base_bs / 100)}</b></div>`];
@@ -301,16 +397,165 @@ async function verCompra(id) {
         if (ns) filas.push(`<div class="tot"><span>No Sujetas</span><b>${bs(ns / 100)}</b></div>`);
         return filas.length ? filas : [`<div class="tot"><span>Exentas</span><b>${bs(i.base_bs / 100)}</b></div>`];
       }).join("")}
-      <div class="tot"><span>IVA crédito fiscal</span><b>${bs(C.iva_bs / 100)}</b></div><div class="tot grande"><span>TOTAL Bs</span><b>${bs(C.total_bs / 100)}</b></div></section>`
-      : `<section class="tarjeta"><p class="pista">Compra registrada antes de guardar la tasa: no tiene montos en bolívares.</p></section>`}
+      <div class="tot"><span>IVA en documento</span><b>${bs(C.iva_bs / 100)}</b></div><div class="tot grande"><span>TOTAL Bs</span><b>${bs(C.total_bs / 100)}</b></div></section>`
+      : C.total_usd != null ? `<section class="tarjeta"><p class="pista">Compra registrada antes de guardar la tasa: no tiene montos en bolívares.</p></section>` : ""}
+    ${C.tasa_e8 && C.total_bs != null && !esFormal ? `<section class="tarjeta" id="sec-retenciones">
+      <div class="reng-cab"><span class="etiqueta">🏛️ RETENCIONES PRACTICADAS (AGENTE DE RETENCIÓN)</span>
+        <span class="insignia ${esEspecial ? "azul" : "gris"}">${esEspecial ? "SPE · IVA e ISLR" : "Ordinario · ISLR"}</span></div>
+      ${retenciones.length ? retenciones.map((rt) => `
+        <div class="reng ${rt.estado === "ANULADA" ? "apagado" : ""}">
+          <div class="reng-cab">
+            <strong>${rt.tipo_impuesto === "IVA" ? "🧾 Retención IVA" : "📑 Retención ISLR"} · ${esc(rt.numero_comprobante)}</strong>
+            <span class="insignia ${rt.estado === "ANULADA" ? "rojo" : "verde"}">${rt.estado === "ANULADA" ? "Anulada" : "Vigente"}</span>
+          </div>
+          <small class="suave">Fecha: ${fechaDoc(rt.fecha_retencion)} · ${(rt.porcentaje_cent / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 })}%${rt.sustraendo_bs ? ` · Sustr. Bs. ${bs(rt.sustraendo_bs / 100)}` : ""}${rt.concepto_codigo ? ` · Cód. ${esc(rt.concepto_codigo)}` : ""}</small>
+          <div class="tot"><span>Impuesto retenido</span><b>Bs. ${bs(rt.monto_retenido_bs / 100)}</b></div>
+          <div class="dos-botones" style="margin-top:6px">
+            <button type="button" class="boton chico verde" data-ret-pdf="${rt.id}">🖨️ Descargar PDF</button>
+            ${rt.estado === "VIGENTE" && puede("admin") ? `<button type="button" class="boton chico contorno" data-ret-anular="${rt.id}">⛔ Anular</button>` : ""}
+          </div>
+          ${rt.estado === "VIGENTE" && puede("admin") ? `<form class="tarjeta" data-ret-anular-form="${rt.id}" hidden style="margin-top:8px">
+            ${campo(`mot_ret_${rt.id}`, "Motivo de anulación (mínimo 5 letras)", "", "text", 'required minlength="5" maxlength="200"')}
+            ${ERROR}<button class="boton chico rojo" type="submit">CONFIRMAR ANULACIÓN</button></form>` : ""}
+        </div>`).join("") : `<p class="suave">Aún no se han emitido comprobantes de retención para esta compra.</p>`}
+      ${(puedeRetIva || puedeRetIslr) ? `
+        <button type="button" class="boton chico morado" id="btn-abrir-ret" style="margin-top:8px">＋ Emitir Comprobante de Retención</button>
+        <form id="ret-form" class="tarjeta" hidden style="margin-top:8px">
+          <label for="ret_tipo">Tipo de impuesto a retener
+            <select id="ret_tipo" name="tipo_impuesto">
+              ${puedeRetIva ? `<option value="IVA">IVA (Providencia SNAT/2025/000054 · SPE)</option>` : ""}
+              ${puedeRetIslr ? `<option value="ISLR">ISLR (Decreto 1.808)</option>` : ""}
+            </select>
+          </label>
+          ${campo("fecha_retencion", "📅 Fecha del comprobante", hoy >= C.fecha ? hoy : C.fecha, "date", `min="${C.fecha}" max="${hoy}" required`)}
+          <div id="caja-ret-iva" ${puedeRetIva ? "" : "hidden"}>
+            <label for="ret_pct_iva">% Retención IVA
+              <select id="ret_pct_iva"><option value="75" selected>75% (Proveedor contribuyente ordinario)</option><option value="100">100% (Factura sin requisitos / caso especial)</option></select>
+            </label>
+          </div>
+          <div id="caja-ret-islr" ${puedeRetIva ? "hidden" : ""}>
+            <label for="ret_preset_islr">Concepto Decreto 1.808 (opcional)
+              <select id="ret_preset_islr"><option value="">Cargando catálogo Decreto 1.808…</option></select>
+            </label>
+            <div class="reng-fila">
+              <label>Código SENIAT<input id="ret_cod" maxlength="10" value="001" placeholder="001"></label>
+              <label>% ISLR (1–34%)<input id="ret_pct_islr" inputmode="decimal" value="2" placeholder="2"></label>
+            </div>
+            ${campo("ret_concepto_desc", "Descripción del concepto", "Servicios / Honorarios profesionales", "text", 'maxlength="160"')}
+            ${campo("ret_sustraendo_bs", "Sustraendo en Bs (opcional, PN residentes)", "", "text", 'inputmode="decimal" placeholder="0,00"')}
+          </div>
+          <p class="pista" id="ret-preview"></p>
+          ${ERROR}<button class="boton verde" type="submit">EMITIR COMPROBANTE DE RETENCIÓN</button>
+        </form>` : !esEspecial && !anulada && puedeEmitirRet ? `<p class="pista" style="margin-top:6px">Las retenciones de IVA en compras solo aplican a Contribuyentes Especiales (SPE).</p>` : ""}
+    </section>` : ""}
     ${C.nota ? `<section class="tarjeta"><span class="etiqueta">📝 NOTA</span><p>${esc(C.nota)}</p></section>` : ""}
     <p class="error" id="error" role="alert" hidden></p>
-    ${anulada ? "" : `<button type="button" class="boton contorno" id="anular">⛔ Anular compra</button>
+    ${puedeAnular ? `<button type="button" class="boton contorno" id="anular">⛔ Anular documento</button>
       <form id="anular-form" class="tarjeta" hidden>${campo("motivo", "Motivo de la anulación (mínimo 5 letras)", "", "text", 'required minlength="5" maxlength="200"')}
-      ${ERROR}<button class="boton rojo" type="submit">CONFIRMAR ANULACIÓN</button></form>`}`;
+      ${ERROR}<button class="boton rojo" type="submit">CONFIRMAR ANULACIÓN</button></form>` : ""}`;
+
   $("#atras").addEventListener("click", () => (location.hash = "#/compras"));
+  raiz.querySelectorAll("[data-compra]").forEach((el) => el.addEventListener("click", () => (location.hash = `#/compras/${el.dataset.compra}`)));
+
+  // Descarga PDF de comprobantes de retención
+  raiz.querySelectorAll("[data-ret-pdf]").forEach((btn) => btn.addEventListener("click", async () => {
+    const rt = retenciones.find((x) => String(x.id) === btn.dataset.retPdf);
+    if (!rt) return;
+    try {
+      const bytes = await construirPdfComprobanteRetencion(await cargarPdfLib(), { retencion: rt, compra: C, negocio: estado?.negocio || {}, esDemo });
+      descargar(new Blob([bytes], { type: "application/pdf" }), nombreComprobanteRetencion(rt, esDemo));
+      aviso("Comprobante PDF descargado ✅");
+    } catch (e) { aviso(e.message); }
+  }));
+
+  // Anular comprobante de retención individual
+  raiz.querySelectorAll("[data-ret-anular]").forEach((btn) => btn.addEventListener("click", () => {
+    const f = raiz.querySelector(`[data-ret-anular-form="${btn.dataset.retAnular}"]`);
+    if (f) { f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input")?.focus(); }
+  }));
+  raiz.querySelectorAll("[data-ret-anular-form]").forEach((f) => {
+    const retId = f.dataset.retAnularForm;
+    enviar(f, async (v) => {
+      const motivo = v[`mot_ret_${retId}`];
+      await api(`compras/retenciones/${retId}/anular`, "POST", { motivo });
+      aviso("Comprobante de retención anulado ✅");
+      await verCompra(id, estado);
+    });
+  });
+
+  // Formulario de emisión de nueva retención
+  if ($("#ret-form")) {
+    let catalogoIslr = [];
+    const actualizarPreviewRet = () => {
+      const p = $("#ret-preview"); if (!p) return;
+      const tipo = $("#ret_tipo").value;
+      if (tipo === "IVA") {
+        const pct = Number($("#ret_pct_iva").value) || 75;
+        const retBs = redondear(C.iva_bs || 0, pct * 100, 10000);
+        p.innerHTML = `IVA compra: <b>Bs. ${bs((C.iva_bs || 0) / 100)}</b> × ${pct}% = <b>Bs. ${bs(retBs / 100)}</b> a retener.`;
+      } else {
+        const pct = Number(String($("#ret_pct_islr").value || "0").replace(",", ".")) || 0;
+        const sust = aCentavos($("#ret_sustraendo_bs")?.value || "") || 0;
+        const bruto = redondear(C.subtotal_bs || 0, Math.round(pct * 100), 10000);
+        const neto = Math.max(0, bruto - (Number.isNaN(sust) ? 0 : sust));
+        p.innerHTML = `Base imponible: <b>Bs. ${bs((C.subtotal_bs || 0) / 100)}</b> × ${pct}%${sust > 0 ? ` − Sustr. Bs. ${bs(sust / 100)}` : ""} = <b>Bs. ${bs(neto / 100)}</b> a retener.`;
+      }
+    };
+    const syncTipoRet = () => {
+      const esIva = $("#ret_tipo").value === "IVA";
+      $("#caja-ret-iva").hidden = !esIva;
+      $("#caja-ret-islr").hidden = esIva;
+      actualizarPreviewRet();
+    };
+    $("#btn-abrir-ret")?.addEventListener("click", async () => {
+      $("#ret-form").hidden = !$("#ret-form").hidden;
+      syncTipoRet();
+      if (!$("#ret-form").hidden && !catalogoIslr.length) {
+        try {
+          const r = await api("compras/catalogo-islr");
+          catalogoIslr = r.conceptos || [];
+          const sel = $("#ret_preset_islr");
+          if (sel) {
+            sel.innerHTML = `<option value="">— Elegir concepto Decreto 1.808 —</option>`
+              + catalogoIslr.map((x) => `<option value="${esc(x.codigo)}">${esc(x.codigo)} · ${esc(x.concepto)} (PN ${x.porcentaje_pn}% / PJ ${x.porcentaje_pj}%)</option>`).join("");
+          }
+        } catch {}
+      }
+    });
+    $("#ret_tipo")?.addEventListener("change", syncTipoRet);
+    $("#ret_pct_iva")?.addEventListener("change", actualizarPreviewRet);
+    $("#ret_pct_islr")?.addEventListener("input", actualizarPreviewRet);
+    $("#ret_sustraendo_bs")?.addEventListener("input", actualizarPreviewRet);
+    $("#ret_preset_islr")?.addEventListener("change", () => {
+      const it = catalogoIslr.find((x) => x.codigo === $("#ret_preset_islr").value);
+      if (it) {
+        const esPj = /^[JGC]/i.test(String(C.proveedor_rif || "").trim());
+        $("#ret_cod").value = it.codigo;
+        $("#ret_pct_islr").value = String(esPj ? it.porcentaje_pj : it.porcentaje_pn);
+        $("#ret_concepto_desc").value = it.concepto;
+        actualizarPreviewRet();
+      }
+    });
+    enviar($("#ret-form"), async () => {
+      const tipo = $("#ret_tipo").value;
+      const body = tipo === "IVA"
+        ? { tipo_impuesto: "IVA", porcentaje: Number($("#ret_pct_iva").value), fecha_retencion: $("#fecha_retencion").value }
+        : {
+            tipo_impuesto: "ISLR",
+            porcentaje: $("#ret_pct_islr").value,
+            sustraendo_bs: $("#ret_sustraendo_bs").value,
+            concepto_codigo: $("#ret_cod").value,
+            concepto_descripcion: $("#ret_concepto_desc").value,
+            fecha_retencion: $("#fecha_retencion").value,
+          };
+      const r = await api(`compras/${C.id}/retenciones`, "POST", body);
+      aviso(`Comprobante ${r.retencion?.numero_comprobante || ""} emitido ✅`);
+      await verCompra(id, estado);
+    });
+  }
+
   $("#anular")?.addEventListener("click", () => { $("#anular-form").hidden = false; $("#motivo").focus(); });
-  if ($("#anular-form")) enviar($("#anular-form"), async (v) => { await api(`compras/${C.id}/anular`, "POST", { motivo: v.motivo }); aviso("Compra anulada"); await verCompra(id); });
+  if ($("#anular-form")) enviar($("#anular-form"), async (v) => { await api(`compras/${C.id}/anular`, "POST", { motivo: v.motivo }); aviso("Documento anulado ✅"); await verCompra(id, estado); });
 }
 
 // ------------------------------------------------------------------ proveedores

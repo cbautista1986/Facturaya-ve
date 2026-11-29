@@ -1,8 +1,8 @@
 // Módulo PAGOS (pantallas): por cobrar, cobros, datos de cobro, registrar un pago y recibos.
 // El saldo siempre lo calcula el servidor (total - pagos vigentes); aquí solo se muestra. Los Bs se convierten con la tasa del día del pago.
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20261128v562";
-import { aTasaE8, aCentavos, bsAUsd, usdABs } from "./dinero.js?v=20261128v562";
-import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20261128v562";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20261128v580";
+import { aTasaE8, aCentavos, bsAUsd, usdABs } from "./dinero.js?v=20261128v580";
+import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20261128v580";
 
 const fechaDoc = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
 const hoyCaracas = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(new Date());
@@ -254,6 +254,11 @@ async function formPago(estado, docId) {
       <button type="button" class="boton chico verde" id="todo">Cobrar el saldo completo</button>
       ${campo("referencia", "🔖 Referencia (opcional)", "", "text", 'maxlength="60"')}
       ${campo("fecha", "📅 Fecha del pago", hoy, "date", `max="${hoy}" min="${D.fecha_emision}" required`)}
+      <div id="caja-tasa-distinta" class="tarjeta" hidden style="background:#fff7ed;border-color:#fdba74">
+        <span class="etiqueta">⚠️ TASA DISTINTA A LA TASA BCV VIGENTE</span>
+        <p class="suave" id="tasa-distinta-msg" style="margin:6px 0"></p>
+        <label class="opcion"><input type="checkbox" id="confirmar_tasa_distinta" name="confirmar_tasa_distinta"> Confirmo como Administrador registrar este pago con la tasa manual ingresada (quedará auditado).</label>
+      </div>
       ${ERROR}<button class="boton" type="submit">REGISTRAR PAGO</button></form>`;
   $("#atras").addEventListener("click", () => (location.hash = `#/factura/${D.id}`));
   const radios = () => [...raiz.querySelectorAll('input[name="moneda"]')], moneda = () => radios().find((r) => r.checked).value;
@@ -353,18 +358,27 @@ async function formPago(estado, docId) {
   });
   aplicarMetodo();
   enviar($("#f"), async (v) => {
-    const r = await api("pagos", "POST", {
-      documento_id: D.id,
-      metodo: v.metodo,
-      moneda: v.moneda,
-      monto: v.monto,
-      tasa: v.tasa,
-      referencia: v.referencia,
-      comprobante_retencion: (v.metodo === "RETENCION_IVA" || v.metodo === "RETENCION_ISLR") ? v.referencia : undefined,
-      porcentaje_retencion: v.metodo === "RETENCION_ISLR" ? porcentajeIslr : undefined,
-      fecha: v.fecha,
-    });
-    aviso(`Pago registrado ✅ Recibo ${numeroRecibo(r.numero)}`); location.hash = `#/pagos/recibo/${r.id}`;
+    try {
+      const r = await api("pagos", "POST", {
+        documento_id: D.id,
+        metodo: v.metodo,
+        moneda: v.moneda,
+        monto: v.monto,
+        tasa: v.tasa,
+        referencia: v.referencia,
+        comprobante_retencion: (v.metodo === "RETENCION_IVA" || v.metodo === "RETENCION_ISLR") ? v.referencia : undefined,
+        porcentaje_retencion: v.metodo === "RETENCION_ISLR" ? porcentajeIslr : undefined,
+        fecha: v.fecha,
+        confirmar_tasa_distinta: $("#confirmar_tasa_distinta")?.checked === true ? true : undefined,
+      });
+      aviso(`Pago registrado ✅ Recibo ${numeroRecibo(r.numero)}`); location.hash = `#/pagos/recibo/${r.id}`;
+    } catch (e) {
+      if (e?.codigo === "TASA_DISTINTA" && e?.datos?.puede_forzar && $("#caja-tasa-distinta")) {
+        $("#tasa-distinta-msg").textContent = e.message;
+        $("#caja-tasa-distinta").hidden = false;
+      }
+      throw e;
+    }
   });
 }
 

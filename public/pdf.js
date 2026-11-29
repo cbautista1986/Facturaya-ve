@@ -1,7 +1,7 @@
 // PDF de presupuestos y facturas. Se genera en el navegador con pdf-lib (incluida en /vendor, sin internet).
 // construirPdf(PDFLib, { doc, lineas, impuestos }) -> Uint8Array. Los datos son los que devuelve GET /api/documentos/:id.
 // Solo depende de dinero.js, para poder probarlo fuera del navegador.
-import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261128v562";
+import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261128v580";
 
 const etiquetaExencionPdf = (t) => (t === "EXONERADA" ? "Exon." : t === "NO_SUJETA" ? "No Suj." : "Exento");
 
@@ -339,3 +339,119 @@ export async function construirRecibo(L, { pago: P, documento: D, esDemo = false
   T(`FacturaYa Venezuela (facturayave.com) · Providencia SENIAT SNAT/2011/0071`, ANCHO / 2 + 90, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true });
   return pdf.save();
 }
+
+// ------------------------------------------------------------------ COMPROBANTE DE RETENCIÓN PRACTICADA A PROVEEDORES (IVA SNAT/2025/000054 · ISLR Decreto 1.808)
+export const nombreComprobanteRetencion = (ret, esDemo = false) =>
+  `${esDemo ? "DEMO-" : ret?.modo === "PRACTICA" ? "PRACTICA-" : ""}Comprobante-Retencion-${ret?.tipo_impuesto || "IVA"}-${ret?.numero_comprobante || ret?.id || "0"}.pdf`;
+
+export async function construirPdfComprobanteRetencion(L, { retencion: R, compra: C = null, negocio = {}, esDemo = false }) {
+  const { PDFDocument, StandardFonts, rgb, degrees } = L;
+  const pdf = await PDFDocument.create();
+  const f = await pdf.embedFont(StandardFonts.Helvetica), fb = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const permitido = new Set(f.getCharacterSet());
+  const limpio = (t) => [...String(t ?? "").replace(/\s+/g, " ").trim()].map((ch) => (permitido.has(ch.codePointAt(0)) ? ch : "?")).join("");
+  const logoImg = await incrustarLogo(pdf, negocio?.logo_base64);
+  const pag = pdf.addPage([ANCHO, ALTO]), Rgt = ANCHO - M;
+  const esIva = R.tipo_impuesto === "IVA";
+
+  const T = (t, x, top, { s = 10, b = false, c = [0.12, 0.12, 0.12], der = false } = {}) => {
+    const txt = limpio(t), fuente = b ? fb : f, w = fuente.widthOfTextAtSize(txt, s);
+    pag.drawText(txt, { x: der ? x - w : x, y: ALTO - top - s, size: s, font: fuente, color: rgb(...c) });
+    return w;
+  };
+  const envolver = (t, max, s, b = false) => {
+    const fuente = b ? fb : f, salida = []; let linea = "";
+    for (const palabra of limpio(t).split(" ")) {
+      const prueba = linea ? `${linea} ${palabra}` : palabra;
+      if (linea && fuente.widthOfTextAtSize(prueba, s) > max) { salida.push(linea); linea = palabra; } else linea = prueba;
+    }
+    if (linea) salida.push(linea);
+    return salida.length ? salida : [""];
+  };
+  const caja = (top, alto, relleno, borde) => pag.drawRectangle({ x: M, y: ALTO - top - alto, width: ANCHO - 2 * M, height: alto, color: rgb(...relleno), borderColor: borde ? rgb(...borde) : undefined, borderWidth: borde ? 1 : 0 });
+  const diagonal = (txt, size, color, opacity, dy) => {
+    const w = fb.widthOfTextAtSize(txt, size), a = (35 * Math.PI) / 180, h = size * 0.7;
+    pag.drawText(txt, { x: ANCHO / 2 - (w / 2) * Math.cos(a) + (h / 2) * Math.sin(a), y: ALTO / 2 - dy - (w / 2) * Math.sin(a) - (h / 2) * Math.cos(a), size, font: fb, color: rgb(...color), rotate: degrees(35), opacity });
+  };
+  if (esDemo) diagonal("DEMO - SIN VALIDEZ FISCAL", 34, [0.82, 0.42, 0.08], 0.28, 120);
+  else if (R.modo === "PRACTICA") diagonal("PRÁCTICA - SIN VALOR", 40, [0.6, 0.6, 0.6], 0.4, 150);
+  if (R.estado === "ANULADA") diagonal("ANULADA", 100, [0.85, 0.15, 0.15], 0.22, -40);
+
+  let y = M, ey = y;
+  if (logoImg) {
+    const escImg = Math.min(110 / logoImg.width, 38 / logoImg.height, 1);
+    const lw = logoImg.width * escImg, lh = logoImg.height * escImg;
+    pag.drawImage(logoImg, { x: M, y: ALTO - ey - lh, width: lw, height: lh });
+    ey += lh + 6;
+  }
+  T("AGENTE DE RETENCIÓN", M, ey, { s: 8, b: true, c: [0.16, 0.34, 0.66] }); ey += 12;
+  T(negocio?.nombre_razon_social || "Emisor", M, ey, { s: 13, b: true }); ey += 17;
+  T(`RIF: ${aRifSeniat(negocio?.rif || "")}`, M, ey, { s: 10 }); ey += 13;
+  for (const l of envolver(negocio?.direccion_fiscal || "", 265, 8.5)) { T(l, M, ey, { s: 8.5 }); ey += 11; }
+
+  let dy = y;
+  T(esIva ? "COMPROBANTE DE RETENCIÓN DE IVA" : "COMPROBANTE DE RETENCIÓN DE ISLR", Rgt, dy, { s: 12.5, b: true, c: [0.16, 0.34, 0.66], der: true }); dy += 18;
+  T(`N.º Comprobante: ${R.numero_comprobante}`, Rgt, dy, { s: 11, b: true, der: true }); dy += 15;
+  T(`Fecha de emisión: ${fecha(R.fecha_retencion)}`, Rgt, dy, { s: 9.5, der: true }); dy += 13;
+  T(`Período Fiscal: ${R.periodo_ym}`, Rgt, dy, { s: 9.5, der: true }); dy += 13;
+  T(esIva ? "Providencia SENIAT SNAT/2025/000054" : "Decreto N.º 1.808 (Reglamento ISLR)", Rgt, dy, { s: 8, c: [0.4, 0.4, 0.4], der: true }); dy += 12;
+  y = Math.max(ey, dy) + 12;
+
+  if (R.estado === "ANULADA") {
+    const ls = envolver(`COMPROBANTE ANULADO el ${fecha(R.anulado_en)}. Motivo: ${R.motivo_anulacion || ""}`, ANCHO - 2 * M - 16, 9, true);
+    const hAnu = ls.length * 12 + 10;
+    caja(y, hAnu, [0.98, 0.9, 0.9], [0.85, 0.15, 0.15]);
+    ls.forEach((l, i) => T(l, M + 8, y + 6 + i * 12, { s: 9, b: true, c: [0.7, 0.1, 0.1] }));
+    y += hAnu + 10;
+  }
+
+  // Sujeto retenido (proveedor)
+  const hProv = 46;
+  caja(y, hProv, [0.95, 0.96, 0.98], [0.84, 0.87, 0.92]);
+  T("SUJETO RETENIDO (PROVEEDOR)", M + 10, y + 7, { s: 8, b: true, c: [0.16, 0.34, 0.66] });
+  T(R.proveedor_nombre || "", M + 10, y + 20, { s: 11, b: true });
+  T(`RIF / C.I.: ${aRifSeniat(R.proveedor_rif || "")}`, Rgt - 10, y + 20, { s: 10, b: true, der: true });
+  y += hProv + 14;
+
+  // Detalle de la operación y cálculo legal
+  const tipoDocTxt = R.compra_tipo_documento === "NOTA_CREDITO" ? "Nota de Crédito" : R.compra_tipo_documento === "NOTA_DEBITO" ? "Nota de Débito" : "Factura";
+  const pctTxt = `${(Number(R.porcentaje_cent || 0) / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 })}%`;
+  const filas = [
+    ["Tipo de documento", tipoDocTxt],
+    ["N.º de documento", R.factura_numero || ""],
+    R.control_numero && ["N.º de Control", R.control_numero],
+    C?.fecha && ["Fecha del documento", fecha(C.fecha)],
+    C?.total_bs != null && ["Total del documento (Bs.)", `Bs. ${num(C.total_bs)}`],
+    ["Base imponible (Bs.)", `Bs. ${num(R.base_imponible_bs || 0)}`],
+    esIva && ["IVA causado en compra (Bs.)", `Bs. ${num(R.iva_compra_bs || 0)}`],
+    !esIva && ["Concepto Decreto 1.808", `${R.concepto_codigo || "001"} — ${R.concepto_descripcion || "Retención ISLR"}`],
+    ["Porcentaje de retención aplicado", pctTxt],
+    !esIva && (R.sustraendo_bs || 0) > 0 && ["Sustraendo aplicado (Bs.)", `Bs. ${num(R.sustraendo_bs)}`],
+    ["TOTAL IMPUESTO RETENIDO (Bs.)", `Bs. ${num(R.monto_retenido_bs || 0)}`],
+  ].filter(Boolean);
+
+  const altoCaja = filas.length * 22 + 16;
+  caja(y, altoCaja, [0.97, 0.98, 1], [0.16, 0.34, 0.66]);
+  filas.forEach(([k, v], i) => {
+    const esTotal = k.startsWith("TOTAL");
+    T(k, M + 12, y + 10 + i * 22, { s: esTotal ? 10.5 : 9.5, b: esTotal, c: esTotal ? [0.1, 0.25, 0.55] : [0.35, 0.35, 0.35] });
+    T(v, Rgt - 12, y + 9 + i * 22, { s: esTotal ? 12 : 10, b: esTotal || k === "N.º de documento", der: true });
+  });
+  y += altoCaja + 22;
+
+  const notaLegal = esIva
+    ? "Comprobante emitido conforme al Art. 11 de la Ley del IVA y la Providencia Administrativa SENIAT SNAT/2025/000054. El monto retenido deberá ser enterado al Tesoro Nacional por el Agente de Retención en el período quincenal correspondiente."
+    : "Comprobante emitido conforme al Decreto N.º 1.808 (Reglamento Parcial de la Ley de ISLR en materia de Retenciones). Sirve de soporte fiscal para el proveedor retenido y la relación anual ARC.";
+  for (const l of envolver(notaLegal, ANCHO - 2 * M, 8.5)) { T(l, M, y, { s: 8.5, c: [0.38, 0.38, 0.38] }); y += 12; }
+
+  // Bloque de firmas
+  y += 40;
+  pag.drawLine({ start: { x: M + 20, y: ALTO - y }, end: { x: M + 220, y: ALTO - y }, thickness: 0.8, color: rgb(0.3, 0.3, 0.3) });
+  pag.drawLine({ start: { x: Rgt - 220, y: ALTO - y }, end: { x: Rgt - 20, y: ALTO - y }, thickness: 0.8, color: rgb(0.3, 0.3, 0.3) });
+  T("Firma y Sello · Agente de Retención", M + 45, y + 6, { s: 8.5, c: [0.35, 0.35, 0.35] });
+  T("Recibido por · Sujeto Retenido", Rgt - 185, y + 6, { s: 8.5, c: [0.35, 0.35, 0.35] });
+
+  T("FacturaYa Venezuela (facturayave.com) · Comprobante de Retención Fiscal SENIAT", Rgt, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true });
+  return pdf.save();
+}
+

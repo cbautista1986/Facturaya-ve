@@ -1,11 +1,24 @@
-// Módulo COMPRAS: facturas de compra de tus proveedores: /api/compras
-// Al registrar una compra entran existencias (promedio ponderado). Una compra no se edita ni se borra: se anula (solo el administrador),
-// y solo si no hubo otros movimientos del producto después (si ya vendiste parte, se corrige con un ajuste).
+// Módulo COMPRAS (4.3 Agente de Retención + 4.4 Libro de Compras completo): /api/compras
+// Soporta facturas de compra, Notas de Crédito y Notas de Débito de proveedores, clasificación de crédito fiscal (TOTAL / PRORRATA / SIN_DERECHO),
+// importaciones (Planilla DUA / Expediente) y emisión de Comprobantes de Retención de IVA (SPE 75%/100%) e ISLR (Decreto 1.808) con correlativo atómico AAAAMMSSSSSSSS.
 import { Hono } from "hono";
-import { aCantidadMilli, aCentavos, aTasaE8, calcular } from "../../public/dinero.js";
+import { aCantidadMilli, aCentavos, aTasaE8, calcular, redondear } from "../../public/dinero.js";
 import { auditar, comodin, esUnico, falla, fechaCaracas, idParam, leerJson, modoActual, parametrosVigentes, requiereAdmin, requiereSesion, texto, type Env } from "../comun";
-import { veCostos } from "../permisos";
-import { esTipoExencionValido, normalizarTipoExencion, type TipoExencion } from "../reglas-fiscales";
+import { tiene, veCostos } from "../permisos";
+import { leerTipoContribuyente, reglasRegimen } from "../regimen";
+import {
+  CATALOGO_ISLR_1808,
+  esTipoCreditoFiscalValido,
+  esTipoDocCompraValido,
+  esTipoExencionValido,
+  evaluarAnulacionRetencionCompra,
+  normalizarTipoCreditoFiscal,
+  normalizarTipoDocCompra,
+  normalizarTipoExencion,
+  type TipoCreditoFiscal,
+  type TipoDocCompra,
+  type TipoExencion,
+} from "../reglas-fiscales";
 import { costoPromedio, guardaSaldo, movimiento, saldos } from "../stock";
 
 const compras = new Hono<Env>();
@@ -61,21 +74,49 @@ function sanitizarRenglonesCompraSinCosto(renglonesJson: string | null | undefin
 }
 
 const COLS_COMPRA_CON_COSTO = `id, modo, proveedor_id, proveedor_rif, proveedor_nombre, factura_numero, control_numero, fecha,
+  COALESCE(tipo_documento, 'FACTURA') AS tipo_documento, compra_afectada_id,
+  COALESCE(tipo_credito_fiscal, 'TOTAL') AS tipo_credito_fiscal, planilla_importacion, expediente_importacion,
   subtotal_usd, iva_usd, total_usd, tasa_e8, subtotal_bs, iva_bs, total_bs, nota, estado,
   registrado_en, registrado_por, anulado_en, anulado_por, motivo_anulacion, renglones_json`;
 const COLS_COMPRA_SIN_COSTO = `id, modo, proveedor_id, proveedor_rif, proveedor_nombre, factura_numero, control_numero, fecha,
+  COALESCE(tipo_documento, 'FACTURA') AS tipo_documento, compra_afectada_id,
+  COALESCE(tipo_credito_fiscal, 'TOTAL') AS tipo_credito_fiscal, planilla_importacion, expediente_importacion,
   nota, estado, registrado_en, anulado_en, motivo_anulacion, renglones_json`;
+
+// Catálogo referencial Decreto 1.808 (ISLR Venezuela) para formulario de retenciones practicadas
+compras.get("/catalogo-islr", (c) => {
+  return c.json({ ok: true, conceptos: CATALOGO_ISLR_1808 });
+});
 
 compras.get("/", async (c) => {
   const u = c.get("usuario"), envObj = c.env as unknown as Record<string, unknown>;
-  const puedeVerCostos = veCostos(u.rol, u.email, envObj);
+  const puedeVerCostos = veCostos(u.rol, u.email, envObj) || tiene(u.rol, "informes_contador", u.email, envObj);
   const q = texto(c.req.query("q"), 60), like = `%${comodin(q)}%`;
-  const sql = puedeVerCostos
-    ? `SELECT id, modo, proveedor_nombre, factura_numero, fecha, total_usd, estado, renglones_json FROM compras
-       WHERE ? = '' OR proveedor_nombre LIKE ? ESCAPE '\\' OR factura_numero LIKE ? ESCAPE '\\' ORDER BY fecha DESC, id DESC LIMIT 100`
-    : `SELECT id, modo, proveedor_nombre, factura_numero, fecha, estado, renglones_json FROM compras
-       WHERE ? = '' OR proveedor_nombre LIKE ? ESCAPE '\\' OR factura_numero LIKE ? ESCAPE '\\' ORDER BY fecha DESC, id DESC LIMIT 100`;
-  const { results } = await c.env.DB.prepare(sql).bind(q, like, like).all<Fila>();
+  const provId = Number(c.req.query("proveedor_id") || 0) || 0;
+  const tipoDocFiltro = texto(c.req.query("tipo_documento"), 20).toUpperCase();
+  const soloVigentes = c.req.query("solo_vigentes") === "1";
+
+  const conds: string[] = [
+    `(? = '' OR proveedor_nombre LIKE ? ESCAPE '\\' OR factura_numero LIKE ? ESCAPE '\\')`,
+  ];
+  const binds: (string | number)[] = [q, like, like];
+  if (provId > 0) {
+    conds.push(`proveedor_id = ?`);
+    binds.push(provId);
+  }
+  if (tipoDocFiltro && esTipoDocCompraValido(tipoDocFiltro)) {
+    conds.push(`COALESCE(tipo_documento, 'FACTURA') = ?`);
+    binds.push(tipoDocFiltro);
+  }
+  if (soloVigentes) {
+    conds.push(`estado = 'REGISTRADA'`);
+  }
+
+  const campos = puedeVerCostos
+    ? `id, modo, proveedor_id, proveedor_nombre, factura_numero, control_numero, fecha, COALESCE(tipo_documento, 'FACTURA') AS tipo_documento, compra_afectada_id, COALESCE(tipo_credito_fiscal, 'TOTAL') AS tipo_credito_fiscal, planilla_importacion, total_usd, total_bs, estado, renglones_json`
+    : `id, modo, proveedor_id, proveedor_nombre, factura_numero, control_numero, fecha, COALESCE(tipo_documento, 'FACTURA') AS tipo_documento, compra_afectada_id, COALESCE(tipo_credito_fiscal, 'TOTAL') AS tipo_credito_fiscal, planilla_importacion, estado, renglones_json`;
+  const sql = `SELECT ${campos} FROM compras WHERE ${conds.join(" AND ")} ORDER BY fecha DESC, id DESC LIMIT 100`;
+  const { results } = await c.env.DB.prepare(sql).bind(...binds).all<Fila>();
   const lista = results.map(({ renglones_json, ...resto }) => ({
     ...resto,
     tipo_compra: clasificarRenglonesCompra(renglones_json),
@@ -85,19 +126,62 @@ compras.get("/", async (c) => {
 
 compras.get("/:id", async (c) => {
   const u = c.get("usuario"), envObj = c.env as unknown as Record<string, unknown>;
-  const puedeVerCostos = veCostos(u.rol, u.email, envObj);
+  const puedeVerCostos = veCostos(u.rol, u.email, envObj) || tiene(u.rol, "informes_contador", u.email, envObj);
   const f = await c.env.DB
     .prepare(`SELECT ${puedeVerCostos ? COLS_COMPRA_CON_COSTO : COLS_COMPRA_SIN_COSTO} FROM compras WHERE id = ?`)
     .bind(idParam(c))
     .first<Fila>();
   if (!f) return falla(c, 404, "Compra no encontrada.");
   const { renglones_json, ...resto } = f;
+
+  let compraAfectada: Fila | null = null;
+  if (f.compra_afectada_id) {
+    compraAfectada = await c.env.DB
+      .prepare(`SELECT id, factura_numero, control_numero, fecha, estado FROM compras WHERE id = ?`)
+      .bind(f.compra_afectada_id)
+      .first<Fila>()
+      .catch(() => null);
+  }
+
+  const notasRel = (
+    await c.env.DB
+      .prepare(
+        `SELECT id, COALESCE(tipo_documento, 'FACTURA') AS tipo_documento, factura_numero, fecha, estado${puedeVerCostos ? ", total_usd, total_bs" : ""}
+         FROM compras WHERE compra_afectada_id = ? ORDER BY fecha ASC, id ASC`
+      )
+      .bind(f.id)
+      .all<Fila>()
+      .catch(() => ({ results: [] as Fila[] }))
+  ).results;
+
+  const retenciones = puedeVerCostos
+    ? (
+        await c.env.DB
+          .prepare(
+            `SELECT id, modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
+                    proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
+                    base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs,
+                    concepto_codigo, concepto_descripcion, estado, creado_en, anulado_en, motivo_anulacion
+             FROM retenciones_compras WHERE compra_id = ? ORDER BY id DESC`
+          )
+          .bind(f.id)
+          .all<Fila>()
+          .catch(() => ({ results: [] as Fila[] }))
+      ).results
+    : [];
+
   if (!puedeVerCostos) {
     return c.json({
       ok: true,
-      compra: { ...resto, tipo_compra: clasificarRenglonesCompra(renglones_json) },
+      compra: {
+        ...resto,
+        tipo_compra: clasificarRenglonesCompra(renglones_json),
+        ...(compraAfectada ? { compra_afectada: compraAfectada } : {}),
+      },
       renglones: sanitizarRenglonesCompraSinCosto(renglones_json),
       impuestos: [],
+      notas_relacionadas: notasRel,
+      retenciones: [],
     });
   }
   const { results: impuestosRaw } = await c.env.DB
@@ -122,9 +206,15 @@ compras.get("/:id", async (c) => {
   });
   return c.json({
     ok: true,
-    compra: { ...resto, tipo_compra: clasificarRenglonesCompra(renglones_json) },
+    compra: {
+      ...resto,
+      tipo_compra: clasificarRenglonesCompra(renglones_json),
+      ...(compraAfectada ? { compra_afectada: compraAfectada } : {}),
+    },
     renglones: JSON.parse(renglones_json),
     impuestos,
+    notas_relacionadas: notasRel,
+    retenciones,
   });
 });
 
@@ -132,9 +222,47 @@ compras.post("/", async (c) => {
   const db = c.env.DB, u = c.get("usuario"), b = await leerJson(c), hoy = fechaCaracas();
   const prov = await db.prepare(`SELECT id, rif, nombre FROM proveedores WHERE id = ?`).bind(Number(b.proveedor_id) || 0).first<Fila>();
   if (!prov) return falla(c, 400, "Elige el proveedor.");
+
+  // 4.4 Tipo de documento (FACTURA | NOTA_CREDITO | NOTA_DEBITO) y tratamiento del crédito fiscal (TOTAL | PRORRATA | SIN_DERECHO)
+  const tipoDocRaw = texto(b.tipo_documento, 20).toUpperCase();
+  if (tipoDocRaw && !esTipoDocCompraValido(tipoDocRaw)) {
+    return falla(c, 400, "El tipo de documento de compra debe ser Factura, Nota de Crédito o Nota de Débito.");
+  }
+  const tipoDocumento: TipoDocCompra = normalizarTipoDocCompra(tipoDocRaw);
+
+  const tipoCredRaw = texto(b.tipo_credito_fiscal, 20).toUpperCase();
+  if (tipoCredRaw && !esTipoCreditoFiscalValido(tipoCredRaw)) {
+    return falla(c, 400, "El tratamiento del crédito fiscal debe ser TOTAL, PRORRATA o SIN_DERECHO.");
+  }
+  const tipoCreditoFiscal: TipoCreditoFiscal = normalizarTipoCreditoFiscal(tipoCredRaw);
+
+  const planillaImportacion = texto(b.planilla_importacion, 60) || null;
+  const expedienteImportacion = texto(b.expediente_importacion, 60) || null;
+  const modo = await modoActual(db);
+
+  let compraAfectadaId: number | null = null;
+  if (tipoDocumento !== "FACTURA") {
+    const afId = Number(b.compra_afectada_id) || 0;
+    if (!afId) {
+      return falla(c, 400, `Para registrar una ${tipoDocumento === "NOTA_CREDITO" ? "Nota de Crédito" : "Nota de Débito"} de proveedor debes seleccionar la factura de compra afectada.`);
+    }
+    const afectada = await db
+      .prepare(`SELECT id, proveedor_id, modo, estado, COALESCE(tipo_documento, 'FACTURA') AS tipo_documento, factura_numero FROM compras WHERE id = ?`)
+      .bind(afId)
+      .first<Fila>();
+    if (!afectada) return falla(c, 404, "La factura de compra afectada no existe.");
+    if (afectada.estado !== "REGISTRADA") return falla(c, 409, "No se puede emitir una nota sobre una compra anulada.");
+    if (afectada.modo !== modo) return falla(c, 409, "La compra afectada pertenece a otro modo (Práctica/Real).");
+    if (Number(afectada.proveedor_id) !== Number(prov.id)) return falla(c, 400, "La factura afectada debe pertenecer al mismo proveedor.");
+    if (afectada.tipo_documento !== "FACTURA") return falla(c, 400, "Solo se pueden asociar notas de crédito o débito a una factura de compra.");
+    compraAfectadaId = Number(afectada.id);
+  }
+
   const factura = texto(b.factura_numero, 40), control = texto(b.control_numero, 40) || null, fecha = texto(b.fecha, 10) || hoy;
-  if (!factura) return falla(c, 400, "Escribe el número de la factura del proveedor.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha > hoy) return falla(c, 400, "La fecha de la factura no es válida (no puede ser futura).");
+  if (!factura) {
+    return falla(c, 400, tipoDocumento === "FACTURA" ? "Escribe el número de la factura del proveedor." : "Escribe el número de la nota del proveedor.");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha > hoy) return falla(c, 400, "La fecha del documento no es válida (no puede ser futura).");
   const params = await parametrosVigentes(db, hoy), permitidas = (params.iva_alicuotas_cent ?? "0,800,1600").split(",").map(Number), max = Number(params.max_renglones ?? 30);
   const bruto = b.lineas;
   if (!Array.isArray(bruto) || !bruto.length) return falla(c, 400, "Agrega al menos un producto o gasto/servicio.");
@@ -214,41 +342,249 @@ compras.post("/", async (c) => {
   catch (e) { return falla(c, 400, (e as Error).message); }
   const renglones = ls.map((l, i) => ({ ...l, monto_usd: calc.renglones[i].monto_usd }));
   const entradas = new Map<number, { cant: number; valor: number }>();
-  for (const r of renglones) {
-    if (r.producto_id == null) continue;
-    const e = entradas.get(r.producto_id) ?? { cant: 0, valor: 0 };
-    e.cant += r.cantidad_milli;
-    e.valor += r.monto_usd;
-    entradas.set(r.producto_id, e);
+  // Solo las FACTURAS y NOTAS_CREDITO con productos impactan existencias; las NOTAS_DEBITO son recargos monetarios sin duplicar unidades.
+  if (tipoDocumento !== "NOTA_DEBITO") {
+    for (const r of renglones) {
+      if (r.producto_id == null) continue;
+      const e = entradas.get(r.producto_id) ?? { cant: 0, valor: 0 };
+      e.cant += r.cantidad_milli;
+      e.valor += r.monto_usd;
+      entradas.set(r.producto_id, e);
+    }
   }
   if (await db.prepare(`SELECT id FROM compras WHERE proveedor_id = ? AND factura_numero = ? AND estado = 'REGISTRADA'`).bind(prov.id, factura).first())
-    return falla(c, 409, "Ya registraste esa factura de este proveedor.");
-  const sal = await saldos(db, [...entradas.keys()]), modo = await modoActual(db);
+    return falla(c, 409, "Ya registraste ese documento de este proveedor.");
+  const sal = await saldos(db, [...entradas.keys()]);
+  if (tipoDocumento === "NOTA_CREDITO") {
+    for (const [pid, e] of entradas) {
+      const disp = sal.get(pid)?.stock ?? 0;
+      if (disp < e.cant) {
+        const prod = P.get(pid);
+        return falla(c, 409, `No hay existencias suficientes de «${prod?.nombre ?? pid}» para rebajar con esta Nota de Crédito.`);
+      }
+    }
+  }
   const pasos = [db.prepare(
-    `INSERT INTO compras (modo, proveedor_id, proveedor_rif, proveedor_nombre, factura_numero, control_numero, fecha, subtotal_usd, iva_usd, total_usd,
-       tasa_e8, subtotal_bs, iva_bs, total_bs, nota, renglones_json, registrado_en, registrado_por)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(modo, prov.id, prov.rif, prov.nombre, factura, control, fecha, calc.subtotal_usd, calc.iva_usd, calc.total_usd,
-    tasa, calc.subtotal_bs, calc.iva_bs, calc.total_bs, texto(b.nota, 300) || null, JSON.stringify(renglones), new Date().toISOString(), u.id)];
+    `INSERT INTO compras (modo, proveedor_id, proveedor_rif, proveedor_nombre, factura_numero, control_numero, fecha,
+       tipo_documento, compra_afectada_id, tipo_credito_fiscal, planilla_importacion, expediente_importacion,
+       subtotal_usd, iva_usd, total_usd, tasa_e8, subtotal_bs, iva_bs, total_bs, nota, renglones_json, registrado_en, registrado_por)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(
+    modo, prov.id, prov.rif, prov.nombre, factura, control, fecha,
+    tipoDocumento, compraAfectadaId, tipoCreditoFiscal, planillaImportacion, expedienteImportacion,
+    calc.subtotal_usd, calc.iva_usd, calc.total_usd,
+    tasa, calc.subtotal_bs, calc.iva_bs, calc.total_bs, texto(b.nota, 300) || null, JSON.stringify(renglones), new Date().toISOString(), u.id
+  )];
   // Base e IVA por alícuota (en USD y en Bs), pegados a la compra recién insertada en este mismo lote
   for (const i of calc.impuestos)
     pasos.push(db.prepare(`INSERT INTO compra_impuestos (compra_id, alicuota_cent, base_usd, iva_usd, base_bs, iva_bs, exonerada_usd, exonerada_bs, no_sujeta_usd, no_sujeta_bs)
       SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM compras WHERE proveedor_id = ? AND factura_numero = ? AND estado = 'REGISTRADA'`)
       .bind(i.alicuota_cent, i.base_usd, i.iva_usd, i.base_bs, i.iva_bs, i.exonerada_usd ?? 0, i.exonerada_bs ?? 0, i.no_sujeta_usd ?? 0, i.no_sujeta_bs ?? 0, prov.id, factura));
-  for (const [pid, e] of entradas)
-    pasos.push(guardaSaldo(db, pid, sal.get(pid)!),
-      movimiento(db, { producto_id: pid, modo, tipo: "COMPRA", cantidad_milli: e.cant, valor_usd: e.valor, compra_ref: [prov.id, factura], fecha, uid: u.id }),
-      db.prepare(`UPDATE catalogo SET controla_stock = 1 WHERE id = ?`).bind(pid), costoPromedio(db, pid));
+  for (const [pid, e] of entradas) {
+    if (tipoDocumento === "NOTA_CREDITO") {
+      pasos.push(
+        guardaSaldo(db, pid, sal.get(pid)!),
+        movimiento(db, { producto_id: pid, modo, tipo: "AJUSTE", motivo: "GARANTIA", cantidad_milli: -e.cant, valor_usd: -e.valor, compra_ref: [prov.id, factura], nota: `NC proveedor ${factura}`, fecha, uid: u.id }),
+        costoPromedio(db, pid)
+      );
+    } else {
+      pasos.push(
+        guardaSaldo(db, pid, sal.get(pid)!),
+        movimiento(db, { producto_id: pid, modo, tipo: "COMPRA", cantidad_milli: e.cant, valor_usd: e.valor, compra_ref: [prov.id, factura], fecha, uid: u.id }),
+        db.prepare(`UPDATE catalogo SET controla_stock = 1 WHERE id = ?`).bind(pid),
+        costoPromedio(db, pid)
+      );
+    }
+  }
   try { await db.batch(pasos); }
   catch (e) {
-    if (esUnico(e)) return falla(c, 409, "Ya registraste esa factura de este proveedor.");
+    if (esUnico(e)) return falla(c, 409, "Ya registraste ese documento de este proveedor.");
     if (CAMBIO.test(String(e))) return falla(c, 409, "Las existencias cambiaron mientras guardabas. Revisa y vuelve a intentarlo.");
     throw e;
   }
   const f = await db.prepare(`SELECT id FROM compras WHERE proveedor_id = ? AND factura_numero = ? AND estado = 'REGISTRADA'`).bind(prov.id, factura).first<{ id: number }>();
   const tipoCompra = clasificarRenglonesCompra(JSON.stringify(renglones));
-  await auditar(c, u.id, "COMPRA_REGISTRAR", `${prov.rif} factura ${factura} (${tipoCompra})`);
-  return c.json({ ok: true, id: f?.id, tipo_compra: tipoCompra, activados: prods.filter((p) => !p.controla_stock).map((p) => p.nombre) });
+  await auditar(c, u.id, "COMPRA_REGISTRAR", `${prov.rif} ${tipoDocumento} ${factura} (${tipoCompra} · ${tipoCreditoFiscal})`);
+  return c.json({
+    ok: true,
+    id: f?.id,
+    tipo_documento: tipoDocumento,
+    tipo_credito_fiscal: tipoCreditoFiscal,
+    tipo_compra: tipoCompra,
+    activados: tipoDocumento === "FACTURA" ? prods.filter((p) => !p.controla_stock).map((p) => p.nombre) : [],
+  });
+});
+
+// ---------------------------------------------------------------- 4.3 Agente de Retención en Compras (IVA 75%/100% SPE e ISLR Decreto 1.808)
+compras.post("/:id/retenciones", async (c) => {
+  const db = c.env.DB, id = idParam(c), u = c.get("usuario"), b = await leerJson(c), hoy = fechaCaracas();
+  const tipoImp = texto(b.tipo_impuesto, 10).toUpperCase();
+  if (tipoImp !== "IVA" && tipoImp !== "ISLR") {
+    return falla(c, 400, "El tipo de retención debe ser IVA o ISLR.");
+  }
+
+  const tipoContrib = await leerTipoContribuyente(db);
+  const reglas = reglasRegimen(tipoContrib);
+  if (tipoImp === "IVA" && !reglas.practicaRetencionIva) {
+    return falla(c, 403, `Solo los Contribuyentes Especiales (SPE) designados por el SENIAT pueden practicar Retenciones de IVA a proveedores. Tu negocio es Contribuyente ${reglas.etiquetaCorta}.`);
+  }
+  if (tipoImp === "ISLR" && !reglas.practicaRetencionIslr) {
+    return falla(c, 403, `Tu régimen fiscal (${reglas.etiquetaCorta}) no está habilitado como agente de retención de ISLR en compras.`);
+  }
+
+  const co = await db
+    .prepare(
+      `SELECT id, modo, estado, proveedor_rif, proveedor_nombre, factura_numero, control_numero, fecha,
+              COALESCE(tipo_documento, 'FACTURA') AS tipo_documento, tasa_e8, subtotal_bs, iva_bs, total_bs
+       FROM compras WHERE id = ?`
+    )
+    .bind(id)
+    .first<Fila>();
+  if (!co) return falla(c, 404, "Compra no encontrada.");
+  if (co.estado !== "REGISTRADA") return falla(c, 409, "No se puede practicar retención sobre una compra anulada.");
+  if (co.tasa_e8 == null) return falla(c, 400, "Esta compra no tiene tasa BCV ni montos en bolívares.");
+
+  const fechaRet = texto(b.fecha_retencion, 10) || hoy;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaRet) || fechaRet > hoy) {
+    return falla(c, 400, "La fecha de la retención no es válida (no puede ser futura).");
+  }
+  if (fechaRet < String(co.fecha)) {
+    return falla(c, 400, "La fecha del comprobante de retención no puede ser anterior a la fecha de la factura de compra.");
+  }
+
+  // Evitar duplicar retención vigente del mismo impuesto sobre la misma compra
+  const dup = await db
+    .prepare(`SELECT id, numero_comprobante FROM retenciones_compras WHERE compra_id = ? AND tipo_impuesto = ? AND estado = 'VIGENTE'`)
+    .bind(id, tipoImp)
+    .first<Fila>();
+  if (dup) {
+    return falla(c, 409, `Esta compra ya tiene un comprobante vigente de retención de ${tipoImp} (N.º ${dup.numero_comprobante}).`);
+  }
+
+  let porcentajeCent = 0;
+  let sustraendoBs = 0;
+  let montoRetenidoBs = 0;
+  let conceptoCodigo: string | null = null;
+  let conceptoDescripcion: string | null = null;
+
+  if (tipoImp === "IVA") {
+    const ivaBs = Number(co.iva_bs ?? 0) || 0;
+    if (ivaBs <= 0) return falla(c, 400, "Esta compra no tiene IVA gravado en bolívares para retener.");
+    const pctNum = Number(b.porcentaje);
+    if (pctNum !== 75 && pctNum !== 100) {
+      return falla(c, 400, "El porcentaje de retención de IVA debe ser 75% o 100% (Providencia SENIAT SNAT/2025/000054).");
+    }
+    porcentajeCent = pctNum * 100;
+    montoRetenidoBs = redondear(ivaBs, porcentajeCent, 10000);
+    if (montoRetenidoBs <= 0) return falla(c, 400, "El monto de IVA a retener debe ser mayor que Bs. 0,00.");
+  } else {
+    const baseBs = Number(co.subtotal_bs ?? 0) || 0;
+    if (baseBs <= 0) return falla(c, 400, "Esta compra no tiene base imponible en bolívares para retener ISLR.");
+    const pctNum = Number(String(b.porcentaje ?? "").replace(",", "."));
+    if (!Number.isFinite(pctNum) || pctNum < 1 || pctNum > 34) {
+      return falla(c, 400, "El porcentaje de retención de ISLR debe estar entre 1% y 34% (Decreto 1.808).");
+    }
+    porcentajeCent = Math.round(pctNum * 100);
+    if (porcentajeCent < 100 || porcentajeCent > 3400) {
+      return falla(c, 400, "El porcentaje de retención de ISLR debe estar entre 1% y 34%.");
+    }
+    const sustRaw = b.sustraendo_bs;
+    if (sustRaw !== undefined && sustRaw !== null && String(sustRaw).trim() !== "") {
+      const parsedSust = aCentavos(sustRaw);
+      if (parsedSust === null || Number.isNaN(parsedSust) || parsedSust < 0) {
+        return falla(c, 400, "El sustraendo en bolívares no es válido (ejemplo: 120,50).");
+      }
+      sustraendoBs = parsedSust;
+    }
+    const brutoRet = redondear(baseBs, porcentajeCent, 10000);
+    if (sustraendoBs >= brutoRet) {
+      return falla(c, 400, "El sustraendo no puede ser igual o mayor al impuesto retenido bruto.");
+    }
+    montoRetenidoBs = brutoRet - sustraendoBs;
+
+    const codRaw = texto(b.concepto_codigo, 10).toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const itemCat = CATALOGO_ISLR_1808.find((x) => x.codigo === codRaw);
+    conceptoCodigo = codRaw || "001";
+    conceptoDescripcion = texto(b.concepto_descripcion, 160) || itemCat?.concepto || "Retención ISLR Decreto 1.808";
+  }
+
+  const periodoYm = fechaRet.slice(0, 7); // AAAA-MM
+  const prefijoYm = periodoYm.replace("-", ""); // AAAAMM
+  const claveCont = `RET_${tipoImp}_COMPRA:${co.modo}:${prefijoYm}`;
+  const ahoraIso = new Date().toISOString();
+
+  // Correlativo atómico legal SENIAT AAAAMMSSSSSSSS dentro del mismo db.batch()
+  const pasos = [
+    db.prepare(`INSERT INTO contadores (clave, valor) VALUES (?, 1) ON CONFLICT(clave) DO UPDATE SET valor = valor + 1`).bind(claveCont),
+    db
+      .prepare(
+        `INSERT INTO retenciones_compras (
+           modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
+           proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
+           base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs,
+           concepto_codigo, concepto_descripcion, estado, creado_en, creado_por
+         )
+         VALUES (
+           ?, ?, ?, ?,
+           (SELECT valor FROM contadores WHERE clave = ?),
+           ? || printf('%08d', (SELECT valor FROM contadores WHERE clave = ?)),
+           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VIGENTE', ?, ?
+         )`
+      )
+      .bind(
+        co.modo, co.id, tipoImp, periodoYm,
+        claveCont,
+        prefijoYm, claveCont,
+        fechaRet, co.proveedor_rif, co.proveedor_nombre, co.factura_numero, co.control_numero ?? null, co.tipo_documento,
+        Number(co.subtotal_bs ?? 0), Number(co.iva_bs ?? 0), porcentajeCent, sustraendoBs, montoRetenidoBs,
+        conceptoCodigo, conceptoDescripcion, ahoraIso, u.id
+      ),
+  ];
+
+  await db.batch(pasos);
+  const creada = await db
+    .prepare(
+      `SELECT id, modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
+              proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
+              base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs,
+              concepto_codigo, concepto_descripcion, estado, creado_en
+       FROM retenciones_compras WHERE compra_id = ? AND tipo_impuesto = ? AND estado = 'VIGENTE' ORDER BY id DESC LIMIT 1`
+    )
+    .bind(co.id, tipoImp)
+    .first<Fila>();
+
+  await auditar(
+    c,
+    u.id,
+    "RETENCION_COMPRA_EMITIR",
+    `${tipoImp} ${creada?.numero_comprobante} · Compra ${co.factura_numero} (${co.proveedor_rif}) · Bs ${(montoRetenidoBs / 100).toFixed(2)}`
+  );
+  return c.json({ ok: true, retencion: creada });
+});
+
+compras.post("/retenciones/:retId/anular", requiereAdmin, async (c) => {
+  const db = c.env.DB, retId = Number(c.req.param("retId")) || 0, u = c.get("usuario"), hoy = fechaCaracas();
+  const motivo = texto((await leerJson(c)).motivo, 200);
+  if (motivo.length < 5) return falla(c, 400, "Escribe el motivo de la anulación (mínimo 5 letras).");
+
+  const ret = await db
+    .prepare(`SELECT id, modo, tipo_impuesto, numero_comprobante, fecha_retencion, estado FROM retenciones_compras WHERE id = ?`)
+    .bind(retId)
+    .first<Fila>();
+  if (!ret) return falla(c, 404, "Comprobante de retención no encontrado.");
+
+  const ev = evaluarAnulacionRetencionCompra(ret, hoy);
+  if (!ev.permitida) {
+    return c.json({ ok: false, codigo: ev.codigo, error: ev.motivo }, 409);
+  }
+
+  await db
+    .prepare(`UPDATE retenciones_compras SET estado = 'ANULADA', anulado_en = ?, anulado_por = ?, motivo_anulacion = ? WHERE id = ? AND estado = 'VIGENTE'`)
+    .bind(new Date().toISOString(), u.id, motivo, retId)
+    .run();
+
+  await auditar(c, u.id, "RETENCION_COMPRA_ANULAR", `${ret.tipo_impuesto} ${ret.numero_comprobante}: ${motivo}`);
+  return c.json({ ok: true });
 });
 
 compras.post("/:id/anular", requiereAdmin, async (c) => {
@@ -257,6 +593,19 @@ compras.post("/:id/anular", requiereAdmin, async (c) => {
   const co = await db.prepare(`SELECT id, estado FROM compras WHERE id = ?`).bind(id).first<Fila>();
   if (!co) return falla(c, 404, "Compra no encontrada.");
   if (co.estado !== "REGISTRADA") return falla(c, 409, "Esta compra ya estaba anulada.");
+
+  // Impedir anulación si existen retenciones vigentes o notas NC/ND vigentes vinculadas
+  const [retVig, notasVig] = await Promise.all([
+    db.prepare(`SELECT COUNT(*) AS n FROM retenciones_compras WHERE compra_id = ? AND estado = 'VIGENTE'`).bind(id).first<{ n: number }>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM compras WHERE compra_afectada_id = ? AND estado = 'REGISTRADA'`).bind(id).first<{ n: number }>(),
+  ]);
+  if ((retVig?.n ?? 0) > 0) {
+    return falla(c, 409, "Esta compra tiene comprobantes de retención vigentes. Anula primero las retenciones asociadas.");
+  }
+  if ((notasVig?.n ?? 0) > 0) {
+    return falla(c, 409, "Esta compra tiene Notas de Crédito o Débito vigentes asociadas. Anúlalas primero.");
+  }
+
   const { results: movs } = await db.prepare(`SELECT m.id, m.producto_id, m.cantidad_milli, m.valor_usd, c.nombre FROM movimientos_stock m JOIN catalogo c ON c.id = m.producto_id
     WHERE m.compra_id = ? AND m.tipo = 'COMPRA'`).bind(id).all<Fila>();
   const pids = movs.map((m) => m.producto_id), sal = await saldos(db, pids);

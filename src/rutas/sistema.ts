@@ -64,7 +64,9 @@ sistema.post("/salir-en-vivo", async (c) => {
   await db.batch([
     db.prepare(`DELETE FROM pagos WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM movimientos_stock WHERE modo = 'PRACTICA'`),
+    db.prepare(`DELETE FROM retenciones_compras WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM compra_impuestos WHERE compra_id IN (SELECT id FROM compras WHERE modo = 'PRACTICA')`),
+    db.prepare(`UPDATE compras SET compra_afectada_id = NULL WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM compras WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM documento_impuestos WHERE documento_id IN (SELECT id FROM documentos WHERE modo = 'PRACTICA')`),
     db.prepare(`DELETE FROM documento_renglones WHERE documento_id IN (SELECT id FROM documentos WHERE modo = 'PRACTICA')`),
@@ -144,7 +146,7 @@ export async function solicitarControlImprentaDigital(
     (
       await db
         .prepare(
-          `SELECT orden, catalogo_id, tipo, descripcion, cantidad_milli, precio_usd, alicuota_cent, monto_usd, monto_bs
+          `SELECT orden, catalogo_id, tipo, descripcion, cantidad_milli, precio_usd, alicuota_cent, COALESCE(tipo_exencion, 'EXENTA') AS tipo_exencion, monto_usd, monto_bs
            FROM documento_renglones WHERE documento_id = ? ORDER BY orden ASC`
         )
         .bind(payload.documento_id)
@@ -1008,10 +1010,11 @@ sistema.post("/reiniciar-fabrica", async (c) => {
     "impuesto_no_cambiar", "impuesto_no_borrar", "pago_no_borrar", "pago_inmutable",
     "mov_no_cambiar", "mov_no_borrar", "compra_no_borrar", "compra_inmutable",
     "compra_impuestos_no_cambiar", "compra_impuestos_no_borrar",
+    "retencion_compra_no_borrar", "retencion_compra_inmutable",
   ];
   await db.batch(triggersConocidos.map((t) => db.prepare(`DROP TRIGGER IF EXISTS ${t}`))).catch(() => {});
   const ordenTablas = [
-    "pagos", "movimientos_stock", "compra_impuestos", "compras", "compras_vieja",
+    "pagos", "movimientos_stock", "retenciones_compras", "compra_impuestos", "compras", "compras_vieja",
     "documento_impuestos", "documento_renglones", "documentos", "catalogo", "clientes", "proveedores",
     "imprenta_envios", "imprenta_plan_recargas", "correo_envios",
     "medio_historial", "metodos_cobro", "integraciones", "parametros_fiscales", "contadores", "ajustes",

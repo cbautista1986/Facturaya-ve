@@ -7,6 +7,7 @@
 
 import { cifrarSecreto, descifrarSecreto } from "./cifrado";
 import { usdABs } from "../public/dinero.js";
+import { etiquetaExencionImprenta, notaExencionImprenta } from "./reglas-fiscales";
 
 export const HOST_CG_CALIDAD = "https://calidad.cgimprenta.digital/";
 export const PROVEEDOR_CG = "CG_IMPRENTA" as const;
@@ -99,6 +100,7 @@ export type PayloadImprentaDocumento = {
     cantidad_milli?: number;
     precio_usd?: number;
     alicuota_cent?: number;
+    tipo_exencion?: string | null;
     monto_usd?: number;
     monto_bs?: number;
     descuento_bs?: number;
@@ -332,13 +334,15 @@ export function construirPayloadFacturaCg(
   const productos = rengs.map((r, i) => {
     const precioUsdSeguro = Math.max(0, Math.round(Number(r.precio_usd ?? 0) || 0));
     const precioBsCent = tasaSegura > 0 ? Math.max(1, usdABs(precioUsdSeguro, tasaSegura)) : Math.max(1, precioUsdSeguro);
-    const desc = limpiarTextoCg(r.descripcion, 120, `Renglón ${i + 1}`);
-    const tipoImp = alicuotaATipoImpuestoCg(Number(r.alicuota_cent ?? 0));
+    const alicCent = Number(r.alicuota_cent ?? 0);
+    const descBase = limpiarTextoCg(r.descripcion, 120, `Renglón ${i + 1}`);
+    const desc = etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 120);
+    const tipoImp = alicuotaATipoImpuestoCg(alicCent);
     return {
       codigoProducto: codigoProductoCg(r.catalogo_id, r.orden ?? i + 1, tipoImp),
-      nombreProducto: desc.slice(0, 60),
+      nombreProducto: etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 60),
       descripcionProducto: desc,
-      product_note: "",
+      product_note: notaExencionImprenta(alicCent, r.tipo_exencion),
       tipoImpuesto: tipoImp,
       cantidadAdquirida: formatearCantidadMilliCg(Number(r.cantidad_milli ?? 1000)),
       precioProducto: formatearCentavosCg(precioBsCent),
@@ -403,12 +407,14 @@ export function construirPayloadNdCg(payload: PayloadImprentaDocumento): Record<
   const productosNuevos = rengs.map((r, i) => {
     const precioUsdSeguro = Math.max(0, Math.round(Number(r.precio_usd ?? 0) || 0));
     const precioBsCent = tasaSeguraNd > 0 ? Math.max(1, usdABs(precioUsdSeguro, tasaSeguraNd)) : Math.max(1, precioUsdSeguro);
-    const desc = limpiarTextoCg(r.descripcion, 120, `Recargo ${i + 1}`);
+    const alicCent = Number(r.alicuota_cent ?? 0);
+    const descBase = limpiarTextoCg(r.descripcion, 120, `Recargo ${i + 1}`);
+    const desc = etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 120);
     return {
       codigoProducto: `ND-${payload.numero}-${i + 1}`.slice(0, 13),
-      nombreProducto: desc.slice(0, 60),
+      nombreProducto: etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 60),
       descripcionProducto: desc,
-      tipoImpuesto: alicuotaATipoImpuestoCg(Number(r.alicuota_cent ?? 0)),
+      tipoImpuesto: alicuotaATipoImpuestoCg(alicCent),
       cantidadAdquirida: Number(formatearCantidadMilliCg(Number(r.cantidad_milli ?? 1000))),
       precioProducto: formatearCentavosCg(precioBsCent),
     };

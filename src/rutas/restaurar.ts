@@ -12,7 +12,7 @@ import { calcular } from "../../public/dinero.js";
 import { verificarHmacDigestRespaldo, verificarHmacRespaldo } from "../cifrado";
 import { auditar, falla, leerJson, modoActual, type Ctx, type Env } from "../comun";
 import { asegurarTablasMultiTenant, prefijoTablaDeCodigo, registrarCorreoDirectorio, tieneBindingDedicado } from "../inquilinos";
-import { claveTemporal, hashClave, verificarClave } from "../seguridad";
+import { claveTemporal, hashClave, sha256, verificarClave } from "../seguridad";
 import { esSuperAdmin } from "../permisos";
 
 export const restaurar = new Hono<Env>();
@@ -34,6 +34,7 @@ export const PLAN: Plan[] = [
   { tabla: "documento_impuestos", tipo: "insertar", sumas: ["base_bs", "iva_bs"] },
   { tabla: "compras", tipo: "insertar", modo: true, usuarios: ["registrado_por", "anulado_por"], sumas: ["total_usd"] },
   { tabla: "compra_impuestos", tipo: "insertar" },
+  { tabla: "retenciones_compras", tipo: "insertar", modo: true, usuarios: ["creado_por", "anulado_por"] },
   { tabla: "movimientos_stock", tipo: "insertar", modo: true, usuarios: ["creado_por"], sumas: ["cantidad_milli", "valor_usd"] },
   { tabla: "pagos", tipo: "insertar", modo: true, usuarios: ["registrado_por", "anulado_por"], sumas: ["monto_usd"] },
   { tabla: "auditoria", tipo: "auditoria", usuarios: ["usuario_id"] },
@@ -73,38 +74,206 @@ export async function estaRestaurandoCacheado(db: D1Database): Promise<boolean> 
   return enCurso;
 }
 
-// Descomprime respaldos .json.gz (formato v2) o lee respaldos .json legados (formato v1) de forma transparente.
-export async function leerRespaldoCualquierFormato(entrada: Uint8Array | ArrayBuffer | string): Promise<Fila> {
-  if (typeof entrada === "string") return JSON.parse(entrada) as Fila;
-  const bytes = entrada instanceof Uint8Array ? entrada : new Uint8Array(entrada);
-  const esGzip = bytes.byteLength >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
-  if (!esGzip) {
-    return JSON.parse(new TextDecoder().decode(bytes)) as Fila;
+// Tope máximo configurable para el tamaño descomprimido de un respaldo .json.gz (v5.7 · 3.7)
+// Protege al Worker frente a zip-bombs o archivos manipulados que agoten la memoria del isolate.
+export const MAX_BYTES_RESPALDO_DESCOMPRIMIDO_DEFECTO = 50 * 1024 * 1024; // 50 MB
+
+export class ErrorRespaldoTamano extends Error {
+  readonly code = "RESPALDO_DEMASIADO_GRANDE";
+  readonly status = 413;
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = "ErrorRespaldoTamano";
   }
-  const ds = new DecompressionStream("gzip");
-  const writer = ds.writable.getWriter();
-  const copia = new Uint8Array(bytes.byteLength);
-  copia.set(bytes);
-  const writeP = writer.write(copia).then(() => writer.close());
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  const reader = ds.readable.getReader();
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    if (value?.byteLength) {
-      chunks.push(value);
-      total += value.byteLength;
+}
+
+export class ErrorRespaldoFirma extends Error {
+  readonly code = "FIRMA_RESPALDO_INVALIDA";
+  readonly status = 400;
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = "ErrorRespaldoFirma";
+  }
+}
+
+export function resolverMaxBytesRespaldo(env?: Record<string, unknown>, maxBytes?: number): number {
+  if (typeof maxBytes === "number" && Number.isFinite(maxBytes) && maxBytes > 0) {
+    return Math.trunc(maxBytes);
+  }
+  const mbEnv = Number(env?.MAX_BYTES_RESPALDO_MB);
+  if (Number.isFinite(mbEnv) && mbEnv >= 1 && mbEnv <= 512) {
+    return Math.round(mbEnv * 1024 * 1024);
+  }
+  return MAX_BYTES_RESPALDO_DESCOMPRIMIDO_DEFECTO;
+}
+
+// Verifica la firma HMAC (v2 con SHA-256 real de `datos` si existe, o v1) de un respaldo completo
+// ANTES de tocar cualquier fila en la base de datos (v5.7 · 3.7).
+export async function verificarIntegridadRespaldo(
+  respaldo: Fila,
+  envObj?: Record<string, unknown>,
+  opts?: { permitirSinFirma?: boolean }
+): Promise<
+  | { ok: true; modo_origen: "REAL" | "PRACTICA"; version: number; firmado: boolean; algoritmo: "hmac:v2" | "hmac:v1" | "sin_firma" }
+  | { ok: false; codigo: "FORMATO_INVALIDO" | "FIRMA_INVALIDA" | "DIGEST_INVALIDO"; error: string }
+> {
+  if (!respaldo || typeof respaldo !== "object") {
+    return { ok: false, codigo: "FORMATO_INVALIDO", error: "El archivo no contiene un objeto JSON de respaldo válido." };
+  }
+  // Si es un envoltorio maestro de R2 (`respaldo-maestro-facturaya`), verificar cada negocio contenido
+  if (respaldo.formato === "respaldo-maestro-facturaya" && respaldo.negocios && typeof respaldo.negocios === "object") {
+    const entradas = Object.values(respaldo.negocios as Record<string, Fila>);
+    if (!entradas.length) {
+      return { ok: false, codigo: "FORMATO_INVALIDO", error: "El respaldo maestro no contiene negocios válidos." };
+    }
+    let ultimoOk: { modo_origen: "REAL" | "PRACTICA"; version: number; firmado: boolean; algoritmo: "hmac:v2" | "hmac:v1" | "sin_firma" } = {
+      modo_origen: "PRACTICA",
+      version: 2,
+      firmado: false,
+      algoritmo: "sin_firma",
+    };
+    for (const neg of entradas) {
+      const rNeg = await verificarIntegridadRespaldo(neg, envObj, opts);
+      if (!rNeg.ok) return rNeg;
+      ultimoOk = rNeg;
+    }
+    return { ok: true, ...ultimoOk };
+  }
+
+  const version = Number(respaldo.version);
+  if (![1, 2].includes(version) || typeof respaldo.conteos !== "object" || typeof respaldo.sumas !== "object") {
+    return { ok: false, codigo: "FORMATO_INVALIDO", error: "El archivo no parece un respaldo válido de FacturaYa." };
+  }
+  const modoOrigen: "REAL" | "PRACTICA" = respaldo.modo_origen === "REAL" ? "REAL" : "PRACTICA";
+  const firmaRecibida = typeof respaldo.firma_hmac === "string" ? respaldo.firma_hmac.trim() : "";
+  const firmaLegada = firmaRecibida.startsWith("hmac:v1:def:");
+
+  if (!firmaRecibida || firmaLegada) {
+    if (opts?.permitirSinFirma) {
+      return { ok: true, modo_origen: modoOrigen, version, firmado: false, algoritmo: "sin_firma" };
+    }
+    return {
+      ok: false,
+      codigo: "FIRMA_INVALIDA",
+      error: "El respaldo no posee una firma criptográfica HMAC válida; se rechaza antes de aplicar cambios.",
+    };
+  }
+
+  if (firmaRecibida.startsWith("hmac:v2:")) {
+    const shaDeclarado = typeof respaldo.sha256_datos === "string" ? respaldo.sha256_datos.trim().toLowerCase() : "";
+    if (!/^[0-9a-f]{64}$/.test(shaDeclarado)) {
+      return { ok: false, codigo: "DIGEST_INVALIDO", error: "El respaldo v2 no incluye una huella SHA-256 válida de sus datos." };
+    }
+    if (respaldo.datos && typeof respaldo.datos === "object") {
+      const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(respaldo.datos)));
+      const shaCalculado = [...new Uint8Array(digestBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      if (shaCalculado !== shaDeclarado) {
+        return {
+          ok: false,
+          codigo: "DIGEST_INVALIDO",
+          error: "El contenido del respaldo fue alterado: la huella SHA-256 de los datos no coincide.",
+        };
+      }
+    }
+    const okV2 = await verificarHmacDigestRespaldo(firmaRecibida, modoOrigen, shaDeclarado, respaldo.conteos, respaldo.sumas, envObj);
+    if (!okV2) {
+      return {
+        ok: false,
+        codigo: "FIRMA_INVALIDA",
+        error: "La firma criptográfica HMAC v2 del respaldo no es válida, fue alterada o corresponde a otra llave maestra.",
+      };
+    }
+    return { ok: true, modo_origen: modoOrigen, version, firmado: true, algoritmo: "hmac:v2" };
+  }
+
+  const okV1 = await verificarHmacRespaldo(
+    firmaRecibida,
+    modoOrigen,
+    respaldo.conteos,
+    respaldo.sumas,
+    envObj,
+    typeof respaldo.huella === "string" ? respaldo.huella : undefined
+  );
+  if (!okV1) {
+    return {
+      ok: false,
+      codigo: "FIRMA_INVALIDA",
+      error: "La firma criptográfica HMAC del respaldo no es válida, fue alterada o corresponde a otra llave maestra.",
+    };
+  }
+  return { ok: true, modo_origen: modoOrigen, version, firmado: true, algoritmo: "hmac:v1" };
+}
+
+// Descomprime respaldos .json.gz (formato v2) o lee respaldos .json legados (formato v1) de forma transparente,
+// aplicando un tope estricto de bytes descomprimidos durante el streaming para mitigar zip-bombs (v5.7 · 3.7).
+export async function leerRespaldoCualquierFormato(
+  entrada: Uint8Array | ArrayBuffer | string,
+  opts?: { maxBytes?: number; env?: Record<string, unknown>; verificarFirma?: boolean; permitirSinFirma?: boolean }
+): Promise<Fila> {
+  const maxBytes = resolverMaxBytesRespaldo(opts?.env, opts?.maxBytes);
+  let parsed: Fila;
+
+  if (typeof entrada === "string") {
+    const tam = new TextEncoder().encode(entrada).byteLength;
+    if (tam > maxBytes) {
+      throw new ErrorRespaldoTamano(
+        `El respaldo supera el límite máximo permitido (${(maxBytes / (1024 * 1024)).toFixed(1)} MB).`
+      );
+    }
+    parsed = JSON.parse(entrada) as Fila;
+  } else {
+    const bytes = entrada instanceof Uint8Array ? entrada : new Uint8Array(entrada);
+    const esGzip = bytes.byteLength >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+    if (!esGzip) {
+      if (bytes.byteLength > maxBytes) {
+        throw new ErrorRespaldoTamano(
+          `El respaldo supera el límite máximo permitido (${(maxBytes / (1024 * 1024)).toFixed(1)} MB).`
+        );
+      }
+      parsed = JSON.parse(new TextDecoder().decode(bytes)) as Fila;
+    } else {
+      const ds = new DecompressionStream("gzip");
+      const writer = ds.writable.getWriter();
+      const copia = new Uint8Array(bytes.byteLength);
+      copia.set(bytes);
+      const writeP = writer.write(copia).then(() => writer.close()).catch(() => {});
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      const reader = ds.readable.getReader();
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value?.byteLength) {
+            total += value.byteLength;
+            if (total > maxBytes) {
+              await reader.cancel().catch(() => {});
+              await writer.abort(new Error("RESPALDO_DEMASIADO_GRANDE")).catch(() => {});
+              throw new ErrorRespaldoTamano(
+                `El respaldo descomprimido supera el límite máximo permitido (${(maxBytes / (1024 * 1024)).toFixed(1)} MB).`
+              );
+            }
+            chunks.push(value);
+          }
+        }
+      } finally {
+        await writeP;
+      }
+      const out = new Uint8Array(total);
+      let pos = 0;
+      for (const ch of chunks) {
+        out.set(ch, pos);
+        pos += ch.byteLength;
+      }
+      parsed = JSON.parse(new TextDecoder().decode(out)) as Fila;
     }
   }
-  await writeP;
-  const out = new Uint8Array(total);
-  let pos = 0;
-  for (const ch of chunks) {
-    out.set(ch, pos);
-    pos += ch.byteLength;
+
+  if (opts?.verificarFirma) {
+    const ver = await verificarIntegridadRespaldo(parsed, opts.env, { permitirSinFirma: opts.permitirSinFirma });
+    if (!ver.ok) throw new ErrorRespaldoFirma(ver.error);
   }
-  return JSON.parse(new TextDecoder().decode(out)) as Fila;
+  return parsed;
 }
 
 const guardarEstado = (db: D1Database, e: Fila) => db.prepare(`INSERT INTO ajustes (clave, valor) VALUES ('restauracion', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor`).bind(JSON.stringify(e));
@@ -137,7 +306,48 @@ async function razonesNo(db: D1Database, prefijo = ""): Promise<string[]> {
   return r;
 }
 
-restaurar.get("/plan", (c) => c.json({ ok: true, orden: PLAN.map((p) => ({ tabla: p.tabla, tipo: p.tipo, sumas: p.sumas ?? [], modo: !!p.modo })), max_lote: MAX_LOTE }));
+restaurar.get("/plan", (c) => c.json({ ok: true, orden: PLAN.map((p) => ({ tabla: p.tabla, tipo: p.tipo, sumas: p.sumas ?? [], modo: !!p.modo })), max_lote: MAX_LOTE, max_bytes_descomprimido: resolverMaxBytesRespaldo(c.env as unknown as Record<string, unknown>) }));
+
+// Validar y descomprimir un archivo .json.gz o .json en servidor aplicando límite de tamaño descomprimido + HMAC (v5.7 · 3.7)
+// SOLO LECTURA: jamás modifica la base de datos.
+restaurar.post("/validar-archivo", async (c) => {
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const yo = c.get("usuario");
+  const maxBytes = resolverMaxBytesRespaldo(envObj);
+  const buf = await c.req.arrayBuffer();
+  if (!buf.byteLength) return falla(c, 400, "No se recibió ningún archivo de respaldo.");
+  if (buf.byteLength > maxBytes) {
+    return c.json({ ok: false, codigo: "RESPALDO_DEMASIADO_GRANDE", error: `El archivo supera el límite máximo permitido (${(maxBytes / (1024 * 1024)).toFixed(1)} MB).` }, 413);
+  }
+  try {
+    const respaldo = await leerRespaldoCualquierFormato(buf, {
+      env: envObj,
+      maxBytes,
+      verificarFirma: true,
+      permitirSinFirma: esSuperAdmin(yo.rol, yo.email, envObj),
+    });
+    const ver = await verificarIntegridadRespaldo(respaldo, envObj, {
+      permitirSinFirma: esSuperAdmin(yo.rol, yo.email, envObj),
+    });
+    if (!ver.ok) return c.json({ ok: false, codigo: ver.codigo, error: ver.error }, 400);
+    return c.json({
+      ok: true,
+      version: ver.version,
+      modo_origen: ver.modo_origen,
+      firmado: ver.firmado,
+      algoritmo: ver.algoritmo,
+      formato: respaldo.formato ?? "respaldo-negocio",
+    });
+  } catch (e) {
+    if (e instanceof ErrorRespaldoTamano) {
+      return c.json({ ok: false, codigo: e.code, error: e.message }, 413);
+    }
+    if (e instanceof ErrorRespaldoFirma) {
+      return c.json({ ok: false, codigo: e.code, error: e.message }, 400);
+    }
+    return falla(c, 400, "No se pudo leer o descomprimir el archivo de respaldo.");
+  }
+});
 
 restaurar.get("/estado", async (c) => {
   const e = await leerEstado(c.env.DB), razones = e ? [] : await razonesNo(c.env.DB, prefijoActivo(c));
@@ -312,7 +522,8 @@ restaurar.post("/terminar", async (c) => {
   const pasos = [db.prepare(`DELETE FROM ajustes WHERE clave IN ('restauracion', 'restauracion_previo', 'restauracion_usuarios')`)];
   if (e.modo_origen === "REAL") pasos.unshift(
     db.prepare(`UPDATE documentos SET modo = 'REAL' WHERE modo = 'PRACTICA'`), db.prepare(`UPDATE pagos SET modo = 'REAL' WHERE modo = 'PRACTICA'`),
-    db.prepare(`UPDATE compras SET modo = 'REAL' WHERE modo = 'PRACTICA'`), db.prepare(`UPDATE movimientos_stock SET modo = 'REAL' WHERE modo = 'PRACTICA'`),
+    db.prepare(`UPDATE compras SET modo = 'REAL' WHERE modo = 'PRACTICA'`), db.prepare(`UPDATE retenciones_compras SET modo = 'REAL' WHERE modo = 'PRACTICA'`),
+    db.prepare(`UPDATE movimientos_stock SET modo = 'REAL' WHERE modo = 'PRACTICA'`),
     db.prepare(`UPDATE ajustes SET valor = 'REAL' WHERE clave = 'modo'`));
   await db.batch(pasos); // una sola operación: o pasa todo a real, o nada
   invalidarCacheRestauracion(db);
@@ -328,7 +539,8 @@ restaurar.post("/cancelar", async (c) => {
   const p = previo.perfil as Fila, cols = Object.keys(p).filter((k) => k !== "id");
   const pasos: D1PreparedStatement[] = [
     db.prepare(`DELETE FROM pagos WHERE modo = 'PRACTICA'`), db.prepare(`DELETE FROM movimientos_stock WHERE modo = 'PRACTICA'`),
-    db.prepare(`DELETE FROM compra_impuestos`), db.prepare(`DELETE FROM compras WHERE modo = 'PRACTICA'`),
+    db.prepare(`DELETE FROM retenciones_compras WHERE modo = 'PRACTICA'`),
+    db.prepare(`DELETE FROM compra_impuestos`), db.prepare(`UPDATE compras SET compra_afectada_id = NULL WHERE modo = 'PRACTICA'`), db.prepare(`DELETE FROM compras WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM documento_impuestos`), db.prepare(`DELETE FROM documento_renglones`),
     db.prepare(`UPDATE documentos SET presupuesto_id = NULL, factura_afectada_id = NULL WHERE modo = 'PRACTICA'`), db.prepare(`DELETE FROM documentos WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM catalogo`), db.prepare(`DELETE FROM proveedores`), db.prepare(`DELETE FROM clientes`),

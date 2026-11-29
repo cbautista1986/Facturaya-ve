@@ -972,8 +972,79 @@ export async function relanzarBuildCloudflare(
 
 // ============================================================================
 // Auto-Enlace de Bindings Nativos D1 vía Cloudflare Workers Settings API (v5.0.0)
+// + Respaldo previo (snapshot) y reversión segura (v5.7.0 · 3.5)
 // Elimina la necesidad de editar wrangler.toml y hacer Push a GitHub por cada cliente nuevo.
 // ============================================================================
+const CLAVE_BINDINGS_SNAPSHOTS = "cf_bindings_snapshots";
+const MAX_BINDINGS_SNAPSHOTS = 10;
+
+export type SnapshotBindingsCloudflare = {
+  id: string;
+  creado_en: string;
+  worker_name: string;
+  account_id: string;
+  campo_uuid_d1: "id" | "database_id";
+  motivo: string;
+  cambios_previstos: string[];
+  bindings: Record<string, unknown>[];
+};
+
+function sanearBindingsParaSnapshot(bindings: Record<string, unknown>[]): Record<string, unknown>[] {
+  return bindings
+    .filter((b) => {
+      const tipo = String(b?.type || "");
+      return tipo !== "secret_text" && tipo !== "assets";
+    })
+    .map((b) => ({ ...b }));
+}
+
+export async function listarSnapshotsBindingsCloudflare(rawDb: D1Database): Promise<SnapshotBindingsCloudflare[]> {
+  const fila = await rawDb
+    .prepare(`SELECT valor FROM integraciones WHERE clave = ?`)
+    .bind(CLAVE_BINDINGS_SNAPSHOTS)
+    .first<{ valor: string }>()
+    .catch(() => null);
+  if (!fila?.valor) return [];
+  try {
+    const arr = JSON.parse(fila.valor);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(
+      (s): s is SnapshotBindingsCloudflare =>
+        Boolean(s && typeof s === "object" && typeof s.id === "string" && Array.isArray(s.bindings))
+    );
+  } catch {
+    return [];
+  }
+}
+
+async function guardarSnapshotBindingsCloudflare(
+  rawDb: D1Database,
+  env: Record<string, unknown> | undefined,
+  snapshot: SnapshotBindingsCloudflare
+): Promise<void> {
+  const previos = await listarSnapshotsBindingsCloudflare(rawDb);
+  const actualizados = [snapshot, ...previos.filter((s) => s.id !== snapshot.id)].slice(0, MAX_BINDINGS_SNAPSHOTS);
+  const ahoraIso = new Date().toISOString();
+  await rawDb
+    .prepare(
+      `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, ?)
+       ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+    )
+    .bind(CLAVE_BINDINGS_SNAPSHOTS, JSON.stringify(actualizados), ahoraIso)
+    .run();
+
+  // Respaldo redundante en R2 si el bucket está vinculado (nunca contiene secretos ni assets)
+  const bucket = env?.RESPALDOS_R2 as { put?: (k: string, v: string, opts?: Record<string, unknown>) => Promise<unknown> } | undefined;
+  if (bucket && typeof bucket.put === "function") {
+    await bucket
+      .put(`sistema/bindings-snapshots/${snapshot.id}.json`, JSON.stringify(snapshot, null, 2), {
+        httpMetadata: { contentType: "application/json" },
+        customMetadata: { worker_name: snapshot.worker_name, creado_en: snapshot.creado_en },
+      })
+      .catch(() => {});
+  }
+}
+
 export async function sincronizarBindingsD1Cloudflare(
   rawDb: D1Database,
   env: Record<string, unknown> | undefined,
@@ -984,6 +1055,7 @@ export async function sincronizarBindingsD1Cloudflare(
   cambios: number;
   enlazados: string[];
   ya_nativos: string[];
+  snapshot_id?: string;
   mensaje?: string;
   error?: string;
   permiso_faltante?: boolean;
@@ -1010,6 +1082,7 @@ export async function sincronizarBindingsD1Cloudflare(
 
   const urlSettings = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfg.account_id)}/workers/scripts/${encodeURIComponent(cfg.worker_name)}/settings`;
   const authHeader = { Authorization: `Bearer ${cfg.api_token}` };
+  let snapshotIdGuardado: string | undefined;
 
   try {
     // 1) Leer bindings actuales del Worker para preservar DB, DB_DEMO, RESPALDOS_R2, ASSETS y variables existentes
@@ -1056,7 +1129,7 @@ export async function sincronizarBindingsD1Cloudflare(
     }
 
     // Respetar exactamente el nombre de campo que usa Cloudflare en este Worker (`id` o `database_id`)
-    const campoUuidD1 = "database_id" in bindingPrincipal && !("id" in bindingPrincipal) ? "database_id" : "id";
+    const campoUuidD1: "id" | "database_id" = "database_id" in bindingPrincipal && !("id" in bindingPrincipal) ? "database_id" : "id";
 
     // Preservar todos los bindings no-secret_text y no-assets (los secrets y assets se protegen con keep_bindings + keep_assets)
     const mapaD1Actual = new Map<string, string>();
@@ -1092,6 +1165,20 @@ export async function sincronizarBindingsD1Cloudflare(
         mensaje: `Todos los bindings nativos D1 (${yaNativos.length}) ya están enlazados en Cloudflare.`,
       };
     }
+
+    // 2) v5.7 (3.5): Guardar copia de seguridad (snapshot) de los bindings previos ANTES de ejecutar el PATCH
+    const snap: SnapshotBindingsCloudflare = {
+      id: `snap-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      creado_en: new Date().toISOString(),
+      worker_name: cfg.worker_name,
+      account_id: cfg.account_id,
+      campo_uuid_d1: campoUuidD1,
+      motivo: opc?.soloCodigo ? `AUTO_SYNC_${opc.soloCodigo}` : "AUTO_SYNC_D1",
+      cambios_previstos: porEnlazar.map((p) => p.codigo),
+      bindings: sanearBindingsParaSnapshot(bindingsPreservados),
+    };
+    await guardarSnapshotBindingsCloudflare(rawDb, env, snap);
+    snapshotIdGuardado = snap.id;
 
     // Reemplazar o agregar los bindings D1 nuevos sin tocar ningún otro binding del Worker
     const nombresNuevos = new Set(porEnlazar.map((p) => p.codigo));
@@ -1133,6 +1220,7 @@ export async function sincronizarBindingsD1Cloudflare(
         cambios: 0,
         enlazados: [],
         ya_nativos: yaNativos,
+        snapshot_id: snapshotIdGuardado,
         permiso_faltante: true,
         error: `Tu API Token necesita permiso «Workers Scripts: Edit» para enlazar bindings nativos automáticamente (HTTP ${rPatch.status}).`,
       };
@@ -1143,6 +1231,7 @@ export async function sincronizarBindingsD1Cloudflare(
         cambios: 0,
         enlazados: [],
         ya_nativos: yaNativos,
+        snapshot_id: snapshotIdGuardado,
         error: jPatch?.errors?.[0]?.message || `Cloudflare rechazó actualizar bindings nativos (HTTP ${rPatch.status}).`,
       };
     }
@@ -1152,6 +1241,7 @@ export async function sincronizarBindingsD1Cloudflare(
       cambios: porEnlazar.length,
       enlazados: porEnlazar.map((p) => p.codigo),
       ya_nativos: yaNativos,
+      snapshot_id: snapshotIdGuardado,
       mensaje: `Enlazado(s) automáticamente en modo Nativo D1: ${porEnlazar.map((p) => p.codigo).join(", ")}.`,
     };
   } catch (e) {
@@ -1160,7 +1250,115 @@ export async function sincronizarBindingsD1Cloudflare(
       cambios: 0,
       enlazados: [],
       ya_nativos: [],
+      ...(snapshotIdGuardado ? { snapshot_id: snapshotIdGuardado } : {}),
       error: `Error conectando con Cloudflare Settings API: ${(e as Error).message}`,
+    };
+  }
+}
+
+// Reversión de bindings del Worker al snapshot guardado antes de un PATCH (v5.7 · 3.5)
+export async function revertirBindingsD1Cloudflare(
+  rawDb: D1Database,
+  env: Record<string, unknown> | undefined,
+  snapshotId?: string,
+  fetchFn: typeof fetch = fetch
+): Promise<{
+  ok: boolean;
+  snapshot_id?: string;
+  restaurados: number;
+  d1_bindings: string[];
+  mensaje?: string;
+  error?: string;
+  permiso_faltante?: boolean;
+}> {
+  const cfg = await leerConfigCloudflare(rawDb, env);
+  if (!cfg.configurado) {
+    return { ok: false, restaurados: 0, d1_bindings: [], error: "API Token de Cloudflare no configurado." };
+  }
+  const snapshots = await listarSnapshotsBindingsCloudflare(rawDb);
+  const objetivo = snapshotId ? snapshots.find((s) => s.id === snapshotId) : snapshots[0];
+  if (!objetivo) {
+    return {
+      ok: false,
+      restaurados: 0,
+      d1_bindings: [],
+      error: snapshotId
+        ? `No se encontró el respaldo de bindings «${snapshotId}».`
+        : "No hay respaldos previos de bindings guardados para revertir.",
+    };
+  }
+  const bindingsSeguros = sanearBindingsParaSnapshot(objetivo.bindings);
+  const tieneDbPrincipal = bindingsSeguros.some((b) => String(b.type || "") === "d1" && String(b.name || "") === "DB");
+  if (!tieneDbPrincipal) {
+    return {
+      ok: false,
+      snapshot_id: objetivo.id,
+      restaurados: 0,
+      d1_bindings: [],
+      error: "Protección de seguridad: el respaldo seleccionado no contiene el binding principal DB; se abortó la reversión.",
+    };
+  }
+
+  const urlSettings = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfg.account_id)}/workers/scripts/${encodeURIComponent(cfg.worker_name)}/settings`;
+  const authHeader = { Authorization: `Bearer ${cfg.api_token}` };
+
+  try {
+    const fd = new FormData();
+    fd.set(
+      "settings",
+      JSON.stringify({
+        bindings: bindingsSeguros,
+        keep_bindings: ["secret_text", "assets"],
+        keep_assets: true,
+      })
+    );
+    const rPatch = await fetchFn(urlSettings, {
+      method: "PATCH",
+      headers: authHeader,
+      body: fd,
+      signal: AbortSignal.timeout(15_000),
+    });
+    const jPatch = (await rPatch.json().catch(() => null)) as {
+      success?: boolean;
+      errors?: { message?: string }[];
+    } | null;
+
+    if (rPatch.status === 401 || rPatch.status === 403) {
+      return {
+        ok: false,
+        snapshot_id: objetivo.id,
+        restaurados: 0,
+        d1_bindings: [],
+        permiso_faltante: true,
+        error: `Tu API Token no tiene permiso «Workers Scripts: Edit» para revertir bindings (HTTP ${rPatch.status}).`,
+      };
+    }
+    if (!rPatch.ok || !jPatch?.success) {
+      return {
+        ok: false,
+        snapshot_id: objetivo.id,
+        restaurados: 0,
+        d1_bindings: [],
+        error: jPatch?.errors?.[0]?.message || `Cloudflare rechazó revertir los bindings del Worker (HTTP ${rPatch.status}).`,
+      };
+    }
+    const d1Bindings = bindingsSeguros
+      .filter((b) => String(b.type || "") === "d1")
+      .map((b) => String(b.name || ""));
+    return {
+      ok: true,
+      snapshot_id: objetivo.id,
+      restaurados: bindingsSeguros.length,
+      d1_bindings: d1Bindings,
+      mensaje: `Bindings revertidos al respaldo ${objetivo.id} (${d1Bindings.length} base(s) D1: ${d1Bindings.join(", ")}).`,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      snapshot_id: objetivo.id,
+      restaurados: 0,
+      d1_bindings: [],
+      error: `Error conectando con Cloudflare Settings API al revertir: ${(e as Error).message}`,
     };
   }
 }

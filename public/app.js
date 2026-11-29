@@ -1,18 +1,18 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261128v562";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261128v562";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261128v562";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261128v562";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261128v562";
-import { vistaClientes } from "./clientes.js?v=20261128v562";
-import { vistaCatalogo } from "./catalogo.js?v=20261128v562";
-import { vistaFactura } from "./factura.js?v=20261128v562";
-import { vistaPagos } from "./pagos.js?v=20261128v562";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261128v562";
-import { vistaInformes } from "./informes.js?v=20261128v562";
-import { generarQrSvg } from "./qr.js?v=20261128v562";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261128v562";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261128v562";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261128v580";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261128v580";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261128v580";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261128v580";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261128v580";
+import { vistaClientes } from "./clientes.js?v=20261128v580";
+import { vistaCatalogo } from "./catalogo.js?v=20261128v580";
+import { vistaFactura } from "./factura.js?v=20261128v580";
+import { vistaPagos } from "./pagos.js?v=20261128v580";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261128v580";
+import { vistaInformes } from "./informes.js?v=20261128v580";
+import { generarQrSvg } from "./qr.js?v=20261128v580";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261128v580";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261128v580";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -65,9 +65,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.6.2)</span>
-  <p class="suave">Descarga el paquete completo <b>v5.6.2 — Nuevo Home Comercial, SEO facturayave.com, README Técnico/Fiscal, IGTF Parcial (SNAT/2022/000013), Exento/Exonerado/No Sujeto (Arts. 70 y 72 RLIVA) &amp; Cloudflare package-lock sincronizado (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.6.2)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.8.0)</span>
+  <p class="suave">Descarga el paquete completo <b>v5.8.0 — Todo v5.7.0 + Agente de Retención en Compras (IVA SPE 75%/100% + ISLR Decreto 1.808, PDF, TXT IVA y XML ISLR SENIAT), Libro de Compras completo (NC/ND proveedor, Prorrata Art. 34 LIVA, Sin derecho, DUA), Selector de tasa BCV en Notas de Crédito y Etiquetado Exonerado/No Sujeto en Imprentas Digitales (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.8.0)</button>
   <div class="dos-botones">
     <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
     <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>
@@ -1674,6 +1674,10 @@ async function vistaInquilinos(subvista = "") {
           <button type="button" class="boton chico contorno-azul" id="cf-generar-toml">📄 Ver / Descargar wrangler.toml (respaldo)</button>
         </div>
         <div style="margin-top:6px">
+          <button type="button" class="boton chico contorno" id="cf-ver-snapshots-bindings">⏪ Respaldos y Reversión de Bindings D1</button>
+        </div>
+        <div id="cf-snapshots-box" class="tarjeta" style="margin-top:8px" hidden></div>
+        <div style="margin-top:6px">
           <button type="button" class="boton chico contorno" id="cf-ir-alta">➕ Dar de Alta Cliente (Crea su D1)</button>
         </div>
         <div id="cf-toml-box" class="tarjeta" hidden style="margin-top:10px;border:1px solid #1A73E8"></div>
@@ -1878,6 +1882,47 @@ async function vistaInquilinos(subvista = "") {
         aviso(e.message);
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = "⚡ Sincronizar Bindings Nativos ahora"; }
+      }
+    });
+    $("#cf-ver-snapshots-bindings")?.addEventListener("click", async () => {
+      const box = $("#cf-snapshots-box");
+      if (!box) return;
+      box.hidden = false;
+      box.innerHTML = `<p class="suave">Cargando respaldos previos de bindings…</p>`;
+      try {
+        const res = await api("inquilinos/cloudflare/bindings-snapshots");
+        const snaps = res.snapshots || [];
+        if (!snaps.length) {
+          box.innerHTML = `<div class="reng-cab"><strong>⏪ Respaldos de Bindings D1</strong><button type="button" class="boton chico contorno" id="cf-snap-cerrar">✕ Cerrar</button></div>
+            <p class="suave" style="margin:6px 0">Todavía no hay respaldos previos guardados. Se creará uno automáticamente antes del próximo PATCH de bindings.</p>`;
+          $("#cf-snap-cerrar")?.addEventListener("click", () => { box.hidden = true; });
+          return;
+        }
+        box.innerHTML = `
+          <div class="reng-cab">
+            <strong>⏪ Respaldos previos de Bindings D1 (${snaps.length})</strong>
+            <button type="button" class="boton chico contorno" id="cf-snap-cerrar">✕ Cerrar</button>
+          </div>
+          <p class="suave" style="margin:6px 0">Antes de cada PATCH a Cloudflare se guarda una copia de seguridad de los bindings (sin secretos). Si un cambio parcial fallara, puedes revertir al estado previo.</p>
+          <form id="cf-revertir-bindings-form">
+            <label for="cf-snap-sel">Snapshot a restaurar</label>
+            <select id="cf-snap-sel" name="snapshot_id">${snaps.map((s) => `<option value="${esc(s.id)}">${esc(s.creado_en.slice(0, 19).replace("T", " "))} · ${esc(s.motivo)} · D1: ${esc((s.d1_bindings || []).join(", "))}</option>`).join("")}</select>
+            ${campo("cf_snap_clave", "🔑 Contraseña de Súper Admin para confirmar reversión", "", "password", 'required autocomplete="current-password"')}
+            ${ERROR}
+            <button type="submit" class="boton chico rojo">⏪ Revertir Bindings al snapshot seleccionado</button>
+          </form>`;
+        $("#cf-snap-cerrar")?.addEventListener("click", () => { box.hidden = true; });
+        enviar($("#cf-revertir-bindings-form"), async (v) => {
+          const rev = await api("inquilinos/cloudflare/bindings-revertir", "POST", {
+            snapshot_id: v.snapshot_id,
+            clave: v.cf_snap_clave,
+          });
+          aviso(rev.resultado?.mensaje || "Bindings revertidos correctamente ✅");
+          if (rev.estado) pintarCloudflare(rev.estado);
+          box.hidden = true;
+        });
+      } catch (e) {
+        box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
       }
     });
     $("#cf-generar-toml")?.addEventListener("click", async () => {

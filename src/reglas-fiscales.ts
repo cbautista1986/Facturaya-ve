@@ -333,3 +333,268 @@ export function evaluarAnulacionPago(
   }
   return { permitida: true, codigo: null, motivo: null };
 }
+
+// ============================================================================
+// v5.8.0 — Reglas fiscales avanzadas (4.1 Imprenta 0%, 4.3 Agente Retención, 4.4 Compras/Prorrata)
+// ============================================================================
+
+// 4.1 Opción A: etiqueta legal descriptiva para renglones al 0% en Imprentas Digitales (CG / TFHKA),
+// manteniendo el código de impuesto "E" requerido por ambos proveedores. No modifica renglones EXENTA ni gravados.
+export function etiquetaExencionImprenta(
+  descripcion: string,
+  alicuotaCent: number,
+  tipoExencion: string | null | undefined,
+  maxLen = 120
+): string {
+  const base = String(descripcion ?? "").replace(/\s+/g, " ").trim();
+  if (Math.round(Number(alicuotaCent) || 0) !== 0) return base.slice(0, maxLen);
+  const tipo = normalizarTipoExencion(tipoExencion);
+  if (tipo === "EXENTA") return base.slice(0, maxLen);
+  const sufijo = tipo === "EXONERADA" ? " [EXONERADA]" : " [NO SUJETA]";
+  if (base.toUpperCase().includes(sufijo.trim())) return base.slice(0, maxLen);
+  const limiteBase = Math.max(1, maxLen - sufijo.length);
+  return `${base.slice(0, limiteBase).trimEnd()}${sufijo}`;
+}
+
+export function notaExencionImprenta(alicuotaCent: number, tipoExencion: string | null | undefined): string {
+  if (Math.round(Number(alicuotaCent) || 0) !== 0) return "";
+  const tipo = normalizarTipoExencion(tipoExencion);
+  if (tipo === "EXONERADA") return "Operación Exonerada de IVA (Decreto Ejecutivo)";
+  if (tipo === "NO_SUJETA") return "Operación No Sujeta a IVA (Art. 16 LIVA)";
+  return "";
+}
+
+// 4.4 Tipos de documento de compra y tratamiento del crédito fiscal (Art. 34 LIVA)
+export const TIPOS_DOC_COMPRA = ["FACTURA", "NOTA_CREDITO", "NOTA_DEBITO"] as const;
+export type TipoDocCompra = (typeof TIPOS_DOC_COMPRA)[number];
+
+export function esTipoDocCompraValido(v: unknown): boolean {
+  const s = String(v ?? "").trim().toUpperCase();
+  return s === "FACTURA" || s === "NOTA_CREDITO" || s === "NOTA_DEBITO";
+}
+
+export function normalizarTipoDocCompra(v: unknown): TipoDocCompra {
+  const s = String(v ?? "").trim().toUpperCase();
+  if (s === "NOTA_CREDITO" || s === "NOTA_DEBITO") return s;
+  return "FACTURA";
+}
+
+export const TIPOS_CREDITO_FISCAL = ["TOTAL", "PRORRATA", "SIN_DERECHO"] as const;
+export type TipoCreditoFiscal = (typeof TIPOS_CREDITO_FISCAL)[number];
+
+export function esTipoCreditoFiscalValido(v: unknown): boolean {
+  const s = String(v ?? "").trim().toUpperCase();
+  return s === "TOTAL" || s === "PRORRATA" || s === "SIN_DERECHO";
+}
+
+export function normalizarTipoCreditoFiscal(v: unknown): TipoCreditoFiscal {
+  const s = String(v ?? "").trim().toUpperCase();
+  if (s === "PRORRATA" || s === "SIN_DERECHO") return s;
+  return "TOTAL";
+}
+
+// Prorrata del Crédito Fiscal (Art. 34 Ley del IVA):
+// factor = ventas_gravadas / (ventas_gravadas + ventas_sin_iva), expresado en escala e6 (1_000_000 = 100.0000%).
+// Toda la aritmética usa BigInt entero (cero flotantes).
+export function calcularProrrataIva(ventasGravadasBs: number, ventasSinIvaBs: number): {
+  aplica: boolean;
+  factor_e6: number;
+  porcentaje_cent: number; // 0..10000 (ej. 6000 = 60.00%)
+} {
+  const grav = BigInt(Math.max(0, Math.trunc(Number(ventasGravadasBs) || 0)));
+  const sinIva = BigInt(Math.max(0, Math.trunc(Number(ventasSinIvaBs) || 0)));
+  const total = grav + sinIva;
+  if (total === 0n || sinIva === 0n) {
+    return { aplica: false, factor_e6: 1_000_000, porcentaje_cent: 10_000 };
+  }
+  if (grav === 0n) {
+    return { aplica: true, factor_e6: 0, porcentaje_cent: 0 };
+  }
+  const factor_e6 = Number((grav * 1_000_000n + total / 2n) / total);
+  const porcentaje_cent = Number((BigInt(factor_e6) * 10_000n + 500_000n) / 1_000_000n);
+  return { aplica: true, factor_e6, porcentaje_cent };
+}
+
+export function aplicarProrrataCreditoBs(ivaComunBs: number, factor_e6: number): {
+  deducible_bs: number;
+  no_deducible_bs: number;
+} {
+  const iva = BigInt(Math.trunc(Number(ivaComunBs) || 0));
+  const f = BigInt(Math.max(0, Math.min(1_000_000, Math.trunc(Number(factor_e6) || 0))));
+  if (iva === 0n) return { deducible_bs: 0, no_deducible_bs: 0 };
+  const abs = iva < 0n ? -iva : iva;
+  const dedAbs = (abs * f + 500_000n) / 1_000_000n;
+  const ded = iva < 0n ? -dedAbs : dedAbs;
+  const noDed = iva - ded;
+  return { deducible_bs: Number(ded), no_deducible_bs: Number(noDed) };
+}
+
+// 4.3 Catálogo referencial Decreto N.º 1.808 (ISLR Venezuela) para Agente de Retención en compras
+export interface ConceptoIslr1808 {
+  codigo: string;
+  concepto: string;
+  porcentaje_pn: number; // % Persona Natural residente (ej. 3)
+  porcentaje_pj: number; // % Persona Jurídica domiciliada (ej. 5)
+  sustraendo_pn: boolean;
+}
+
+export const CATALOGO_ISLR_1808: readonly ConceptoIslr1808[] = [
+  { codigo: "001", concepto: "Honorarios profesionales no mercantiles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "015", concepto: "Comisiones mercantiles (distintas a remuneraciones accesorias)", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "053", concepto: "Ejecución de obras y prestación de servicios (contratistas/subcontratistas)", porcentaje_pn: 1, porcentaje_pj: 2, sustraendo_pn: true },
+  { codigo: "056", concepto: "Arrendamiento de bienes inmuebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "058", concepto: "Arrendamiento de bienes muebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "064", concepto: "Fletes nacionales (transporte de carga)", porcentaje_pn: 1, porcentaje_pj: 3, sustraendo_pn: true },
+  { codigo: "071", concepto: "Publicidad y propaganda", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "078", concepto: "Primas de seguros y reaseguros", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: false },
+];
+
+// Numeración legal SENIAT de comprobante de retención: AAAAMMSSSSSSSS (14 dígitos exactos)
+export function formatearNumeroComprobanteRetencion(fechaIso: string, correlativo: number): string {
+  const limpio = String(fechaIso ?? "").trim();
+  const m = /^(\d{4})-(\d{2})/.exec(limpio);
+  const ym = m ? `${m[1]}${m[2]}` : "000000";
+  const seq = String(Math.max(1, Math.trunc(Number(correlativo) || 1))).padStart(8, "0");
+  return `${ym}${seq}`;
+}
+
+export function evaluarAnulacionRetencionCompra(
+  ret: { estado?: string | null; modo?: string | null; tipo_impuesto?: string | null; fecha_retencion?: string | null },
+  fechaActualCaracas: string
+): { permitida: boolean; codigo: string | null; motivo: string | null } {
+  if (ret.estado !== "VIGENTE") {
+    return { permitida: false, codigo: "RETENCION_NO_VIGENTE", motivo: "Este comprobante de retención ya estaba anulado." };
+  }
+  if (String(ret.modo ?? "").toUpperCase() === "REAL") {
+    const esIva = String(ret.tipo_impuesto ?? "").toUpperCase() === "IVA";
+    const periodo = esPeriodoFiscalCerrado(ret.fecha_retencion, fechaActualCaracas, esIva ? "QUINCENAL" : "MENSUAL");
+    if (periodo.cerrado) {
+      return {
+        permitida: false,
+        codigo: esIva && periodo.porQuincena ? "RETENCION_QUINCENA_CERRADA" : "RETENCION_MES_CERRADO",
+        motivo: esIva
+          ? "Según la Providencia SENIAT SNAT/2025/000054, no se puede anular un comprobante de retención de IVA de una quincena ya cerrada."
+          : "Según el Decreto 1.808, no se puede anular un comprobante de retención de ISLR de un mes fiscal ya cerrado.",
+      };
+    }
+  }
+  return { permitida: true, codigo: null, motivo: null };
+}
+
+function centavosAPuntoDecimal(cent: number): string {
+  const n = Math.trunc(Number(cent) || 0);
+  const neg = n < 0 ? "-" : "";
+  const abs = Math.abs(n);
+  return `${neg}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+}
+
+function limpiarRifSeniatArchivo(rif: string | null | undefined): string {
+  return String(rif ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function tipoDocCodigoTxtIva(tipoDoc: string | null | undefined): "01" | "02" | "03" {
+  const t = String(tipoDoc ?? "").toUpperCase();
+  if (t === "NOTA_DEBITO") return "02";
+  if (t === "NOTA_CREDITO") return "03";
+  return "01";
+}
+
+export interface FilaTxtRetencionIva {
+  fecha_documento: string; // AAAA-MM-DD
+  tipo_documento: string; // FACTURA | NOTA_CREDITO | NOTA_DEBITO
+  proveedor_rif: string;
+  factura_numero: string;
+  control_numero: string | null;
+  total_compra_bs: number; // centavos
+  base_imponible_bs: number; // centavos
+  monto_retenido_bs: number; // centavos
+  documento_afectado: string | null;
+  numero_comprobante: string; // AAAAMMSSSSSSSS
+  monto_exento_bs: number; // centavos
+  alicuota_cent: number; // ej. 1600 -> 16.00
+  expediente_importacion: string | null;
+}
+
+// Formato oficial SENIAT TXT delimitado por tabulaciones (Providencia SNAT/2025/000054 · 16 columnas por línea)
+export function generarTxtRetencionIvaSeniat(
+  rifAgente: string,
+  periodoYm: string, // AAAA-MM o AAAAMM
+  filas: FilaTxtRetencionIva[]
+): string {
+  const agente = limpiarRifSeniatArchivo(rifAgente);
+  const periodo = String(periodoYm ?? "").replace(/[^0-9]/g, "").slice(0, 6);
+  return filas
+    .map((f) => {
+      const cols = [
+        agente,
+        periodo,
+        String(f.fecha_documento ?? "").slice(0, 10),
+        "C", // Compra
+        tipoDocCodigoTxtIva(f.tipo_documento),
+        limpiarRifSeniatArchivo(f.proveedor_rif),
+        String(f.factura_numero ?? "").trim() || "0",
+        String(f.control_numero ?? "").trim() || "0",
+        centavosAPuntoDecimal(f.total_compra_bs),
+        centavosAPuntoDecimal(f.base_imponible_bs),
+        centavosAPuntoDecimal(f.monto_retenido_bs),
+        String(f.documento_afectado ?? "").trim() || "0",
+        String(f.numero_comprobante ?? "").trim(),
+        centavosAPuntoDecimal(f.monto_exento_bs),
+        centavosAPuntoDecimal(f.alicuota_cent),
+        String(f.expediente_importacion ?? "").trim() || "0",
+      ];
+      return cols.join("\t");
+    })
+    .join("\r\n");
+}
+
+function escXml(v: unknown): string {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+export interface FilaXmlRetencionIslr {
+  proveedor_rif: string;
+  factura_numero: string;
+  control_numero: string | null;
+  fecha_operacion: string; // AAAA-MM-DD -> DD/MM/AAAA
+  concepto_codigo: string; // ej. 001
+  base_imponible_bs: number; // centavos
+  porcentaje_cent: number; // ej. 500 -> 5.00
+}
+
+// Formato oficial SENIAT XML mensual de Retenciones ISLR (Decreto 1.808)
+export function generarXmlRetencionIslrSeniat(
+  rifAgente: string,
+  periodoYm: string,
+  filas: FilaXmlRetencionIslr[]
+): string {
+  const agente = limpiarRifSeniatArchivo(rifAgente);
+  const periodo = String(periodoYm ?? "").replace(/[^0-9]/g, "").slice(0, 6);
+  const detalles = filas
+    .map((f) => {
+      const fechaIso = String(f.fecha_operacion ?? "").slice(0, 10);
+      const fechaDdMmYyyy = /^\d{4}-\d{2}-\d{2}$/.test(fechaIso)
+        ? `${fechaIso.slice(8, 10)}/${fechaIso.slice(5, 7)}/${fechaIso.slice(0, 4)}`
+        : fechaIso;
+      const ctrl = String(f.control_numero ?? "").trim() || "NA";
+      const cod = String(f.concepto_codigo ?? "001").trim() || "001";
+      return [
+        "  <DetalleRetencion>",
+        `    <RifRetenido>${escXml(limpiarRifSeniatArchivo(f.proveedor_rif))}</RifRetenido>`,
+        `    <NumeroFactura>${escXml(String(f.factura_numero ?? "").trim() || "0")}</NumeroFactura>`,
+        `    <NumeroControl>${escXml(ctrl)}</NumeroControl>`,
+        `    <FechaOperacion>${escXml(fechaDdMmYyyy)}</FechaOperacion>`,
+        `    <CodigoConcepto>${escXml(cod)}</CodigoConcepto>`,
+        `    <MontoOperacion>${centavosAPuntoDecimal(f.base_imponible_bs)}</MontoOperacion>`,
+        `    <PorcentajeRetencion>${centavosAPuntoDecimal(f.porcentaje_cent)}</PorcentajeRetencion>`,
+        "  </DetalleRetencion>",
+      ].join("\n");
+    })
+    .join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<RelacionRetencionesISLR RifAgente="${escXml(agente)}" Periodo="${escXml(periodo)}">\n${detalles}${detalles ? "\n" : ""}</RelacionRetencionesISLR>\n`;
+}

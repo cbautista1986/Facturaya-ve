@@ -649,10 +649,15 @@ documentos.post("/:id/devolver", async (c) => {
   if (!lineasNc.length) return falla(c, 400, "Indica al menos un renglón con cantidad a devolver mayor que 0.");
 
   const perfil = await db.prepare(`SELECT nombre_razon_social, rif, direccion_fiscal, telefono, email, tasa_bcv, tasa_bcv_fecha, medio_facturacion, tipo_contribuyente, igtf_activo, logo_base64 FROM perfil_emisor WHERE id = 1`).first<Fila>();
-  const tasa = aTasaE8(String(perfil?.tasa_bcv ?? "")) || F.tasa_e8;
+  const usarTasaFactura = b.usar_tasa_factura === true || b.usar_tasa_factura === 1 || b.usar_tasa_factura === "1";
+  const tasaDiaNc = aTasaE8(String(perfil?.tasa_bcv ?? ""));
+  const tasa = usarTasaFactura && Number(F.tasa_e8) > 0
+    ? Number(F.tasa_e8)
+    : (tasaDiaNc && !Number.isNaN(tasaDiaNc) ? tasaDiaNc : Number(F.tasa_e8));
   if (!tasa || Number.isNaN(tasa)) return falla(c, 400, "Define la tasa BCV en Ajustes antes de emitir la Nota de Crédito.");
   let usoOverrideTasaNc = false;
-  if (F.modo === "REAL") {
+  // Si el usuario eligió anclar la NC a la tasa histórica de la factura original (4.2 Opción A), no bloqueamos por semáforo del día.
+  if (F.modo === "REAL" && !usarTasaFactura) {
     const rawDb = c.get("rawDb") || db;
     const valTasa = await validarTasaFiscalVigente(rawDb, perfil, F.modo, u, c.env as unknown as Record<string, unknown>, b);
     if (!valTasa.ok) {
@@ -713,6 +718,8 @@ documentos.post("/:id/devolver", async (c) => {
     leyenda_cambio: params.leyenda_cambio, plantilla_version: Number(params.plantilla_version ?? 1),
     factura_afectada_numero: F.numero, factura_afectada_fecha: F.fecha_emision, factura_afectada_control: F.control_fiscal || F.control_interno,
     factura_afectada_total_usd: F.total_usd, factura_afectada_total_bs: F.total_bs,
+    factura_afectada_tasa_e8: Number(F.tasa_e8 ?? 0),
+    usar_tasa_factura: usarTasaFactura,
   };
 
   // Crear borrador temporal de la Nota de Crédito y emitirlo en lote junto con la devolución de existencias
@@ -880,11 +887,13 @@ documentos.post("/:id/devolver", async (c) => {
   if (usoOverrideTasaNc) {
     await auditar(c, u.id, "TASA_VIEJA_OVERRIDE", `NOTA_CREDITO ${F.modo} n.º ${emitida?.numero} · tasa=${perfil?.tasa_bcv} fecha=${perfil?.tasa_bcv_fecha ?? ""}`).catch((e) => console.error("[auditar]", e));
   }
-  await auditar(c, u.id, "NOTA_CREDITO_EMITIR", `NC ${emitida?.numero} -> Factura ${F.numero}: ${motivo}`).catch((e) => console.error("[auditar]", e));
+  await auditar(c, u.id, "NOTA_CREDITO_EMITIR", `NC ${emitida?.numero} -> Factura ${F.numero} (${usarTasaFactura ? "tasa_factura" : "tasa_dia"}): ${motivo}`).catch((e) => console.error("[auditar]", e));
   return c.json({
     ok: true,
     id: ncId,
     numero: emitida?.numero,
+    tasa_e8: tasa,
+    usar_tasa_factura: usarTasaFactura,
     ...(controlFiscalNc ? { control_fiscal: controlFiscalNc } : {}),
     ...(imprentaPdfNc ? { imprenta_pdf_url: imprentaPdfNc } : {}),
   });

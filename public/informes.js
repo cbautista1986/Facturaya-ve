@@ -1,7 +1,7 @@
 // Pantallas de INFORMES (Fase 6): menú de informes y cada informe con selector de periodo, vista compacta y exportación CSV / PDF.
 // Todo el contenido sale de informe-tabla.js (mismo modelo para pantalla, CSV y PDF); aquí solo se dibuja y se descarga.
-import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261128v562";
-import { informesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas } from "./informe-tabla.js?v=20261128v562";
+import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261128v580";
+import { informesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas } from "./informe-tabla.js?v=20261128v580";
 
 let periodo = null; // { preset, desde, hasta }: se recuerda al pasar de un informe a otro
 let pedido = 0;     // contador para ignorar respuestas tardías
@@ -109,7 +109,11 @@ export async function vistaInformes(estado, clave) {
         ${ERROR}<button class="boton chico" type="submit">Ver informe</button></form>` : ""}
     <div id="resultado"><p class="cargando">Cargando…</p></div>
     <section class="tarjeta" id="exportar" hidden><span class="etiqueta">⬇️ DESCARGAR</span>
-      <div class="dos-botones"><button type="button" class="boton chico" id="csv">CSV (Excel)</button><button type="button" class="boton chico verde" id="pdf">PDF</button></div></section>`;
+      <div class="dos-botones"><button type="button" class="boton chico" id="csv">CSV (Excel)</button><button type="button" class="boton chico verde" id="pdf">PDF</button></div>
+      ${clave === "retenciones-compras" ? `<div class="dos-botones" style="margin-top:8px">
+        <button type="button" class="boton chico morado" id="txt-iva">📄 TXT IVA (SENIAT)</button>
+        <button type="button" class="boton chico contorno-azul" id="xml-islr">📄 XML ISLR (SENIAT)</button>
+      </div>` : ""}</section>`;
   $("#atras").addEventListener("click", () => (location.hash = "#/informes"));
   let ultimo = null; // { m, datos }
 
@@ -162,5 +166,20 @@ export async function vistaInformes(estado, clave) {
     } catch (e) { aviso(e.message); }
   };
   $("#csv").addEventListener("click", exportar("csv")); $("#pdf").addEventListener("click", exportar("pdf"));
+  const descargarSeniat = (subruta, nombreDef, mime) => async () => {
+    try {
+      const res = await fetch(`/api/informes/retenciones-compras/${subruta}?desde=${encodeURIComponent(periodo.desde)}&hasta=${encodeURIComponent(periodo.hasta)}`, { credentials: "same-origin" });
+      if (!res.ok) {
+        let msg = `Error descargando archivo (HTTP ${res.status}).`;
+        try { const j = await res.json(); if (j?.error) msg = j.error; } catch {}
+        throw new Error(msg);
+      }
+      const txt = await res.text();
+      descargar(new Blob([txt], { type: mime }), nombreDef);
+      aviso("Archivo oficial SENIAT descargado ✅");
+    } catch (e) { aviso(e.message); }
+  };
+  $("#txt-iva")?.addEventListener("click", descargarSeniat("txt-iva", `Retenciones-IVA-SENIAT-${periodo.desde}_${periodo.hasta}.txt`, "text/plain;charset=utf-8"));
+  $("#xml-islr")?.addEventListener("click", descargarSeniat("xml-islr", `Retenciones-ISLR-SENIAT-${periodo.desde}_${periodo.hasta}.xml`, "application/xml;charset=utf-8"));
   await cargar();
 }

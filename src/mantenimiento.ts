@@ -30,6 +30,7 @@ export const MAX_LOTES_NOCTURNO_DIA = 4; // 4 ticks/noche × 25 = 100 empresas/n
 const CLAVE_CURSOR_NOCTURNO = "mant_nocturno_cursor";
 const CLAVE_ROTACION_NOCTURNA = "mant_nocturno_rotacion";
 export const MAX_DIAS_SIN_RESPALDO_ALERTA = 2;
+export const MAX_HORAS_BORRADOR_NOTA_HUERFANO = 24;
 export const MENSAJE_MANTENIMIENTO_DEFECTO =
   "Estamos realizando una actualización programada de FacturaYa Venezuela para mantener el sistema rápido y al día. Volvemos en unos minutos; tus facturas y datos están 100% seguros.";
 
@@ -450,6 +451,7 @@ export type ResultadoMantenimientoNocturno = {
   respaldos_diarios_ok: number;
   respaldo_mensual_ok: boolean;
   sesiones_purgadas: number;
+  borradores_notas_purgados?: number;
   demo_limpiada: boolean;
   tasa_bcv_actualizada: number | null;
   estado_despliegue_cf: string;
@@ -475,6 +477,7 @@ type CursorMantenimientoNocturno = {
   bindings_sanados: number;
   respaldos_diarios_ok: number;
   sesiones_purgadas: number;
+  borradores_notas_purgados?: number;
   tasa_bcv_actualizada: number | null;
   tasa_bcv_actualizado_en: string | null;
   estado_despliegue_cf: string;
@@ -601,6 +604,57 @@ async function archivarRetencionEmpresa(
   return totalArchivadas;
 }
 
+// Elimina únicamente borradores huérfanos de Notas de Crédito o Débito (numero IS NULL, estado = 'BORRADOR')
+// con antigüedad superior a maxHoras (defecto 24h), limpiando primero sus impuestos y renglones.
+// JAMÁS toca borradores normales de facturas/presupuestos ni documentos emitidos/anulados (v5.7 · 3.1).
+export async function limpiarBorradoresNotasHuerfanos(
+  dbInq: D1Database,
+  opts?: { ahoraMs?: number; maxHoras?: number }
+): Promise<{ eliminados: number; ids: number[] }> {
+  const ahoraMs = Number.isFinite(opts?.ahoraMs) ? Number(opts!.ahoraMs) : Date.now();
+  const maxHoras = Number.isFinite(opts?.maxHoras) && Number(opts!.maxHoras) > 0 ? Number(opts!.maxHoras) : MAX_HORAS_BORRADOR_NOTA_HUERFANO;
+  const corteSql = new Date(ahoraMs - maxHoras * 3_600_000).toISOString().replace("T", " ").slice(0, 19);
+
+  const { results: huerfanos } = await dbInq
+    .prepare(
+      `SELECT id FROM documentos
+       WHERE estado = 'BORRADOR'
+         AND numero IS NULL
+         AND (es_nota_credito = 1 OR COALESCE(es_nota_debito, 0) = 1)
+         AND creado_en IS NOT NULL
+         AND substr(replace(creado_en, 'T', ' '), 1, 19) < ?
+       ORDER BY id ASC
+       LIMIT 200`
+    )
+    .bind(corteSql)
+    .all<{ id: number }>()
+    .catch(() => ({ results: [] as { id: number }[] }));
+
+  const ids = (huerfanos || []).map((r) => Number(r.id)).filter((id) => Number.isInteger(id) && id > 0);
+  if (!ids.length) return { eliminados: 0, ids: [] };
+
+  let eliminados = 0;
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    const marks = chunk.map(() => "?").join(",");
+    const res = await dbInq.batch([
+      dbInq.prepare(`DELETE FROM documento_impuestos WHERE documento_id IN (${marks})`).bind(...chunk),
+      dbInq.prepare(`DELETE FROM documento_renglones WHERE documento_id IN (${marks})`).bind(...chunk),
+      dbInq
+        .prepare(
+          `DELETE FROM documentos
+           WHERE id IN (${marks})
+             AND estado = 'BORRADOR'
+             AND numero IS NULL
+             AND (es_nota_credito = 1 OR COALESCE(es_nota_debito, 0) = 1)`
+        )
+        .bind(...chunk),
+    ]);
+    eliminados += Number(res[2]?.meta?.changes || 0);
+  }
+  return { eliminados, ids };
+}
+
 export async function ejecutarMantenimientoNocturno(
   rawDb: D1Database,
   envObj: Record<string, unknown>,
@@ -642,6 +696,7 @@ export async function ejecutarMantenimientoNocturno(
       respaldos_diarios_ok: 0,
       respaldo_mensual_ok: false,
       sesiones_purgadas: 0,
+      borradores_notas_purgados: 0,
       demo_limpiada: false,
       tasa_bcv_actualizada: cursorPrev.tasa_bcv_actualizada ?? null,
       estado_despliegue_cf: cursorPrev.estado_despliegue_cf || "SIN_CONECTAR",
@@ -724,6 +779,7 @@ export async function ejecutarMantenimientoNocturno(
   const accionesSanacion: string[] = continuarLote ? [...(cursorPrev!.acciones_sanacion || [])] : [];
   let bindingsSanados = continuarLote ? Number(cursorPrev!.bindings_sanados || 0) : 0;
   let sesionesPurgadas = continuarLote ? Number(cursorPrev!.sesiones_purgadas || 0) : 0;
+  let borradoresNotasPurgados = continuarLote ? Number(cursorPrev!.borradores_notas_purgados || 0) : 0;
   let empresasRevisadas = continuarLote ? Number(cursorPrev!.empresas_revisadas || 0) : 0;
   let empresasSanas = continuarLote ? Number(cursorPrev!.empresas_sanas || 0) : 0;
   let respaldosDiariosOk = continuarLote ? Number(cursorPrev!.respaldos_diarios_ok || 0) : 0;
@@ -787,6 +843,13 @@ export async function ejecutarMantenimientoNocturno(
       const delSes = await dbInq.prepare(`DELETE FROM sesiones WHERE expira_en < ?`).bind(tAhora).run().catch(() => ({ meta: { changes: 0 } }));
       sesionesPurgadas += Number(delSes.meta?.changes || 0);
       await dbInq.prepare(`DELETE FROM intentos_login WHERE bloqueado_hasta > 0 AND bloqueado_hasta < ?`).bind(tAhora - 86400).run().catch(() => {});
+
+      // Purga de borradores huérfanos de Notas de Crédito/Débito > 24h (v5.7 · 3.1)
+      const limpNotas = await limpiarBorradoresNotasHuerfanos(dbInq).catch(() => ({ eliminados: 0, ids: [] as number[] }));
+      if (limpNotas.eliminados > 0) {
+        borradoresNotasPurgados += limpNotas.eliminados;
+        accionesSanacion.push(`${emp.codigo}: ${limpNotas.eliminados} borrador(es) huérfano(s) de NC/ND (>24h) eliminado(s).`);
+      }
 
       // Actualizar tasa BCV en empresas en modo AUTOMATICO
       if (tasaBcvActualizada && emp.activo === 1) {
@@ -892,6 +955,7 @@ export async function ejecutarMantenimientoNocturno(
         bindings_sanados: bindingsSanados,
         respaldos_diarios_ok: respaldosDiariosOk,
         sesiones_purgadas: sesionesPurgadas,
+        borradores_notas_purgados: borradoresNotasPurgados,
         tasa_bcv_actualizada: tasaBcvActualizada,
         tasa_bcv_actualizado_en: tasaBcvActualizadoEn,
         estado_despliegue_cf: estadoDespliegueCf,
@@ -913,6 +977,7 @@ export async function ejecutarMantenimientoNocturno(
         respaldos_diarios_ok: respaldosDiariosOk,
         respaldo_mensual_ok: false,
         sesiones_purgadas: sesionesPurgadas,
+        borradores_notas_purgados: borradoresNotasPurgados,
         demo_limpiada: false,
         tasa_bcv_actualizada: tasaBcvActualizada,
         estado_despliegue_cf: estadoDespliegueCf,
@@ -1035,6 +1100,7 @@ export async function ejecutarMantenimientoNocturno(
       bindings_sanados: bindingsSanados,
       respaldos_diarios_ok: respaldosDiariosOk,
       sesiones_purgadas: sesionesPurgadas,
+      borradores_notas_purgados: borradoresNotasPurgados,
       tasa_bcv_actualizada: tasaBcvActualizada,
       tasa_bcv_actualizado_en: tasaBcvActualizadoEn,
       estado_despliegue_cf: estadoDespliegueCf,
@@ -1050,7 +1116,7 @@ export async function ejecutarMantenimientoNocturno(
 
   const resumen =
     estadoFinal === "OK"
-      ? `✅ Todo óptimo: ${empresasSanas}/${empresasRevisadas} BD sanas · ${respaldosDiariosOk} respaldo(s) R2 · ${bindingsSanados} binding(s) sanados · ${sesionesPurgadas} sesión(es) vencida(s) limpiada(s).`
+      ? `✅ Todo óptimo: ${empresasSanas}/${empresasRevisadas} BD sanas · ${respaldosDiariosOk} respaldo(s) R2 · ${bindingsSanados} binding(s) sanados · ${sesionesPurgadas} sesión(es) vencida(s) limpiada(s)${borradoresNotasPurgados ? ` · ${borradoresNotasPurgados} borrador(es) NC/ND huérfano(s) purgado(s)` : ""}.`
       : `⚠️ Revisado con ${alertas.length} alerta(s): ${empresasSanas}/${empresasRevisadas} BD sanas · ${respaldosDiariosOk} respaldo(s) R2 · ${bindingsSanados} binding(s) sanados.`;
 
   const detalle = {
@@ -1059,6 +1125,7 @@ export async function ejecutarMantenimientoNocturno(
     tasa_bcv_actualizada: tasaBcvActualizada,
     demo_limpiada: demoLimpiada,
     respaldo_mensual_ok: respaldoMensualOk,
+    borradores_notas_purgados: borradoresNotasPurgados,
     retencion_archivados: retencionArchivados,
     proximo_offset_rotacion: rotacion.proximo_offset,
     pendientes_codigos: pendientesCodigos,
@@ -1134,6 +1201,7 @@ export async function ejecutarMantenimientoNocturno(
     respaldos_diarios_ok: respaldosDiariosOk,
     respaldo_mensual_ok: respaldoMensualOk,
     sesiones_purgadas: sesionesPurgadas,
+    borradores_notas_purgados: borradoresNotasPurgados,
     demo_limpiada: demoLimpiada,
     tasa_bcv_actualizada: tasaBcvActualizada,
     estado_despliegue_cf: estadoDespliegueCf,

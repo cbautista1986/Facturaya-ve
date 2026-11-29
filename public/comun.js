@@ -67,6 +67,9 @@ export async function api(ruta, metodo = "GET", cuerpo) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const err = new Error(j.error || `Error ${r.status}`);
+    err.status = r.status;
+    err.codigo = j.codigo || "";
+    err.datos = j;
     if (r.status === 503 && j.mantenimiento) {
       err.mantenimiento = true;
       err.mensaje_mantenimiento = j.mensaje || j.error || "";

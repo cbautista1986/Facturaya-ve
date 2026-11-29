@@ -1,19 +1,19 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261129v590";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261129v590";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261129v590";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261129v590";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261129v590";
-import { vistaClientes } from "./clientes.js?v=20261129v590";
-import { vistaCatalogo } from "./catalogo.js?v=20261129v590";
-import { vistaFactura } from "./factura.js?v=20261129v590";
-import { vistaPagos } from "./pagos.js?v=20261129v590";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261129v590";
-import { vistaInformes } from "./informes.js?v=20261129v590";
-import { generarQrSvg } from "./qr.js?v=20261129v590";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261129v590";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261129v590";
-import { vistaInquilinos } from "./inquilinos.js?v=20261129v590";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261129v591";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261129v591";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261129v591";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261129v591";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261129v591";
+import { vistaClientes } from "./clientes.js?v=20261129v591";
+import { vistaCatalogo } from "./catalogo.js?v=20261129v591";
+import { vistaFactura } from "./factura.js?v=20261129v591";
+import { vistaPagos } from "./pagos.js?v=20261129v591";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261129v591";
+import { vistaInformes } from "./informes.js?v=20261129v591";
+import { generarQrSvg } from "./qr.js?v=20261129v591";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261129v591";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261129v591";
+import { vistaInquilinos } from "./inquilinos.js?v=20261129v591";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -66,9 +66,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.9.0)</span>
-  <p class="suave">Descarga el paquete completo <b>v5.9.0 — Todo v5.8.0 + Imágenes optimizadas (-76% peso), Modularización limpia (app.js -63%, imprentas CG/TFHKA en submódulos), 100% aritmética entera incluso en Demo y verificación CI automatizada (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.9.0)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.9.1)</span>
+  <p class="suave">Descarga el paquete completo <b>v5.9.1 — Todo v5.9.0 + Corrección de importaciones en Mis Inquilinos y auditoría automática de símbolos en todos los módulos frontend (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.9.1)</button>
   <div class="dos-botones">
     <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
     <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>

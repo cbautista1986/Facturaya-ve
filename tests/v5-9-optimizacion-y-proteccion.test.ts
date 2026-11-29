@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { crearBaseDatosD1 } from "./d1";
 import app from "../src/index";
 import { migrar, MIGRACIONES } from "../src/migraciones";
@@ -78,24 +79,62 @@ test("v5.9 (2): Modularización limpia (app.js, inquilinos.js, imprenta-cg-paylo
   assert.ok(appLines < 1600, `public/app.js debe mantenerse compacto (<1600 líneas), actual: ${appLines}`);
   assert.equal(fs.existsSync(path.join(ROOT, "public/inquilinos.js")), true);
 
-  // Verificar que cada import relativo en public/*.js apunta a un archivo existente en public/
+  // Verificar que cada import relativo en public/*.js apunta a un archivo existente y cada símbolo importado está exportado
   const pubDir = path.join(ROOT, "public");
   const jsFiles = fs.readdirSync(pubDir).filter((f) => f.endsWith(".js"));
   assert.ok(jsFiles.length >= 20, "Debe haber al menos 20 módulos JS en public/");
-  const importRe = /from\s+["'](\.\/[^"'?]+)(?:\?[^"']*)?["']/g;
+  const exportsMap = new Map<string, Set<string>>();
+  for (const file of jsFiles) {
+    const src = fs.readFileSync(path.join(pubDir, file), "utf8");
+    const exps = new Set<string>();
+    for (const em of src.matchAll(/export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g)) exps.add(em[1]);
+    for (const em of src.matchAll(/export\s*\{([^}]+)\}/g)) {
+      for (const part of em[1].split(",")) {
+        const p = part.trim().split(/\s+as\s+/);
+        if (p[p.length - 1]) exps.add(p[p.length - 1].trim());
+      }
+    }
+    exportsMap.set(file, exps);
+  }
+  const importRe = /import\s*(?:\{([^}]+)\}\s*from\s*)?["'](\.\/[^"'?]+)(?:\?[^"']*)?["']/g;
   for (const file of jsFiles) {
     const src = fs.readFileSync(path.join(pubDir, file), "utf8");
     let m: RegExpExecArray | null;
     while ((m = importRe.exec(src)) !== null) {
-      const target = path.resolve(pubDir, m[1]);
-      assert.equal(fs.existsSync(target), true, `Import roto en public/${file}: ${m[1]}`);
+      const target = path.resolve(pubDir, m[2]);
+      assert.equal(fs.existsSync(target), true, `Import roto en public/${file}: ${m[2]}`);
+      if (m[1]) {
+        const targetExps = exportsMap.get(path.basename(target)) ?? new Set<string>();
+        for (const part of m[1].split(",")) {
+          const sym = part.trim().split(/\s+as\s+/)[0].trim();
+          if (sym) assert.equal(targetExps.has(sym), true, `Símbolo "${sym}" importado en public/${file} no existe en ${m[2]}`);
+        }
+      }
     }
   }
 
+  // Verificar con TypeScript (--allowJs --checkJs) que ningún módulo en public/*.js tenga identificadores sin importar (TS2304/TS2552)
+  const modFiles = jsFiles.filter((f) => f !== "sw.js").map((f) => path.join(pubDir, f));
+  const tscBin = path.join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "tsc.cmd" : "tsc");
+  const baseArgs = ["--noEmit", "--allowJs", "--checkJs", "--target", "ES2022", "--module", "ES2022", "--lib", "ES2022,DOM,DOM.Iterable", ...modFiles];
+  let tscRes = spawnSync(tscBin, baseArgs, { encoding: "utf8" });
+  let tscOut = `${tscRes.stdout ?? ""}\n${tscRes.stderr ?? ""}`;
+  if (/TS5112/.test(tscOut)) {
+    tscRes = spawnSync(tscBin, ["--ignoreConfig", ...baseArgs], { encoding: "utf8" });
+    tscOut = `${tscRes.stdout ?? ""}\n${tscRes.stderr ?? ""}`;
+  }
+  assert.equal(tscRes.error, undefined, `No se pudo ejecutar tsc: ${tscRes.error?.message}`);
+  assert.doesNotMatch(tscOut, /TS5112|TS5023/, `Error de invocación tsc: ${tscOut.slice(0, 300)}`);
+  const undefErrors = tscOut
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => /error TS(2304|2552):/.test(l));
+  assert.deepEqual(undefErrors, [], `Identificadores sin definir en public/*.js: ${undefErrors.join(" | ")}`);
+
   // Verificar que index.html referencia app.js y estilos.css con etiquetas válidas
   const html = fs.readFileSync(path.join(pubDir, "index.html"), "utf8");
-  assert.match(html, /src="\/app\.js\?v=20261129v590"/);
-  assert.match(html, /href="\/estilos\.css\?v=20261129v590"/);
+  assert.match(html, /src="\/app\.js\?v=20261129v591"/);
+  assert.match(html, /href="\/estilos\.css\?v=20261129v591"/);
 });
 
 test("v5.9 (3): Cero aritmética de punto flotante en montos monetarios en todo src/ (incluido demo.ts)", () => {

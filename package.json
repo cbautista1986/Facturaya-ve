@@ -1,6 +1,6 @@
 {
-  "name": "sistema-facturacion-ve",
-  "version": "5.9.0",
+  "name": "facturaya-ve",
+  "version": "5.9.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,12 +10,12 @@
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
-    "hono": "^4.13.13"
+    "hono": "^4.12.14"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261127.1",
-    "tsx": "^4.23.15",
-    "typescript": "^5.9.3",
-    "wrangler": "^4.169.0"
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.83.0"
   }
 }

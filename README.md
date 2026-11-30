@@ -27,9 +27,9 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
 1. **Aritmética monetaria en centavos enteros (`BigInt`):** Todos los montos en Bolívares y Dólares y las tasas BCV (`tasa_e8`, escala $10^8$) se procesan y almacenan exclusivamente como enteros exactos. Jamás se usa aritmética de punto flotante en cálculos monetarios ni en impuestos.
 2. **Inmutabilidad fiscal a nivel de base de datos (Modo Real):** 18 *triggers* nativos de SQLite bloquean cualquier `UPDATE` o `DELETE` sobre documentos, renglones, impuestos, pagos, compras, comprobantes de retención practicados (`retenciones_compras`) y movimientos de stock emitidos en Modo Real (incluyendo el congelamiento de `igtf_base_usd` e `igtf_base_bs`). Las correcciones solo proceden vía anulación justificada, Nota de Crédito o Nota de Débito.
 3. **Correlativos atómicos y guardas anti-concurrencia:** Los contadores de Facturas, NC, ND, Presupuestos, Control Interno, Recibos y Comprobantes de Retención (`AAAAMMSSSSSSSS`) se incrementan dentro del mismo `db.batch()` atómico de emisión, junto con verificaciones SQL que impiden devoluciones o reversiones de IGTF superiores al disponible original.
-4. **Migraciones estrictamente acumulativas:** El esquema evoluciona mediante migraciones numeradas (`0001` a `0026_v5_8_fiscal_avanzado`) aplicadas de forma idempotente sin alterar migraciones desplegadas previamente; los registros históricos al 0% clasifican automáticamente como `EXENTA` y las compras previas como `FACTURA` con crédito fiscal `TOTAL`.
+4. **Migraciones estrictamente acumulativas:** El esquema evoluciona mediante migraciones numeradas (`0001` a `0027_estabilizacion_v5_10`) aplicadas de forma idempotente sin alterar migraciones desplegadas previamente; soporta alícuotas de IVA `0%`, `8%`, `16%` y `31%` (adicional/suntuario), clasifica históricos al 0% como `EXENTA`, compras previas como `FACTURA` con crédito fiscal `TOTAL` y evita duplicados de retenciones vigentes mediante índice único parcial.
 5. **Separación de inventario y gastos operativos:** Las facturas de proveedores combinan productos de Kardex (con costo promedio ponderado) y gastos operativos o servicios que alimentan el Libro de Compras sin distorsionar existencias.
-6. **Aislamiento de costos y RBAC en servidor:** Roles **Súper Admin**, **Administrador**, **Supervisor**, **Cajero**, **Bodega** y **Contador** (solo lectura) validados en cada petición. `CAJERO`, `SUPERVISOR` y `BODEGA` jamás reciben costos ni ganancias desde SQL, protegidos adicionalmente por el filtro central `sinCostos()`.
+6. **Aislamiento de costos y RBAC en servidor:** Roles **Súper Admin**, **Administrador** (sin censura dentro de su negocio), **Supervisor** (operación diaria sin modificar ajustes fiscales, APIs ni ver costos/ganancias), **Cajero** (facturación y cobros), **Bodega** (productos, compras e inventario) y **Contador** (solo lectura con acceso al costo contable en Inventario Valorizado y Compras, sin acceso a Ganancias ni edición) validados en cada petición. `CAJERO` y `SUPERVISOR` jamás reciben costos ni ganancias desde SQL ni a través del filtro central `sinCostos()`.
 7. **Guardia de tasa manual en pagos en Bolívares (v5.7.0):** Si una tasa tecleada manualmente difiere más del margen configurable (`MAX_DESVIACION_TASA_PAGO_PCT`, 5% por defecto) respecto a `perfil_emisor.tasa_bcv`, el servidor responde `409 TASA_DISTINTA` y exige confirmación auditada de un Administrador (`TASA_PAGO_DISTINTA_OVERRIDE`).
 
 ---
@@ -71,6 +71,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
 
 Consulta `.env.example` para ver el listado de variables de entorno admitidas (sin valores reales):
 - Requeridos en producción: `MASTER_KEY` y `SUPER_ADMIN_EMAIL`.
+- Rotación sin pérdida de acceso: `MASTER_KEY_ANTERIOR` (opcional, permite descifrar credenciales previas y validar firmas de respaldos antiguos mientras se recifran).
 - Opcionales según integraciones activas: claves de proveedores de correo y sus secretos de webhook, `TURNSTILE_SECRET_KEY` y `WHATSAPP_CONTACTO`.
 
 ---
@@ -79,15 +80,15 @@ Consulta `.env.example` para ver el listado de variables de entorno admitidas (s
 
 Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni altera las bases de datos de los clientes** (facturas, notas de crédito/débito, clientes, compras, pagos ni retenciones):
 1. **Separación total código vs. datos:** El despliegue actualiza únicamente el Worker y los archivos estáticos; las bases Cloudflare D1 (`facturacion_ve_db` y bases dedicadas `DB_n`) y el bucket Cloudflare R2 permanecen intactos en servicios independientes.
-2. **Migraciones acumulativas y atómicas:** Cada migración (`0001`..`0026`) solo agrega estructuras nuevas con valores por defecto retrocompatibles y se ejecuta en bloque todo-o-nada (`db.batch`). Si ocurre un error, SQLite revierte el cambio automáticamente sin tocar datos previos.
+2. **Migraciones acumulativas y atómicas:** Cada migración (`0001`..`0027`) solo agrega estructuras nuevas con valores por defecto retrocompatibles y se ejecuta en bloque todo-o-nada (`db.batch`). Si ocurre un error, SQLite revierte el cambio automáticamente sin tocar datos previos.
 3. **Inmutabilidad a nivel de base de datos:** 18 *triggers* nativos en SQLite impiden cualquier borrado o modificación destructiva sobre registros emitidos en Modo Real.
 4. **Respaldo y recuperación multicapa:** Respaldo automático diario `.json.gz` firmado en R2 (30 días), archivo fiscal mensual de conservación a 10 años, *snapshots* con reversión para bindings de Cloudflare y soporte nativo de recuperación punto-en-el-tiempo (*Time Travel*, 30 días) de Cloudflare D1.
 
 ---
 
-## 7. Pruebas Automatizadas (108 pruebas)
+## 7. Pruebas Automatizadas (117 pruebas)
 
-El repositorio cuenta con **108 pruebas unitarias y de integración** en `tests/` ejecutables con:
+El repositorio cuenta con **117 pruebas unitarias y de integración** en `tests/` ejecutables con:
 
 ```bash
 npm ci
@@ -98,7 +99,7 @@ npm test
 Cobertura verificada:
 - Precisión en centavos enteros (`public/dinero.js`, `src/reglas-fiscales.ts` y 0 multiplicaciones flotantes en todo `src/`, incluido el entorno Demo).
 - IGTF parcial (SNAT/2022/000013), inmutabilidad D1, informe IGTF, NC proporcional y división `FormasPago` en TFHKA.
-- Separación fiscal IVA 0% (`EXENTA`, `EXONERADA`, `NO_SUJETA`) en Catálogo, Facturación, Compras, Libro de Ventas, Libro de Compras, Resumen IVA, cierre mensual CSV, compatibilidad histórica e Imprentas Digitales (`src/imprenta-cg-payloads.ts` y `src/imprenta-tfhka-payloads.ts` con sufijos legales `[EXONERADA]` / `[NO SUJETA]`).
+- Separación fiscal IVA 0% (`EXENTA`, `EXONERADA`, `NO_SUJETA`) y alícuotas `0%`, `8%`, `16%` y `31%` (adicional/suntuario) en Catálogo, Facturación, Compras, Libro de Ventas, Libro de Compras, Resumen IVA, cierre mensual CSV, compatibilidad histórica e Imprentas Digitales (`src/imprenta-cg-payloads.ts` y `src/imprenta-tfhka-payloads.ts` con sufijos legales `[EXONERADA]` / `[NO SUJETA]`).
 - Paquete fiscal avanzado **v5.8.0**: Notas de Crédito con selector de tasa BCV del día vs. tasa histórica de la factura original, Libro de Compras con NC/ND de proveedores, clasificación de crédito fiscal (`TOTAL` / `PRORRATA` Art. 34 LIVA / `SIN_DERECHO`), Planilla DUA de importaciones y Agente de Retención en Compras (IVA SPE 75%/100% + ISLR Decreto 1.808, correlativos atómicos `AAAAMMSSSSSSSS`, triggers D1, PDF, TXT IVA SENIAT de 16 columnas y XML ISLR SENIAT).
-- Optimización y arquitectura **v5.9.0**: imágenes de portada y marca optimizadas (-76% peso total), modularización de `public/inquilinos.js` (`app.js` reducido en 63%) y submódulos de payloads de Imprentas Digitales, verificación del grafo de módulos ES en `public/`, ensayo `wrangler deploy --dry-run` en CI y pruebas de protección de datos ante migraciones repetidas o fallidas.
-- RBAC de costos, tasa BCV oficial + guardia anti-anomalías + bloqueo de tasa vencida + contraste de tasa manual en pagos Bs (409 `TASA_DISTINTA` y override auditado), escala multi-inquilino (130+ empresas) con historial SaaS paginado (1.820 filas), purga nocturna de borradores huérfanos NC/ND (>24 h), snapshots y reversión de bindings Cloudflare, respaldos R2 *streaming* `.json.gz` con límite anti *zip-bomb* y validación HMAC previa, failover de correo, CSRF, PBKDF2 *pepper* y 2FA TOTP.
+- Optimización y arquitectura **v5.9.0 / v5.10.0**: imágenes de portada y marca optimizadas (-76% peso total), modularización de `public/inquilinos.js` (`app.js` reducido en 63%) y submódulos de payloads de Imprentas Digitales, verificación del grafo de módulos ES en `public/`, ensayo `wrangler deploy --dry-run` en CI, estabilización integral v5.10.0 (rotación `MASTER_KEY_ANTERIOR`, HTTP 413 uniforme, bloqueo Art. 70 RLIVA en anulación de compras, expansión multi-alícuota TXT IVA, deduplicación ISLR, 18 candados + reparación de correlativos y metadatos completos en R2) y pruebas de protección de datos ante migraciones repetidas o fallidas.
+- RBAC de costos (aislamiento total para Cajero/Supervisor, costo contable para Contador/Bodega y acceso completo para Administrador), tasa BCV oficial + guardia anti-anomalías + bloqueo de tasa vencida + contraste de tasa manual en pagos Bs (409 `TASA_DISTINTA` y override auditado), escala multi-inquilino (130+ empresas) con historial SaaS paginado (1.820 filas), purga nocturna de borradores huérfanos NC/ND (>24 h), snapshots y reversión de bindings Cloudflare, respaldos R2 *streaming* `.json.gz` con límite anti *zip-bomb* y validación HMAC previa, failover de correo, CSRF, PBKDF2 *pepper* y 2FA TOTP.

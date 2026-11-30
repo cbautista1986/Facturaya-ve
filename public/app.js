@@ -1,19 +1,19 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261129v591";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261129v591";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261129v591";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261129v591";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261129v591";
-import { vistaClientes } from "./clientes.js?v=20261129v591";
-import { vistaCatalogo } from "./catalogo.js?v=20261129v591";
-import { vistaFactura } from "./factura.js?v=20261129v591";
-import { vistaPagos } from "./pagos.js?v=20261129v591";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261129v591";
-import { vistaInformes } from "./informes.js?v=20261129v591";
-import { generarQrSvg } from "./qr.js?v=20261129v591";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261129v591";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261129v591";
-import { vistaInquilinos } from "./inquilinos.js?v=20261129v591";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261130v5100";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261130v5100";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261130v5100";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261130v5100";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261130v5100";
+import { vistaClientes } from "./clientes.js?v=20261130v5100";
+import { vistaCatalogo } from "./catalogo.js?v=20261130v5100";
+import { vistaFactura } from "./factura.js?v=20261130v5100";
+import { vistaPagos } from "./pagos.js?v=20261130v5100";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261130v5100";
+import { vistaInformes } from "./informes.js?v=20261130v5100";
+import { generarQrSvg } from "./qr.js?v=20261130v5100";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261130v5100";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261130v5100";
+import { vistaInquilinos } from "./inquilinos.js?v=20261130v5100";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],

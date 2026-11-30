@@ -264,7 +264,7 @@ compras.post("/", async (c) => {
     return falla(c, 400, tipoDocumento === "FACTURA" ? "Escribe el número de la factura del proveedor." : "Escribe el número de la nota del proveedor.");
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha > hoy) return falla(c, 400, "La fecha del documento no es válida (no puede ser futura).");
-  const params = await parametrosVigentes(db, hoy), permitidas = (params.iva_alicuotas_cent ?? "0,800,1600").split(",").map(Number), max = Number(params.max_renglones ?? 30);
+  const params = await parametrosVigentes(db, hoy), permitidas = (params.iva_alicuotas_cent ?? "0,800,1600,3100").split(",").map(Number), max = Number(params.max_renglones ?? 30);
   const bruto = b.lineas;
   if (!Array.isArray(bruto) || !bruto.length) return falla(c, 400, "Agrega al menos un producto o gasto/servicio.");
   if (bruto.length > max) return falla(c, 400, `Máximo ${max} renglones por compra: divídela en dos.`);

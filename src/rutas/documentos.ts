@@ -174,7 +174,7 @@ async function validarBorrador(c: Ctx, b: Record<string, unknown>, tipo: string)
   const params = await parametrosVigentes(db, fechaCaracas());
   const tipoContrib = await leerTipoContribuyente(db);
   const reglasTipo = reglasRegimen(tipoContrib);
-  const permitidas = (params.iva_alicuotas_cent ?? "0,800,1600").split(",").map(Number);
+  const permitidas = (params.iva_alicuotas_cent ?? "0,800,1600,3100").split(",").map(Number);
   const alicuotaIgtf = Number(params.igtf_alicuota_cent ?? 300) || 300;
   const clienteId = Number(b.cliente_id) || null;
   if (clienteId && !(await db.prepare(`SELECT 1 AS x FROM clientes WHERE id = ?`).bind(clienteId).first())) return "El cliente elegido ya no existe.";
@@ -915,7 +915,7 @@ documentos.post("/:id/nota-debito", async (c) => {
   const perfil = await db.prepare(`SELECT nombre_razon_social, rif, direccion_fiscal, telefono, email, tasa_bcv, tasa_bcv_fecha, medio_facturacion, tipo_contribuyente, igtf_activo, logo_base64 FROM perfil_emisor WHERE id = 1`).first<Fila>();
   const reglasTipo = reglasRegimen(perfil?.tipo_contribuyente, perfil?.igtf_activo);
   const fecha = fechaCaracas(), params = await parametrosVigentes(db, fecha);
-  const permitidas = (params.iva_alicuotas_cent ?? "0,800,1600").split(",").map(Number);
+  const permitidas = (params.iva_alicuotas_cent ?? "0,800,1600,3100").split(",").map(Number);
   const brutoLineas = Array.isArray(b.lineas) && b.lineas.length > 0
     ? b.lineas
     : [{

@@ -94,7 +94,7 @@ export function calcularCobroSuscripcion(entrada: EntradaCalculoSuscripcion): Re
   const diaInicio = prorrateado ? Math.min(alta.dia, dMes) : 1;
   const diasCobrados = prorrateado ? Math.max(1, dMes - diaInicio + 1) : dMes;
   const montoBaseUsdCent = prorrateado
-    ? Math.max(1, Math.round((tarifaMensual * diasCobrados) / dMes))
+    ? Math.max(1, Number((2n * BigInt(tarifaMensual) * BigInt(diasCobrados) + BigInt(dMes)) / (2n * BigInt(dMes))))
     : tarifaMensual;
 
   const alicuotaCent = Number(entrada.alicuota_cent ?? 0) === 1600 ? 1600 : Number(entrada.alicuota_cent ?? 0) === 800 ? 800 : 0;

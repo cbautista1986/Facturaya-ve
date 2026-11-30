@@ -10,12 +10,13 @@
 import { Hono } from "hono";
 import { calcular } from "../../public/dinero.js";
 import { verificarHmacDigestRespaldo, verificarHmacRespaldo } from "../cifrado";
-import { auditar, falla, leerJson, modoActual, type Ctx, type Env } from "../comun";
+import { auditar, falla, leerJson, modoActual, requiereAdmin, requiereSesion, type Ctx, type Env } from "../comun";
 import { asegurarTablasMultiTenant, prefijoTablaDeCodigo, registrarCorreoDirectorio, tieneBindingDedicado } from "../inquilinos";
 import { claveTemporal, hashClave, sha256, verificarClave } from "../seguridad";
 import { esSuperAdmin } from "../permisos";
 
 export const restaurar = new Hono<Env>();
+restaurar.use("*", requiereSesion, requiereAdmin);
 type Fila = Record<string, any>;
 type Plan = { tabla: string; tipo: "usuarios" | "singleton" | "ajustes" | "upsert" | "insertar" | "auditoria"; modo?: boolean; usuarios?: string[]; sumas?: string[] };
 // El ORDEN importa (primero lo que otros necesitan: clientes antes que documentos, documentos antes que pagos...)

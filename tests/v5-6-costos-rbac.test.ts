@@ -218,8 +218,8 @@ test("v5.6 RBAC Costos: CAJERO, SUPERVISOR y BODEGA nunca reciben costos ni gana
     "/api/documentos/resumen",
   ];
 
-  // Roles SIN acceso a costos (veCostos = false): CAJERO, SUPERVISOR y CONTADOR
-  for (const rol of ["CAJERO", "SUPERVISOR", "CONTADOR"] as const) {
+  // Roles SIN acceso a costos (veCostos = false): CAJERO y SUPERVISOR
+  for (const rol of ["CAJERO", "SUPERVISOR"] as const) {
     const cookie = await loginComo(env, `${rol.toLowerCase()}@negocio.test`);
     // Ganancias siempre 403
     const rGan = await reqApi(env, "/api/informes/ganancias", { cookie });
@@ -235,6 +235,25 @@ test("v5.6 RBAC Costos: CAJERO, SUPERVISOR y BODEGA nunca reciben costos ni gana
       }
     }
   }
+
+  // CONTADOR: solo lectura contable -> SÍ ve costo contable en Inventario Valorizado y Compras,
+  // pero NO accede a /api/informes/ganancias ni puede editar catálogo/ajustes
+  const cookieContador = await loginComo(env, "contador@negocio.test");
+  const rGanCont = await reqApi(env, "/api/informes/ganancias", { cookie: cookieContador });
+  assert.equal(rGanCont.status, 403, "CONTADOR no debe acceder a /api/informes/ganancias");
+  const rEditCont = await reqApi(env, `/api/catalogo/${prodId}`, {
+    method: "PUT",
+    cookie: cookieContador,
+    body: { tipo: "PRODUCTO", codigo: "P-001", nombre: "Bomba", precio_usd: "40.00", costo_usd: "1.00", alicuota_iva: 16 },
+  });
+  assert.equal(rEditCont.status, 403, "CONTADOR no debe poder modificar el catálogo");
+  const rInvCont = await reqApi(env, "/api/informes/inventario", { cookie: cookieContador });
+  assert.equal(rInvCont.status, 200);
+  assert.ok(typeof rInvCont.json!.valor_total_usd === "number" && rInvCont.json!.valor_total_usd > 0, "CONTADOR debe ver valor_total_usd en inventario valorizado");
+  assert.equal(rInvCont.json!.items[0].costo_prom_usd, 1850, "CONTADOR debe ver costo_prom_usd contable");
+  const rCompCont = await reqApi(env, `/api/compras/${compraId}`, { cookie: cookieContador });
+  assert.equal(rCompCont.status, 200);
+  assert.ok(JSON.stringify(rCompCont.json).includes("1850"), "CONTADOR debe ver costos contables en detalle de compra");
 
   // SUPERVISOR intenta sobreescribir costo_usd en catálogo -> debe ignorarse / preservarse (no tiene veCostos)
   const cookieSup = await loginComo(env, "supervisor@negocio.test");

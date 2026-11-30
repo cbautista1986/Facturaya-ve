@@ -37,8 +37,10 @@ export const permisosDe = (rol: string, email: string | undefined, env: Record<s
   return base;
 };
 export const tiene = (rol: string, p: Permiso, email: string | undefined, env: Record<string, unknown>) => permisosDe(rol, email, env).includes(p);
-// Quién ve costos y ganancias: el Súper Admin, el dueño y bodega (que registra las compras). Caja, supervisor y contador no ven margen privado.
-export const veCostos = (rol: string, email: string | undefined, env: Record<string, unknown>) => tiene(rol, "admin", email, env) || rol === "BODEGA";
+// Quién ve costos contables: Súper Admin, Dueño (ADMIN), Bodega (compras/inventario) y Contador (solo lectura de libros e inventario valorizado).
+// Cajero y Supervisor jamás ven costos ni márgenes; /api/informes/ganancias sigue siendo exclusivo de ADMIN/SUPER_ADMIN.
+export const veCostos = (rol: string, email: string | undefined, env: Record<string, unknown>) =>
+  tiene(rol, "admin", email, env) || rol === "BODEGA" || rol === "CONTADOR";
 
 type Regla = [metodo: RegExp, ruta: RegExp, quien: Permiso[]];
 const G = /^GET$/, P = /^POST$/, U = /^PUT$/, D = /^DELETE$/, TODOS = /^(GET|POST|PUT|DELETE)$/;

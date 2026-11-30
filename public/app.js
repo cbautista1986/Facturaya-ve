@@ -66,9 +66,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.9.1)</span>
-  <p class="suave">Descarga el paquete completo <b>v5.9.1 — Todo v5.9.0 + Corrección de importaciones en Mis Inquilinos y auditoría automática de símbolos en todos los módulos frontend (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.9.1)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.10.0)</span>
+  <p class="suave">Descarga el paquete completo <b>v5.10.0 — Estabilización integral: 23 correcciones fiscales SENIAT, seguridad, integridad de BD (migración 0027 sin pérdida de datos) y UI móvil oscuro (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.10.0)</button>
   <div class="dos-botones">
     <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
     <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>

@@ -249,7 +249,6 @@ async function subirStreamComprimidoR2(
   let bufChunks: Uint8Array[] = [];
   let bufBytes = 0;
   let totalBytes = 0;
-  const todosFallback: Uint8Array[] = [];
   const metaInicial: Record<string, string> = {
     ...baseMetadata,
     formato: "json.gz.v2",
@@ -257,13 +256,6 @@ async function subirStreamComprimidoR2(
   };
 
   try {
-    if (soportaMultipart) {
-      multipart = await bucket.createMultipartUpload!(key, {
-        httpMetadata: { contentType: "application/gzip" },
-        customMetadata: metaInicial,
-      });
-    }
-
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -271,10 +263,18 @@ async function subirStreamComprimidoR2(
       const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
       await hasherGz.update(chunk);
       totalBytes += chunk.byteLength;
+      bufChunks.push(chunk);
+      bufBytes += chunk.byteLength;
 
-      if (multipart) {
-        bufChunks.push(chunk);
-        bufBytes += chunk.byteLength;
+      // Iniciar subida multipart únicamente si el respaldo comprimido supera el tamaño de 1 parte (5 MB):
+      // así los respaldos <= 5 MB usan put() directo con customMetadata completa (sha256_datos, sha256_gz y firma_hmac).
+      if (soportaMultipart && bufBytes >= tamParteBytes) {
+        if (!multipart) {
+          multipart = await bucket.createMultipartUpload!(key, {
+            httpMetadata: { contentType: "application/gzip" },
+            customMetadata: metaInicial,
+          });
+        }
         while (bufBytes >= tamParteBytes) {
           const unido = concatenarChunks(bufChunks, bufBytes);
           const parteBytes = unido.subarray(0, tamParteBytes);
@@ -285,8 +285,6 @@ async function subirStreamComprimidoR2(
           bufChunks = resto.byteLength ? [resto] : [];
           bufBytes = resto.byteLength;
         }
-      } else {
-        todosFallback.push(chunk);
       }
     }
 
@@ -315,7 +313,7 @@ async function subirStreamComprimidoR2(
       return { bytes: totalBytes, partes: partesSubidas.length, sha256_gz, firmado: Boolean(metaProd?.firma_hmac) };
     }
 
-    const cuerpoFinal = concatenarChunks(todosFallback, totalBytes);
+    const cuerpoFinal = concatenarChunks(bufChunks, totalBytes);
     await bucket.put(key, cuerpoFinal, {
       httpMetadata: { contentType: "application/gzip" },
       customMetadata: metaFinal,

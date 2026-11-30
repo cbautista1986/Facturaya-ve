@@ -212,7 +212,7 @@ test("2. Adaptador Cloudflare API y D1 HTTP (auto-detección de Account ID, cuot
     assert.equal(fila?.ok, 1);
     assert.equal(fila?.total, 5000);
     const conteoMigraciones = await dbHttp.prepare("SELECT COUNT(*) AS n FROM _migraciones").first<{ n: number }>();
-    assert.equal(conteoMigraciones?.n, 26);
+    assert.equal(conteoMigraciones?.n, 27);
 
     // Eliminar base física y recuperar cuota
     const borrada = await eliminarBaseD1EnCloudflare(db, env, creada.uuid, mockFetch);

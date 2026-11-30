@@ -11,6 +11,7 @@ import {
   esTipoCreditoFiscalValido,
   esTipoDocCompraValido,
   esTipoExencionValido,
+  evaluarAnulacionCompra,
   evaluarAnulacionRetencionCompra,
   normalizarTipoCreditoFiscal,
   normalizarTipoDocCompra,
@@ -541,7 +542,14 @@ compras.post("/:id/retenciones", async (c) => {
       ),
   ];
 
-  await db.batch(pasos);
+  try {
+    await db.batch(pasos);
+  } catch (e) {
+    if (esUnico(e)) {
+      return falla(c, 409, `Esta compra ya tiene un comprobante vigente de retención de ${tipoImp}.`);
+    }
+    throw e;
+  }
   const creada = await db
     .prepare(
       `SELECT id, modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
@@ -590,9 +598,16 @@ compras.post("/retenciones/:retId/anular", requiereAdmin, async (c) => {
 compras.post("/:id/anular", requiereAdmin, async (c) => {
   const db = c.env.DB, id = idParam(c), u = c.get("usuario"), motivo = texto((await leerJson(c)).motivo, 200);
   if (motivo.length < 5) return falla(c, 400, "Escribe el motivo de la anulación (mínimo 5 letras).");
-  const co = await db.prepare(`SELECT id, estado FROM compras WHERE id = ?`).bind(id).first<Fila>();
+  const co = await db
+    .prepare(`SELECT id, estado, modo, fecha, COALESCE(tipo_documento, 'FACTURA') AS tipo_documento FROM compras WHERE id = ?`)
+    .bind(id)
+    .first<Fila>();
   if (!co) return falla(c, 404, "Compra no encontrada.");
-  if (co.estado !== "REGISTRADA") return falla(c, 409, "Esta compra ya estaba anulada.");
+  const tipoContrib = await leerTipoContribuyente(db);
+  const evalAnul = evaluarAnulacionCompra(co, { fechaActualCaracas: fechaCaracas(), tipoContribuyente: tipoContrib });
+  if (!evalAnul.permitida) {
+    return c.json({ ok: false, codigo: evalAnul.codigo, error: evalAnul.motivo }, 409);
+  }
 
   // Impedir anulación si existen retenciones vigentes o notas NC/ND vigentes vinculadas
   const [retVig, notasVig] = await Promise.all([

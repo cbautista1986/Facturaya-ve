@@ -273,23 +273,63 @@ export async function registrarEnvioInquilino(
     motivo?: string;
     message_id?: string | null;
   }
-) {
-  await dbInq
-    .prepare(
-      `INSERT INTO correo_envios (tipo, destinatario, asunto, proveedor, estado, motivo, message_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind(
-      datos.tipo,
-      datos.destinatario,
-      datos.asunto.slice(0, 180),
-      datos.proveedor,
-      datos.estado,
-      (datos.motivo || "").slice(0, 300),
-      datos.message_id || null
-    )
-    .run()
-    .catch(() => {});
+): Promise<number | null> {
+  try {
+    const fila = await dbInq
+      .prepare(
+        `INSERT INTO correo_envios (tipo, destinatario, asunto, proveedor, estado, motivo, message_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         RETURNING id`
+      )
+      .bind(
+        datos.tipo,
+        datos.destinatario,
+        datos.asunto.slice(0, 180),
+        datos.proveedor,
+        datos.estado,
+        (datos.motivo || "").slice(0, 300),
+        datos.message_id || null
+      )
+      .first<{ id: number }>();
+    return typeof fila?.id === "number" ? fila.id : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function actualizarEnvioInquilino(
+  dbInq: D1Database,
+  id: number | null,
+  datos: {
+    estado: "ENVIADO" | "ENTREGADO" | "FALLIDO" | "REBOTADO" | "QUEJA" | "BLOQUEADO" | "INTENTANDO" | "INDETERMINADO";
+    motivo?: string;
+    message_id?: string | null;
+    proveedor?: string;
+  }
+): Promise<boolean> {
+  if (!id || !Number.isInteger(id) || id <= 0) return false;
+  try {
+    const res = await dbInq
+      .prepare(
+        `UPDATE correo_envios
+         SET estado = ?,
+             motivo = ?,
+             message_id = COALESCE(?, message_id),
+             proveedor = COALESCE(?, proveedor)
+         WHERE id = ?`
+      )
+      .bind(
+        datos.estado,
+        (datos.motivo || "").slice(0, 300),
+        datos.message_id || null,
+        datos.proveedor || null,
+        id
+      )
+      .run();
+    return Number(res.meta?.changes || 0) > 0;
+  } catch {
+    return false;
+  }
 }
 
 export async function registrarAlertaCorreo(

@@ -4,6 +4,7 @@
 // Retrocompatibilidad: si no hay secretos de plataforma configurados, opera exactamente como antes con la tabla `integraciones` del inquilino.
 import { descifrarSecreto } from "./cifrado";
 import {
+  actualizarEnvioInquilino,
   asegurarEsquemaCorreos,
   clasificarFalloHttpProveedor,
   construirIdentidadEnvio,
@@ -307,7 +308,14 @@ export async function enviarCorreo(
     if (!/^\[DEMO\]/i.test(asuntoEfectivo)) {
       asuntoEfectivo = `[DEMO] ${asuntoEfectivo}`;
     }
-    const avisoHtml = `<div style="background:#fff4e0;border:1px solid #f0b429;color:#7a4b00;padding:10px 14px;border-radius:10px;font-family:system-ui,sans-serif;font-size:12px;margin-bottom:14px"><b>🧪 CORREO DE PRUEBA (ENTORNO DEMO — SIN VALIDEZ FISCAL)</b><br/>Redirigido de forma segura únicamente a tu correo de evaluación (${emailProspecto}). Destinatario ficticio original: ${destOriginal}.</div>`;
+    const escHtmlDemo = (s: string) =>
+      String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    const avisoHtml = `<div style="background:#fff4e0;border:1px solid #f0b429;color:#7a4b00;padding:10px 14px;border-radius:10px;font-family:system-ui,sans-serif;font-size:12px;margin-bottom:14px"><b>🧪 CORREO DE PRUEBA (ENTORNO DEMO — SIN VALIDEZ FISCAL)</b><br/>Redirigido de forma segura únicamente a tu correo de evaluación (${escHtmlDemo(emailProspecto)}). Destinatario ficticio original: ${escHtmlDemo(destOriginal)}.</div>`;
     htmlEfectivo = `${avisoHtml}${htmlEfectivo}`;
     if (textoEfectivo) {
       textoEfectivo = `[MODO DEMO - SIN VALIDEZ FISCAL · Redirigido a ${emailProspecto}]\n\n${textoEfectivo}`;
@@ -334,7 +342,7 @@ export async function enviarCorreo(
     }
     const idempLegado = opc.idempotencyKey || `${inquilinoCodigo}-${tipo}-${Math.floor(Date.now() / 1000)}-${crypto.randomUUID().slice(0, 8)}`;
     const messageIdLegado = construirMessageIdPropio(idempLegado, cfg.remitente);
-    await registrarEnvioInquilino(db, {
+    const intentoLegadoId = await registrarEnvioInquilino(db, {
       tipo,
       destinatario: destinatarios.join(", "),
       asunto: asuntoEfectivo,
@@ -359,25 +367,41 @@ export async function enviarCorreo(
       messageIdPropio: messageIdLegado,
     });
     if (!res.ok) {
+      const estadoFallo = res.status === 0 ? "INDETERMINADO" : "FALLIDO";
+      const actualizado = await actualizarEnvioInquilino(db, intentoLegadoId, {
+        estado: estadoFallo,
+        motivo: res.error,
+        message_id: messageIdLegado,
+      });
+      if (!actualizado) {
+        await registrarEnvioInquilino(db, {
+          tipo,
+          destinatario: destinatarios.join(", "),
+          asunto: asuntoEfectivo,
+          proveedor: cfg.proveedor,
+          estado: estadoFallo,
+          motivo: res.error,
+          message_id: messageIdLegado,
+        });
+      }
+      return { ok: false, error: res.error };
+    }
+    await registrarConsumoDemo();
+    const actualizadoOk = await actualizarEnvioInquilino(db, intentoLegadoId, {
+      estado: "ENVIADO",
+      motivo: "",
+      message_id: res.messageId || messageIdLegado,
+    });
+    if (!actualizadoOk) {
       await registrarEnvioInquilino(db, {
         tipo,
         destinatario: destinatarios.join(", "),
         asunto: asuntoEfectivo,
         proveedor: cfg.proveedor,
-        estado: "FALLIDO",
-        motivo: res.error,
+        estado: "ENVIADO",
+        message_id: res.messageId || messageIdLegado,
       });
-      return { ok: false, error: res.error };
     }
-    await registrarConsumoDemo();
-    await registrarEnvioInquilino(db, {
-      tipo,
-      destinatario: destinatarios.join(", "),
-      asunto: asuntoEfectivo,
-      proveedor: cfg.proveedor,
-      estado: "ENVIADO",
-      message_id: res.messageId,
-    });
     return {
       ok: true,
       proveedor: cfg.proveedor,
@@ -498,11 +522,13 @@ export async function enviarCorreo(
   let ultimoError = "";
   let ultimoFueCuota = false;
   let ultimoProveedor: ProveedorPlataforma = plan.orden[0];
+  let ultimoIntentoCerrado = false;
 
   for (const prov of plan.orden) {
     ultimoProveedor = prov;
+    ultimoIntentoCerrado = false;
     // Registrar intento ANTES de invocar al proveedor externo (trazabilidad ante caídas o timeouts)
-    await registrarEnvioInquilino(db, {
+    const intentoId = await registrarEnvioInquilino(db, {
       tipo,
       destinatario: destinatarios.join(", "),
       asunto: asuntoEfectivo,
@@ -541,14 +567,21 @@ export async function enviarCorreo(
           .run()
           .catch(() => {});
       }
-      await registrarEnvioInquilino(db, {
-        tipo,
-        destinatario: destinatarios.join(", "),
-        asunto: asuntoEfectivo,
-        proveedor: prov,
+      const actualizadoOk = await actualizarEnvioInquilino(db, intentoId, {
         estado: "ENVIADO",
+        motivo: "",
         message_id: res.messageId || messageIdPropio,
       });
+      if (!actualizadoOk) {
+        await registrarEnvioInquilino(db, {
+          tipo,
+          destinatario: destinatarios.join(", "),
+          asunto: asuntoEfectivo,
+          proveedor: prov,
+          estado: "ENVIADO",
+          message_id: res.messageId || messageIdPropio,
+        });
+      }
       await evaluarAlertasDespuesEnvio(
         rawDb,
         prov,
@@ -572,15 +605,31 @@ export async function enviarCorreo(
     ultimoFueCuota = clas.esCuota;
     if (res.status === 0) {
       // Fallo de red/timeout tras enviar la solicitud: el estado remoto es indeterminado; se mantiene el mismo Message-ID en failover para deduplicación RFC 5322.
-      await registrarEnvioInquilino(db, {
-        tipo,
-        destinatario: destinatarios.join(", "),
-        asunto: asuntoEfectivo,
-        proveedor: prov,
+      const motivoIndet = `${res.error} (failover con mismo Message-ID para deduplicación)`;
+      const actIndet = await actualizarEnvioInquilino(db, intentoId, {
         estado: "INDETERMINADO",
+        motivo: motivoIndet,
         message_id: messageIdPropio,
-        motivo: `${res.error} (failover con mismo Message-ID para deduplicación)`,
       });
+      if (!actIndet) {
+        await registrarEnvioInquilino(db, {
+          tipo,
+          destinatario: destinatarios.join(", "),
+          asunto: asuntoEfectivo,
+          proveedor: prov,
+          estado: "INDETERMINADO",
+          message_id: messageIdPropio,
+          motivo: motivoIndet,
+        });
+      }
+      ultimoIntentoCerrado = true;
+    } else {
+      const actFallo = await actualizarEnvioInquilino(db, intentoId, {
+        estado: "FALLIDO",
+        motivo: res.error,
+        message_id: messageIdPropio,
+      });
+      ultimoIntentoCerrado = actFallo;
     }
     if (clas.abrirCircuito) {
       await registrarFalloCircuito(rawDb, prov, res.status, res.error, clas.segundosEnfriamiento, ahoraSeg);
@@ -601,13 +650,15 @@ export async function enviarCorreo(
     ? "Cuota diaria del proveedor de correo agotada. Reintenta más tarde."
     : ultimoError || "No se pudo enviar el correo electrónico.";
   await incrementarUsoCorreo(rawDb, ultimoProveedor, inquilinoCodigo, tipo, "fallidos", 1, fechaUtc);
-  await registrarEnvioInquilino(db, {
-    tipo,
-    destinatario: destinatarios.join(", "),
-    asunto: opc.asunto,
-    proveedor: ultimoProveedor,
-    estado: "FALLIDO",
-    motivo: msgFinal,
-  });
+  if (!ultimoIntentoCerrado) {
+    await registrarEnvioInquilino(db, {
+      tipo,
+      destinatario: destinatarios.join(", "),
+      asunto: asuntoEfectivo,
+      proveedor: ultimoProveedor,
+      estado: "FALLIDO",
+      motivo: msgFinal,
+    });
+  }
   return { ok: false, error: msgFinal };
 }

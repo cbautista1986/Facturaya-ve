@@ -827,7 +827,10 @@ export async function ejecutarMantenimientoNocturno(
     if (bcvGlobal?.tasa_bcv) {
       const nTasa = Number(bcvGlobal.tasa_bcv);
       tasaBcvActualizada = Number.isFinite(nTasa) && nTasa > 0 ? nTasa : null;
-      tasaBcvActualizadoEn = bcvGlobal.actualizado_en || new Date().toISOString();
+      tasaBcvActualizadoEn =
+        bcvGlobal.fecha_valor_asumida === 0 && bcvGlobal.fecha_valor
+          ? bcvGlobal.fecha_valor
+          : bcvGlobal.actualizado_en || new Date().toISOString();
     }
   }
 

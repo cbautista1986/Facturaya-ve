@@ -86,9 +86,9 @@ function lista(estado) {
     <header class="encabezado"><h1>🧾 Factura</h1><button class="icono azul" id="nuevo" data-ayuda="Crear una factura o presupuesto nuevo" aria-label="Nuevo">＋</button></header>
     ${bannerPractica(estado)}
     <div class="chips">${[["FACTURA", "🧾 Facturas"], ["PRESUPUESTO", "📋 Presupuestos"], ["NOTA_CREDITO", "↩️ Notas de crédito"], ["NOTA_DEBITO", "📈 Notas de débito"]].map(([v, t]) => `<button class="chip ${v === tab ? "activo" : ""}" data-t="${v}">${t}</button>`).join("")}</div>
-    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
-      <input id="buscar" type="search" placeholder="🔎 Buscar por cliente, RIF o número" aria-label="Buscar" autocomplete="off" style="flex:1;margin:0">
-      <input id="filtro-mes" type="month" aria-label="Filtrar por mes" title="Filtrar por período mensual" style="width:auto;min-width:140px;margin:0">
+    <div class="filtros-barra">
+      <input id="buscar" type="search" placeholder="🔎 Buscar por cliente, RIF o número" aria-label="Buscar" autocomplete="off">
+      <input id="filtro-mes" class="filtro-mes" type="month" aria-label="Filtrar por mes" title="Filtrar por período mensual">
     </div>
     <div id="lista" class="lista"><p class="suave">Cargando…</p></div>
     <div id="paginacion-doc" class="dos-botones" style="margin-top:8px" hidden></div>
@@ -245,7 +245,7 @@ function editor(estado, existente, tipoNuevo) {
           <label>Precio USD<input data-campo="precio" value="${esc(l.precio)}" inputmode="decimal" placeholder="0,00" aria-label="Precio en USD"></label>
           <label>IVA${esFormal ? `<span class="iva-fijo">0% (${etiquetaExencion(l.tipo_exencion)})</span>`
             : l.catalogo_id ? `<span class="iva-fijo">${l.alicuota_iva ? l.alicuota_iva + "%" : etiquetaExencion(l.tipo_exencion)}</span>`
-            : `<select data-campo="alicuota_iva" aria-label="IVA">${[[16, "16%"], [8, "8%"], [0, "0% Sin IVA"]].map(([n, t]) => `<option value="${n}" ${n === l.alicuota_iva ? "selected" : ""}>${t}</option>`).join("")}</select>`}</label>
+            : `<select data-campo="alicuota_iva" aria-label="IVA">${[[16, "16%"], [8, "8%"], [31, "31%"], [0, "0% Sin IVA"]].map(([n, t]) => `<option value="${n}" ${n === l.alicuota_iva ? "selected" : ""}>${t}</option>`).join("")}</select>`}</label>
         </div>
         ${l.alicuota_iva === 0 ? `<label>Clasificación IVA 0% (Art. 72 RLIVA)<select data-campo="tipo_exencion" aria-label="Clasificación IVA 0%">${OPCIONES_EXENCION.map(([k, t]) => `<option value="${k}" ${k === (l.tipo_exencion || "EXENTA") ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}
         ${!l.catalogo_id && l.tipo === "PRODUCTO" ? `<label>🔒 Costo USD c/u (solo lo ves tú)<input data-campo="costo" value="${esc(l.costo ?? "")}" inputmode="decimal" placeholder="Opcional" aria-label="Costo en USD"></label>` : ""}

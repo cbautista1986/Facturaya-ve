@@ -50,7 +50,7 @@ function menu(estado) {
       </div>
       <p class="suave">${descCierre}${ultimoEnvio ? ` Último período enviado automáticamente: <b>${esc(ultimoEnvio)}</b>.` : ""}</p>
       <form id="cierre-correo-form">
-        <div class="reng-fila">
+        <div class="fila-dos-campos">
           <label for="cierre-mes">📅 Mes a enviar
             <input id="cierre-mes" name="mes" type="month" value="${mesAnt}" max="${mesAct}" required>
           </label>

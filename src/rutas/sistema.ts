@@ -430,7 +430,7 @@ export async function anularFacturaImprentaDigital(
     proveedor: cfg.proveedor,
     proveedor_tipo: PROVEEDOR_GENERICO,
     ambiente: cfg.ambiente,
-    tipo_documento: "FACTURA",
+    tipo_documento: datos.tipo_documento || "FACTURA",
     numero_documento: typeof datos.numero_documento === "number" ? numeroDocumentoCg(datos.numero_documento) : String(datos.numero_documento),
     numero_serie: cfg.serie,
     control_fiscal: datos.control_fiscal,

@@ -481,6 +481,29 @@ export function evaluarAnulacionRetencionCompra(
   return { permitida: true, codigo: null, motivo: null };
 }
 
+export function evaluarAnulacionCompra(
+  compra: { estado?: string | null; modo?: string | null; fecha?: string | null; tipo_documento?: string | null },
+  ctx: { fechaActualCaracas: string; tipoContribuyente?: string | null }
+): { permitida: boolean; codigo: string | null; motivo: string | null } {
+  if (compra.estado !== "REGISTRADA") {
+    return { permitida: false, codigo: "COMPRA_YA_ANULADA", motivo: "Esta compra ya estaba anulada." };
+  }
+  if (String(compra.modo ?? "").toUpperCase() === "REAL") {
+    const esEspecial = String(ctx.tipoContribuyente ?? "").toUpperCase() === "ESPECIAL";
+    const periodo = esPeriodoFiscalCerrado(compra.fecha, ctx.fechaActualCaracas, esEspecial ? "QUINCENAL" : "MENSUAL");
+    if (periodo.cerrado) {
+      return {
+        permitida: false,
+        codigo: periodo.porQuincena ? "COMPRA_QUINCENA_CERRADA" : "COMPRA_MES_CERRADO",
+        motivo: periodo.porQuincena
+          ? "Según la normativa SENIAT (Art. 70 RLIVA · declaración quincenal de Contribuyentes Especiales), no se puede anular una compra de una quincena ya cerrada: registra la Nota de Crédito del proveedor."
+          : "Según la normativa SENIAT (Art. 70 RLIVA), no se puede anular una compra de un mes fiscal ya cerrado porque altera el Libro de Compras declarado: registra la Nota de Crédito del proveedor.",
+      };
+    }
+  }
+  return { permitida: true, codigo: null, motivo: null };
+}
+
 function centavosAPuntoDecimal(cent: number): string {
   const n = Math.trunc(Number(cent) || 0);
   const neg = n < 0 ? "-" : "";
@@ -597,4 +620,129 @@ export function generarXmlRetencionIslrSeniat(
     })
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<RelacionRetencionesISLR RifAgente="${escXml(agente)}" Periodo="${escXml(periodo)}">\n${detalles}${detalles ? "\n" : ""}</RelacionRetencionesISLR>\n`;
+}
+
+export interface ImpuestoCompraTxt {
+  alicuota_cent: number;
+  base_bs: number;
+  iva_bs: number;
+}
+
+export interface EntradaRetencionIvaTxt {
+  fecha_documento: string;
+  tipo_documento: string;
+  proveedor_rif: string;
+  factura_numero: string;
+  control_numero: string | null;
+  total_compra_bs: number;
+  base_imponible_bs: number;
+  monto_retenido_bs: number;
+  documento_afectado: string | null;
+  numero_comprobante: string;
+  expediente_importacion: string | null;
+  impuestos: ImpuestoCompraTxt[];
+}
+
+// Providencia SNAT/2025/000054: cuando una factura tiene múltiples alícuotas gravadas (ej. 16% y 8%),
+// el TXT de retenciones IVA debe generar 1 línea por alícuota sin duplicar el monto exento y reconciliando al centavo exacto.
+export function expandirFilasTxtRetencionIvaPorAlicuota(entradas: EntradaRetencionIvaTxt[]): FilaTxtRetencionIva[] {
+  const salida: FilaTxtRetencionIva[] = [];
+  for (const e of entradas) {
+    const imps = Array.isArray(e.impuestos) ? e.impuestos : [];
+    const montoExentoTotal = imps
+      .filter((i) => Math.trunc(Number(i.alicuota_cent) || 0) === 0)
+      .reduce((acc, i) => acc + Math.trunc(Number(i.base_bs) || 0), 0);
+
+    // Agrupar alícuotas gravadas (>0) por porcentaje
+    const porAli = new Map<number, { base_bs: number; iva_bs: number }>();
+    for (const i of imps) {
+      const ali = Math.trunc(Number(i.alicuota_cent) || 0);
+      if (ali <= 0) continue;
+      const prev = porAli.get(ali) ?? { base_bs: 0, iva_bs: 0 };
+      prev.base_bs += Math.trunc(Number(i.base_bs) || 0);
+      prev.iva_bs += Math.trunc(Number(i.iva_bs) || 0);
+      porAli.set(ali, prev);
+    }
+    const gravadas = [...porAli.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([alicuota_cent, v]) => ({ alicuota_cent, ...v }));
+
+    if (gravadas.length <= 1) {
+      const unica = gravadas[0];
+      salida.push({
+        fecha_documento: e.fecha_documento,
+        tipo_documento: e.tipo_documento,
+        proveedor_rif: e.proveedor_rif,
+        factura_numero: e.factura_numero,
+        control_numero: e.control_numero,
+        total_compra_bs: Math.trunc(Number(e.total_compra_bs) || 0),
+        base_imponible_bs: unica ? unica.base_bs : Math.trunc(Number(e.base_imponible_bs) || 0),
+        monto_retenido_bs: Math.trunc(Number(e.monto_retenido_bs) || 0),
+        documento_afectado: e.documento_afectado,
+        numero_comprobante: e.numero_comprobante,
+        monto_exento_bs: montoExentoTotal,
+        alicuota_cent: unica ? unica.alicuota_cent : 1600,
+        expediente_importacion: e.expediente_importacion,
+      });
+      continue;
+    }
+
+    const totalRet = BigInt(Math.trunc(Number(e.monto_retenido_bs) || 0));
+    const totalIva = gravadas.reduce((acc, g) => acc + BigInt(Math.max(0, g.iva_bs)), 0n);
+    const totalBase = gravadas.reduce((acc, g) => acc + BigInt(Math.max(0, g.base_bs)), 0n);
+    let asignado = 0n;
+
+    gravadas.forEach((g, idx) => {
+      const esUltima = idx === gravadas.length - 1;
+      let retLinea: bigint;
+      if (esUltima) {
+        retLinea = totalRet - asignado;
+      } else if (totalIva > 0n) {
+        const peso = BigInt(Math.max(0, g.iva_bs));
+        retLinea = (totalRet * peso + totalIva / 2n) / totalIva;
+      } else if (totalBase > 0n) {
+        const peso = BigInt(Math.max(0, g.base_bs));
+        retLinea = (totalRet * peso + totalBase / 2n) / totalBase;
+      } else {
+        retLinea = 0n;
+      }
+      asignado += retLinea;
+      salida.push({
+        fecha_documento: e.fecha_documento,
+        tipo_documento: e.tipo_documento,
+        proveedor_rif: e.proveedor_rif,
+        factura_numero: e.factura_numero,
+        control_numero: e.control_numero,
+        total_compra_bs: Math.trunc(Number(e.total_compra_bs) || 0),
+        base_imponible_bs: g.base_bs,
+        monto_retenido_bs: Number(retLinea),
+        documento_afectado: e.documento_afectado,
+        numero_comprobante: e.numero_comprobante,
+        // Colocar monto exento únicamente en la primera línea para evitar duplicarlo en el archivo SENIAT
+        monto_exento_bs: idx === 0 ? montoExentoTotal : 0,
+        alicuota_cent: g.alicuota_cent,
+        expediente_importacion: e.expediente_importacion,
+      });
+    });
+  }
+  return salida;
+}
+
+// Deduplica base_imponible por factura_id para evitar doble conteo cuando una factura tiene múltiples pagos/comprobantes ISLR.
+export function sumarBasesUnicasPorFactura(
+  filas: ReadonlyArray<{ factura_id?: number | null; base_imponible_bs?: number | null; base_imponible_usd?: number | null }>
+): { base_imponible_bs: number; base_imponible_usd: number } {
+  const vistas = new Set<number>();
+  let baseBs = 0;
+  let baseUsd = 0;
+  for (const f of filas) {
+    const fid = Number(f.factura_id ?? 0);
+    if (fid > 0) {
+      if (vistas.has(fid)) continue;
+      vistas.add(fid);
+    }
+    baseBs += Math.trunc(Number(f.base_imponible_bs ?? 0) || 0);
+    baseUsd += Math.trunc(Number(f.base_imponible_usd ?? 0) || 0);
+  }
+  return { base_imponible_bs: baseBs, base_imponible_usd: baseUsd };
 }

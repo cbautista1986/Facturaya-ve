@@ -69,7 +69,7 @@ correos.get("/historial", async (c) => {
   const limite = Math.min(100, Math.max(10, Number(c.req.query("limite") || 50)));
   const estadoFiltro = texto(c.req.query("estado"), 20).toUpperCase();
 
-  const where = estadoFiltro && ["ENVIADO", "ENTREGADO", "REBOTADO", "QUEJA", "BLOQUEADO", "FALLIDO"].includes(estadoFiltro)
+  const where = estadoFiltro && ["ENVIADO", "ENTREGADO", "REBOTADO", "QUEJA", "BLOQUEADO", "FALLIDO", "INTENTANDO", "INDETERMINADO"].includes(estadoFiltro)
     ? `WHERE estado = ?`
     : "";
   const binds = where ? [estadoFiltro, limite] : [limite];
@@ -93,7 +93,9 @@ correos.get("/historial", async (c) => {
            COALESCE(SUM(CASE WHEN estado = 'REBOTADO' THEN 1 ELSE 0 END), 0) AS rebotados,
            COALESCE(SUM(CASE WHEN estado = 'QUEJA' THEN 1 ELSE 0 END), 0) AS quejas,
            COALESCE(SUM(CASE WHEN estado = 'BLOQUEADO' THEN 1 ELSE 0 END), 0) AS bloqueados,
-           COALESCE(SUM(CASE WHEN estado = 'FALLIDO' THEN 1 ELSE 0 END), 0) AS fallidos
+           COALESCE(SUM(CASE WHEN estado = 'FALLIDO' THEN 1 ELSE 0 END), 0) AS fallidos,
+           COALESCE(SUM(CASE WHEN estado = 'INDETERMINADO' THEN 1 ELSE 0 END), 0) AS indeterminados,
+           COALESCE(SUM(CASE WHEN estado = 'INTENTANDO' THEN 1 ELSE 0 END), 0) AS intentando
          FROM correo_envios`
       )
       .first<Record<string, number>>()
@@ -112,7 +114,7 @@ correos.get("/historial", async (c) => {
     nombre_plataforma: cfg.nombre_plataforma,
     negocio_nombre: perfil?.nombre_razon_social || "",
     reply_to: perfil?.email || "",
-    resumen: resumen || { total: 0, enviados: 0, entregados: 0, rebotados: 0, quejas: 0, bloqueados: 0, fallidos: 0 },
+    resumen: resumen || { total: 0, enviados: 0, entregados: 0, rebotados: 0, quejas: 0, bloqueados: 0, fallidos: 0, indeterminados: 0, intentando: 0 },
     envios: filas.results || [],
   });
 });

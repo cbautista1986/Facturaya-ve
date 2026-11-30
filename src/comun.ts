@@ -16,6 +16,7 @@ export type Env = {
     TURNSTILE_SECRET_KEY?: string;
     TURNSTILE_HOSTNAMES?: string;
     MASTER_KEY?: string;
+    MASTER_KEY_ANTERIOR?: string;
     CF_ACCOUNT_ID?: string;
     CF_API_TOKEN?: string;
     SUPER_ADMIN_EMAIL?: string;
@@ -43,12 +44,20 @@ export const ip = (c: Ctx) => {
   } catch {}
   return "local";
 };
-export const leerJson = async (c: Ctx, maxBytes = 262_144) => {
+export class ErrorPayloadGrande extends Error {
+  readonly status = 413 as const;
+  constructor(mensaje = "La petición excede el tamaño máximo permitido.") {
+    super(mensaje);
+    this.name = "ErrorPayloadGrande";
+  }
+}
+
+export const leerJson = async (c: Ctx, maxBytes = 262_144, mensajeLimite?: string) => {
   const len = Number(c.req.header("Content-Length") || 0);
-  if (len > maxBytes) return { __demasiadoGrande: true } as Record<string, unknown>;
+  if (len > maxBytes) throw new ErrorPayloadGrande(mensajeLimite);
   const raw = await c.req.text().catch(() => "");
   if (!raw) return {} as Record<string, unknown>;
-  if (new TextEncoder().encode(raw).length > maxBytes) return { __demasiadoGrande: true } as Record<string, unknown>;
+  if (new TextEncoder().encode(raw).length > maxBytes) throw new ErrorPayloadGrande(mensajeLimite);
   try {
     const parsed = JSON.parse(raw);
     return (parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}) as Record<string, unknown>;

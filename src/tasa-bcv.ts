@@ -7,6 +7,7 @@ import { EMAIL, fechaCaracas, modoActual } from "./comun";
 import { enviarCorreo, leerConfigCorreo } from "./correo";
 import { normalizarTipoContribuyente, reglasRegimen } from "./regimen";
 import { esSuperAdmin } from "./permisos";
+import { aplicarProrrataCreditoBs, calcularProrrataIva } from "./reglas-fiscales";
 
 export type TasaBcvGlobal = {
   tasa_bcv: string;
@@ -721,6 +722,7 @@ export async function enviarCierreMensualInquilino(
 
   let baseVentasBs = 0, debitoIvaBs = 0, igtfVentasBs = 0, totalVentasBs = 0;
   let baseVentasUsd = 0, igtfVentasUsd = 0;
+  let ventasGravadasBs = 0, ventasSinIvaBs = 0;
   const filasCsvVentas: unknown[][] = [];
 
   for (const d of docsVentas) {
@@ -739,6 +741,8 @@ export async function enviarCierreMensualInquilino(
     debitoIvaBs += ivaBs;
     igtfVentasBs += igtfBs;
     totalVentasBs += totBs;
+    ventasGravadasBs += gravadaBs;
+    ventasSinIvaBs += exentaBs + exoneradaBs + noSujetaBs;
     baseVentasUsd += signo * Number(d.subtotal_usd || 0);
     igtfVentasUsd += signo * Number(d.igtf_usd || 0);
 
@@ -770,11 +774,13 @@ export async function enviarCierreMensualInquilino(
     ]);
   }
 
-  // 2) Compras del mes (con desglose Exenta / Exonerada / No Sujeta / Gravada)
-  const [{ results: docsCompras }, { results: impCompras }] = await Promise.all([
+  // 2) Compras del mes (con signo negativo en NOTA_CREDITO, desglose Exenta/Exonerada/No Sujeta/Gravada y Prorrata Art. 34 LIVA)
+  const [{ results: docsCompras }, { results: impCompras }, retPracticadasRes] = await Promise.all([
     db
       .prepare(
         `SELECT id, fecha, proveedor_rif, proveedor_nombre, factura_numero, control_numero,
+                COALESCE(tipo_documento, 'FACTURA') AS tipo_documento,
+                COALESCE(tipo_credito_fiscal, 'TOTAL') AS tipo_credito_fiscal,
                 subtotal_bs, iva_bs, total_bs, subtotal_usd, iva_usd, total_usd
          FROM compras
          WHERE modo = ? AND estado = 'REGISTRADA' AND fecha >= ? AND fecha <= ?
@@ -795,6 +801,17 @@ export async function enviarCierreMensualInquilino(
       )
       .bind(modo, desde, hasta)
       .all<Record<string, any>>(),
+    db
+      .prepare(
+        `SELECT fecha_retencion, tipo_impuesto, numero_comprobante, factura_numero,
+                proveedor_rif, proveedor_nombre, monto_retenido_bs
+         FROM retenciones_compras
+         WHERE modo = ? AND estado = 'VIGENTE' AND fecha_retencion >= ? AND fecha_retencion <= ?
+         ORDER BY fecha_retencion ASC, id ASC`
+      )
+      .bind(modo, desde, hasta)
+      .all<Record<string, any>>()
+      .catch(() => ({ results: [] as Record<string, any>[] })),
   ]);
   const impPorCompra = new Map<number, { exenta_bs: number; exonerada_bs: number; no_sujeta_bs: number; gravada_bs: number }>(
     impCompras.map((x) => [
@@ -808,27 +825,42 @@ export async function enviarCierreMensualInquilino(
     ])
   );
 
-  let baseComprasBs = 0, creditoIvaBs = 0, totalComprasBs = 0;
+  let baseComprasBs = 0, totalComprasBs = 0;
+  let creditoDirectoBs = 0, creditoComunBs = 0, ivaSinDerechoBs = 0;
   const filasCsvCompras: unknown[][] = [];
   for (const c of docsCompras) {
-    baseComprasBs += Number(c.subtotal_bs || 0);
-    creditoIvaBs += Number(c.iva_bs || 0);
-    totalComprasBs += Number(c.total_bs || 0);
+    const tipoDoc = String(c.tipo_documento || "FACTURA").toUpperCase();
+    const tipoCredito = String(c.tipo_credito_fiscal || "TOTAL").toUpperCase();
+    const signoCompra = tipoDoc === "NOTA_CREDITO" ? -1 : 1;
+    const subC = signoCompra * Number(c.subtotal_bs || 0);
+    const ivaC = signoCompra * Number(c.iva_bs || 0);
+    const totC = signoCompra * Number(c.total_bs || 0);
+    baseComprasBs += subC;
+    totalComprasBs += totC;
+    if (tipoCredito === "SIN_DERECHO") ivaSinDerechoBs += ivaC;
+    else if (tipoCredito === "PRORRATA") creditoComunBs += ivaC;
+    else creditoDirectoBs += ivaC;
     const ic = impPorCompra.get(Number(c.id));
     filasCsvCompras.push([
       c.fecha,
+      tipoDoc,
       c.factura_numero,
       c.control_numero,
       c.proveedor_rif,
       c.proveedor_nombre,
-      fmtDec(ic ? ic.exenta_bs : 0),
-      fmtDec(ic ? ic.exonerada_bs : 0),
-      fmtDec(ic ? ic.no_sujeta_bs : 0),
-      fmtDec(ic ? ic.gravada_bs : Number(c.subtotal_bs || 0)),
-      fmtDec(c.iva_bs),
-      fmtDec(c.total_bs),
+      tipoCredito,
+      fmtDec(signoCompra * (ic ? ic.exenta_bs : 0)),
+      fmtDec(signoCompra * (ic ? ic.exonerada_bs : 0)),
+      fmtDec(signoCompra * (ic ? ic.no_sujeta_bs : 0)),
+      fmtDec(signoCompra * (ic ? ic.gravada_bs : Number(c.subtotal_bs || 0))),
+      fmtDec(ivaC),
+      fmtDec(totC),
     ]);
   }
+  const prorrata = calcularProrrataIva(ventasGravadasBs, ventasSinIvaBs);
+  const resProrrata = aplicarProrrataCreditoBs(creditoComunBs, prorrata.factor_e6);
+  const creditoIvaBs = creditoDirectoBs + resProrrata.deducible_bs;
+  const creditoNoDeducibleBs = ivaSinDerechoBs + resProrrata.no_deducible_bs;
 
   // 3) Retenciones de IVA e ISLR recibidas en el mes (conversión exacta a centavos enteros de Bs.)
   const { results: retenciones } = await db
@@ -848,6 +880,7 @@ export async function enviarCierreMensualInquilino(
     .all<Record<string, any>>();
 
   let retIvaBs = 0, retIslrBs = 0;
+  let retIvaPracticadoBs = 0, retIslrPracticadoBs = 0;
   const filasCsvRet: unknown[][] = [];
   for (const r of retenciones) {
     if (r.es_retencion_iva) retIvaBs += Number(r.retenido_bs || 0);
@@ -855,13 +888,29 @@ export async function enviarCierreMensualInquilino(
     const nroDocRet = r.es_nota_debito ? `ND-${String(r.factura_numero).padStart(8, "0")}` : String(r.factura_numero).padStart(8, "0");
     filasCsvRet.push([
       r.fecha_pago,
-      r.es_retencion_iva ? "RETENCION_IVA" : "RETENCION_ISLR",
+      r.es_retencion_iva ? "RETENCION_IVA_SOPORTADA" : "RETENCION_ISLR_SOPORTADA",
       r.comprobante_retencion || r.referencia || "",
       nroDocRet,
       r.cliente_rif,
       r.cliente_nombre,
       fmtDec(r.retenido_bs),
       fmtDec(r.retenido_usd),
+    ]);
+  }
+  for (const rp of retPracticadasRes.results || []) {
+    const mBs = Number(rp.monto_retenido_bs || 0);
+    const esIvaP = String(rp.tipo_impuesto || "").toUpperCase() === "IVA";
+    if (esIvaP) retIvaPracticadoBs += mBs;
+    else retIslrPracticadoBs += mBs;
+    filasCsvRet.push([
+      rp.fecha_retencion,
+      esIvaP ? "RETENCION_IVA_PRACTICADA" : "RETENCION_ISLR_PRACTICADA",
+      rp.numero_comprobante || "",
+      rp.factura_numero || "",
+      rp.proveedor_rif,
+      rp.proveedor_nombre,
+      fmtDec(mBs),
+      "",
     ]);
   }
 
@@ -874,7 +923,7 @@ export async function enviarCierreMensualInquilino(
     filasCsvVentas
   );
   const csvCompras = armarCsv(
-    ["Fecha", "Factura_Proveedor", "Control", "RIF_Proveedor", "Proveedor", "Base_Exenta_Bs", "Base_Exonerada_Bs", "Base_No_Sujeta_Bs", "Base_Gravada_Bs", "IVA_Bs", "Total_Bs"],
+    ["Fecha", "Tipo", "Factura_Proveedor", "Control", "RIF_Proveedor", "Proveedor", "Tipo_Credito_Fiscal", "Base_Exenta_Bs", "Base_Exonerada_Bs", "Base_No_Sujeta_Bs", "Base_Gravada_Bs", "IVA_Bs", "Total_Bs"],
     filasCsvCompras
   );
   const mostrarIgtfCorreo = reg.cobraIgtf || igtfVentasBs > 0;
@@ -883,7 +932,8 @@ export async function enviarCierreMensualInquilino(
     ...(!esFormal
       ? [
           ["Debito Fiscal IVA (Ventas)", fmtDec(debitoIvaBs), ""],
-          ["Credito Fiscal IVA (Compras)", fmtDec(creditoIvaBs), ""],
+          ["Credito Fiscal IVA Deducible (Compras)", fmtDec(creditoIvaBs), ""],
+          ...(creditoNoDeducibleBs !== 0 ? [["IVA Compras No Deducible / Prorrata (Costo Art. 34 LIVA)", fmtDec(creditoNoDeducibleBs), ""]] : []),
           ["Retenciones de IVA Soportadas (75% / 100%)", fmtDec(retIvaBs), ""],
           ["Cuota Tributaria IVA a Pagar SENIAT", fmtDec(aPagarIvaBs), ""],
           ["Excedente Credito Fiscal Proximo Mes", fmtDec(excedenteCreditoBs), ""],
@@ -891,10 +941,12 @@ export async function enviarCierreMensualInquilino(
       : [["Condicion Fiscal", "CONTRIBUYENTE FORMAL (EXENTO DE IVA - ART. 8 LEY IVA)", ""]]),
     ...(mostrarIgtfCorreo ? [["IGTF 3% Percibido en Divisas", fmtDec(igtfVentasBs), fmtDec(igtfVentasUsd)]] : []),
     ["Retenciones de ISLR Soportadas (Decreto 1808)", fmtDec(retIslrBs), ""],
+    ...(retIvaPracticadoBs > 0 ? [["Retenciones de IVA Practicadas a Proveedores (por enterar)", fmtDec(retIvaPracticadoBs), ""]] : []),
+    ...(retIslrPracticadoBs > 0 ? [["Retenciones de ISLR Practicadas a Proveedores (por enterar)", fmtDec(retIslrPracticadoBs), ""]] : []),
   ];
   const csvResumen = armarCsv(["Concepto", "Monto_Bs", "Monto_USD"], filasResumenCsv);
   const csvRetenciones = armarCsv(
-    ["Fecha_Pago", "Tipo_Retencion", "Comprobante", "Factura", "RIF_Agente", "Agente_Retencion", "Monto_Retenido_Bs", "Equivalente_USD"],
+    ["Fecha", "Tipo_Retencion", "Comprobante", "Factura", "RIF_Contraparte", "Contraparte", "Monto_Retenido_Bs", "Equivalente_USD"],
     filasCsvRet
   );
 
@@ -916,19 +968,25 @@ export async function enviarCierreMensualInquilino(
       <tbody>
         <tr><td style="padding:8px;border-bottom:1px solid #e5e7eb"><b>🏛️ Ingresos Brutos Municipales (Ventas Netas)</b></td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right"><b>${fmtBs(baseVentasBs)}</b> (${fmtUsd(baseVentasUsd)})</td></tr>
         ${!esFormal ? `<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">📈 Débito Fiscal IVA (Ventas: ${docsVentas.length} doc.)</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">${fmtBs(debitoIvaBs)}</td></tr>
-        <tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">📉 Crédito Fiscal IVA (Compras: ${docsCompras.length} doc.)</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">- ${fmtBs(creditoIvaBs)}</td></tr>
+        <tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">📉 Crédito Fiscal IVA Deducible (Compras: ${docsCompras.length} doc.)</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">- ${fmtBs(creditoIvaBs)}</td></tr>
+        ${creditoNoDeducibleBs !== 0 ? `<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">⚖️ IVA Compras No Deducible / Prorrata (Art. 34 LIVA)</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">${fmtBs(creditoNoDeducibleBs)}</td></tr>` : ""}
         <tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">🧾 Retenciones de IVA recibidas (Comprobantes)</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">- ${fmtBs(retIvaBs)}</td></tr>
         <tr style="background:#f8fafd"><td style="padding:10px;border-bottom:2px solid #dde3ec"><b>⚖️ ${aPagarIvaBs > 0 ? "Cuota Tributaria IVA a Pagar SENIAT" : "Excedente Crédito Fiscal Próximo Mes"}</b></td><td style="padding:10px;border-bottom:2px solid #dde3ec;text-align:right;font-size:15px"><b>${fmtBs(aPagarIvaBs > 0 ? aPagarIvaBs : excedenteCreditoBs)}</b></td></tr>` : `<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">🩺 Condición Fiscal</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">Contribuyente Formal (Exento de IVA)</td></tr>`}
         ${mostrarIgtfCorreo ? `<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">💵 IGTF 3% Percibido en Divisas</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">${fmtBs(igtfVentasBs)} (${fmtUsd(igtfVentasUsd)})</td></tr>` : ""}
         <tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">📑 Retenciones de ISLR recibidas (Decreto 1.808)</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">${fmtBs(retIslrBs)}</td></tr>
+        ${retIvaPracticadoBs > 0 ? `<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">🏛️ Retenciones IVA practicadas a proveedores (por enterar)</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">${fmtBs(retIvaPracticadoBs)}</td></tr>` : ""}
+        ${retIslrPracticadoBs > 0 ? `<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">🏛️ Retenciones ISLR practicadas a proveedores (por enterar)</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">${fmtBs(retIslrPracticadoBs)}</td></tr>` : ""}
       </tbody>
     </table>
     <p style="font-size:12px;color:#6b7280;margin:0">Archivos adjuntos: ${esFormal ? "Relación de Ventas, Relación de Compras, Resumen de Ingresos y Retenciones ISLR." : "Libro de Ventas, Libro de Compras, Resumen de IVA/Alcaldía y Relación de Retenciones IVA/ISLR."}</p>
   </div>`;
 
+  const extrasPracticadas =
+    (retIvaPracticadoBs > 0 ? ` | Ret. IVA practicado: ${fmtBs(retIvaPracticadoBs)}` : "") +
+    (retIslrPracticadoBs > 0 ? ` | Ret. ISLR practicado: ${fmtBs(retIslrPracticadoBs)}` : "");
   const textoPlano = esFormal
-    ? `Cierre Contable SENIAT ${mes} - ${nombreNegocio} (${rifNegocio}) · Contribuyente Formal\nIngresos Brutos: ${fmtBs(baseVentasBs)} (${fmtUsd(baseVentasUsd)})\nRet. ISLR: ${fmtBs(retIslrBs)}`
-    : `Cierre Contable SENIAT ${mes} - ${nombreNegocio} (${rifNegocio}) · ${reg.etiqueta}\nIngresos Brutos: ${fmtBs(baseVentasBs)}\nDébito IVA: ${fmtBs(debitoIvaBs)} | Crédito IVA: ${fmtBs(creditoIvaBs)} | Ret. IVA: ${fmtBs(retIvaBs)}\nIVA a Pagar: ${fmtBs(aPagarIvaBs)}${mostrarIgtfCorreo ? ` | IGTF 3%: ${fmtBs(igtfVentasBs)}` : ""} | Ret. ISLR: ${fmtBs(retIslrBs)}`;
+    ? `Cierre Contable SENIAT ${mes} - ${nombreNegocio} (${rifNegocio}) · Contribuyente Formal\nIngresos Brutos: ${fmtBs(baseVentasBs)} (${fmtUsd(baseVentasUsd)})\nRet. ISLR: ${fmtBs(retIslrBs)}${extrasPracticadas}`
+    : `Cierre Contable SENIAT ${mes} - ${nombreNegocio} (${rifNegocio}) · ${reg.etiqueta}\nIngresos Brutos: ${fmtBs(baseVentasBs)}\nDébito IVA: ${fmtBs(debitoIvaBs)} | Crédito IVA Deducible: ${fmtBs(creditoIvaBs)} | Ret. IVA: ${fmtBs(retIvaBs)}\nIVA a Pagar: ${fmtBs(aPagarIvaBs)}${mostrarIgtfCorreo ? ` | IGTF 3%: ${fmtBs(igtfVentasBs)}` : ""} | Ret. ISLR: ${fmtBs(retIslrBs)}${extrasPracticadas}`;
 
   const adjuntos = [
     { filename: `${esFormal ? "Relacion-Ventas" : "Libro-Ventas"}-${mes}.csv`, content: base64Utf8(csvVentas) },

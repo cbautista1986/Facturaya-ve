@@ -134,9 +134,9 @@ async function cargarCobrosLista() {
 }
 
 async function htmlCobros() {
-  return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
-    <input id="buscar-cobros" type="search" value="${esc(cobrosFiltroQ)}" placeholder="🔎 Buscar por cliente, recibo o referencia" aria-label="Buscar cobros" autocomplete="off" style="flex:1;margin:0">
-    <input id="mes-cobros" type="month" value="${esc(cobrosFiltroMes)}" aria-label="Filtrar cobros por mes" title="Filtrar por mes" style="width:auto;min-width:140px;margin:0">
+  return `<div class="filtros-barra">
+    <input id="buscar-cobros" type="search" value="${esc(cobrosFiltroQ)}" placeholder="🔎 Buscar por cliente, recibo o referencia" aria-label="Buscar cobros" autocomplete="off">
+    <input id="mes-cobros" class="filtro-mes" type="month" value="${esc(cobrosFiltroMes)}" aria-label="Filtrar cobros por mes" title="Filtrar por mes">
   </div>
   <div id="cobros-lista" class="lista"><p class="suave">Cargando…</p></div>
   <div id="cobros-paginacion" class="dos-botones" style="margin-top:8px" hidden></div>`;

@@ -209,11 +209,34 @@ function modeloCompras(r, opts = {}) {
       }
       return [num(t.base_bs), num(t.iva_bs)];
     }),
-    ...(hayRetIva ? ["", num(r.iva_retenido_practicado_bs ?? 0)] : []),
-    ...(hayRetIslr ? ["", num(r.islr_retenido_practicado_bs ?? 0)] : []),
+    ...(hayRetIva ? ["", num((r.iva_retenido_practicado_bs ?? 0) - (r.iva_retenido_otros_periodos_bs ?? 0))] : []),
+    ...(hayRetIslr ? ["", num((r.islr_retenido_practicado_bs ?? 0) - (r.islr_retenido_otros_periodos_bs ?? 0))] : []),
     num(r.total_bs),
     num(r.total_usd),
   ]];
+  const hayOtrosPeriodos = (r.iva_retenido_otros_periodos_bs ?? 0) > 0 || (r.islr_retenido_otros_periodos_bs ?? 0) > 0;
+  const retPer = Array.isArray(r.retenciones_periodo) ? r.retenciones_periodo : [];
+  const secciones = [{ titulo: "Compras, Notas de Crédito/Débito y Retenciones Practicadas", columnas, filas, totales }];
+  if (retPer.length > 0 && hayOtrosPeriodos) {
+    const totRetPerBs = retPer.reduce((s, x) => s + (Number(x.monto_retenido_bs ?? 0) || 0), 0);
+    secciones.push({
+      titulo: "Retenciones practicadas en el período (por fecha de comprobante)",
+      columnas: [izq("Fecha ret."), izq("Tipo"), izq("Comprobante"), izq("Fecha compra"), izq("N° Factura"), izq("RIF"), izq("Proveedor"), izq("Período"), der("%"), der("Retenido Bs")],
+      filas: retPer.map((x) => [
+        fecha(x.fecha_retencion),
+        x.tipo_impuesto || "",
+        x.numero_comprobante || "",
+        fecha(x.compra_fecha),
+        x.factura_numero || "",
+        x.proveedor_rif || "",
+        x.proveedor_nombre || "",
+        x.otro_periodo ? "Otro período" : "Este período",
+        `${((Number(x.porcentaje_cent ?? 0) || 0) / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 })}%`,
+        num(x.monto_retenido_bs ?? 0),
+      ]),
+      totales: [["TOTAL PERÍODO", "", `${retPer.length} comp.`, "", "", "", "", "", "", num(totRetPerBs)]],
+    });
+  }
   return {
     clave: "compras",
     titulo: esFormal ? "Relación de compras (Contribuyente Formal)" : "Libro de compras (Art. 70 RLIVA)",
@@ -235,9 +258,10 @@ function modeloCompras(r, opts = {}) {
       esFormal
         ? "Relación de compras para Contribuyente Formal del IVA (Art. 8 Ley de IVA y SNAT/2011/0071). El IVA pagado en compras forma parte del costo o gasto deducible de ISLR y no genera crédito fiscal."
         : "Conforme al Art. 70 del Reglamento de la Ley de IVA. Incluye facturas, Notas de Crédito y Notas de Débito de proveedores, clasificación de crédito fiscal (100%, Prorrata Art. 34 LIVA o Sin derecho), importaciones (DUA) y retenciones practicadas en Bolívares a tasa BCV.",
+      ...(hayOtrosPeriodos ? [`Incluye retenciones practicadas en este período sobre compras de meses anteriores (IVA: Bs. ${num(r.iva_retenido_otros_periodos_bs ?? 0)} · ISLR: Bs. ${num(r.islr_retenido_otros_periodos_bs ?? 0)}), detalladas en el anexo inferior para cuadrar con el Resumen de IVA.`] : []),
       ...(r.n_sin_tasa ? [`${r.n_sin_tasa} compra(s) previas no registran tasa BCV.`] : []),
     ],
-    secciones: [{ titulo: "Compras, Notas de Crédito/Débito y Retenciones Practicadas", columnas, filas, totales }],
+    secciones,
   };
 }
 

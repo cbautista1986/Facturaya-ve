@@ -27,7 +27,7 @@ export async function vistaCatalogo(estado, id) {
 }
 
 const detalle = (i, tasaE8) => [
-  i.codigo ? esc(i.codigo) : "",
+  i.codigo ? `Cód. ${esc(i.codigo)}` : "",
   i.precio_centavos == null ? "Precio a definir al facturar" : usd(i.precio_centavos) + (tasaE8 ? ` · Bs. ${bs(usdABs(i.precio_centavos, tasaE8) / 100)}` : ""),
   i.alicuota_iva ? `IVA ${i.alicuota_iva}%` : etiquetaExencion(i.tipo_exencion),
   i.tipo === "PRODUCTO" && i.controla_stock ? `Stock ${cantidadTexto(i.stock_milli)}` : "",
@@ -78,7 +78,7 @@ function lista(tasa) {
   cargar();
 }
 
-const IVAS = [[16, "General 16%"], [8, "Reducido 8%"], [0, "Sin IVA (0% — Exento / Exonerado / No Sujeto)"]];
+const IVAS = [[16, "General 16%"], [8, "Reducido 8%"], [31, "Adicional / Suntuario 31%"], [0, "Sin IVA (0% — Exento / Exonerado / No Sujeto)"]];
 
 function formulario(estado, i) {
   const esFormal = estado?.negocio?.tipo_contribuyente === "FORMAL";

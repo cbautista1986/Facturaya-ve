@@ -63,7 +63,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           <span>🏢</span><b>Empresas (${lista.length})</b><small>${activasN} activa(s) · Buscar y gestionar</small>
         </button>
         <button class="accion morado" data-destino="#/inquilinos/cloudflare" data-nombre="Cloudflare D1">
-          <span>☁️</span><b id="btn-cf-titulo">Cloudflare D1 (${usadasD1}/${txtLimiteD1})</b><small id="btn-cf-sub">${txtLibresD1} de ${txtLimiteD1} libres · Worker y API</small>
+          <span>☁️</span><b id="btn-cf-titulo">Cloudflare D1 (${usadasD1}/${txtLimiteD1})</b><small id="btn-cf-sub">${txtLibresD1} libres · incluye BD Demo/Principal</small>
         </button>
         <button class="accion azul" data-destino="#/inquilinos/builds" data-nombre="Despliegues y Builds">
           <span>🚀</span><b id="btn-builds-titulo">Despliegues y Builds</b><small id="btn-builds-sub">${estado.mantenimiento_despliegue?.activo ? "🔒 Mantenimiento ACTIVO · Reabrir" : "Mantenimiento, Logs y Rollback"}</small>
@@ -72,7 +72,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           <span>🌙</span><b>Mantenimiento Nocturno</b><small>2:00 AM VET · Silencio 6 AM–9 PM</small>
         </button>
         <button class="accion ambar" data-destino="#/inquilinos/salud" data-nombre="Salud BD y Respaldo">
-          <span>🩺</span><b>Salud y Respaldos (${lista.length} BD)</b><small>16 candados SENIAT y Backup</small>
+          <span>🩺</span><b>Salud y Respaldos (${lista.length} BD)</b><small>18 candados SENIAT y Backup</small>
         </button>
         <button class="accion azul" data-destino="#/inquilinos/correos" data-nombre="Directorio de Correos">
           <span>📧</span><b>Directorio Correos (${directorio.length})</b><small>${directorio.length} usuario(s) en ${lista.length} empresa(s)</small>
@@ -1798,7 +1798,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       ${barraVolverInq("🩺 Salud BD y Respaldos")}
       <section class="tarjeta" id="salud-bd-card">
         <div class="reng-cab"><h2>🩺 Salud y Protección BD (SENIAT)</h2><span class="insignia gris" id="salud-badge">Analizando…</span></div>
-        <p class="suave">Verifica migraciones, los 16 candados SQLite de inmutabilidad fiscal, correlativos y cuadre en centavos sin borrar datos. Audita por lotes de hasta ${LOTE_SALUD} BD para no saturar Cloudflare Workers aunque tengas 100+ clientes.</p>
+        <p class="suave">Verifica migraciones, los 18 candados SQLite de inmutabilidad fiscal, correlativos y cuadre en centavos sin borrar datos. Audita por lotes de hasta ${LOTE_SALUD} BD para no saturar Cloudflare Workers aunque tengas 100+ clientes.</p>
         <div id="salud-lista"><p class="suave">Ejecutando auditoría…</p></div>
         <div class="dos-botones">
           <button type="button" class="boton chico contorno-azul" id="salud-refrescar">🔄 Re-verificar lote</button>

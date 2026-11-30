@@ -1060,6 +1060,14 @@ export const MIGRACIONES: Migracion[] = [
         BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: solo se puede anular.'); END`,
     ],
   },
+  {
+    id: "0027_estabilizacion_v5_10",
+    sql: [
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_ret_compras_vigente_unica ON retenciones_compras (compra_id, tipo_impuesto) WHERE estado = 'VIGENTE'`,
+      `INSERT OR IGNORE INTO parametros_fiscales (clave, vigente_desde, valor, nota) VALUES
+        ('iva_alicuotas_cent', '2026-01-01', '0,800,1600,3100', 'Alícuotas de IVA permitidas (% x 100): exento, 8%, 16% y adicional suntuario 31% (Art. 27 y 61 LIVA)')`,
+    ],
+  },
 ];
 
 export async function migrar(db: D1Database) {

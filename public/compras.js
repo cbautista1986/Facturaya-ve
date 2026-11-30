@@ -205,7 +205,7 @@ function nuevaCompra(estado) {
         <div class="reng-fila">
           <label>Cant.<input data-campo="cantidad" value="${esc(l.cantidad)}" inputmode="decimal" aria-label="Cantidad"></label>
           <label>Monto USD<input data-campo="costo" value="${esc(l.costo)}" inputmode="decimal" placeholder="0,00" aria-label="Monto en USD"></label>
-          <label>IVA<select data-campo="alicuota_iva" aria-label="IVA">${[[16, "16%"], [8, "8%"], [0, "0% Sin IVA"]].map(([n, t]) => `<option value="${n}" ${n === l.alicuota_iva ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+          <label>IVA<select data-campo="alicuota_iva" aria-label="IVA">${[[16, "16%"], [8, "8%"], [31, "31%"], [0, "0% Sin IVA"]].map(([n, t]) => `<option value="${n}" ${n === l.alicuota_iva ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         </div>
         ${l.alicuota_iva === 0 ? `<label>Clasificación IVA 0% (Art. 70 RLIVA)<select data-campo="tipo_exencion" aria-label="Clasificación IVA 0%">${OPCIONES_EXENCION.map(([k, t]) => `<option value="${k}" ${k === (l.tipo_exencion || "EXENTA") ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}
         <small class="suave" data-sub="${i}"></small>
@@ -216,7 +216,7 @@ function nuevaCompra(estado) {
         <div class="reng-fila">
           <label>Cant.<input data-campo="cantidad" value="${esc(l.cantidad)}" inputmode="decimal" aria-label="Cantidad"></label>
           <label>Costo USD c/u<input data-campo="costo" value="${esc(l.costo)}" inputmode="decimal" placeholder="0,00" aria-label="Costo por unidad en USD"></label>
-          <label>IVA<select data-campo="alicuota_iva" aria-label="IVA">${[[16, "16%"], [8, "8%"], [0, "0% Sin IVA"]].map(([n, t]) => `<option value="${n}" ${n === l.alicuota_iva ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+          <label>IVA<select data-campo="alicuota_iva" aria-label="IVA">${[[16, "16%"], [8, "8%"], [31, "31%"], [0, "0% Sin IVA"]].map(([n, t]) => `<option value="${n}" ${n === l.alicuota_iva ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         </div>
         ${l.alicuota_iva === 0 ? `<label>Clasificación IVA 0% (Art. 70 RLIVA)<select data-campo="tipo_exencion" aria-label="Clasificación IVA 0%">${OPCIONES_EXENCION.map(([k, t]) => `<option value="${k}" ${k === (l.tipo_exencion || "EXENTA") ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}
         <small class="suave" data-sub="${i}"></small>

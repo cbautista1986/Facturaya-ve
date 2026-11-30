@@ -89,10 +89,12 @@ function obtenerSemillaActiva(env?: Record<string, unknown>): { kid: string; sem
 
 function obtenerCandidatosSemilla(env?: Record<string, unknown>, permitirSemillaPublica = false): string[] {
   const mk = textoEnv(env, "MASTER_KEY");
+  const mkAnt = textoEnv(env, "MASTER_KEY_ANTERIOR");
   const ts = textoEnv(env, "TURNSTILE_SECRET_KEY");
   return [
     ...new Set([
       ...(mk ? [`facturaya-master:${mk}`] : []),
+      ...(mkAnt ? [`facturaya-master:${mkAnt}`] : []),
       ...[...llavesHeredadasBd].map((k) => `facturaya-platform:${k}`),
       ...(ts ? [`facturaya-ts-key:${ts}`] : []),
       ...(permitirSemillaPublica ? [SEMILLA_PUBLICA_LEGADA] : []),

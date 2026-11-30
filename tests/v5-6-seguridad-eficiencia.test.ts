@@ -278,15 +278,13 @@ test("v5.6 Correo Failover: envía Message-ID RFC 5322 + Idempotency-Key y regis
     assert.equal(msgIdResend, msgIdBrevo, "Resend en failover debe reutilizar exactamente el mismo Message-ID");
     assert.equal(llamadas[1].headers["idempotency-key"], "fac-0001-unico");
 
-    // Verificar registro pre-despacho (INTENTANDO), INDETERMINADO en Brevo y ENVIADO en Resend
+    // Verificar transición in-place desde INTENTANDO -> INDETERMINADO (Brevo) y ENVIADO (Resend) sin filas huérfanas
     const logs = await db
       .prepare(`SELECT proveedor, estado, message_id FROM correo_envios ORDER BY id ASC`)
       .all<{ proveedor: string; estado: string; message_id: string }>();
     const estados = logs.results.map((r) => `${r.proveedor}:${r.estado}`);
     assert.deepEqual(estados, [
-      "BREVO:INTENTANDO",
       "BREVO:INDETERMINADO",
-      "RESEND:INTENTANDO",
       "RESEND:ENVIADO",
     ]);
   } finally {

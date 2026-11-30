@@ -102,7 +102,7 @@ export function renderVisorImprentaHtml(estadoImp, opts = {}) {
       <div class="imp-stat"><small>Contratadas</small><strong>${res.plan_cupo_total > 0 ? esc(String(res.plan_cupo_total)) : "Sin definir"}</strong></div>
       <div class="imp-stat"><small>Enviadas y retornadas</small><strong>${esc(String(res.enviadas_ok))}${res.plan_consumo_previo > 0 ? ` <span class="imp-sub">+${esc(String(res.plan_consumo_previo))} prev.</span>` : ""}</strong></div>
       <div class="imp-stat"><small>Disponibles</small><strong class="imp-num-${color}">${res.disponibles !== null ? esc(String(res.disponibles)) : "—"}</strong></div>
-      <div class="imp-stat"><small>Pendientes / Error</small><strong class="${res.pendientes > 0 ? "rojo-txt" : ""}">${esc(String(res.pendientes))}</strong></div>
+      <div class="imp-stat"><small>Pendientes / Error</small><strong class="${(Number(res.pendientes || 0) + Number(res.errores || 0)) > 0 ? "rojo-txt" : ""}">${esc(String(Number(res.pendientes || 0) + Number(res.errores || 0)))}${Number(res.pendientes || 0) > 0 && Number(res.errores || 0) > 0 ? ` <span class="imp-sub">(${res.pendientes}p/${res.errores}e)</span>` : ""}</strong></div>
     </div>
     ${res.plan_cupo_total > 0 ? `<div class="imp-barra" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Porcentaje de consumo del plan">
       <div class="imp-barra-fill ${color}" style="width:${pct}%"></div>
@@ -110,7 +110,7 @@ export function renderVisorImprentaHtml(estadoImp, opts = {}) {
     <small class="suave" style="display:block;margin-top:6px">
       ${esc(res.mensaje_alerta)}
       <br>Desglose retornado: <b>${res.facturas_ok}</b> Facturas · <b>${res.nc_ok}</b> N. Crédito · <b>${res.nd_ok}</b> N. Débito · <b>${res.anuladas_ok}</b> Anuladas${res.plan_consumo_previo > 0 ? ` · <b>${res.plan_consumo_previo}</b> consumo previo` : ""}.
-      ${conc ? `<br>Última conciliación Imprenta (${esc(fechaDoc(conc.en))}): <b>${conc.total_cg}</b> en servidor vs <b>${conc.total_local}</b> en FacturaYa${conc.recuperados ? ` · <b>${conc.recuperados}</b> recuperado(s)` : ""}.` : ""}
+      ${conc ? `<br>Snapshot de conciliación Imprenta (${esc(fechaDoc(conc.en))}): <b>${conc.total_cg}</b> en servidor vs <b>${conc.total_local}</b> en FacturaYa${conc.recuperados ? ` · <b>${conc.recuperados}</b> recuperado(s)` : ""}${Number(conc.total_local) !== Number(res.enviadas_ok) ? ` · hoy <b>${res.enviadas_ok}</b> enviadas (toca «Conciliar» para refrescar)` : ""}.` : ""}
     </small>
     <div class="imp-acciones">
       <button type="button" class="boton chico contorno-azul" id="imp-probar-btn" ${estadoImp.configurado ? "" : "disabled"}>🔌 Probar conexión</button>
@@ -121,7 +121,7 @@ export function renderVisorImprentaHtml(estadoImp, opts = {}) {
 
     <form id="imp-recarga-form" class="tarjeta" hidden style="margin-top:10px">
       <div class="reng-cab"><span class="etiqueta">➕ REGISTRAR RECARGA / NUEVO LOTE DE NÚMEROS DE CONTROL</span><button type="button" class="boton chico contorno" id="imp-cerrar-recarga">Cerrar</button></div>
-      <div class="chips" style="margin-bottom:8px">
+      <div class="chips chips-wrap" style="margin-bottom:8px">
         ${PLANES_RAPIDOS.map((p) => `<button type="button" class="chip" data-rec-preset="${p.cupo}" data-rec-nom="${esc(p.nombre)}">+${p.cupo}</button>`).join("")}
       </div>
       ${campo("rec_plan_nombre", "Nombre del plan / lote", "", "text", 'maxlength="80" placeholder="Ej: Emprende II (500 números)"')}
@@ -217,7 +217,7 @@ export async function enlazarMedio(alCambiar) {
         </div>
 
         <hr><span class="etiqueta">📦 PLAN CONTRATADO Y FECHA PAGADA (VISOR DEL CLIENTE)</span>
-        <div class="chips" style="margin:6px 0 8px">
+        <div class="chips chips-wrap" style="margin:6px 0 8px">
           ${PLANES_RAPIDOS.map((p) => `<button type="button" class="chip" data-plan-preset="${p.cupo}" data-plan-nom="${esc(p.nombre)}">${p.cupo} núm.</button>`).join("")}
         </div>
         ${campo("imp_plan_nombre", "Nombre del plan contratado", imprenta.plan_nombre || "", "text", 'maxlength="80" placeholder="Ej: Emprende II (500 números)"')}

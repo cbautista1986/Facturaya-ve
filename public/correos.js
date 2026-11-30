@@ -4,8 +4,10 @@
 import { $, api, aviso, esc } from "./comun.js?v=20261129v591";
 
 const ETIQ_ESTADO = {
+  INTENTANDO: { txt: "Intentando", cls: "gris" },
   ENVIADO: { txt: "Enviado", cls: "azul" },
   ENTREGADO: { txt: "Entregado", cls: "verde" },
+  INDETERMINADO: { txt: "En verificación", cls: "ambar" },
   REBOTADO: { txt: "Rebotado", cls: "rojo" },
   QUEJA: { txt: "Queja spam", cls: "rojo" },
   BLOQUEADO: { txt: "Bloqueado", cls: "ambar" },

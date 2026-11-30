@@ -5,7 +5,7 @@
 // 3. Tarifa escalonada por defecto: $5 (500 centavos) los primeros 3 meses -> $10 (1000 centavos) desde el mes 4, a tasa BCV.
 // 4. Reutiliza el motor fiscal atómico de la empresa principal (correlativos atómicos + PDF o Imprenta Digital API si está activa).
 // 5. Idempotencia por (inquilino_codigo, periodo_ym) y NUNCA suspende cuentas automáticamente.
-import { aRifSeniat, aTasaE8, calcular } from "../public/dinero.js";
+import { aRifSeniat, aTasaE8, calcular, redondear } from "../public/dinero.js";
 import { PAGADO, fechaCaracas, masDias, modoActual, parametrosVigentes } from "./comun";
 import { enviarCorreo } from "./correo";
 import { asegurarTablasMultiTenant } from "./inquilinos";
@@ -484,202 +484,19 @@ export async function emitirYEnviarCobroSaas(
     };
   }
 
-  // Emitir factura real atómica en la empresa principal
-  const clienteId = await sincronizarClienteEnPrincipal(rawDb, {
-    rif: inq.rif,
-    nombre_negocio: inq.nombre_negocio,
-    direccion: inq.direccion || "",
-    telefono: inq.telefono || "",
-    email_dueno: inq.email_dueno || "",
-  });
-
-  const modo = await modoActual(rawDb);
-  const params = await parametrosVigentes(rawDb, hoy);
-  const logoRaw = typeof perfil.logo_base64 === "string" && perfil.logo_base64.trim() ? perfil.logo_base64.trim() : null;
-  const logoHash = logoRaw ? await sha256(logoRaw) : null;
-  const emisorJson = JSON.stringify({
-    nombre_razon_social: perfil.nombre_razon_social,
-    rif: aRifSeniat(perfil.rif || ""),
-    direccion_fiscal: perfil.direccion_fiscal,
-    telefono: perfil.telefono,
-    email: perfil.email,
-    tipo_contribuyente: normalizarTipoContribuyente(perfil.tipo_contribuyente, perfil.igtf_activo),
-    logo_hash: logoHash,
-    logo_base64: null,
-  });
-  const reglasJson = JSON.stringify({
-    iva_alicuotas_cent: params.iva_alicuotas_cent,
-    igtf_alicuota_cent: params.igtf_alicuota_cent ?? "300",
-    titulo_sin_control: params.titulo_sin_control,
-    leyenda_sin_control: params.leyenda_sin_control,
-    leyenda_cambio: params.leyenda_cambio,
-    validez_presupuesto_dias: Number(params.validez_presupuesto_dias ?? 15),
-    plantilla_version: Number(params.plantilla_version ?? 1),
-  });
-
-  const notaFactura = `Suscripción FacturaYa Venezuela (${codigo} · ${periodoYm}). Reporta tu comprobante a pagos@facturayave.com.`;
-  const borrador = await rawDb
+  // Idempotencia atómica estricta: reservar el slot (inquilino_codigo, periodo_ym) ANTES de emitir factura o tocar correlativos
+  const reserva = await rawDb
     .prepare(
-      `INSERT INTO documentos (tipo, estado, modo, cliente_id, nota, aplica_igtf, creado_por, condicion, dias_credito)
-       VALUES ('FACTURA', 'BORRADOR', ?, ?, ?, 0, ?, 'CREDITO', 5) RETURNING id`
-    )
-    .bind(modo, clienteId, notaFactura, opciones.usuarioId)
-    .first<{ id: number }>();
-  if (!borrador?.id) throw new Error("No se pudo crear el borrador de la factura en tu negocio principal.");
-  const docId = borrador.id;
-
-  const claveNum = `FACTURA:${modo}`;
-  const claveCtl = `CONTROL:${modo}`;
-  const sigueBorrador = `EXISTS (SELECT 1 FROM documentos WHERE id = ? AND estado = 'BORRADOR')`;
-  const venceEl = masDias(hoy, 5);
-  const pasos: D1PreparedStatement[] = [];
-  if (logoHash && logoRaw) {
-    pasos.push(rawDb.prepare(`INSERT OR IGNORE INTO emisor_logos (hash, logo_base64) VALUES (?, ?)`).bind(logoHash, logoRaw));
-  }
-  pasos.push(
-    rawDb
-      .prepare(
-        `INSERT INTO documento_renglones (documento_id, orden, catalogo_id, tipo, descripcion, cantidad_milli, precio_usd, costo_usd, alicuota_cent, monto_usd, monto_bs)
-         VALUES (?, 1, NULL, 'SERVICIO', ?, 1000, ?, NULL, ?, ?, ?)`
-      )
-      .bind(docId, calculo.concepto, calculo.subtotal_usd_cent, calculo.alicuota_cent, calculo.subtotal_usd_cent, calculo.subtotal_bs_cent),
-    rawDb
-      .prepare(
-        `INSERT INTO documento_impuestos (documento_id, alicuota_cent, base_usd, iva_usd, base_bs, iva_bs)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .bind(docId, calculo.alicuota_cent, calculo.subtotal_usd_cent, calculo.iva_usd_cent, calculo.subtotal_bs_cent, calculo.iva_bs_cent),
-    rawDb.prepare(`UPDATE contadores SET valor = valor + 1 WHERE clave = ? AND ${sigueBorrador}`).bind(claveNum, docId),
-    rawDb.prepare(`UPDATE contadores SET valor = valor + 1 WHERE clave = ? AND ${sigueBorrador}`).bind(claveCtl, docId),
-    rawDb
-      .prepare(
-        `UPDATE documentos SET estado = 'EMITIDO',
-           numero = (SELECT valor FROM contadores WHERE clave = ?),
-           control_interno = (SELECT valor FROM contadores WHERE clave = ?),
-           cliente_rif = ?, cliente_nombre = ?, cliente_direccion = ?, cliente_whatsapp = ?, cliente_email = ?,
-           fecha_emision = ?, emitido_en = ?, tasa_e8 = ?, tasa_cargada_en = ?,
-           subtotal_usd = ?, iva_usd = ?, igtf_alicuota_cent = 300, igtf_usd = 0, total_usd = ?,
-           subtotal_bs = ?, iva_bs = ?, igtf_bs = 0, total_bs = ?, costo_total_usd = 0,
-           parametros_json = ?, emisor_json = ?, vence_el = ?, medio = ?
-         WHERE id = ? AND estado = 'BORRADOR'`
-      )
-      .bind(
-        claveNum,
-        claveCtl,
-        aRifSeniat(inq.rif || ""),
-        inq.nombre_negocio,
-        inq.direccion || null,
-        inq.telefono || null,
-        inq.email_dueno || null,
-        hoy,
-        new Date().toISOString(),
-        tasaE8,
-        perfil.tasa_bcv_fecha || null,
-        calculo.subtotal_usd_cent,
-        calculo.iva_usd_cent,
-        calculo.total_usd_cent,
-        calculo.subtotal_bs_cent,
-        calculo.iva_bs_cent,
-        calculo.total_bs_cent,
-        reglasJson,
-        emisorJson,
-        venceEl,
-        emisorMedio,
-        docId
-      )
-  );
-  await rawDb.batch(pasos);
-
-  const emitida = await rawDb
-    .prepare(`SELECT numero, control_interno FROM documentos WHERE id = ?`)
-    .bind(docId)
-    .first<{ numero: number; control_interno: number }>();
-  const numFac = Number(emitida?.numero || 0);
-  const ctlInt = Number(emitida?.control_interno || numFac);
-
-  let controlFiscal: string | null = null;
-  if (emisorMedio === "IMPRENTA_DIGITAL" && modo === "REAL" && numFac > 0) {
-    const resImp = await solicitarControlImprentaDigital(rawDb, envObj, {
-      documento_id: docId,
-      tipo_documento: "FACTURA",
-      modo,
-      numero: numFac,
-      control_interno: ctlInt,
-      fecha_emision: hoy,
-      cliente_rif: aRifSeniat(inq.rif || ""),
-      cliente_nombre: inq.nombre_negocio,
-      cliente_email: inq.email_dueno || null,
-      cliente_direccion: inq.direccion || null,
-      cliente_telefono: inq.telefono || null,
-      subtotal_bs: calculo.subtotal_bs_cent,
-      iva_bs: calculo.iva_bs_cent,
-      igtf_bs: 0,
-      total_bs: calculo.total_bs_cent,
-      subtotal_usd: calculo.subtotal_usd_cent,
-      iva_usd: calculo.iva_usd_cent,
-      igtf_usd: 0,
-      total_usd: calculo.total_usd_cent,
-      tasa_e8: tasaE8,
-    }).catch(() => ({ ok: false as const, control_fiscal: undefined }));
-    if (resImp.ok && resImp.control_fiscal) {
-      controlFiscal = resImp.control_fiscal;
-    }
-  }
-
-  const numTxt = String(numFac).padStart(8, "0");
-  const ctlTxt = controlFiscal || `00-${String(ctlInt).padStart(8, "0")}`;
-  const correoData = construirCorreoCobroSaas({
-    nombreNegocio: inq.nombre_negocio,
-    rifNegocio: aRifSeniat(inq.rif || ""),
-    nombreAdmin: inq.nombre_dueno || "Administrador",
-    emisorNombre: perfil.nombre_razon_social,
-    emisorRif: aRifSeniat(perfil.rif || ""),
-    numeroFactura: numTxt,
-    controlTexto: ctlTxt,
-    fechaEmision: hoy,
-    periodoYm,
-    concepto: calculo.concepto,
-    subtotalUsdCent: calculo.subtotal_usd_cent,
-    ivaUsdCent: calculo.iva_usd_cent,
-    totalUsdCent: calculo.total_usd_cent,
-    totalBsCent: calculo.total_bs_cent,
-    tasaTexto: Number(perfil.tasa_bcv).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
-    alicuotaCent: calculo.alicuota_cent,
-    metodos,
-  });
-
-  const envio = await enviarCorreo(
-    rawDb,
-    { ...envObj, __rawDb: rawDb, __inquilinoCodigo: "principal" },
-    {
-      para: inq.email_dueno,
-      asunto: correoData.asunto,
-      html: correoData.html,
-      texto: correoData.texto,
-      responderA: "pagos@facturayave.com",
-      alcance: "PLATAFORMA",
-      tipo: "DOCUMENTO",
-      inquilinoCodigo: "principal",
-    }
-  );
-  const errCorreo = !envio.ok ? envio.error : "";
-
-  const cobroRow = await rawDb
-    .prepare(
-      `INSERT INTO _mt_cobros_saas (
+      `INSERT OR IGNORE INTO _mt_cobros_saas (
          inquilino_codigo, periodo_ym, documento_id, numero_factura, control_fiscal, medio,
          monto_usd_cent, total_usd_cent, total_bs_cent, tasa_e8,
          prorrateado, dias_cobrados, dias_mes, es_promo, concepto,
          estado, correo_enviado, correo_error
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'EMITIDO', ?, ?)
-       RETURNING *`
+       ) VALUES (?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'EMITIDO', 0, '')`
     )
     .bind(
       codigo,
       periodoYm,
-      docId,
-      numFac,
-      controlFiscal,
       emisorMedio,
       calculo.subtotal_usd_cent,
       calculo.total_usd_cent,
@@ -689,22 +506,275 @@ export async function emitirYEnviarCobroSaas(
       calculo.dias_cobrados,
       calculo.dias_mes,
       calculo.es_promo ? 1 : 0,
-      calculo.concepto,
-      envio.ok ? 1 : 0,
-      errCorreo.slice(0, 260)
+      calculo.concepto
     )
-    .first<FilaCobroSaas>();
+    .run();
 
-  return {
-    ok: true,
-    ya_existia: false,
-    calculo,
-    cobro: cobroRow || undefined,
-    metodos,
-    emisor_medio: emisorMedio,
-    tasa_bcv: Number(perfil.tasa_bcv),
-    correo: { enviado: envio.ok, motivo: errCorreo || undefined, proveedor: envio.ok ? envio.proveedor : undefined },
-  };
+  if (Number(reserva.meta?.changes || 0) === 0) {
+    const concurrente = await rawDb
+      .prepare(`SELECT * FROM _mt_cobros_saas WHERE inquilino_codigo = ? AND periodo_ym = ?`)
+      .bind(codigo, periodoYm)
+      .first<FilaCobroSaas>();
+    if (concurrente) {
+      return {
+        ok: true,
+        ya_existia: true,
+        calculo,
+        cobro: concurrente,
+        metodos,
+        emisor_medio: concurrente.medio || emisorMedio,
+        tasa_bcv: Number(perfil.tasa_bcv),
+      };
+    }
+    throw new Error("Ya existe un proceso de cobro en curso para este inquilino y período.");
+  }
+
+  const cobroReservaId = Number(reserva.meta?.last_row_id || 0);
+  let docEmitidoId: number | null = null;
+
+  try {
+    // Emitir factura real atómica en la empresa principal
+    const clienteId = await sincronizarClienteEnPrincipal(rawDb, {
+      rif: inq.rif,
+      nombre_negocio: inq.nombre_negocio,
+      direccion: inq.direccion || "",
+      telefono: inq.telefono || "",
+      email_dueno: inq.email_dueno || "",
+    });
+
+    const modo = await modoActual(rawDb);
+    const params = await parametrosVigentes(rawDb, hoy);
+    const logoRaw = typeof perfil.logo_base64 === "string" && perfil.logo_base64.trim() ? perfil.logo_base64.trim() : null;
+    const logoHash = logoRaw ? await sha256(logoRaw) : null;
+    const emisorJson = JSON.stringify({
+      nombre_razon_social: perfil.nombre_razon_social,
+      rif: aRifSeniat(perfil.rif || ""),
+      direccion_fiscal: perfil.direccion_fiscal,
+      telefono: perfil.telefono,
+      email: perfil.email,
+      tipo_contribuyente: normalizarTipoContribuyente(perfil.tipo_contribuyente, perfil.igtf_activo),
+      logo_hash: logoHash,
+      logo_base64: null,
+    });
+    const reglasJson = JSON.stringify({
+      iva_alicuotas_cent: params.iva_alicuotas_cent,
+      igtf_alicuota_cent: params.igtf_alicuota_cent ?? "300",
+      titulo_sin_control: params.titulo_sin_control,
+      leyenda_sin_control: params.leyenda_sin_control,
+      leyenda_cambio: params.leyenda_cambio,
+      validez_presupuesto_dias: Number(params.validez_presupuesto_dias ?? 15),
+      plantilla_version: Number(params.plantilla_version ?? 1),
+    });
+
+    const notaFactura = `Suscripción FacturaYa Venezuela (${codigo} · ${periodoYm}). Reporta tu comprobante a pagos@facturayave.com.`;
+    const borrador = await rawDb
+      .prepare(
+        `INSERT INTO documentos (tipo, estado, modo, cliente_id, nota, aplica_igtf, creado_por, condicion, dias_credito)
+         VALUES ('FACTURA', 'BORRADOR', ?, ?, ?, 0, ?, 'CREDITO', 5) RETURNING id`
+      )
+      .bind(modo, clienteId, notaFactura, opciones.usuarioId)
+      .first<{ id: number }>();
+    if (!borrador?.id) throw new Error("No se pudo crear el borrador de la factura en tu negocio principal.");
+    const docId = borrador.id;
+
+    const claveNum = `FACTURA:${modo}`;
+    const claveCtl = `CONTROL:${modo}`;
+    const sigueBorrador = `EXISTS (SELECT 1 FROM documentos WHERE id = ? AND estado = 'BORRADOR')`;
+    const venceEl = masDias(hoy, 5);
+    const pasos: D1PreparedStatement[] = [];
+    if (logoHash && logoRaw) {
+      pasos.push(rawDb.prepare(`INSERT OR IGNORE INTO emisor_logos (hash, logo_base64) VALUES (?, ?)`).bind(logoHash, logoRaw));
+    }
+    pasos.push(
+      rawDb
+        .prepare(
+          `INSERT INTO documento_renglones (documento_id, orden, catalogo_id, tipo, descripcion, cantidad_milli, precio_usd, costo_usd, alicuota_cent, monto_usd, monto_bs)
+           VALUES (?, 1, NULL, 'SERVICIO', ?, 1000, ?, NULL, ?, ?, ?)`
+        )
+        .bind(docId, calculo.concepto, calculo.subtotal_usd_cent, calculo.alicuota_cent, calculo.subtotal_usd_cent, calculo.subtotal_bs_cent),
+      rawDb
+        .prepare(
+          `INSERT INTO documento_impuestos (documento_id, alicuota_cent, base_usd, iva_usd, base_bs, iva_bs)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        )
+        .bind(docId, calculo.alicuota_cent, calculo.subtotal_usd_cent, calculo.iva_usd_cent, calculo.subtotal_bs_cent, calculo.iva_bs_cent),
+      rawDb.prepare(`UPDATE contadores SET valor = valor + 1 WHERE clave = ? AND ${sigueBorrador}`).bind(claveNum, docId),
+      rawDb.prepare(`UPDATE contadores SET valor = valor + 1 WHERE clave = ? AND ${sigueBorrador}`).bind(claveCtl, docId),
+      rawDb
+        .prepare(
+          `UPDATE documentos SET estado = 'EMITIDO',
+             numero = (SELECT valor FROM contadores WHERE clave = ?),
+             control_interno = (SELECT valor FROM contadores WHERE clave = ?),
+             cliente_rif = ?, cliente_nombre = ?, cliente_direccion = ?, cliente_whatsapp = ?, cliente_email = ?,
+             fecha_emision = ?, emitido_en = ?, tasa_e8 = ?, tasa_cargada_en = ?,
+             subtotal_usd = ?, iva_usd = ?, igtf_alicuota_cent = 300, igtf_usd = 0, total_usd = ?,
+             subtotal_bs = ?, iva_bs = ?, igtf_bs = 0, total_bs = ?, costo_total_usd = 0,
+             parametros_json = ?, emisor_json = ?, vence_el = ?, medio = ?
+           WHERE id = ? AND estado = 'BORRADOR'`
+        )
+        .bind(
+          claveNum,
+          claveCtl,
+          aRifSeniat(inq.rif || ""),
+          inq.nombre_negocio,
+          inq.direccion || null,
+          inq.telefono || null,
+          inq.email_dueno || null,
+          hoy,
+          new Date().toISOString(),
+          tasaE8,
+          perfil.tasa_bcv_fecha || null,
+          calculo.subtotal_usd_cent,
+          calculo.iva_usd_cent,
+          calculo.total_usd_cent,
+          calculo.subtotal_bs_cent,
+          calculo.iva_bs_cent,
+          calculo.total_bs_cent,
+          reglasJson,
+          emisorJson,
+          venceEl,
+          emisorMedio,
+          docId
+        )
+    );
+    await rawDb.batch(pasos);
+    docEmitidoId = docId;
+
+    const emitida = await rawDb
+      .prepare(`SELECT numero, control_interno FROM documentos WHERE id = ?`)
+      .bind(docId)
+      .first<{ numero: number; control_interno: number }>();
+    const numFac = Number(emitida?.numero || 0);
+    const ctlInt = Number(emitida?.control_interno || numFac);
+
+    let controlFiscal: string | null = null;
+    if (emisorMedio === "IMPRENTA_DIGITAL" && modo === "REAL" && numFac > 0) {
+      const resImp = await solicitarControlImprentaDigital(rawDb, envObj, {
+        documento_id: docId,
+        tipo_documento: "FACTURA",
+        modo,
+        numero: numFac,
+        control_interno: ctlInt,
+        fecha_emision: hoy,
+        condicion: "CREDITO",
+        nota: notaFactura,
+        cliente_rif: aRifSeniat(inq.rif || ""),
+        cliente_nombre: inq.nombre_negocio,
+        cliente_email: inq.email_dueno || null,
+        cliente_direccion: inq.direccion || null,
+        cliente_telefono: inq.telefono || null,
+        subtotal_bs: calculo.subtotal_bs_cent,
+        iva_bs: calculo.iva_bs_cent,
+        igtf_bs: 0,
+        total_bs: calculo.total_bs_cent,
+        subtotal_usd: calculo.subtotal_usd_cent,
+        iva_usd: calculo.iva_usd_cent,
+        igtf_usd: 0,
+        total_usd: calculo.total_usd_cent,
+        tasa_e8: tasaE8,
+        renglones: [
+          {
+            orden: 1,
+            catalogo_id: null,
+            tipo: "SERVICIO",
+            descripcion: calculo.concepto,
+            cantidad_milli: 1000,
+            precio_usd: calculo.subtotal_usd_cent,
+            alicuota_cent: calculo.alicuota_cent,
+            tipo_exencion: "EXENTA",
+            monto_usd: calculo.subtotal_usd_cent,
+            monto_bs: calculo.subtotal_bs_cent,
+          },
+        ],
+        impuestos: [
+          {
+            alicuota_cent: calculo.alicuota_cent,
+            base_usd: calculo.subtotal_usd_cent,
+            iva_usd: calculo.iva_usd_cent,
+            base_bs: calculo.subtotal_bs_cent,
+            iva_bs: calculo.iva_bs_cent,
+          },
+        ],
+      }).catch(() => ({ ok: false as const, control_fiscal: undefined }));
+      if (resImp.ok && resImp.control_fiscal) {
+        controlFiscal = resImp.control_fiscal;
+      }
+    }
+
+    const numTxt = String(numFac).padStart(8, "0");
+    const ctlTxt = controlFiscal || `00-${String(ctlInt).padStart(8, "0")}`;
+    const correoData = construirCorreoCobroSaas({
+      nombreNegocio: inq.nombre_negocio,
+      rifNegocio: aRifSeniat(inq.rif || ""),
+      nombreAdmin: inq.nombre_dueno || "Administrador",
+      emisorNombre: perfil.nombre_razon_social,
+      emisorRif: aRifSeniat(perfil.rif || ""),
+      numeroFactura: numTxt,
+      controlTexto: ctlTxt,
+      fechaEmision: hoy,
+      periodoYm,
+      concepto: calculo.concepto,
+      subtotalUsdCent: calculo.subtotal_usd_cent,
+      ivaUsdCent: calculo.iva_usd_cent,
+      totalUsdCent: calculo.total_usd_cent,
+      totalBsCent: calculo.total_bs_cent,
+      tasaTexto: Number(perfil.tasa_bcv).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
+      alicuotaCent: calculo.alicuota_cent,
+      metodos,
+    });
+
+    const envio = await enviarCorreo(
+      rawDb,
+      { ...envObj, __rawDb: rawDb, __inquilinoCodigo: "principal" },
+      {
+        para: inq.email_dueno,
+        asunto: correoData.asunto,
+        html: correoData.html,
+        texto: correoData.texto,
+        responderA: "pagos@facturayave.com",
+        alcance: "PLATAFORMA",
+        tipo: "DOCUMENTO",
+        inquilinoCodigo: "principal",
+      }
+    );
+    const errCorreo = !envio.ok ? envio.error : "";
+
+    const cobroRow = await rawDb
+      .prepare(
+        `UPDATE _mt_cobros_saas
+         SET documento_id = ?, numero_factura = ?, control_fiscal = ?,
+             correo_enviado = ?, correo_error = ?, enviado_en = datetime('now')
+         WHERE inquilino_codigo = ? AND periodo_ym = ?
+         RETURNING *`
+      )
+      .bind(docId, numFac, controlFiscal, envio.ok ? 1 : 0, errCorreo.slice(0, 260), codigo, periodoYm)
+      .first<FilaCobroSaas>();
+
+    return {
+      ok: true,
+      ya_existia: false,
+      calculo,
+      cobro: cobroRow || undefined,
+      metodos,
+      emisor_medio: emisorMedio,
+      tasa_bcv: Number(perfil.tasa_bcv),
+      correo: { enviado: envio.ok, motivo: errCorreo || undefined, proveedor: envio.ok ? envio.proveedor : undefined },
+    };
+  } catch (err) {
+    // Si falló ANTES de emitir el documento, liberar la reserva para permitir reintento limpio
+    if (!docEmitidoId) {
+      await rawDb
+        .prepare(
+          cobroReservaId > 0
+            ? `DELETE FROM _mt_cobros_saas WHERE id = ? AND documento_id IS NULL`
+            : `DELETE FROM _mt_cobros_saas WHERE inquilino_codigo = ? AND periodo_ym = ? AND documento_id IS NULL`
+        )
+        .bind(...(cobroReservaId > 0 ? [cobroReservaId] : [codigo, periodoYm]))
+        .run()
+        .catch(() => {});
+    }
+    throw err;
+  }
 }
 
 // Registra el pago recibido (tras revisar el comprobante en pagos@facturayave.com),
@@ -745,7 +815,12 @@ export async function registrarPagoCobroSaas(
 
     if (doc && doc.total_usd - doc.pagado > 0) {
       const saldoUsd = doc.total_usd - doc.pagado;
-      const montoRecibido = moneda === "BS" ? doc.total_bs : saldoUsd;
+      const montoRecibido =
+        moneda === "BS"
+          ? doc.pagado === 0 || doc.total_usd <= 0
+            ? doc.total_bs
+            : Math.max(1, redondear(saldoUsd, doc.total_bs, doc.total_usd))
+          : saldoUsd;
       const tasaUsada = moneda === "BS" ? doc.tasa_e8 : null;
       const params = await parametrosVigentes(rawDb, hoy);
       const claveRecibo = `RECIBO:${doc.modo}`;

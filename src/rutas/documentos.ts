@@ -1119,6 +1119,38 @@ documentos.post("/:id/anular", async (c) => {
     return falla(c, 409, evalAnul.motivo || "Este documento no puede anularse directamente.");
   }
 
+  const notificarAnulacionImprenta = async (): Promise<{ ok: boolean; error?: string } | null> => {
+    if (
+      doc.tipo !== "FACTURA" ||
+      !puedeInvocarImprentaDigital(doc.medio, doc.modo) ||
+      !doc.control_fiscal ||
+      !doc.numero
+    ) {
+      return null;
+    }
+    const tipoDocImp: "FACTURA" | "NOTA_CREDITO" | "NOTA_DEBITO" = doc.es_nota_credito
+      ? "NOTA_CREDITO"
+      : doc.es_nota_debito
+        ? "NOTA_DEBITO"
+        : "FACTURA";
+    try {
+      const resAnul = await anularFacturaImprentaDigital(db, c.env as unknown as Record<string, unknown>, {
+        documento_id: id,
+        tipo_documento: tipoDocImp,
+        numero_documento: Number(doc.numero),
+        control_fiscal: String(doc.control_fiscal),
+        motivo,
+      });
+      if (!resAnul.omitido) {
+        return { ok: resAnul.ok, ...(resAnul.error ? { error: resAnul.error } : {}) };
+      }
+      return null;
+    } catch (e) {
+      console.error("[anular] imprenta:", e);
+      return { ok: false, error: "Error inesperado al notificar la anulación a la Imprenta Digital." };
+    }
+  };
+
   if (doc.es_nota_credito) {
     // Anular una Nota de Crédito revierte el reingreso de stock (verifica primero que aún haya existencias)
     const { results: movs } = await db.prepare(
@@ -1147,8 +1179,9 @@ documentos.post("/:id/anular", async (c) => {
       );
     }
     await db.batch(pasos);
-    await auditar(c, u.id, "NC_ANULAR", `${id}: ${motivo}`);
-    return c.json({ ok: true });
+    const imprentaAnulacion = await notificarAnulacionImprenta();
+    await auditar(c, u.id, "NC_ANULAR", `${id}: ${motivo}${imprentaAnulacion ? ` [IMP:${imprentaAnulacion.ok ? "OK" : "PEND"}]` : ""}`).catch((e) => console.error("[auditar]", e));
+    return c.json({ ok: true, ...(imprentaAnulacion ? { imprenta_anulacion: imprentaAnulacion } : {}) });
   }
 
   const rr = await db.batch([
@@ -1164,31 +1197,7 @@ documentos.post("/:id/anular", async (c) => {
       WHERE id IN (SELECT producto_id FROM movimientos_stock WHERE documento_id = ? AND tipo = 'DEVOLUCION_VENTA')`).bind(id),
   ]);
   if (!rr[0].meta.changes) return falla(c, 409, "Solo se puede anular un documento emitido (no un borrador, ni uno ya anulado o facturado).");
-  let imprentaAnulacion: { ok: boolean; error?: string } | null = null;
-  if (
-    doc.tipo === "FACTURA" &&
-    !doc.es_nota_credito &&
-    !doc.es_nota_debito &&
-    puedeInvocarImprentaDigital(doc.medio, doc.modo) &&
-    doc.control_fiscal &&
-    doc.numero
-  ) {
-    try {
-      const resAnul = await anularFacturaImprentaDigital(db, c.env as unknown as Record<string, unknown>, {
-        documento_id: id,
-        tipo_documento: "FACTURA",
-        numero_documento: Number(doc.numero),
-        control_fiscal: String(doc.control_fiscal),
-        motivo,
-      });
-      if (!resAnul.omitido) {
-        imprentaAnulacion = { ok: resAnul.ok, ...(resAnul.error ? { error: resAnul.error } : {}) };
-      }
-    } catch (e) {
-      console.error("[anular] imprenta:", e);
-      imprentaAnulacion = { ok: false, error: "Error inesperado al notificar la anulación a la Imprenta Digital." };
-    }
-  }
+  const imprentaAnulacion = await notificarAnulacionImprenta();
   await auditar(c, u.id, "DOC_ANULAR", `${id}: ${motivo}${imprentaAnulacion ? ` [CG:${imprentaAnulacion.ok ? "OK" : "PEND"}]` : ""}`).catch((e) => console.error("[auditar]", e));
   return c.json({ ok: true, ...(imprentaAnulacion ? { imprenta_anulacion: imprentaAnulacion } : {}) });
 });

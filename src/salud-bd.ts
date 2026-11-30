@@ -23,6 +23,7 @@ export type SaludInquilino = {
   migraciones_ok: boolean;
   migraciones_faltantes: string[];
   triggers_ok: boolean;
+  triggers_esperados: number;
   triggers_faltantes: string[];
   sqlite_ok: boolean;
   fk_rotas: number;
@@ -38,7 +39,7 @@ export type SaludInquilino = {
   reparables: number;
 };
 
-// Definición canónica final (post-migración 0015) de los 16 triggers de inmutabilidad SENIAT.
+// Definición canónica final (post-migración 0026) de los 18 triggers de inmutabilidad SENIAT.
 export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
   {
     nombre: "doc_no_borrar",
@@ -277,7 +278,13 @@ async function listarTriggersPresentes(
   return new Map(results.map((r) => [r.name.slice(prefijo.length), String(r.sql ?? "")]));
 }
 
-function triggerNecesitaReparacion(nombre: string, sqlActual: string | undefined, tieneV34: boolean, tieneV56 = false): boolean {
+function triggerNecesitaReparacion(
+  nombre: string,
+  sqlActual: string | undefined,
+  tieneV34: boolean,
+  tieneV56 = false,
+  tieneV58 = false
+): boolean {
   if (!sqlActual) return true;
   if (tieneV34) {
     if (nombre === "doc_inmutable" && !sqlActual.includes("es_nota_debito")) return true;
@@ -285,6 +292,14 @@ function triggerNecesitaReparacion(nombre: string, sqlActual: string | undefined
   }
   if (tieneV56) {
     if (nombre === "doc_inmutable" && (!sqlActual.includes("igtf_base_usd") || !sqlActual.includes("igtf_base_bs"))) return true;
+  }
+  if (tieneV58) {
+    if (
+      nombre === "compra_inmutable" &&
+      (!sqlActual.includes("tipo_documento") || !sqlActual.includes("tipo_credito_fiscal") || !sqlActual.includes("expediente_importacion"))
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -324,12 +339,13 @@ export async function diagnosticarInquilino(
     });
   }
 
-  // 2) Verificar los 16 triggers de inmutabilidad SENIAT (y vigencia post-0015 / post-0024)
+  // 2) Verificar los 18 triggers de inmutabilidad SENIAT (y vigencia post-0015 / post-0024 / post-0025)
   const triggersPresentes = await listarTriggersPresentes(rawDb, dbInq, codigo, envObj).catch(() => new Map<string, string>());
   const tieneV34 = hechas.has("0015_paquete_v3_4");
   const tieneV56 = hechas.has("0024_igtf_parcial_y_exenciones_iva");
+  const tieneV58 = hechas.has("0026_v5_8_fiscal_avanzado");
   const triggersFaltantes = TRIGGERS_INMUTABILIDAD.map((t) => t.nombre).filter((n) =>
-    triggerNecesitaReparacion(n, triggersPresentes.get(n), tieneV34, tieneV56)
+    triggerNecesitaReparacion(n, triggersPresentes.get(n), tieneV34, tieneV56, tieneV58)
   );
   if (triggersFaltantes.length > 0) {
     problemas.push({
@@ -393,6 +409,7 @@ export async function diagnosticarInquilino(
     const tieneExistencias = hechas.has("0006_existencias");
     const tieneNC = hechas.has("0011_igtf_y_notas_credito");
     const tieneND = hechas.has("0015_paquete_v3_4");
+    const tieneRetCompras = hechas.has("0026_v5_8_fiscal_avanzado");
 
     type PasoBatch = { clave: string; stmt: D1PreparedStatement };
     const pasos: PasoBatch[] = [
@@ -405,12 +422,25 @@ export async function diagnosticarInquilino(
         stmt: dbInq.prepare(
           `SELECT COUNT(*) AS n FROM documentos
            WHERE modo = 'REAL' AND estado <> 'BORRADOR'
-           AND (COALESCE(subtotal_usd, 0) + COALESCE(iva_usd, 0) + COALESCE(igtf_usd, 0)) <> COALESCE(total_usd, 0)`
+           AND (
+             (COALESCE(subtotal_usd, 0) + COALESCE(iva_usd, 0) + COALESCE(igtf_usd, 0)) <> COALESCE(total_usd, 0)
+             OR (tasa_e8 IS NOT NULL AND (COALESCE(subtotal_bs, 0) + COALESCE(iva_bs, 0) + COALESCE(igtf_bs, 0)) <> COALESCE(total_bs, 0))
+           )`
         ),
       },
     ];
     if (tienePagos) pasos.push({ clave: "pagos", stmt: dbInq.prepare(`SELECT COUNT(*) AS n FROM pagos WHERE modo = 'REAL'`) });
     if (tieneExistencias) pasos.push({ clave: "compras", stmt: dbInq.prepare(`SELECT COUNT(*) AS n FROM compras WHERE modo = 'REAL'`) });
+    if (tieneRetCompras) {
+      pasos.push({
+        clave: "ret_compras_max",
+        stmt: dbInq.prepare(
+          `SELECT modo, tipo_impuesto, REPLACE(periodo_ym, '-', '') AS prefijo_ym, MAX(correlativo) AS m
+           FROM retenciones_compras
+           GROUP BY modo, tipo_impuesto, periodo_ym`
+        ),
+      });
+    }
 
     for (const mModo of ["PRACTICA", "REAL"] as const) {
       for (const s of SERIES_CORRELATIVOS) {
@@ -473,12 +503,28 @@ export async function diagnosticarInquilino(
       }
     }
 
+    const retMaxRows = (resMap.get("ret_compras_max") ?? []) as { modo: string; tipo_impuesto: string; prefijo_ym: string; m: number }[];
+    for (const rm of retMaxRows) {
+      const claveRet = `RET_${rm.tipo_impuesto}_COMPRA:${rm.modo}:${rm.prefijo_ym}`;
+      const maxRet = Number(rm.m || 0);
+      const valRet = contMap.get(claveRet);
+      if (valRet === undefined || valRet < maxRet) {
+        correlativosOk = false;
+        problemas.push({
+          nivel: "CRITICO",
+          codigo: valRet === undefined ? "CONTADOR_FALTANTE" : "CONTADOR_ATRASADO",
+          mensaje: `El contador ${claveRet} (${valRet ?? "faltante"}) está por debajo del máximo emitido (${maxRet}).`,
+          reparable: true,
+        });
+      }
+    }
+
     descuadresCentavos = Number(resMap.get("descuadre")?.[0]?.n ?? 0);
     if (descuadresCentavos > 0) {
       problemas.push({
         nivel: "CRITICO",
         codigo: "DESCUADRE_CENTAVOS",
-        mensaje: `${descuadresCentavos} documento(s) en modo REAL tienen diferencia entre subtotal+IVA+IGTF y total.`,
+        mensaje: `${descuadresCentavos} documento(s) en modo REAL tienen diferencia entre subtotal+IVA+IGTF y total (USD o Bs).`,
         reparable: false,
       });
     }
@@ -494,6 +540,7 @@ export async function diagnosticarInquilino(
     migraciones_ok: migracionesFaltantes.length === 0,
     migraciones_faltantes: migracionesFaltantes,
     triggers_ok: triggersFaltantes.length === 0,
+    triggers_esperados: TRIGGERS_INMUTABILIDAD.length,
     triggers_faltantes: triggersFaltantes,
     sqlite_ok: sqliteOk,
     fk_rotas: fkRotas,
@@ -596,7 +643,10 @@ export async function repararInquilino(
   const presentes = await listarTriggersPresentes(rawDb, dbInq, codigo, envObj);
   const tieneV34 = despuesMig.has("0015_paquete_v3_4");
   const tieneV56 = despuesMig.has("0024_igtf_parcial_y_exenciones_iva");
-  const triggersAReparar = TRIGGERS_INMUTABILIDAD.filter((t) => triggerNecesitaReparacion(t.nombre, presentes.get(t.nombre), tieneV34, tieneV56));
+  const tieneV58 = despuesMig.has("0026_v5_8_fiscal_avanzado");
+  const triggersAReparar = TRIGGERS_INMUTABILIDAD.filter((t) =>
+    triggerNecesitaReparacion(t.nombre, presentes.get(t.nombre), tieneV34, tieneV56, tieneV58)
+  );
   if (triggersAReparar.length) {
     const pasosTriggers: D1PreparedStatement[] = [];
     for (const t of triggersAReparar) {
@@ -623,6 +673,31 @@ export async function repararInquilino(
             .bind(claveCont, maxEmitido)
         );
         acciones.push(`Contador ${claveCont} sincronizado (${actual ?? "faltante"} -> ${maxEmitido})`);
+      }
+    }
+  }
+  if (despuesMig.has("0026_v5_8_fiscal_avanzado")) {
+    const retMaxRows = (
+      await dbInq
+        .prepare(
+          `SELECT modo, tipo_impuesto, REPLACE(periodo_ym, '-', '') AS prefijo_ym, MAX(correlativo) AS m
+           FROM retenciones_compras
+           GROUP BY modo, tipo_impuesto, periodo_ym`
+        )
+        .all<{ modo: string; tipo_impuesto: string; prefijo_ym: string; m: number }>()
+        .catch(() => ({ results: [] }))
+    ).results;
+    for (const rm of retMaxRows) {
+      const claveRet = `RET_${rm.tipo_impuesto}_COMPRA:${rm.modo}:${rm.prefijo_ym}`;
+      const maxRet = Number(rm.m || 0);
+      const actual = contMap.get(claveRet);
+      if (actual === undefined || actual < maxRet) {
+        pasosCont.push(
+          dbInq
+            .prepare(`INSERT INTO contadores (clave, valor) VALUES (?, ?) ON CONFLICT(clave) DO UPDATE SET valor = MAX(valor, excluded.valor)`)
+            .bind(claveRet, maxRet)
+        );
+        acciones.push(`Contador ${claveRet} sincronizado (${actual ?? "faltante"} -> ${maxRet})`);
       }
     }
   }

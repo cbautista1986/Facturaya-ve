@@ -13,7 +13,7 @@ const COLUMNAS_CON_COSTO = "id, codigo, nombre, tipo, costo_centavos, precio_cen
   "(SELECT COALESCE(SUM(m.cantidad_milli), 0) FROM movimientos_stock m WHERE m.producto_id = catalogo.id) AS stock_milli";
 const COLUMNAS_SIN_COSTO = "id, codigo, nombre, tipo, precio_centavos, alicuota_iva, tipo_exencion, activo, controla_stock, stock_minimo_milli, " +
   "(SELECT COALESCE(SUM(m.cantidad_milli), 0) FROM movimientos_stock m WHERE m.producto_id = catalogo.id) AS stock_milli";
-const TIPOS = ["SERVICIO", "PRODUCTO"], IVAS = [0, 8, 16];
+const TIPOS = ["SERVICIO", "PRODUCTO"], IVAS = [0, 8, 16, 31];
 
 function validar(b: Record<string, unknown>, regimen: TipoContribuyente) {
   const nombre = texto(b.nombre, 120), tipo = texto(b.tipo, 10) || "SERVICIO";

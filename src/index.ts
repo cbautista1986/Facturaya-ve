@@ -9,7 +9,7 @@ import { enviarCorreo } from "./correo";
 import { asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, obtenerDbInquilino, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
 import { usuarios, cuenta } from "./rutas/usuarios";
 import { estaRestaurandoCacheado, restaurar } from "./rutas/restaurar";
-import { EMAIL, RIF, ahora, auditar, falla, fechaCaracas, ip, leerJson, modoActual, usuarioActual, type Ctx, type Env } from "./comun";
+import { EMAIL, ErrorPayloadGrande, RIF, ahora, auditar, falla, fechaCaracas, ip, leerJson, modoActual, usuarioActual, type Ctx, type Env } from "./comun";
 import {
   POLITICA_LIMITE,
   asegurarTablaLimitesRed,
@@ -898,26 +898,34 @@ app.post("/api/recuperar", async (c) => {
   }
   const nuevoCodigo = codigoRecuperacion();
   const esSuperRec = await esCorreoSuperAdmin(rawDb, email, envObjRec);
+  const nuevoPassHash = await hashClave(nueva, envObjRec);
+  const nuevoCodHash = await hashClave(nuevoCodigo.replace(/-/g, ""), envObjRec);
   await db.batch([
     db.prepare(
       `UPDATE usuarios
        SET password_hash = ?, debe_cambiar_clave = 0, codigo_recuperacion_hash = ?,
            totp_activo = 0, totp_secreto = NULL, totp_pendiente = NULL, totp_ultimo_paso = 0, totp_respaldo_json = NULL
        WHERE id = ?`
-    ).bind(await hashClave(nueva, envObjRec), await hashClave(nuevoCodigo.replace(/-/g, ""), envObjRec), u.id),
+    ).bind(nuevoPassHash, nuevoCodHash, u.id),
     db.prepare(`DELETE FROM sesiones WHERE usuario_id = ?`).bind(u.id),
     db.prepare(`DELETE FROM intentos_login WHERE clave = ?`).bind(llave),
   ]);
   if (esSuperRec && rawDb !== db) {
-    // Válvula anti-bloqueo: recuperar con el Código Maestro offline también reinicia 2FA en la base principal
+    // Válvula anti-bloqueo: recuperar con el Código Maestro offline también sincroniza clave, código maestro, 2FA y sesiones en la base principal
     await rawDb
-      .prepare(
-        `UPDATE usuarios
-         SET totp_activo = 0, totp_secreto = NULL, totp_pendiente = NULL, totp_ultimo_paso = 0, totp_respaldo_json = NULL
-         WHERE lower(email) = ?`
-      )
-      .bind(email)
-      .run()
+      .batch([
+        rawDb
+          .prepare(
+            `UPDATE usuarios
+             SET password_hash = ?, debe_cambiar_clave = 0, codigo_recuperacion_hash = ?,
+                 totp_activo = 0, totp_secreto = NULL, totp_pendiente = NULL, totp_ultimo_paso = 0, totp_respaldo_json = NULL
+             WHERE lower(email) = ?`
+          )
+          .bind(nuevoPassHash, nuevoCodHash, email),
+        rawDb
+          .prepare(`DELETE FROM sesiones WHERE usuario_id IN (SELECT id FROM usuarios WHERE lower(email) = ?)`)
+          .bind(email),
+      ])
       .catch(() => {});
   }
   await limpiarLimiteIp(rawDb, POLITICA_LIMITE.RECUPERAR_IP, ipCliente);
@@ -987,22 +995,30 @@ app.post("/api/recuperar-correo", async (c) => {
   if (!destinatarios.length) return falla(c, 400, "No hay un correo de administrador configurado para recibir la recuperación.");
 
   const temporal = claveTemporal();
+  const escHtmlMail = (v: unknown) =>
+    String(v ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  const rolEtiqueta = NOMBRE_ROL[u.rol] ?? u.rol;
   const envio = await enviarCorreo(db, { ...envObjRecCor, __rawDb: rawDb, __inquilinoCodigo: infoInq.codigo }, {
     para: destinatarios,
     alcance: "PLATAFORMA",
     tipo: "RECUPERACION",
     inquilinoCodigo: infoInq.codigo,
-    asunto: `🔐 Recuperación de clave (${u.nombre} - ${NOMBRE_ROL[u.rol] ?? u.rol}) · ${perfil?.nombre_razon_social ?? "FacturaYa"}`,
+    asunto: `🔐 Recuperación de clave (${u.nombre} - ${rolEtiqueta}) · ${perfil?.nombre_razon_social ?? "FacturaYa"}`,
     html: `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:20px;border:1px solid #dde3ec;border-radius:16px">
       <h2 style="margin-top:0;color:#1A73E8">🔐 Solicitud de restablecimiento de contraseña</h2>
-      <p>Se ha solicitado restablecer la contraseña en <b>${perfil?.nombre_razon_social ?? "FacturaYa"}</b> (${perfil?.rif ?? ""}).</p>
+      <p>Se ha solicitado restablecer la contraseña en <b>${escHtmlMail(perfil?.nombre_razon_social ?? "FacturaYa")}</b> (${escHtmlMail(perfil?.rif ?? "")}).</p>
       <p>Por seguridad jerárquica, esta clave temporal se envía <b>exclusivamente al Administrador Principal del negocio</b>:</p>
       <ul style="background:#f8fafd;padding:14px 28px;border-radius:12px">
-        <li><b>Usuario solicitante:</b> ${u.nombre} (${u.email})</li>
-        <li><b>Rol:</b> ${NOMBRE_ROL[u.rol] ?? u.rol}</li>
+        <li><b>Usuario solicitante:</b> ${escHtmlMail(u.nombre)} (${escHtmlMail(u.email)})</li>
+        <li><b>Rol:</b> ${escHtmlMail(rolEtiqueta)}</li>
       </ul>
       <p style="margin-bottom:6px"><b>Clave temporal de un solo uso (válida por 30 minutos):</b></p>
-      <div style="font:700 22px monospace;background:#fff4e0;padding:14px;text-align:center;border-radius:12px;border:1px dashed #e37400;letter-spacing:2px">${temporal}</div>
+      <div style="font:700 22px monospace;background:#fff4e0;padding:14px;text-align:center;border-radius:12px;border:1px dashed #e37400;letter-spacing:2px">${escHtmlMail(temporal)}</div>
       <p style="margin:14px 0 0;font-size:14px">Ingresa desde el portal oficial: <a href="https://facturayave.com" style="color:#1A73E8;font-weight:700">https://facturayave.com</a></p>
       <p style="font-size:13px;color:#5f6b7a;margin-top:12px">Si tú o el usuario no solicitaron este cambio, ignora este mensaje: <b>la contraseña actual y las sesiones activas siguen funcionando sin cambios</b> hasta que alguien inicie sesión con esta clave temporal.</p>
     </div>`,
@@ -1277,6 +1293,9 @@ app.route("/api/correos", correos);
 
 app.notFound((c) => c.json({ ok: false, error: "No encontrado." }, 404));
 app.onError((e, c) => {
+  if (e instanceof ErrorPayloadGrande) {
+    return c.json({ ok: false, error: e.message }, 413);
+  }
   if (e instanceof ErrorLlaveMaestra) {
     return c.json({ ok: false, error: e.message, codigo: e.codigo }, 503);
   }

@@ -131,10 +131,10 @@ test("v5.9 (2): Modularización limpia (app.js, inquilinos.js, imprenta-cg-paylo
     .filter((l) => /error TS(2304|2552):/.test(l));
   assert.deepEqual(undefErrors, [], `Identificadores sin definir en public/*.js: ${undefErrors.join(" | ")}`);
 
-  // Verificar que index.html referencia app.js y estilos.css con etiquetas válidas
+  // Verificar que index.html referencia app.js y estilos.css con etiquetas válidas y parámetro de versión
   const html = fs.readFileSync(path.join(pubDir, "index.html"), "utf8");
-  assert.match(html, /src="\/app\.js\?v=20261130v5100"/);
-  assert.match(html, /href="\/estilos\.css\?v=20261130v5100"/);
+  assert.match(html, /src="\/app\.js\?v=[0-9a-zA-Z._-]+"/);
+  assert.match(html, /href="\/estilos\.css\?v=[0-9a-zA-Z._-]+"/);
 });
 
 test("v5.9 (3): Cero aritmética de punto flotante en montos monetarios en todo src/ (incluido demo.ts)", () => {

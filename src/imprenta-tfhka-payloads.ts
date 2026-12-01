@@ -88,6 +88,16 @@ export function limpiarTextoTfhka(v: unknown, max: number, defecto = ""): string
   return (s || defecto).slice(0, max);
 }
 
+// Regla oficial TFHKA [1002]: TransaccionId solo puede contener números y letras ASCII (sin guiones, sin ñ ni acentos).
+export function limpiarTransaccionIdTfhka(v: unknown, max = 50): string | null {
+  const s = String(v ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9]/g, "")
+    .slice(0, max);
+  return s || null;
+}
+
 // Conversión 100% en enteros de centavos a texto legal español para MontoEnLetras (VES o USD)
 const UNIDADES = ["", "UN", "DOS", "TRES", "CUATRO", "CINCO", "SEIS", "SIETE", "OCHO", "NUEVE"];
 const ESPECIALES_10 = ["DIEZ", "ONCE", "DOCE", "TRECE", "CATORCE", "QUINCE", "DIECISEIS", "DIECISIETE", "DIECIOCHO", "DIECINUEVE"];
@@ -538,7 +548,7 @@ export function construirDocumentoElectronicoTfhka(
     Sucursal: sucursalLimpia,
     TipoDeVenta: "Interna",
     Moneda: esBaseUsd ? "USD" : "VES",
-    TransaccionId: opts?.transaccionId ? limpiarTextoTfhka(opts.transaccionId, 64) : null,
+    TransaccionId: opts?.transaccionId ? limpiarTransaccionIdTfhka(opts.transaccionId, 50) : null,
     UrlPdf: null,
   };
 

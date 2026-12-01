@@ -24,6 +24,7 @@ import {
   normalizarNumeroComprobanteRetencionTfhka,
   formatearFechaTfhka,
   limpiarTextoTfhka,
+  limpiarTransaccionIdTfhka,
   construirDocumentoElectronicoTfhka,
   construirComprobanteRetencionIvaTfhka,
   construirComprobanteRetencionIslrTfhka,
@@ -250,11 +251,12 @@ export async function consultarEstadoDocumentoTfhka(
   imprenta_razon_social: string | null;
   imprenta_autorizacion: string | null;
 } | null> {
+  const txLimpio = transaccionId ? limpiarTransaccionIdTfhka(transaccionId, 50) : null;
   const body: Record<string, unknown> = {
     serie: cfg.serie || "",
     tipoDocumento: tipoDocumentoTfhka(tipoDocumento),
     numeroDocumento: numeroDocumentoTfhka(numero),
-    ...(transaccionId ? { transaccionId: limpiarTextoTfhka(transaccionId, 64) } : {}),
+    ...(txLimpio ? { transaccionId: txLimpio } : {}),
   };
   const res = await peticionAutenticadaTfhka(
     db,

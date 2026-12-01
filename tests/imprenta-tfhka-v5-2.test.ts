@@ -1622,8 +1622,12 @@ test("7. v5.10.0 Swagger oficial TFHKA v2: EstadoDocumento data.estado, Consulta
     assert.equal(em.data.control_fiscal, "00-00008000", "Debe recuperar control_fiscal desde data.estado de EstadoDocumento");
     const idDocEnviado = bodiesCapturados.emision?.DocumentoElectronico?.Encabezado?.IdentificacionDocumento;
     assert.ok(typeof idDocEnviado?.TransaccionId === "string" && idDocEnviado.TransaccionId.length > 5, "Debe enviar TransaccionId de idempotencia");
+    assert.match(String(idDocEnviado?.TransaccionId), /^[A-Za-z0-9]+$/, "TransaccionId TFHKA [1002] solo puede contener letras ASCII y números (sin guiones, ñ ni acentos)");
     assert.match(String(idDocEnviado?.HoraEmision), /^\d{2}:\d{2}:\d{2} (am|pm)$/, "HoraEmision debe ir en formato hh:mm:ss am|pm en minúsculas");
     assert.equal(bodiesCapturados.estadoDocumento?.transaccionId, idDocEnviado.TransaccionId);
+    const { limpiarTransaccionIdTfhka } = await import("../src/imprenta-tfhka-payloads");
+    assert.equal(limpiarTransaccionIdTfhka("V185297736-FACTURA-REAL-20"), "V185297736FACTURAREAL20");
+    assert.equal(limpiarTransaccionIdTfhka("V-18529773-6-ÑÁÉÍÓÚ-20"), "V185297736NAEIOU20");
 
     // Verificar que sistema/medio incluye proveedor_tipo en envios_recientes (habilita enlace PDF oficial HKA en el Visor)
     const medioRes = await reqJson(env, jarAdmin, "/api/sistema/medio");

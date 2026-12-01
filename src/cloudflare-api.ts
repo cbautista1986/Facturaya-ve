@@ -358,7 +358,7 @@ export async function crearBaseD1EnCloudflare(
         method: "POST",
         headers,
         signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({ name: nombreLimpio }),
+        body: JSON.stringify({ name: nombreLimpio, primary_location_hint: "enam" }),
       }
     );
     const jCreate = (await rCreate.json().catch(() => null)) as {

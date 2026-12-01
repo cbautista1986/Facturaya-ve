@@ -449,6 +449,22 @@ export const CATALOGO_ISLR_1808: readonly ConceptoIslr1808[] = [
   { codigo: "078", concepto: "Primas de seguros y reaseguros", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: false },
 ];
 
+// Valor referencial de la Unidad Tributaria SENIAT en céntimos de Bs (Bs. 43,00 · SNAT/2025/000048; editable por empresa)
+export const VALOR_UT_DEFECTO_BS_CENT = 4300;
+
+export function esProveedorPersonaJuridica(rifRaw: string | null | undefined): boolean {
+  return /^[JGC]/i.test(String(rifRaw ?? "").trim());
+}
+
+// Fórmula legal Decreto 1.808 (Art. 9 Parágrafo Segundo) en céntimos enteros exactos con BigInt:
+// Sustraendo (Bs) = UT * (1000 / 12) * (% / 100) => en céntimos: round(utBsCent * porcentajeCent / 120)
+export function calcularSustraendoIslrBsCent(utBsCent: number, porcentajeCent: number): number {
+  const ut = BigInt(Math.max(0, Math.trunc(Number(utBsCent) || 0)));
+  const pct = BigInt(Math.max(0, Math.trunc(Number(porcentajeCent) || 0)));
+  if (ut === 0n || pct === 0n) return 0;
+  return Number((ut * pct + 60n) / 120n);
+}
+
 // Numeración legal SENIAT de comprobante de retención: AAAAMMSSSSSSSS (14 dígitos exactos)
 export function formatearNumeroComprobanteRetencion(fechaIso: string, correlativo: number): string {
   const limpio = String(fechaIso ?? "").trim();

@@ -442,7 +442,15 @@ async function verCompra(id, estado) {
               <label>% ISLR (1–34%)<input id="ret_pct_islr" inputmode="decimal" value="2" placeholder="2"></label>
             </div>
             ${campo("ret_concepto_desc", "Descripción del concepto", "Servicios / Honorarios profesionales", "text", 'maxlength="160"')}
-            ${campo("ret_sustraendo_bs", "Sustraendo en Bs (opcional, PN residentes)", "", "text", 'inputmode="decimal" placeholder="0,00"')}
+            ${campo("ret_sustraendo_bs", "Sustraendo en Bs (auto para PN residentes)", "", "text", 'inputmode="decimal" placeholder="0,00"')}
+            <div class="fila" style="justify-content:space-between;align-items:center;gap:8px;margin-top:4px">
+              <small class="suave" id="ret-ut-info">Unidad Tributaria vigente: Bs. 43,00</small>
+              ${puede("ajustes") ? `<button type="button" class="boton-mini" id="btn-editar-ut">Ajustar UT</button>` : ""}
+            </div>
+            <div id="caja-editar-ut" class="fila" style="gap:6px;margin-top:6px" hidden>
+              <input id="inp-ut-bs" type="text" inputmode="decimal" placeholder="43,00" style="max-width:120px" aria-label="Valor Unidad Tributaria en Bs">
+              <button type="button" class="boton-mini" id="btn-guardar-ut">Guardar UT</button>
+            </div>
           </div>
           <p class="pista" id="ret-preview"></p>
           ${ERROR}<button class="boton verde" type="submit">EMITIR COMPROBANTE DE RETENCIÓN</button>
@@ -486,6 +494,16 @@ async function verCompra(id, estado) {
   // Formulario de emisión de nueva retención
   if ($("#ret-form")) {
     let catalogoIslr = [];
+    let utBsCent = 4300;
+    const calcularSustraendoAutoCent = (pctNum) => {
+      const pctCent = Math.round((Number(pctNum) || 0) * 100);
+      if (utBsCent <= 0 || pctCent <= 0) return 0;
+      return Math.floor((utBsCent * pctCent + 60) / 120);
+    };
+    const refrescarInfoUt = () => {
+      const el = $("#ret-ut-info");
+      if (el) el.textContent = `Unidad Tributaria vigente: Bs. ${bs(utBsCent / 100)} (sustraendo PN automático)`;
+    };
     const actualizarPreviewRet = () => {
       const p = $("#ret-preview"); if (!p) return;
       const tipo = $("#ret_tipo").value;
@@ -514,6 +532,8 @@ async function verCompra(id, estado) {
         try {
           const r = await api("compras/catalogo-islr");
           catalogoIslr = r.conceptos || [];
+          if (Number(r.unidad_tributaria_bs_cent) > 0) utBsCent = Number(r.unidad_tributaria_bs_cent);
+          refrescarInfoUt();
           const sel = $("#ret_preset_islr");
           if (sel) {
             sel.innerHTML = `<option value="">— Elegir concepto Decreto 1.808 —</option>`
@@ -521,6 +541,26 @@ async function verCompra(id, estado) {
           }
         } catch {}
       }
+    });
+    $("#btn-editar-ut")?.addEventListener("click", () => {
+      const box = $("#caja-editar-ut");
+      if (!box) return;
+      box.hidden = !box.hidden;
+      if (!box.hidden && $("#inp-ut-bs")) {
+        $("#inp-ut-bs").value = (utBsCent / 100).toFixed(2).replace(".", ",");
+        $("#inp-ut-bs").focus();
+      }
+    });
+    $("#btn-guardar-ut")?.addEventListener("click", async () => {
+      const val = $("#inp-ut-bs")?.value || "";
+      try {
+        const r = await api("compras/unidad-tributaria", "PUT", { valor_bs: val });
+        utBsCent = Number(r.unidad_tributaria_bs_cent) || utBsCent;
+        refrescarInfoUt();
+        $("#caja-editar-ut").hidden = true;
+        $("#ret_preset_islr")?.dispatchEvent(new Event("change"));
+        aviso(`Unidad Tributaria actualizada a Bs. ${bs(utBsCent / 100)} ✅`);
+      } catch (e) { aviso(e.message); }
     });
     $("#ret_tipo")?.addEventListener("change", syncTipoRet);
     $("#ret_pct_iva")?.addEventListener("change", actualizarPreviewRet);
@@ -530,9 +570,16 @@ async function verCompra(id, estado) {
       const it = catalogoIslr.find((x) => x.codigo === $("#ret_preset_islr").value);
       if (it) {
         const esPj = /^[JGC]/i.test(String(C.proveedor_rif || "").trim());
+        const pctElegido = esPj ? it.porcentaje_pj : it.porcentaje_pn;
         $("#ret_cod").value = it.codigo;
-        $("#ret_pct_islr").value = String(esPj ? it.porcentaje_pj : it.porcentaje_pn);
+        $("#ret_pct_islr").value = String(pctElegido);
         $("#ret_concepto_desc").value = it.concepto;
+        if (!esPj && it.sustraendo_pn) {
+          const sustCent = calcularSustraendoAutoCent(pctElegido);
+          $("#ret_sustraendo_bs").value = (sustCent / 100).toFixed(2).replace(".", ",");
+        } else {
+          $("#ret_sustraendo_bs").value = "";
+        }
         actualizarPreviewRet();
       }
     });

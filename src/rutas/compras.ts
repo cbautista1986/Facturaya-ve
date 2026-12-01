@@ -8,6 +8,9 @@ import { tiene, veCostos } from "../permisos";
 import { leerTipoContribuyente, reglasRegimen } from "../regimen";
 import {
   CATALOGO_ISLR_1808,
+  VALOR_UT_DEFECTO_BS_CENT,
+  calcularSustraendoIslrBsCent,
+  esProveedorPersonaJuridica,
   esTipoCreditoFiscalValido,
   esTipoDocCompraValido,
   esTipoExencionValido,
@@ -84,9 +87,62 @@ const COLS_COMPRA_SIN_COSTO = `id, modo, proveedor_id, proveedor_rif, proveedor_
   COALESCE(tipo_credito_fiscal, 'TOTAL') AS tipo_credito_fiscal, planilla_importacion, expediente_importacion,
   nota, estado, registrado_en, anulado_en, motivo_anulacion, renglones_json`;
 
-// Catálogo referencial Decreto 1.808 (ISLR Venezuela) para formulario de retenciones practicadas
-compras.get("/catalogo-islr", (c) => {
-  return c.json({ ok: true, conceptos: CATALOGO_ISLR_1808 });
+async function leerUnidadTributariaVigente(
+  db: D1Database,
+  fechaIso: string
+): Promise<{ ut_bs_cent: number; vigente_desde: string }> {
+  const f = /^\d{4}-\d{2}-\d{2}$/.test(fechaIso) ? fechaIso : fechaCaracas();
+  const fila = await db
+    .prepare(
+      `SELECT valor, vigente_desde FROM parametros_fiscales
+       WHERE clave = 'unidad_tributaria_bs_cent' AND vigente_desde <= ?
+       ORDER BY vigente_desde DESC LIMIT 1`
+    )
+    .bind(f)
+    .first<{ valor?: string; vigente_desde?: string }>()
+    .catch(() => null);
+  const parsed = Math.trunc(Number(fila?.valor ?? 0));
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return { ut_bs_cent: parsed, vigente_desde: String(fila?.vigente_desde || "2025-06-09") };
+  }
+  return { ut_bs_cent: VALOR_UT_DEFECTO_BS_CENT, vigente_desde: "2025-06-09" };
+}
+
+// Catálogo referencial Decreto 1.808 (ISLR Venezuela) + Unidad Tributaria vigente para cálculo automático del sustraendo
+compras.get("/catalogo-islr", async (c) => {
+  const fechaQ = texto(c.req.query("fecha"), 10) || fechaCaracas();
+  const ut = await leerUnidadTributariaVigente(c.env.DB, fechaQ);
+  return c.json({
+    ok: true,
+    conceptos: CATALOGO_ISLR_1808,
+    unidad_tributaria_bs_cent: ut.ut_bs_cent,
+    unidad_tributaria_vigente_desde: ut.vigente_desde,
+  });
+});
+
+// Actualizar valor de la Unidad Tributaria SENIAT (solo ADMIN/SUPER_ADMIN, en céntimos enteros, auditado)
+compras.put("/unidad-tributaria", requiereAdmin, async (c) => {
+  const b = await leerJson(c);
+  const u = c.get("usuario");
+  const valorCent = aCentavos(b.valor_bs);
+  if (valorCent === null || Number.isNaN(valorCent) || valorCent < 1 || valorCent > 100_000_000) {
+    return falla(c, 400, "Indica un valor válido de Unidad Tributaria en bolívares (ejemplo: 43,00).");
+  }
+  const vig = texto(b.vigente_desde, 10) || fechaCaracas();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(vig)) {
+    return falla(c, 400, "Fecha de vigencia inválida (usa AAAA-MM-DD).");
+  }
+  const nota = texto(b.nota, 180) || `Unidad Tributaria actualizada por ${u.nombre}`;
+  await c.env.DB
+    .prepare(
+      `INSERT INTO parametros_fiscales (clave, vigente_desde, valor, nota)
+       VALUES ('unidad_tributaria_bs_cent', ?, ?, ?)
+       ON CONFLICT(clave, vigente_desde) DO UPDATE SET valor = excluded.valor, nota = excluded.nota`
+    )
+    .bind(vig, String(valorCent), nota)
+    .run();
+  await auditar(c, u.id, "UT_ACTUALIZAR", `UT = ${valorCent} cent (${vig})`);
+  return c.json({ ok: true, unidad_tributaria_bs_cent: valorCent, unidad_tributaria_vigente_desde: vig });
 });
 
 compras.get("/", async (c) => {
@@ -481,7 +537,19 @@ compras.post("/:id/retenciones", async (c) => {
   } else {
     const baseBs = Number(co.subtotal_bs ?? 0) || 0;
     if (baseBs <= 0) return falla(c, 400, "Esta compra no tiene base imponible en bolívares para retener ISLR.");
-    const pctNum = Number(String(b.porcentaje ?? "").replace(",", "."));
+
+    const codRaw = texto(b.concepto_codigo, 10).toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const itemCat = CATALOGO_ISLR_1808.find((x) => x.codigo === codRaw);
+    const esPj = esProveedorPersonaJuridica(co.proveedor_rif);
+
+    if (b.validar_catalogo === true && !itemCat) {
+      return falla(c, 400, "El código de concepto ISLR no existe en el catálogo Decreto 1.808.");
+    }
+
+    const pctRawStr = String(b.porcentaje ?? "").trim();
+    const pctNum = pctRawStr === "" && itemCat
+      ? (esPj ? itemCat.porcentaje_pj : itemCat.porcentaje_pn)
+      : Number(pctRawStr.replace(",", "."));
     if (!Number.isFinite(pctNum) || pctNum < 1 || pctNum > 34) {
       return falla(c, 400, "El porcentaje de retención de ISLR debe estar entre 1% y 34% (Decreto 1.808).");
     }
@@ -489,8 +557,28 @@ compras.post("/:id/retenciones", async (c) => {
     if (porcentajeCent < 100 || porcentajeCent > 3400) {
       return falla(c, 400, "El porcentaje de retención de ISLR debe estar entre 1% y 34%.");
     }
+    if (b.validar_catalogo === true && itemCat) {
+      const pctEsperado = (esPj ? itemCat.porcentaje_pj : itemCat.porcentaje_pn) * 100;
+      if (porcentajeCent !== pctEsperado) {
+        return falla(
+          c,
+          400,
+          `Según el catálogo Decreto 1.808 para el código ${itemCat.codigo} (${esPj ? "Persona Jurídica" : "Persona Natural"}), el porcentaje esperado es ${pctEsperado / 100}%.`
+        );
+      }
+    }
+
     const sustRaw = b.sustraendo_bs;
-    if (sustRaw !== undefined && sustRaw !== null && String(sustRaw).trim() !== "") {
+    const usarAutoSust = b.usar_sustraendo_auto === true || String(sustRaw ?? "").trim().toLowerCase() === "auto";
+    if (usarAutoSust) {
+      const aplicaSustraendo = !esPj && (itemCat ? itemCat.sustraendo_pn : true);
+      if (aplicaSustraendo) {
+        const ut = await leerUnidadTributariaVigente(db, fechaRet);
+        sustraendoBs = calcularSustraendoIslrBsCent(ut.ut_bs_cent, porcentajeCent);
+      } else {
+        sustraendoBs = 0;
+      }
+    } else if (sustRaw !== undefined && sustRaw !== null && String(sustRaw).trim() !== "") {
       const parsedSust = aCentavos(sustRaw);
       if (parsedSust === null || Number.isNaN(parsedSust) || parsedSust < 0) {
         return falla(c, 400, "El sustraendo en bolívares no es válido (ejemplo: 120,50).");
@@ -503,8 +591,6 @@ compras.post("/:id/retenciones", async (c) => {
     }
     montoRetenidoBs = brutoRet - sustraendoBs;
 
-    const codRaw = texto(b.concepto_codigo, 10).toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const itemCat = CATALOGO_ISLR_1808.find((x) => x.codigo === codRaw);
     conceptoCodigo = codRaw || "001";
     conceptoDescripcion = texto(b.concepto_descripcion, 160) || itemCat?.concepto || "Retención ISLR Decreto 1.808";
   }

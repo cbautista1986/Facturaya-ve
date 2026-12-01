@@ -58,6 +58,9 @@ export function renderVisorImprentaHtml(estadoImp, opts = {}) {
   const ambClase = estadoImp.ambiente === "PRODUCCION" ? "verde" : "morado";
 
   if (esCompacto) {
+    const numHkaComp = estadoImp.proveedor_tipo === "THE_FACTORY_HKA" ? estadoImp.ultima_numeracion : null;
+    const planComp = res.plan_cupo_total > 0 ? String(res.plan_cupo_total) : (numHkaComp?.total_asignados ? String(numHkaComp.total_asignados) : "—");
+    const dispComp = res.disponibles !== null ? String(res.disponibles) : (numHkaComp?.disponibles !== null && numHkaComp?.disponibles !== undefined ? String(numHkaComp.disponibles) : "—");
     return `<section class="tarjeta imp-visor imp-inicio" data-destino="#/ajustes" data-nombre="Plan Imprenta Digital">
       <div class="reng-cab">
         <span class="etiqueta">🏛️ ${esc(provNombre.toUpperCase())}</span>
@@ -67,9 +70,9 @@ export function renderVisorImprentaHtml(estadoImp, opts = {}) {
         </span>
       </div>
       <div class="imp-grid">
-        <div class="imp-stat"><small>Plan</small><strong>${res.plan_cupo_total > 0 ? esc(String(res.plan_cupo_total)) : "—"}</strong></div>
+        <div class="imp-stat"><small>Plan</small><strong>${esc(planComp)}</strong></div>
         <div class="imp-stat"><small>Enviadas OK</small><strong>${esc(String(res.enviadas_ok))}${res.plan_consumo_previo > 0 ? ` <span class="imp-sub">+${esc(String(res.plan_consumo_previo))} prev.</span>` : ""}</strong></div>
-        <div class="imp-stat"><small>Disponibles</small><strong class="imp-num-${color}">${res.disponibles !== null ? esc(String(res.disponibles)) : "—"}</strong></div>
+        <div class="imp-stat"><small>Disponibles</small><strong class="imp-num-${color}">${esc(dispComp)}</strong></div>
         <div class="imp-stat"><small>Pendientes</small><strong class="${res.pendientes > 0 ? "rojo-txt" : ""}">${esc(String(res.pendientes))}</strong></div>
       </div>
       ${res.plan_cupo_total > 0 ? `<div class="imp-barra" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Consumo de números de control">
@@ -82,8 +85,12 @@ export function renderVisorImprentaHtml(estadoImp, opts = {}) {
   }
 
   const conc = estadoImp.ultima_conciliacion;
+  const numHka = estadoImp.proveedor_tipo === "THE_FACTORY_HKA" ? estadoImp.ultima_numeracion : null;
   const envios = Array.isArray(estadoImp.envios_recientes) ? estadoImp.envios_recientes : [];
   const recargas = Array.isArray(estadoImp.recargas) ? estadoImp.recargas : [];
+  const esTfhkaVisor = estadoImp.proveedor_tipo === "THE_FACTORY_HKA";
+  const cupoMostrar = res.plan_cupo_total > 0 ? String(res.plan_cupo_total) : (numHka?.total_asignados ? String(numHka.total_asignados) : "Sin definir");
+  const dispMostrar = res.disponibles !== null ? String(res.disponibles) : (numHka?.disponibles !== null && numHka?.disponibles !== undefined ? String(numHka.disponibles) : "—");
 
   return `<div class="imp-visor" id="imp-visor-panel">
     <div class="reng-cab">
@@ -99,9 +106,9 @@ export function renderVisorImprentaHtml(estadoImp, opts = {}) {
       ${res.plan_fecha_vence ? ` · Vigencia hasta <b>${esc(fechaDoc(res.plan_fecha_vence))}</b>` : ""}
     </p>
     <div class="imp-grid">
-      <div class="imp-stat"><small>Contratadas</small><strong>${res.plan_cupo_total > 0 ? esc(String(res.plan_cupo_total)) : "Sin definir"}</strong></div>
+      <div class="imp-stat"><small>Contratadas</small><strong>${esc(cupoMostrar)}</strong></div>
       <div class="imp-stat"><small>Enviadas y retornadas</small><strong>${esc(String(res.enviadas_ok))}${res.plan_consumo_previo > 0 ? ` <span class="imp-sub">+${esc(String(res.plan_consumo_previo))} prev.</span>` : ""}</strong></div>
-      <div class="imp-stat"><small>Disponibles</small><strong class="imp-num-${color}">${res.disponibles !== null ? esc(String(res.disponibles)) : "—"}</strong></div>
+      <div class="imp-stat"><small>Disponibles</small><strong class="imp-num-${color}">${esc(dispMostrar)}</strong></div>
       <div class="imp-stat"><small>Pendientes / Error</small><strong class="${(Number(res.pendientes || 0) + Number(res.errores || 0)) > 0 ? "rojo-txt" : ""}">${esc(String(Number(res.pendientes || 0) + Number(res.errores || 0)))}${Number(res.pendientes || 0) > 0 && Number(res.errores || 0) > 0 ? ` <span class="imp-sub">(${res.pendientes}p/${res.errores}e)</span>` : ""}</strong></div>
     </div>
     ${res.plan_cupo_total > 0 ? `<div class="imp-barra" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Porcentaje de consumo del plan">
@@ -110,10 +117,12 @@ export function renderVisorImprentaHtml(estadoImp, opts = {}) {
     <small class="suave" style="display:block;margin-top:6px">
       ${esc(res.mensaje_alerta)}
       <br>Desglose retornado: <b>${res.facturas_ok}</b> Facturas · <b>${res.nc_ok}</b> N. Crédito · <b>${res.nd_ok}</b> N. Débito · <b>${res.anuladas_ok}</b> Anuladas${res.plan_consumo_previo > 0 ? ` · <b>${res.plan_consumo_previo}</b> consumo previo` : ""}.
+      ${numHka ? `<br>Cupo en servidor HKA (${esc(fechaDoc(numHka.en))}): ${numHka.disponibles !== null ? `<b>${numHka.disponibles}</b> disponibles` : ""}${numHka.utilizados !== null ? ` · <b>${numHka.utilizados}</b> usados` : ""}${numHka.total_asignados !== null ? ` de <b>${numHka.total_asignados}</b>` : ""} (${numHka.rangos} rango${numHka.rangos === 1 ? "" : "s"}).` : ""}
       ${conc ? `<br>Snapshot de conciliación Imprenta (${esc(fechaDoc(conc.en))}): <b>${conc.total_cg}</b> en servidor vs <b>${conc.total_local}</b> en FacturaYa${conc.recuperados ? ` · <b>${conc.recuperados}</b> recuperado(s)` : ""}${Number(conc.total_local) !== Number(res.enviadas_ok) ? ` · hoy <b>${res.enviadas_ok}</b> enviadas (toca «Conciliar» para refrescar)` : ""}.` : ""}
     </small>
     <div class="imp-acciones">
       <button type="button" class="boton chico contorno-azul" id="imp-probar-btn" ${estadoImp.configurado ? "" : "disabled"}>🔌 Probar conexión</button>
+      ${esTfhkaVisor ? `<button type="button" class="boton chico contorno-azul" id="imp-numeraciones-btn" ${estadoImp.configurado ? "" : "disabled"}>📊 Consultar cupo HKA</button>` : ""}
       <button type="button" class="boton chico contorno-azul" id="imp-conciliar-btn" ${estadoImp.configurado && (estadoImp.proveedor_tipo === "CG_IMPRENTA" || estadoImp.proveedor_tipo === "THE_FACTORY_HKA") ? "" : "disabled"}>🔄 Conciliar con Imprenta</button>
       <button type="button" class="boton chico verde" id="imp-abrir-recarga-btn">➕ Cargar recarga / lote</button>
     </div>
@@ -128,7 +137,7 @@ export function renderVisorImprentaHtml(estadoImp, opts = {}) {
       ${campo("rec_cantidad", "Cantidad de números de control comprados", "500", "number", 'required min="1" max="10000000" step="1"')}
       ${campo("rec_fecha_pago", "📅 Fecha pagada del plan", dia(new Date()), "date", "required")}
       ${campo("rec_fecha_vence", "📅 Vigencia / renovación anual (opcional)", "", "date")}
-      ${campo("rec_referencia", "Referencia de pago / factura CG (opcional)", "", "text", 'maxlength="60" placeholder="Ej: FAC-CG-00123"')}
+      ${campo("rec_referencia", "Referencia de pago / factura Imprenta (opcional)", "", "text", 'maxlength="60" placeholder="Ej: FAC-IMP-00123"')}
       ${campo("rec_nota", "Nota (opcional)", "", "text", 'maxlength="200"')}
       ${campo("rec_password", "🔒 Tu contraseña (Administrador o Súper Admin)", "", "password", 'required autocomplete="current-password"')}
       <label class="opcion"><input type="checkbox" id="rec-confirmo" required> ☑️ Confirmo sumar este lote al cupo de Imprenta Digital de este negocio.</label>
@@ -206,15 +215,34 @@ export async function enlazarMedio(alCambiar) {
           <option value="PRODUCCION" ${imprenta.ambiente === "PRODUCCION" ? "selected" : ""}>🟢 Producción (Fiscal en vivo)</option>
         </select>
         ${campo("imp_proveedor", "Nombre del proveedor", imprenta.proveedor || (esCg ? "CG La Imprenta Digital" : esTfhka ? "The Factory HKA Venezuela" : ""), "text", 'required maxlength="60" autocomplete="off" placeholder="Ej: The Factory HKA Venezuela o CG La Imprenta Digital"')}
-        ${campo("imp_url", "URL base de la API (https://…)", imprenta.url || (esCg && imprenta.ambiente !== "PRODUCCION" ? HOST_CG_CALIDAD : esTfhka ? (imprenta.ambiente === "PRODUCCION" ? HOST_TFHKA_PROD : HOST_TFHKA_DEMO) : ""), "url", 'required maxlength="200" autocomplete="off" placeholder="https://demoemisionv2.thefactoryhka.com.ve/ o https://calidad.cgimprenta.digital/"')}
-        <small class="error" id="imp-url-aviso" hidden style="display:block;margin:-6px 0 8px"></small>
-        ${campo("imp_usuario", esTfhka ? "Usuario API The Factory HKA" : esCg ? "Correo / Usuario API CG" : "Usuario o RIF", imprenta.usuario, "text", `${esOficial ? "required " : ""}maxlength="100" autocomplete="off" placeholder="usuario@empresa.com"`)}
-        ${campo("imp_clave", imprenta.clave_configurada ? `Contraseña API / Token (••••${esc(imprenta.clave_final)}; vacío para conservar)` : (esTfhka ? "Clave API The Factory HKA" : esCg ? "Contraseña API CG" : "Token / API Key"), "", "password", `maxlength="200" autocomplete="new-password"${imprenta.clave_configurada ? "" : " required"}`)}
-        ${campo("imp_serie", esTfhka ? "Serie (opcional en HKA; dejar vacío si no usas serie)" : "Serie de facturación (ej: A)", esTfhka ? (imprenta.serie || "") : (imprenta.serie || "A"), "text", `maxlength="10" autocomplete="off" placeholder="${esTfhka ? "(vacío)" : "A"}"`)}
-        <div id="imp-tfhka-extra" ${esTfhka ? "" : "hidden"}>
-          ${campo("imp_sucursal", "Sucursal TFHKA (opcional — dejar vacío)", imprenta.sucursal || "", "text", 'maxlength="10" autocomplete="off" placeholder="(vacío)"')}
-          <label class="opcion"><input type="checkbox" id="imp_reservar_previo" ${imprenta.reservar_previo ? "checked" : ""}> <span>📋 Reservar numeración previa (<code>AsignarNumeraciones</code>) — opcional; en Demo/Prod TFHKA asigna el N.º de Control automáticamente al emitir</span></label>
+        ${campo("imp_url", "URL base única de la API (https://…)", imprenta.url || (esCg && imprenta.ambiente !== "PRODUCCION" ? HOST_CG_CALIDAD : esTfhka ? (imprenta.ambiente === "PRODUCCION" ? HOST_TFHKA_PROD : HOST_TFHKA_DEMO) : ""), "url", 'required maxlength="200" autocomplete="off" placeholder="https://demoemisionv2.thefactoryhka.com.ve/ o https://calidad.cgimprenta.digital/"')}
+        <small class="pista" id="imp-url-guia" style="display:block;margin:-4px 0 8px">${esTfhka
+          ? "Solo pegas UNA URL base: Demo <code>https://demoemisionv2.thefactoryhka.com.ve/</code> · Producción <code>https://emisionv2.thefactoryhka.com.ve/</code>. FacturaYa agrega automáticamente <code>/api/Autenticacion</code>, <code>/api/Emision</code>, <code>/api/EstadoDocumento</code>, <code>/api/Anular</code>, <code>/api/ConsultaNumeraciones</code> y <code>/api/DescargaArchivo</code>."
+          : esCg
+            ? "Solo pegas UNA URL base (Calidad: <code>https://calidad.cgimprenta.digital/</code> o tu URL de Producción entregada por CG). FacturaYa conecta todos los endpoints automáticamente."
+            : "Pega la URL base HTTPS entregada por tu Imprenta Digital Autorizada."}</small>
+        <small class="error" id="imp-url-aviso" hidden style="display:block;margin:-4px 0 8px"></small>
+        <label for="imp_usuario" id="lbl-imp-usuario">${esTfhka ? "Usuario API The Factory HKA (SERVICIOS WEB / API)" : esCg ? "Correo / Usuario API CG" : "Usuario o RIF"}</label>
+        <input id="imp_usuario" name="imp_usuario" type="text" value="${esc(imprenta.usuario || "")}" ${esOficial ? "required " : ""}maxlength="100" autocomplete="off" placeholder="${esTfhka ? "Ej: usuario_tfhka" : "usuario@empresa.com"}">
+        <small class="pista" id="imp-usuario-guia" style="display:block;margin:-4px 0 8px">${esTfhka
+          ? "Usa el usuario y la clave de la columna derecha <b>SERVICIOS WEB (API)</b> de tu correo de HKA (termina en <code>_tfhka</code>), <b>NO</b> el correo del Portal Web."
+          : esCg
+            ? "Usa el correo/usuario y la contraseña API entregados por CG La Imprenta Digital."
+            : "Usuario o identificador API entregado por tu proveedor."}</small>
+        <label for="imp_clave" id="lbl-imp-clave">${imprenta.clave_configurada ? `Contraseña API / Token (••••${esc(imprenta.clave_final)}; vacío para conservar)` : (esTfhka ? "Clave API The Factory HKA (SERVICIOS WEB / API)" : esCg ? "Contraseña API CG" : "Token / API Key")}</label>
+        <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+          <input id="imp_clave" name="imp_clave" type="password" value="" style="flex:1;margin:0" maxlength="200" autocomplete="new-password"${imprenta.clave_configurada ? "" : " required"} placeholder="${esTfhka ? "Clave exacta de SERVICIOS WEB (API)" : "Contraseña API"}">
+          <button type="button" class="boton chico contorno" id="imp-ver-clave" style="width:auto;white-space:nowrap;margin:0" aria-label="Mostrar u ocultar clave API">👁️ Ver</button>
         </div>
+        <label for="imp_serie" id="lbl-imp-serie">${esTfhka ? "Serie de facturación (opcional en HKA; dejar vacío)" : "Serie de facturación (ej: A)"}</label>
+        <input id="imp_serie" name="imp_serie" type="text" value="${esc(esTfhka ? (imprenta.serie || "") : (imprenta.serie || "A"))}" maxlength="10" autocomplete="off" placeholder="${esTfhka ? "(vacío)" : "A"}">
+        <details id="imp-tfhka-extra" ${esTfhka ? "" : "hidden"} style="margin:6px 0 10px">
+          <summary class="suave" style="cursor:pointer;font-weight:600">⚙️ Opciones avanzadas de HKA (opcional — normalmente no se tocan)</summary>
+          <div style="margin-top:8px">
+            ${campo("imp_sucursal", "Sucursal HKA (opcional — dejar vacío)", imprenta.sucursal || "", "text", 'maxlength="10" autocomplete="off" placeholder="(vacío)"')}
+            <label class="opcion"><input type="checkbox" id="imp_reservar_previo" ${imprenta.reservar_previo ? "checked" : ""}> <span>📋 Reservar numeración previa (<code>AsignarNumeraciones</code>) — solo si HKA te lo exige; normalmente dejar desmarcado</span></label>
+          </div>
+        </details>
 
         <hr><span class="etiqueta">📦 PLAN CONTRATADO Y FECHA PAGADA (VISOR DEL CLIENTE)</span>
         <div class="chips chips-wrap" style="margin:6px 0 8px">
@@ -252,7 +280,7 @@ export async function enlazarMedio(alCambiar) {
               : "🚀 Ejecutar batería Demo (21 pruebas)"}</button>
           </form>
           <div id="imp-cert-res" hidden style="margin-top:12px"></div>
-        </details>` : ""}` : ""}
+        </details>` : ""}` : `<p class="pista" style="margin-top:10px">🔌 <b>¿Quieres conectar The Factory HKA o CG La Imprenta Digital?</b> Cambia primero la modalidad arriba a <b>Imprenta Digital Autorizada (API)</b> para abrir el formulario donde pegas tu <b>URL base única</b>, usuario y clave API, el contador de folios y el botón de prueba.</p>`}
     ${historial.length ? `<small class="suave">Historial: ${historial.map((h) => `${esc(String(h.cambiado_en).slice(0, 10))}: ${esc(NOMBRE_MEDIO[h.medio_anterior] ?? h.medio_anterior)} → ${esc(NOMBRE_MEDIO[h.medio_nuevo] ?? h.medio_nuevo)}${h.por ? ` (${esc(h.por)})` : ""}`).join(" · ")}</small>` : ""}`;
 
   $("#medio-confirmo").addEventListener("change", () => { $("#medio-ir").disabled = !$("#medio-confirmo").checked; });
@@ -301,11 +329,88 @@ export async function enlazarMedio(alCambiar) {
       }
       if (cambioTipo && inpSerie.value.trim().toUpperCase() === "A") inpSerie.value = "";
     }
+    const guiaUrl = $("#imp-url-guia");
+    if (guiaUrl) {
+      guiaUrl.innerHTML =
+        tipo === "THE_FACTORY_HKA"
+          ? "Solo pegas UNA URL base: Demo <code>https://demoemisionv2.thefactoryhka.com.ve/</code> · Producción <code>https://emisionv2.thefactoryhka.com.ve/</code>. FacturaYa agrega automáticamente <code>/api/Autenticacion</code>, <code>/api/Emision</code>, <code>/api/EstadoDocumento</code>, <code>/api/Anular</code>, <code>/api/ConsultaNumeraciones</code> y <code>/api/DescargaArchivo</code>."
+          : tipo === "CG_IMPRENTA"
+            ? "Solo pegas UNA URL base (Calidad: <code>https://calidad.cgimprenta.digital/</code> o tu URL de Producción entregada por CG). FacturaYa conecta todos los endpoints automáticamente."
+            : "Pega la URL base HTTPS entregada por tu Imprenta Digital Autorizada.";
+    }
+    const lblUsu = $("#lbl-imp-usuario");
+    const inpUsu = $("#imp_usuario");
+    const guiaUsu = $("#imp-usuario-guia");
+    const lblClave = $("#lbl-imp-clave");
+    const inpClave = $("#imp_clave");
+    const lblSerie = $("#lbl-imp-serie");
+    if (lblUsu) {
+      lblUsu.textContent =
+        tipo === "THE_FACTORY_HKA"
+          ? "Usuario API The Factory HKA (SERVICIOS WEB / API)"
+          : tipo === "CG_IMPRENTA"
+            ? "Correo / Usuario API CG"
+            : "Usuario o RIF";
+    }
+    if (inpUsu) {
+      inpUsu.placeholder = tipo === "THE_FACTORY_HKA" ? "Ej: usuario_tfhka" : "usuario@empresa.com";
+      inpUsu.required = tipo === "THE_FACTORY_HKA" || tipo === "CG_IMPRENTA";
+    }
+    if (guiaUsu) {
+      guiaUsu.innerHTML =
+        tipo === "THE_FACTORY_HKA"
+          ? "Usa el usuario y la clave de la columna derecha <b>SERVICIOS WEB (API)</b> de tu correo de HKA (termina en <code>_tfhka</code>), <b>NO</b> el correo del Portal Web."
+          : tipo === "CG_IMPRENTA"
+            ? "Usa el correo/usuario y la contraseña API entregados por CG La Imprenta Digital."
+            : "Usuario o identificador API entregado por tu proveedor.";
+    }
+    if (lblClave && !imprenta.clave_configurada) {
+      lblClave.textContent =
+        tipo === "THE_FACTORY_HKA"
+          ? "Clave API The Factory HKA (SERVICIOS WEB / API)"
+          : tipo === "CG_IMPRENTA"
+            ? "Contraseña API CG"
+            : "Token / API Key";
+    }
+    if (inpClave) {
+      inpClave.placeholder = tipo === "THE_FACTORY_HKA" ? "Clave exacta de SERVICIOS WEB (API)" : "Contraseña API";
+    }
+    if (lblSerie) {
+      lblSerie.textContent =
+        tipo === "THE_FACTORY_HKA"
+          ? "Serie de facturación (opcional en HKA; dejar vacío)"
+          : "Serie de facturación (ej: A)";
+    }
+    if (inpSerie) {
+      inpSerie.placeholder = tipo === "THE_FACTORY_HKA" ? "(vacío)" : "A";
+    }
     validarAvisoUrlAmbiente();
   };
   selTipo?.addEventListener("change", () => aplicarPresetImprenta(true));
   selAmb?.addEventListener("change", () => aplicarPresetImprenta(false));
   inpUrl?.addEventListener("input", validarAvisoUrlAmbiente);
+  $("#imp-ver-clave")?.addEventListener("click", () => {
+    const inp = $("#imp_clave");
+    const btn = $("#imp-ver-clave");
+    if (!inp || !btn) return;
+    const mostrar = inp.type === "password";
+    inp.type = mostrar ? "text" : "password";
+    btn.textContent = mostrar ? "🙈 Ocultar" : "👁️ Ver";
+  });
+  $("#imp_usuario")?.addEventListener("paste", (ev) => {
+    const txt = ev.clipboardData?.getData("text");
+    if (txt && /[\r\n\u200B-\u200D\uFEFF]/.test(txt)) {
+      ev.preventDefault();
+      $("#imp_usuario").value = txt.replace(/[\s\u200B-\u200D\uFEFF]+/g, "");
+    }
+  });
+  $("#imp_clave")?.addEventListener("paste", (ev) => {
+    const txt = ev.clipboardData?.getData("text");
+    if (txt && /[\r\n\u200B-\u200D\uFEFF]/.test(txt)) {
+      ev.preventDefault();
+      $("#imp_clave").value = txt.replace(/[\r\n\u200B-\u200D\uFEFF]+/g, "").trim();
+    }
+  });
   validarAvisoUrlAmbiente();
 
   // Chips rápidos de plan en configuración y en recarga
@@ -337,11 +442,45 @@ export async function enlazarMedio(alCambiar) {
     mostrarMsg("Conectando con tu Imprenta Digital…");
     try {
       const r = await api("sistema/imprenta/probar", "POST", {});
-      mostrarMsg(`✅ ${r.mensaje || "Conexión verificada correctamente."}`);
       aviso("Conexión con Imprenta Digital OK ✅");
+      if (r.imprenta_estado) {
+        await enlazarMedio(alCambiar);
+        const msgPost = $("#imp-acc-msg");
+        if (msgPost) {
+          msgPost.hidden = false;
+          msgPost.className = "suave";
+          msgPost.textContent = `✅ ${r.mensaje || "Conexión verificada correctamente."}`;
+        }
+      } else {
+        mostrarMsg(`✅ ${r.mensaje || "Conexión verificada correctamente."}`);
+        b.disabled = false;
+      }
     } catch (e) {
       mostrarMsg(`⚠️ ${e.message}`, true);
-    } finally {
+      b.disabled = false;
+    }
+  });
+  $("#imp-numeraciones-btn")?.addEventListener("click", async () => {
+    const b = $("#imp-numeraciones-btn");
+    b.disabled = true;
+    mostrarMsg("Consultando cupo de numeraciones en línea en The Factory HKA…");
+    try {
+      const r = await api("sistema/imprenta/numeraciones", "POST", {});
+      const n = r.numeraciones || {};
+      const txt =
+        n.disponibles !== null && n.disponibles !== undefined
+          ? `✅ Cupo HKA en línea: ${n.disponibles} disponibles · ${n.utilizados ?? 0} usados${n.total_asignados ? ` de ${n.total_asignados}` : ""} (${n.rangos ?? 0} rango(s)).`
+          : `✅ Consulta HKA OK (${n.rangos ?? 0} rango(s) de numeración encontrados).`;
+      aviso("Cupo HKA actualizado ✅");
+      await enlazarMedio(alCambiar);
+      const msgPost = $("#imp-acc-msg");
+      if (msgPost) {
+        msgPost.hidden = false;
+        msgPost.className = "suave";
+        msgPost.textContent = txt;
+      }
+    } catch (e) {
+      mostrarMsg(`⚠️ ${e.message}`, true);
       b.disabled = false;
     }
   });

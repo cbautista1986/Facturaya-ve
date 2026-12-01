@@ -1342,4 +1342,263 @@ test("6. v5.3.0 E2E TFHKA: /api/ auto-prefix, ConsultaNumeraciones, DescargaArch
   }
 });
 
+// =========================================================================
+// 7. v5.10.0 Swagger oficial TFHKA v2: data.estado, ConsultaNumeraciones (desde/hasta/correlativo/estado),
+//    expiracion JWT, TransaccionId, urlConsulta, fechaAplicacion/horaAplicacion, rechazo HTTP 200 y paridad Visor
+// =========================================================================
+test("7. v5.10.0 Swagger oficial TFHKA v2: EstadoDocumento data.estado, ConsultaNumeraciones rangos, expiracion JWT, AplicarRetencion fecha/hora y rechazos HTTP 200", async () => {
+  // 7.1 normalizarHostTfhka limpia URLs de Swagger y endpoints nuevos
+  assert.equal(normalizarHostTfhka("https://demoemisionv2.thefactoryhka.com.ve/swagger/index.html"), HOST_TFHKA_DEMO);
+  assert.equal(normalizarHostTfhka("https://demoemisionv2.thefactoryhka.com.ve/api/UltimoDocumento"), "https://demoemisionv2.thefactoryhka.com.ve/api/");
+  assert.equal(normalizarHostTfhka("https://emisionv2.thefactoryhka.com.ve/api/AplicarRetencionISLR"), "https://emisionv2.thefactoryhka.com.ve/api/");
+
+  // 7.2 extraerRespuestaEmisionTfhka extrae correctamente data.estado (EstadoDocumento pág. 22) y urlConsulta + fechaAsignacionNumeroControl
+  const parsedEstado = extraerRespuestaEmisionTfhka(
+    {
+      codigo: "200",
+      mensaje: "OK",
+      estado: {
+        estadoDocumento: "EMITIDO",
+        tipoDocumento: "01",
+        numeroDocumento: "00000010",
+        numeroControl: "00-00007777",
+        fechaAsignacion: "30/11/2026",
+        horaAsignacion: "03:15:00 pm",
+        transaccionId: "tx-abc-123",
+        urlConsulta: "https://demoemisionv2.thefactoryhka.com.ve/consulta/00-00007777",
+      },
+      validaciones: [],
+    },
+    200
+  );
+  assert.equal(parsedEstado.ok, true);
+  assert.equal(parsedEstado.control_fiscal, "00-00007777");
+  assert.equal(parsedEstado.estado_documento, "EMITIDO");
+  assert.equal(parsedEstado.transaccion_id, "tx-abc-123");
+  assert.equal(parsedEstado.url_consulta, "https://demoemisionv2.thefactoryhka.com.ve/consulta/00-00007777");
+
+  const db = crearBaseDatosD1(":memory:");
+  const env: Record<string, unknown> = {
+    DB: db,
+    MASTER_KEY: "llave-maestra-tfhka-v510-swagger",
+    SUPER_ADMIN_EMAIL: "admin@v510.ve",
+  };
+  const jarAdmin: Record<string, string> = {};
+
+  const inst = await reqJson(env, jarAdmin, "/api/instalar", "POST", {
+    nombre: "EXENET SWAGGER V510 C.A.",
+    rif: "J-40112233-4",
+    direccion: "Caracas, Venezuela",
+    telefono: "0414-1234567",
+    email: "admin@v510.ve",
+    clave: CLAVE_TEST,
+    tipo_contribuyente: "ORDINARIO",
+    medio_facturacion: "IMPRENTA_DIGITAL",
+  });
+  assert.equal(inst.status, 200);
+  await db.prepare(`UPDATE perfil_emisor SET tasa_bcv = '50.00', tasa_bcv_fecha = ? WHERE id = 1`).bind(new Date().toISOString()).run();
+  await db.prepare(`UPDATE ajustes SET valor = 'REAL' WHERE clave = 'modo'`).run();
+
+  // Simular que antes había un snapshot de conciliación de CG: al cambiar a TFHKA debe limpiarse
+  await db
+    .prepare(
+      `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES ('imprenta_proveedor_tipo', 'CG_IMPRENTA', ?), ('imprenta_ultima_conciliacion_json', ?, ?)`
+    )
+    .bind(new Date().toISOString(), JSON.stringify({ en: "2026-11-28T00:00:00Z", total_cg: 38, total_local: 8, diferencia: 30, recuperados: 0 }), new Date().toISOString())
+    .run();
+
+  const cfgSave = await reqJson(env, jarAdmin, "/api/sistema/imprenta", "POST", {
+    proveedor_tipo: "THE_FACTORY_HKA",
+    proveedor: "The Factory HKA Venezuela",
+    url: "https://demoemisionv2.thefactoryhka.com.ve/swagger/index.html",
+    usuario: "demo_\nv510_\ntfhka",
+    clave: "clave-\nv510-\nsintetica-",
+    ambiente: "PRUEBAS",
+    serie: "",
+    sucursal: "",
+    reservar_previo: false,
+    password: CLAVE_TEST,
+    confirmo: true,
+  });
+  assert.equal(cfgSave.status, 200);
+  assert.equal(cfgSave.data.url, HOST_TFHKA_DEMO);
+  assert.equal(cfgSave.data.usuario, "demo_v510_tfhka");
+  assert.equal(cfgSave.data.clave_final, "ica-", "Debe limpiar saltos de línea móviles preservando el '-' final");
+  assert.equal(cfgSave.data.imprenta_estado?.ultima_conciliacion, null, "Al cambiar de CG a TFHKA debe limpiarse la conciliación del proveedor anterior");
+
+  const cli = await reqJson(env, jarAdmin, "/api/clientes", "POST", {
+    rif_cedula: "J-30998877-1",
+    nombre_apellido: "CLIENTE SWAGGER V510 C.A.",
+    direccion: "Caracas",
+    email: "cli@v510.ve",
+  });
+  assert.equal(cli.status, 200);
+
+  const fetchOrig = globalThis.fetch;
+  const bodiesCapturados: Record<string, any> = {};
+  let rechazarAnularEn200 = true;
+  let simularTimeoutEmision = true;
+  const expIsoFuturo = new Date(Date.now() + 3 * 3600_000).toISOString();
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+
+    if (url === `${HOST_TFHKA_DEMO}api/Autenticacion`) {
+      bodiesCapturados.auth = body;
+      return new Response(
+        JSON.stringify({ codigo: 0, mensaje: "OK", token: "eyJ-tfhka-swagger-v510-jwt-valido", expiracion: expIsoFuturo }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (url === `${HOST_TFHKA_DEMO}api/ConsultaNumeraciones`) {
+      bodiesCapturados.consultaNumeraciones = body;
+      return new Response(
+        JSON.stringify({
+          codigo: "200",
+          mensaje: "OK",
+          numeraciones: [
+            { titulo: "Facturas Activo", serie: "", tipoDocumento: "01", prefijo: "00", desde: 1, hasta: 500, correlativo: 20, estado: true },
+            { titulo: "Rango Histórico Cerrado", serie: "", tipoDocumento: "01", prefijo: "00", desde: 1, hasta: 100, correlativo: 100, estado: false },
+          ],
+          validaciones: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (url === `${HOST_TFHKA_DEMO}api/Emision`) {
+      bodiesCapturados.emision = body;
+      if (simularTimeoutEmision) {
+        simularTimeoutEmision = false;
+        throw new Error("network timeout");
+      }
+      return new Response(
+        JSON.stringify({
+          codigo: "200",
+          mensaje: "OK",
+          resultado: {
+            numeroControl: "00-00008001",
+            fechaAsignacionNumeroControl: "30/11/2026",
+            horaAsignacionNumeroControl: "03:20:00 pm",
+            urlConsulta: "https://demoemisionv2.thefactoryhka.com.ve/consulta/00-00008001",
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (url === `${HOST_TFHKA_DEMO}api/EstadoDocumento`) {
+      bodiesCapturados.estadoDocumento = body;
+      return new Response(
+        JSON.stringify({
+          codigo: "200",
+          mensaje: "OK",
+          estado: {
+            estadoDocumento: "EMITIDO",
+            tipoDocumento: "01",
+            numeroDocumento: body?.numeroDocumento,
+            numeroControl: "00-00008000",
+            fechaAsignacion: "30/11/2026",
+            horaAsignacion: "03:18:00 pm",
+            transaccionId: body?.transaccionId ?? "",
+            urlConsulta: "https://demoemisionv2.thefactoryhka.com.ve/consulta/00-00008000",
+          },
+          validaciones: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (url === `${HOST_TFHKA_DEMO}api/Anular`) {
+      bodiesCapturados.anular = body;
+      if (rechazarAnularEn200) {
+        rechazarAnularEn200 = false;
+        return new Response(
+          JSON.stringify({ codigo: "400", mensaje: "Documento fuera de plazo", validaciones: ["No se puede anular después del cierre"] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ codigo: "200", mensaje: "Anulado correctamente", validaciones: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (url === `${HOST_TFHKA_DEMO}api/AplicarRetencion`) {
+      bodiesCapturados.aplicarRetencion = body;
+      return new Response(JSON.stringify({ codigo: "200", mensaje: "Retención aplicada OK", validaciones: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ error: `Ruta inesperada: ${url}` }), { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    // 7.3 Probar conexión: usa /api/ primero, respeta expiracion real y calcula 480 disponibles / 20 usados de 500 desde (desde/hasta/correlativo/estado)
+    const probar = await reqJson(env, jarAdmin, "/api/sistema/imprenta/probar", "POST", {});
+    assert.equal(probar.status, 200, `Probar falló: ${JSON.stringify(probar.data)}`);
+    assert.equal(probar.data.api_prefix, "api/");
+    assert.equal(probar.data.numeraciones?.disponibles, 480);
+    assert.equal(probar.data.numeraciones?.utilizados, 20);
+    assert.equal(probar.data.numeraciones?.total_asignados, 500);
+    assert.equal(bodiesCapturados.consultaNumeraciones?.prefix, "");
+    assert.equal(probar.data.imprenta_estado?.ultima_numeracion?.disponibles, 480);
+
+    // Verificar que el JWT guardado respetó el timestamp `expiracion` (~3 h en vez de 11 h)
+    const expRow = await db.prepare(`SELECT valor FROM integraciones WHERE clave = 'imprenta_tfhka_jwt_exp'`).first<{ valor: string }>();
+    const expGuardado = Number(expRow?.valor ?? 0);
+    assert.ok(expGuardado > Date.now() + 2 * 3600_000 && expGuardado < Date.now() + 3.1 * 3600_000, "Debe respetar expiracion oficial del JWT");
+
+    // 7.4 Emisión con timeout -> recupera vía EstadoDocumento leyendo data.estado + envía TransaccionId y hora en minúsculas am/pm
+    const bor = await reqJson(env, jarAdmin, "/api/documentos", "POST", {
+      tipo: "FACTURA",
+      cliente_id: cli.data.id,
+      lineas: [{ tipo: "SERVICIO", descripcion: "Servicio Swagger v510", cantidad: "1", precio_usd: "20,00", alicuota_iva: 16 }],
+    });
+    const em = await reqJson(env, jarAdmin, `/api/documentos/${bor.data.id}/emitir`, "POST", {});
+    assert.equal(em.status, 200);
+    assert.equal(em.data.control_fiscal, "00-00008000", "Debe recuperar control_fiscal desde data.estado de EstadoDocumento");
+    const idDocEnviado = bodiesCapturados.emision?.DocumentoElectronico?.Encabezado?.IdentificacionDocumento;
+    assert.ok(typeof idDocEnviado?.TransaccionId === "string" && idDocEnviado.TransaccionId.length > 5, "Debe enviar TransaccionId de idempotencia");
+    assert.match(String(idDocEnviado?.HoraEmision), /^\d{2}:\d{2}:\d{2} (am|pm)$/, "HoraEmision debe ir en formato hh:mm:ss am|pm en minúsculas");
+    assert.equal(bodiesCapturados.estadoDocumento?.transaccionId, idDocEnviado.TransaccionId);
+
+    // Verificar que sistema/medio incluye proveedor_tipo en envios_recientes (habilita enlace PDF oficial HKA en el Visor)
+    const medioRes = await reqJson(env, jarAdmin, "/api/sistema/medio");
+    assert.equal(medioRes.status, 200);
+    assert.equal(medioRes.data.imprenta_estado?.envios_recientes?.[0]?.proveedor_tipo, "THE_FACTORY_HKA");
+    assert.equal(medioRes.data.imprenta_estado?.ultima_numeracion?.disponibles, 480);
+
+    // 7.5 Anular rechazado con HTTP 200 + codigo "400" debe detectarse como fallo (no marcar ANULADO_OK)
+    const { leerConfigImprentaCompleta } = await import("../src/imprenta-cg");
+    const { anularDocumentoTfhka } = await import("../src/imprenta-tfhka");
+    const cfgLive = await leerConfigImprentaCompleta(db, env);
+    const anulRech = await anularDocumentoTfhka(db, env, cfgLive, {
+      documento_id: bor.data.id,
+      tipo_documento: "FACTURA",
+      numero_documento: 1,
+      control_fiscal: "00-00008000",
+      motivo: "Prueba rechazo 200",
+    });
+    assert.equal(anulRech.ok, false, "HTTP 200 con codigo 400 en Anular debe tratarse como rechazo");
+    assert.ok(String(anulRech.error).includes("Documento fuera de plazo"));
+    assert.match(String(bodiesCapturados.anular?.horaAnulacion), /^\d{2}:\d{2}:\d{2} (am|pm)$/);
+
+    // 7.6 AplicarRetencion incluye fechaAplicacion y horaAplicacion (am/pm minúsculas)
+    const retApp = await aplicarRetencionTfhka(db, env, cfgLive, {
+      numero_documento: 1,
+      numero_control: "00-00008000",
+      base_imponible_bs: 100000,
+      numero_comprobante_retencion: "20261100000123",
+      fecha_emision_cr: "2026-11-30",
+      total_iva_bs: 16000,
+      total_retenido_bs: 12000,
+    });
+    assert.equal(retApp.ok, true);
+    assert.match(String(bodiesCapturados.aplicarRetencion?.fechaAplicacion), /^\d{2}\/\d{2}\/\d{4}$/);
+    assert.match(String(bodiesCapturados.aplicarRetencion?.horaAplicacion), /^\d{2}:\d{2}:\d{2} (am|pm)$/);
+  } finally {
+    globalThis.fetch = fetchOrig;
+  }
+});
+
+
 

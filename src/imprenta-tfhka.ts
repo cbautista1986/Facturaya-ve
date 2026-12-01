@@ -28,6 +28,7 @@ import {
   construirComprobanteRetencionIslrTfhka,
   construirGuiaDespachoTfhka,
   extraerTokenTfhka,
+  evaluarResultadoOperacionTfhka,
   extraerRespuestaEmisionTfhka,
 } from "./imprenta-tfhka-payloads";
 export * from "./imprenta-tfhka-payloads";
@@ -39,9 +40,10 @@ export async function obtenerTokenTfhka(
   usuario: string,
   clave: string,
   fetchFn: typeof fetch = fetch
-): Promise<{ ok: true; token: string; apiPrefix: "" | "api/" } | { ok: false; error: string }> {
+): Promise<{ ok: true; token: string; apiPrefix: "" | "api/"; expiracionIso?: string | null } | { ok: false; error: string }> {
   const host = normalizarHostTfhka(hostBase);
-  const prefijos: ("" | "api/")[] = /\/api\/$/i.test(host) ? [""] : ["", "api/"];
+  // En Swagger oficial TFHKA v2 todos los endpoints viven bajo /api/...; probamos "api/" primero y "" como respaldo.
+  const prefijos: ("" | "api/")[] = /\/api\/$/i.test(host) ? [""] : ["api/", ""];
   let ultimoErr = "No se pudo autenticar con The Factory HKA.";
 
   for (const prefijo of prefijos) {
@@ -64,7 +66,8 @@ export async function obtenerTokenTfhka(
       }
       const token = r.ok ? extraerTokenTfhka(rawTxt, j) : null;
       if (r.ok && token) {
-        return { ok: true, token, apiPrefix: prefijo };
+        const expiracionIso = typeof j?.expiracion === "string" && j.expiracion.trim() ? j.expiracion.trim() : null;
+        return { ok: true, token, apiPrefix: prefijo, expiracionIso };
       }
       const msg = j?.mensaje || j?.message || j?.error || `HTTP ${r.status}`;
       ultimoErr = `The Factory HKA rechazó la autenticación (${msg}). Verifica usuario y clave API.`;
@@ -117,9 +120,17 @@ async function obtenerOCachearTokenTfhka(
   const nuevo = await obtenerTokenTfhka(cfg.url, cfg.usuario, cfg.clave_clara, fetchFn);
   if (!nuevo.ok) return nuevo;
 
-  // Token oficial The Factory HKA dura 12 horas; cacheamos cifrado por 11 horas (margen de 1 h)
+  // Respetamos el campo oficial `expiracion` (ISO-8601) con 5 min de margen; si no viene, usamos 11 h (vigencia oficial 12 h)
   const ahoraIso = new Date().toISOString();
-  const expMs = String(ahoraMs + 11 * 3600_000);
+  const expDefectoMs = ahoraMs + 11 * 3600_000;
+  let expCalcMs = expDefectoMs;
+  if (nuevo.expiracionIso) {
+    const parsedExp = Date.parse(nuevo.expiracionIso);
+    if (Number.isFinite(parsedExp) && parsedExp > ahoraMs + 6 * 60_000) {
+      expCalcMs = Math.min(expDefectoMs, parsedExp - 5 * 60_000);
+    }
+  }
+  const expMs = String(expCalcMs);
   const jwtCifrado = await cifrarSecreto(nuevo.token, env).catch(() => "");
   if (jwtCifrado) {
     await db
@@ -213,8 +224,9 @@ export async function asignarNumeracionTfhka(
     { method: "POST", body, timeoutMs: 12_000 },
     fetchFn
   );
-  if (!res.ok || res.error) {
-    return { ok: false, error: res.error || res.data?.mensaje || `HTTP ${res.status}` };
+  const evalOp = evaluarResultadoOperacionTfhka(res, "AsignarNumeraciones");
+  if (!evalOp.ok) {
+    return { ok: false, error: evalOp.error };
   }
   return { ok: true };
 }
@@ -225,19 +237,23 @@ export async function consultarEstadoDocumentoTfhka(
   cfg: ConfigImprentaConSecreto,
   tipoDocumento: "FACTURA" | "NOTA_CREDITO" | "NOTA_DEBITO",
   numero: number,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  transaccionId?: string
 ): Promise<{
   control_fiscal: string;
   pdf_url: string | null;
+  url_consulta?: string | null;
+  estado_documento?: string | null;
   fecha_asignacion: string | null;
   hora_asignacion: string | null;
   imprenta_razon_social: string | null;
   imprenta_autorizacion: string | null;
 } | null> {
-  const body = {
+  const body: Record<string, unknown> = {
     serie: cfg.serie || "",
     tipoDocumento: tipoDocumentoTfhka(tipoDocumento),
     numeroDocumento: numeroDocumentoTfhka(numero),
+    ...(transaccionId ? { transaccionId: limpiarTextoTfhka(transaccionId, 64) } : {}),
   };
   const res = await peticionAutenticadaTfhka(
     db,
@@ -253,6 +269,8 @@ export async function consultarEstadoDocumentoTfhka(
   return {
     control_fiscal: parsed.control_fiscal,
     pdf_url: parsed.pdf_url,
+    url_consulta: parsed.url_consulta ?? null,
+    estado_documento: parsed.estado_documento ?? null,
     fecha_asignacion: parsed.fecha_asignacion,
     hora_asignacion: parsed.hora_asignacion,
     imprenta_razon_social: parsed.imprenta_razon_social,
@@ -277,7 +295,29 @@ export async function consultarNumeracionesTfhka(
   cfg: ConfigImprentaConSecreto,
   fetchFn: typeof fetch = fetch
 ): Promise<ResumenNumeracionesTfhka> {
-  // Endpoint oficial confirmado por soporte TFHKA: ConsultaNumeraciones
+  const guardarSnapshot = async (resumen: ResumenNumeracionesTfhka) => {
+    const ahoraIso = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES ('imprenta_tfhka_numeraciones_json', ?, ?)
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+      )
+      .bind(
+        JSON.stringify({
+          en: ahoraIso,
+          fuente: resumen.fuente,
+          disponibles: resumen.disponibles,
+          utilizados: resumen.utilizados,
+          total_asignados: resumen.total_asignados,
+          rangos: resumen.rangos,
+        }),
+        ahoraIso
+      )
+      .run()
+      .catch(() => {});
+  };
+
+  // Endpoint oficial Swagger TFHKA v2: POST /api/ConsultaNumeraciones ({ serie, tipoDocumento, prefix })
   const resNum = await peticionAutenticadaTfhka(
     db,
     env,
@@ -288,6 +328,7 @@ export async function consultarNumeracionesTfhka(
       body: {
         serie: cfg.serie || "",
         tipoDocumento: "01",
+        prefix: "",
       },
       timeoutMs: 10_000,
     },
@@ -316,14 +357,36 @@ export async function consultarNumeracionesTfhka(
       let sUsad = 0;
       let sTot = 0;
       let vioAlgo = false;
+      const hayActivos = lista.some((it: any) => it && typeof it === "object" && it.estado !== false);
       for (const item of lista) {
         if (!item || typeof item !== "object") continue;
+        // Si hay rangos activos, sumar solo los activos para no inflar el saldo con rangos cerrados
+        if (hayActivos && item.estado === false) continue;
         const nD = Number(item.disponibles ?? item.cantidadDisponible ?? item.restantes ?? NaN);
         const nU = Number(item.utilizados ?? item.consumidos ?? NaN);
         const nT = Number(item.cantidad ?? item.total ?? item.asignados ?? NaN);
-        if (Number.isFinite(nD)) { sDisp += Math.max(0, Math.trunc(nD)); vioAlgo = true; }
-        if (Number.isFinite(nU)) { sUsad += Math.max(0, Math.trunc(nU)); vioAlgo = true; }
-        if (Number.isFinite(nT)) { sTot += Math.max(0, Math.trunc(nT)); vioAlgo = true; }
+        if (Number.isFinite(nD) || Number.isFinite(nU) || Number.isFinite(nT)) {
+          if (Number.isFinite(nD)) { sDisp += Math.max(0, Math.trunc(nD)); vioAlgo = true; }
+          if (Number.isFinite(nU)) { sUsad += Math.max(0, Math.trunc(nU)); vioAlgo = true; }
+          if (Number.isFinite(nT)) { sTot += Math.max(0, Math.trunc(nT)); vioAlgo = true; }
+          continue;
+        }
+        // Esquema oficial Swagger TFHKA v2 (pág. 11): { titulo, serie, tipoDocumento, prefijo, desde, hasta, correlativo, estado }
+        const desde = Number(item.desde ?? NaN);
+        const hasta = Number(item.hasta ?? NaN);
+        const correlativo = Number(item.correlativo ?? 0);
+        if (Number.isFinite(desde) && Number.isFinite(hasta) && hasta >= desde && hasta > 0) {
+          const dInt = Math.max(0, Math.trunc(desde));
+          const hInt = Math.trunc(hasta);
+          const cInt = Number.isFinite(correlativo) ? Math.max(0, Math.trunc(correlativo)) : 0;
+          const rTot = hInt - dInt + 1;
+          const rUsad = cInt >= dInt ? Math.min(rTot, cInt - dInt + 1) : 0;
+          const rDisp = Math.max(0, rTot - rUsad);
+          sTot += rTot;
+          sUsad += rUsad;
+          sDisp += rDisp;
+          vioAlgo = true;
+        }
       }
       if (vioAlgo) {
         disp = sDisp;
@@ -331,7 +394,7 @@ export async function consultarNumeracionesTfhka(
         tot = sTot || sDisp + sUsad;
       }
     }
-    return {
+    const resFinal: ResumenNumeracionesTfhka = {
       ok: true,
       fuente: "ConsultaNumeraciones",
       disponibles: disp,
@@ -340,9 +403,13 @@ export async function consultarNumeracionesTfhka(
       rangos: lista.length || (disp !== null ? 1 : 0),
       detalle: lista.slice(0, 20),
     };
+    await guardarSnapshot(resFinal);
+    return resFinal;
   }
 
-  // Respaldo compatible: ListadoAsignaciones
+  // Respaldo compatible: POST /api/ListadoAsignaciones (Swagger pág. 26 con fechaInicio y fechaFin)
+  const hoy = fechaHoraAsignacionCaracas();
+  const haceUnAnio = fechaHoraAsignacionCaracas(new Date(Date.now() - 365 * 86400_000));
   const resAsig = await peticionAutenticadaTfhka(
     db,
     env,
@@ -355,6 +422,8 @@ export async function consultarNumeracionesTfhka(
         tipoDocumento: "01",
         numeroDocumentoInicio: "00000001",
         numeroDocumentoFin: "99999999",
+        fechaInicio: haceUnAnio.fecha,
+        fechaFin: hoy.fecha,
         numPagina: 1,
       },
       timeoutMs: 10_000,
@@ -365,7 +434,7 @@ export async function consultarNumeracionesTfhka(
   if (resAsig?.ok && resAsig.data) {
     const lista = resAsig.data.resultado?.asignaciones ?? resAsig.data.asignaciones ?? resAsig.data.data ?? [];
     const arr = Array.isArray(lista) ? lista : [];
-    return {
+    const resFinal: ResumenNumeracionesTfhka = {
       ok: true,
       fuente: "ListadoAsignaciones",
       disponibles: null,
@@ -374,6 +443,8 @@ export async function consultarNumeracionesTfhka(
       rangos: arr.length,
       detalle: arr.slice(0, 20),
     };
+    await guardarSnapshot(resFinal);
+    return resFinal;
   }
 
   return {
@@ -442,14 +513,18 @@ export async function enviarDocumentoTfhka(
     await asignarNumeracionTfhka(db, env, cfg, payload.tipo_documento, payload.numero, fetchFn).catch(() => {});
   }
 
-  const body = construirDocumentoElectronicoTfhka(payload, { serie: cfg.serie, sucursal: cfg.sucursal });
+  const body = construirDocumentoElectronicoTfhka(payload, {
+    serie: cfg.serie,
+    sucursal: cfg.sucursal,
+    transaccionId: idempotencyKey,
+  });
   let res = await peticionAutenticadaTfhka(db, env, cfg, "Emision", { method: "POST", body, timeoutMs: 25_000 }, fetchFn);
 
   let parsed: ReturnType<typeof extraerRespuestaEmisionTfhka>;
   if (res.error) {
     const remotoTrasCorte =
       res.status === 0
-        ? await consultarEstadoDocumentoTfhka(db, env, cfg, payload.tipo_documento, payload.numero, fetchFn).catch(() => null)
+        ? await consultarEstadoDocumentoTfhka(db, env, cfg, payload.tipo_documento, payload.numero, fetchFn, idempotencyKey).catch(() => null)
         : null;
     if (remotoTrasCorte?.control_fiscal) {
       parsed = { ok: true, ...remotoTrasCorte };
@@ -497,7 +572,7 @@ export async function enviarDocumentoTfhka(
 
   // Si ya existía emitido o vino 200 sin número de control en línea, recuperar vía EstadoDocumento
   if ((!res.ok || !parsed.ok || !parsed.control_fiscal) && (parsed.duplicada || parsed.sin_control_en_200)) {
-    const remoto = await consultarEstadoDocumentoTfhka(db, env, cfg, payload.tipo_documento, payload.numero, fetchFn).catch(() => null);
+    const remoto = await consultarEstadoDocumentoTfhka(db, env, cfg, payload.tipo_documento, payload.numero, fetchFn, idempotencyKey).catch(() => null);
     if (remoto?.control_fiscal) {
       parsed = { ok: true, ...remoto };
       res = { ...res, ok: true };
@@ -659,12 +734,12 @@ export async function anularDocumentoTfhka(
     numeroDocumento: numStr,
     motivoAnulacion: limpiarTextoTfhka(datos.motivo, 180, "Anulación de documento fiscal"),
     fechaAnulacion: fh.fecha,
-    horaAnulacion: fh.hora,
+    horaAnulacion: fh.hora.toLowerCase(),
   };
   const res = await peticionAutenticadaTfhka(db, env, cfg, "Anular", { method: "POST", body, timeoutMs: 12_000 }, fetchFn);
-  if (!res.ok || res.error) {
-    const errMsg = res.error || res.data?.mensaje || res.data?.message || `The Factory HKA respondió HTTP ${res.status} al anular.`;
-    return { ok: false, error: String(errMsg).slice(0, 300) };
+  const evalOp = evaluarResultadoOperacionTfhka(res, "Anular");
+  if (!evalOp.ok) {
+    return { ok: false, error: evalOp.error };
   }
   const ahoraIso = new Date().toISOString();
   await registrarEnvioImprentaDb(db, {
@@ -767,21 +842,29 @@ export async function conciliarDocumentosTfhka(
     .catch(() => ({ n: 0 }));
 
   const totalLocal = Number(localOkRow?.n ?? 0);
+  // Refrescar también el contador de cupo en línea de TFHKA (ConsultaNumeraciones) para mantener el Visor al día
+  const numRemoto = await consultarNumeracionesTfhka(db, env, cfg, fetchFn).catch(() => null);
+  const totalServidor =
+    numRemoto?.ok && typeof numRemoto.utilizados === "number" && Number.isFinite(numRemoto.utilizados)
+      ? numRemoto.utilizados
+      : totalLocal;
+  const diferencia = totalServidor - totalLocal;
+
   const ahoraIso = new Date().toISOString();
   await db
     .prepare(
       `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES ('imprenta_ultima_conciliacion_json', ?, ?)
        ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
     )
-    .bind(JSON.stringify({ en: ahoraIso, total_cg: totalLocal, total_local: totalLocal, diferencia: 0, recuperados }), ahoraIso)
+    .bind(JSON.stringify({ en: ahoraIso, total_cg: totalServidor, total_local: totalLocal, diferencia, recuperados }), ahoraIso)
     .run()
     .catch(() => {});
 
   return {
     ok: true,
-    total_cg: totalLocal,
+    total_cg: totalServidor,
     total_local: totalLocal,
-    diferencia: 0,
+    diferencia,
     recuperados,
     consultados: pendientesLocales.length,
   };
@@ -931,6 +1014,7 @@ export async function aplicarRetencionTfhka(
   },
   fetchFn: typeof fetch = fetch
 ): Promise<{ ok: boolean; mensaje?: string; error?: string }> {
+  const fh = fechaHoraAsignacionCaracas();
   const body = {
     serie: datos.serie !== undefined ? datos.serie : cfg.serie || "",
     tipoDocumento: tipoDocumentoTfhka(datos.tipo_documento ?? "FACTURA"),
@@ -943,15 +1027,15 @@ export async function aplicarRetencionTfhka(
       totalIVA: formatearCentavosCg(datos.total_iva_bs),
       totalRetenido: formatearCentavosCg(datos.total_retenido_bs),
     },
+    fechaAplicacion: fh.fecha,
+    horaAplicacion: fh.hora.toLowerCase(),
   };
   const res = await peticionAutenticadaTfhka(db, env, cfg, "AplicarRetencion", { method: "POST", body, timeoutMs: 15_000 }, fetchFn);
-  if (!res.ok || res.error) {
-    return {
-      ok: false,
-      error: String(res.error || res.data?.mensaje || res.data?.message || `HTTP ${res.status} en AplicarRetencion`).slice(0, 260),
-    };
+  const evalOp = evaluarResultadoOperacionTfhka(res, "AplicarRetencion");
+  if (!evalOp.ok) {
+    return { ok: false, error: evalOp.error };
   }
-  return { ok: true, mensaje: String(res.data?.mensaje || "Retención aplicada correctamente en The Factory HKA.") };
+  return { ok: true, mensaje: evalOp.mensaje };
 }
 
 // ---------------------------------------------------------------- Suite de Certificación Demo oficial TFHKA (21 escenarios)
@@ -1583,7 +1667,7 @@ export async function ejecutarSuiteCertificacionTfhka(
   const fechaEjec = new Date().toISOString();
 
   const lineasReporte = [
-    `REPORTE DE CERTIFICACIÓN DEMO — THE FACTORY HKA VENEZUELA (FacturaYa Venezuela v5.3.0)`,
+    `REPORTE DE CERTIFICACIÓN DEMO — THE FACTORY HKA VENEZUELA (FacturaYa Venezuela v5.10.0)`,
     `Fecha: ${fechaEjec} | Ambiente: PRUEBAS (Demo) | Host: ${host}${auth.apiPrefix}`,
     `Emisor: ${emisorDemo.nombre_razon_social} (${emisorDemo.rif}) | Serie: "${serieOpt.serie}" | Sucursal: "${serieOpt.sucursal}"`,
     `Resultado: ${aprobados + erroresControladosOk}/${resultados.length} OK (${aprobados} emisiones + ${erroresControladosOk} errores controlados, ${fallidos} fallidos)`,

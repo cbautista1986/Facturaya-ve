@@ -49,6 +49,14 @@ export type ConfigImprentaCompleta = {
     diferencia: number;
     recuperados: number;
   } | null;
+  ultima_numeracion?: {
+    en: string;
+    fuente: string;
+    disponibles: number | null;
+    utilizados: number | null;
+    total_asignados: number | null;
+    rangos: number;
+  } | null;
 };
 
 export type ConfigImprentaConSecreto = ConfigImprentaCompleta & {

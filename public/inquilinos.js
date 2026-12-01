@@ -378,7 +378,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
             </div>
             <div class="dos-botones">
               <div>${campo("imprenta_serie", "Serie (CG: A · HKA: opcional)", "A", "text", 'maxlength="10" placeholder="A o vacío en HKA"')}</div>
-              <div>${campo("imprenta_sucursal", "Sucursal HKA (opc.)", "0001", "text", 'maxlength="10" placeholder="0001"')}</div>
+              <div>${campo("imprenta_sucursal", "Sucursal HKA (opc. — vacío)", "", "text", 'maxlength="10" placeholder="(vacío)"')}</div>
             </div>
             <div class="dos-botones">
               <div>${campo("imprenta_plan_cupo_total", "Cupo contratado (opc.)", "", "number", 'min="0" max="10000000" step="1" placeholder="Ej: 100 o 500"')}</div>
@@ -419,8 +419,8 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
     $("#medio_facturacion").addEventListener("change", (e) => {
       $("#caja-alta-imprenta").hidden = e.target.value !== "IMPRENTA_DIGITAL";
     });
-    $("#imprenta_proveedor_tipo")?.addEventListener("change", (e) => {
-      const t = e.target.value;
+    const actualizarAltaImprenta = () => {
+      const t = $("#imprenta_proveedor_tipo")?.value || "CG_IMPRENTA";
       const amb = $("#imprenta_ambiente")?.value || "PRUEBAS";
       if (t === "THE_FACTORY_HKA") {
         $("#imprenta_proveedor").value = "The Factory HKA Venezuela";
@@ -431,7 +431,9 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         if (amb === "PRUEBAS") $("#imprenta_url").value = "https://calidad.cgimprenta.digital/";
         if (!$("#imprenta_serie").value.trim()) $("#imprenta_serie").value = "A";
       }
-    });
+    };
+    $("#imprenta_proveedor_tipo")?.addEventListener("change", actualizarAltaImprenta);
+    $("#imprenta_ambiente")?.addEventListener("change", actualizarAltaImprenta);
     $("#alta-logo-archivo").addEventListener("change", async (ev) => {
       const file = ev.target.files?.[0];
       if (!file) return;

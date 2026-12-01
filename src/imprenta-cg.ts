@@ -74,6 +74,23 @@ export async function leerConfigImprentaCompleta(
       ? String(m.serie ?? "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 10)
       : (m.serie || "A").trim().toUpperCase().slice(0, 5) || "A";
 
+  let ultimaNumeracion: ConfigImprentaCompleta["ultima_numeracion"] = null;
+  if (m.tfhka_numeraciones_json) {
+    try {
+      const parsed = JSON.parse(m.tfhka_numeraciones_json);
+      if (parsed && typeof parsed === "object") {
+        ultimaNumeracion = {
+          en: String(parsed.en ?? ""),
+          fuente: String(parsed.fuente ?? "ConsultaNumeraciones"),
+          disponibles: parsed.disponibles === null || parsed.disponibles === undefined ? null : Math.max(0, Math.trunc(Number(parsed.disponibles) || 0)),
+          utilizados: parsed.utilizados === null || parsed.utilizados === undefined ? null : Math.max(0, Math.trunc(Number(parsed.utilizados) || 0)),
+          total_asignados: parsed.total_asignados === null || parsed.total_asignados === undefined ? null : Math.max(0, Math.trunc(Number(parsed.total_asignados) || 0)),
+          rangos: Math.max(0, Math.trunc(Number(parsed.rangos) || 0)),
+        };
+      }
+    } catch {}
+  }
+
   return {
     proveedor_tipo: provTipo,
     proveedor: m.proveedor ?? "",
@@ -93,6 +110,7 @@ export async function leerConfigImprentaCompleta(
     plan_consumo_previo: Math.max(0, Math.trunc(Number(m.plan_consumo_previo) || 0)),
     plan_nota: m.plan_nota ?? "",
     ultima_conciliacion: ultimaConciliacion,
+    ultima_numeracion: ultimaNumeracion,
   };
 }
 
@@ -271,6 +289,7 @@ export async function obtenerResumenImprenta(
     serie: cfg.serie,
     sucursal: cfg.sucursal,
     ultima_conciliacion: cfg.ultima_conciliacion,
+    ultima_numeracion: cfg.proveedor_tipo === PROVEEDOR_TFHKA ? (cfg.ultima_numeracion ?? null) : null,
     resumen,
   };
 
@@ -279,7 +298,7 @@ export async function obtenerResumenImprenta(
   const [enviosRes, recargasRes] = await Promise.all([
     db
       .prepare(
-        `SELECT e.documento_id, e.tipo_documento, e.numero_documento, e.numero_serie,
+        `SELECT e.documento_id, e.proveedor_tipo, e.tipo_documento, e.numero_documento, e.numero_serie,
                 e.control_fiscal, e.pdf_url, e.estado, e.intentos, e.ultimo_error,
                 e.enviado_en, e.retornado_en, e.anulado_en,
                 e.fecha_asignacion, e.hora_asignacion, e.imprenta_razon_social, e.imprenta_autorizacion,

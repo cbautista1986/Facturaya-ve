@@ -517,7 +517,12 @@ sistema.post("/imprenta", async (c) => {
   const ambiente = texto(b.ambiente, 12).toUpperCase();
   if (!["PRUEBAS", "PRODUCCION"].includes(ambiente)) return falla(c, 400, "Elige el ambiente: pruebas o producción.");
 
-  const usuarioApi = texto(b.usuario, 100);
+  const cfgPrevia = await leerConfigImprentaCompleta(db, envObj).catch(() => null);
+  const usuarioRaw = texto(b.usuario, 100);
+  const usuarioApi =
+    provTipo === PROVEEDOR_CG || provTipo === PROVEEDOR_TFHKA
+      ? usuarioRaw.replace(/[\s\u200B-\u200D\uFEFF]+/g, "")
+      : usuarioRaw;
   if ((provTipo === PROVEEDOR_CG || provTipo === PROVEEDOR_TFHKA) && !usuarioApi) {
     return falla(c, 400, `Indica el usuario de tu cuenta API en ${provTipo === PROVEEDOR_TFHKA ? "The Factory HKA" : "CG La Imprenta Digital"}.`);
   }
@@ -531,7 +536,8 @@ sistema.post("/imprenta", async (c) => {
       ? "1"
       : "0";
 
-  const claveNueva = texto(b.clave, 200);
+  // Limpiar solo saltos de línea / caracteres invisibles de copiado móvil preservando símbolos finales como '-'
+  const claveNueva = String(b.clave ?? "").replace(/[\r\n\u200B-\u200D\uFEFF]+/g, "").trim().slice(0, 200);
   const previa = (await db.prepare(`SELECT valor FROM integraciones WHERE clave = 'imprenta_clave'`).first<{ valor: string }>())?.valor;
   if (!claveNueva && !previa) return falla(c, 400, "Escribe la clave (contraseña API o token) de tu imprenta.");
 
@@ -594,14 +600,23 @@ sistema.post("/imprenta", async (c) => {
       )
       .bind(k, val, ahoraIso)
   );
-  // Al cambiar credenciales/URL invalidamos los JWT cacheados (CG y TFHKA) para forzar re-autenticación limpia
+  // Al cambiar credenciales/URL invalidamos los JWT cacheados (CG y TFHKA) y el snapshot de cupo HKA;
+  // si cambió de proveedor (ej. CG -> HKA), limpiamos también el snapshot de conciliación del proveedor anterior.
+  const clavesBorrar = [
+    "imprenta_cg_jwt",
+    "imprenta_cg_jwt_exp",
+    "imprenta_cg_jwt_host",
+    "imprenta_cg_jwt_user",
+    "imprenta_tfhka_jwt",
+    "imprenta_tfhka_jwt_exp",
+    "imprenta_tfhka_jwt_host",
+    "imprenta_tfhka_jwt_user",
+    "imprenta_tfhka_api_prefix",
+    "imprenta_tfhka_numeraciones_json",
+    ...(cfgPrevia && cfgPrevia.proveedor_tipo !== provTipo ? ["imprenta_ultima_conciliacion_json"] : []),
+  ];
   pasos.push(
-    db.prepare(
-      `DELETE FROM integraciones WHERE clave IN (
-         'imprenta_cg_jwt', 'imprenta_cg_jwt_exp', 'imprenta_cg_jwt_host', 'imprenta_cg_jwt_user',
-         'imprenta_tfhka_jwt', 'imprenta_tfhka_jwt_exp', 'imprenta_tfhka_jwt_host', 'imprenta_tfhka_jwt_user', 'imprenta_tfhka_api_prefix'
-       )`
-    )
+    db.prepare(`DELETE FROM integraciones WHERE clave IN (${clavesBorrar.map(() => "?").join(",")})`).bind(...clavesBorrar)
   );
   await db.batch(pasos);
 
@@ -689,7 +704,8 @@ sistema.post("/imprenta/probar", async (c) => {
     const res = await probarConexionTfhka(db, envObj, cfg);
     if (!res.ok) return falla(c, 502, res.error || "No se pudo validar la conexión con The Factory HKA.");
     await auditar(c, c.get("usuario").id, "IMPRENTA_PROBAR", `TFHKA OK (${cfg.ambiente})`);
-    return c.json({ ...res, ok: true });
+    const estado = await obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true });
+    return c.json({ ...res, ok: true, imprenta_estado: estado });
   }
   if (cfg.proveedor_tipo !== PROVEEDOR_CG) {
     return c.json({ ok: true, mensaje: `Proveedor genérico (${cfg.proveedor}) configurado en ${cfg.ambiente}. La validación en vivo está disponible para CG La Imprenta Digital y The Factory HKA Venezuela.` });
@@ -740,7 +756,8 @@ sistema.post("/imprenta/numeraciones", async (c) => {
   }
   const num = await consultarNumeracionesTfhka(db, envObj, cfg);
   if (!num.ok) return falla(c, 502, num.error || "No se pudo consultar el cupo de numeraciones en The Factory HKA.");
-  return c.json({ ok: true, numeraciones: num });
+  const estado = await obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true });
+  return c.json({ ok: true, numeraciones: num, imprenta_estado: estado });
 });
 
 sistema.post("/imprenta/certificar-tfhka", async (c) => {

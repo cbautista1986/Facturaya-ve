@@ -28,10 +28,12 @@ export const TFHKA_AUTORIZACION_DEFECTO = "Imprenta Digital Autorizada por el SE
 
 export function normalizarHostTfhka(urlRaw: string): string {
   const parsed = new URL(urlRaw.trim());
-  let path = parsed.pathname.replace(
-    /\/(Autenticacion|Emision|EstadoDocumento|Anular|AsignarNumeraciones|ListadoAsignaciones|ConsultaNumeraciones|DescargaArchivo|DescargarArchivo|AplicarRetencion|EmisionARC|Correo)\/?$/i,
-    "/"
-  );
+  let path = parsed.pathname
+    .replace(/\/swagger(?:\/index\.html|\/v\d+\/swagger\.json)?\/?$/i, "/")
+    .replace(
+      /\/(?:Documentos\/Relacionar|EmisionDNF\/constanciaRecepcion|FacturacionLote\/(?:Enviar|Estado)|Correo\/(?:Enviar|Rastreo|EnviaOrden|RastreoOrden)|Autenticacion|Emision|EmisionARC|EmisionDNF|EstadoDocumento|EstadoLote|Anular|AsignarNumeraciones|ListadoAsignaciones|ListadoDocumentos|ConsultaNumeraciones|ConsultaReservaciones|DescargaArchivo|DescargarArchivo|AplicarRetencionISLR|AplicarRetencion|UltimoDocumento|SubirLote|ResultadoLote|Correo)\/?$/i,
+      "/"
+    );
   if (!path.endsWith("/")) path += "/";
   return `${parsed.origin}${path}`;
 }
@@ -77,7 +79,8 @@ export function formatearFechaTfhka(isoDate: string): string {
 }
 
 export function horaCaracas12h(fechaRef: Date = new Date()): string {
-  return fechaHoraAsignacionCaracas(fechaRef).hora;
+  // Swagger oficial TFHKA v2 usa "hh:mm:ss am|pm" en minúsculas (ej: "10:30:00 am", "10:04:10 pm")
+  return fechaHoraAsignacionCaracas(fechaRef).hora.toLowerCase();
 }
 
 export function limpiarTextoTfhka(v: unknown, max: number, defecto = ""): string {
@@ -177,7 +180,7 @@ function codigoImpuestoLineaTfhka(alicuotaCent: number, esPercibido?: boolean): 
 
 export function construirDocumentoElectronicoTfhka(
   payload: PayloadImprentaDocumento,
-  opts?: { serie?: string; sucursal?: string; fechaRef?: Date }
+  opts?: { serie?: string; sucursal?: string; fechaRef?: Date; transaccionId?: string }
 ): { DocumentoElectronico: Record<string, unknown> } {
   const tipoCod = tipoDocumentoTfhka(payload.tipo_documento);
   const numDocStr = numeroDocumentoTfhka(payload.numero);
@@ -462,7 +465,7 @@ export function construirDocumentoElectronicoTfhka(
     Sucursal: sucursalLimpia,
     TipoDeVenta: "Interna",
     Moneda: esBaseUsd ? "USD" : "VES",
-    TransaccionId: null,
+    TransaccionId: opts?.transaccionId ? limpiarTextoTfhka(opts.transaccionId, 64) : null,
     UrlPdf: null,
   };
 
@@ -984,6 +987,37 @@ export function extraerTokenTfhka(rawBody: string, json: Record<string, any> | n
   return null;
 }
 
+export function evaluarResultadoOperacionTfhka(
+  res: { ok: boolean; status: number; data: Record<string, any> | null; error?: string },
+  accion: string
+): { ok: true; mensaje: string } | { ok: false; error: string } {
+  if (!res.ok || res.error) {
+    const validaciones = Array.isArray(res.data?.validaciones)
+      ? res.data.validaciones.map((v: any) => (typeof v === "string" ? v : v?.mensaje || v?.error || JSON.stringify(v))).filter(Boolean).join(" | ")
+      : "";
+    const base = String(res.error || res.data?.mensaje || res.data?.message || `The Factory HKA respondió HTTP ${res.status} en ${accion}.`).trim();
+    return { ok: false, error: (validaciones && !base.includes(validaciones) ? `${base} (${validaciones})` : base).slice(0, 300) };
+  }
+  const data = res.data;
+  if (data && typeof data === "object") {
+    const rawCod = data.codigo;
+    const codStr = rawCod !== undefined && rawCod !== null ? String(rawCod).trim() : "";
+    const validaciones = Array.isArray(data.validaciones)
+      ? data.validaciones.map((v: any) => (typeof v === "string" ? v : v?.mensaje || v?.error || JSON.stringify(v))).filter(Boolean).join(" | ")
+      : "";
+    const codOk = codStr === "" || codStr === "0" || codStr === "200" || codStr === "201";
+    if (!codOk) {
+      const base = String(data.mensaje || data.message || `The Factory HKA rechazó ${accion} (código ${codStr}).`).trim();
+      return { ok: false, error: (validaciones ? `${base} (${validaciones})` : base).slice(0, 300) };
+    }
+    if (validaciones && /error|rechaz|inv[aá]lid|no\s+se\s+pudo|fall[oó]/i.test(`${data.mensaje ?? ""} ${validaciones}`)) {
+      const base = String(data.mensaje || data.message || `Observación en ${accion}`).trim();
+      return { ok: false, error: `${base} (${validaciones})`.slice(0, 300) };
+    }
+  }
+  return { ok: true, mensaje: String(data?.mensaje || `${accion} ejecutado correctamente en The Factory HKA.`) };
+}
+
 export function extraerRespuestaEmisionTfhka(
   data: Record<string, any> | null | undefined,
   httpStatus?: number
@@ -991,6 +1025,9 @@ export function extraerRespuestaEmisionTfhka(
   ok: boolean;
   control_fiscal: string | null;
   pdf_url: string | null;
+  url_consulta?: string | null;
+  transaccion_id?: string | null;
+  estado_documento?: string | null;
   fecha_asignacion: string | null;
   hora_asignacion: string | null;
   imprenta_razon_social: string | null;
@@ -1006,6 +1043,9 @@ export function extraerRespuestaEmisionTfhka(
       ok: false,
       control_fiscal: null,
       pdf_url: null,
+      url_consulta: null,
+      transaccion_id: null,
+      estado_documento: null,
       fecha_asignacion: null,
       hora_asignacion: null,
       imprenta_razon_social: null,
@@ -1014,8 +1054,12 @@ export function extraerRespuestaEmisionTfhka(
     };
   }
 
+  // Swagger oficial TFHKA v2:
+  // - POST /api/Emision devuelve { codigo, mensaje, validaciones, resultado: { numeroControl, ... } }
+  // - POST /api/EstadoDocumento devuelve { codigo, mensaje, validaciones, estado: { estadoDocumento, numeroControl, ... } }
   const res =
     (data.resultado && typeof data.resultado === "object" ? data.resultado : null) ??
+    (data.estado && typeof data.estado === "object" ? data.estado : null) ??
     (data.data && typeof data.data === "object" ? data.data : null) ??
     data;
 
@@ -1034,9 +1078,28 @@ export function extraerRespuestaEmisionTfhka(
   const pdfSeguro = validarUrlPdfSegura(
     res?.urlPdf ?? res?.url_pdf ?? res?.pdf_url ?? res?.pdf ?? data.urlPdf ?? data.pdf_url ?? null
   );
+  const urlConsultaSegura = validarUrlPdfSegura(
+    res?.urlConsulta ?? res?.url_consulta ?? data.urlConsulta ?? data.url_consulta ?? null
+  );
+  const transaccionId = String(res?.transaccionId ?? data.transaccionId ?? "").trim() || null;
+  const estadoDocumento = String(res?.estadoDocumento ?? data.estadoDocumento ?? "").trim() || null;
 
-  const fechaAsig = String(res?.fechaAsignacion ?? data.fechaAsignacion ?? "").trim() || null;
-  const horaAsig = String(res?.horaAsignacion ?? data.horaAsignacion ?? "").trim() || null;
+  const fechaAsig =
+    String(
+      res?.fechaAsignacion ??
+        res?.fechaAsignacionNumeroControl ??
+        data.fechaAsignacion ??
+        data.fechaAsignacionNumeroControl ??
+        ""
+    ).trim() || null;
+  const horaAsig =
+    String(
+      res?.horaAsignacion ??
+        res?.horaAsignacionNumeroControl ??
+        data.horaAsignacion ??
+        data.horaAsignacionNumeroControl ??
+        ""
+    ).trim() || null;
   const razonImp = String(res?.imprentaDigital ?? res?.imprenta ?? data.imprentaDigital ?? data.imprenta ?? "").trim() || TFHKA_RAZON_SOCIAL_DEFECTO;
   const autImp = String(res?.autorizado ?? res?.autorizacion ?? data.autorizado ?? data.autorizacion ?? "").trim() || TFHKA_AUTORIZACION_DEFECTO;
 
@@ -1045,6 +1108,9 @@ export function extraerRespuestaEmisionTfhka(
       ok: true,
       control_fiscal: rawCtrl,
       pdf_url: pdfSeguro,
+      url_consulta: urlConsultaSegura,
+      transaccion_id: transaccionId,
+      estado_documento: estadoDocumento,
       fecha_asignacion: fechaAsig,
       hora_asignacion: horaAsig,
       imprenta_razon_social: razonImp,
@@ -1077,6 +1143,9 @@ export function extraerRespuestaEmisionTfhka(
     ok: false,
     control_fiscal: null,
     pdf_url: null,
+    url_consulta: urlConsultaSegura,
+    transaccion_id: transaccionId,
+    estado_documento: estadoDocumento,
     fecha_asignacion: null,
     hora_asignacion: null,
     imprenta_razon_social: null,

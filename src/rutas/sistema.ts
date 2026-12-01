@@ -499,9 +499,9 @@ sistema.post("/imprenta", async (c) => {
   const proveedor =
     proveedorTxt ||
     (provTipo === PROVEEDOR_CG
-      ? "CG La Imprenta Digital"
+      ? "CG La Imprenta Digital, C.A."
       : provTipo === PROVEEDOR_TFHKA
-        ? "The Factory HKA Venezuela"
+        ? "The Factory HKA Venezuela, C.A."
         : "");
   if (proveedor.length < 2) return falla(c, 400, "Escribe el nombre de tu imprenta digital.");
 

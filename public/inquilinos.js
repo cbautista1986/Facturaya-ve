@@ -358,16 +358,16 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
 
           <div id="caja-alta-imprenta" hidden style="margin-top:10px;padding:10px;border:1px solid #dadce0;border-radius:10px">
             <strong>🌐 API de Imprenta Digital del Cliente (opcional ahora; editable luego en Ajustes)</strong>
-            <label for="imprenta_proveedor_tipo">Conector / Imprenta Digital</label>
+            <label for="imprenta_proveedor_tipo">Empresa de Imprenta Digital</label>
             <select id="imprenta_proveedor_tipo" name="imprenta_proveedor_tipo">
-              <option value="CG_IMPRENTA" selected>🏛️ CG La Imprenta Digital (Oficial · SNAT/INTI/012)</option>
-              <option value="THE_FACTORY_HKA">🏭 The Factory HKA Venezuela (Oficial · Emisión v2)</option>
+              <option value="CG_IMPRENTA" selected>🏛️ CG La Imprenta Digital, C.A.</option>
+              <option value="THE_FACTORY_HKA">🏭 The Factory HKA Venezuela, C.A.</option>
               <option value="GENERICO">🌐 Otro proveedor autorizado (API genérica)</option>
             </select>
-            ${campo("imprenta_proveedor", "Nombre del proveedor", "CG La Imprenta Digital", "text", 'placeholder="Ej: The Factory HKA Venezuela o CG La Imprenta Digital"')}
-            ${campo("imprenta_url", "URL base de la API (https://…)", "", "url", 'placeholder="https://demoemisionv2.thefactoryhka.com.ve/ o https://calidad.cgimprenta.digital/"')}
+            ${campo("imprenta_proveedor", "Nombre del proveedor", "CG La Imprenta Digital, C.A.", "text", 'placeholder="Ej: The Factory HKA Venezuela, C.A."')}
+            ${campo("imprenta_url", "URL base única de la API (https://…)", "", "url", 'placeholder="https://demoemisionv2.thefactoryhka.com.ve/"')}
             <div class="dos-botones">
-              <div>${campo("imprenta_usuario", "Correo / Usuario API", "", "text", 'placeholder="usuario@empresa.com"')}</div>
+              <div>${campo("imprenta_usuario", "Usuario API del cliente", "", "text", 'autocomplete="off" placeholder="Usuario API propio del cliente"')}</div>
               <div>
                 <label for="imprenta_ambiente">Ambiente</label>
                 <select id="imprenta_ambiente" name="imprenta_ambiente">
@@ -384,7 +384,11 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
               <div>${campo("imprenta_plan_cupo_total", "Cupo contratado (opc.)", "", "number", 'min="0" max="10000000" step="1" placeholder="Ej: 100 o 500"')}</div>
               <div>${campo("imprenta_plan_nombre", "Plan contratado (opc.)", "", "text", 'maxlength="80" placeholder="Ej: Emprende I (100 núm.)"')}</div>
             </div>
-            ${campo("imprenta_clave", "🔑 Contraseña API / Token de Imprenta Digital (se cifra con AES-256-GCM)", "", "password", 'autocomplete="off" placeholder="Dejar en blanco si se configurará después"')}
+            <label for="imprenta_clave">🔑 Contraseña API / Token de Imprenta Digital (propia del cliente · AES-256-GCM)</label>
+            <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+              <input id="imprenta_clave" name="imprenta_clave" type="password" value="" style="flex:1;margin:0" maxlength="200" autocomplete="new-password" placeholder="Dejar en blanco si se configurará después">
+              <button type="button" class="boton chico contorno" id="alta-ver-imp-clave" style="width:auto;white-space:nowrap;margin:0" aria-label="Mostrar u ocultar clave API">👁️ Ver</button>
+            </div>
           </div>
 
           <p class="pista" style="margin-top:10px">✉️ <b>Correo de Plataforma incluido:</b> este cliente enviará facturas, recibos y cierres mensuales automáticamente con el correo central de FacturaYa Venezuela (con <i>Reply-To</i> al correo del negocio).</p>
@@ -423,17 +427,39 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       const t = $("#imprenta_proveedor_tipo")?.value || "CG_IMPRENTA";
       const amb = $("#imprenta_ambiente")?.value || "PRUEBAS";
       if (t === "THE_FACTORY_HKA") {
-        $("#imprenta_proveedor").value = "The Factory HKA Venezuela";
+        $("#imprenta_proveedor").value = "The Factory HKA Venezuela, C.A.";
         $("#imprenta_url").value = amb === "PRODUCCION" ? "https://emisionv2.thefactoryhka.com.ve/" : "https://demoemisionv2.thefactoryhka.com.ve/";
         if ($("#imprenta_serie").value.trim() === "A") $("#imprenta_serie").value = "";
       } else if (t === "CG_IMPRENTA") {
-        $("#imprenta_proveedor").value = "CG La Imprenta Digital";
+        $("#imprenta_proveedor").value = "CG La Imprenta Digital, C.A.";
         if (amb === "PRUEBAS") $("#imprenta_url").value = "https://calidad.cgimprenta.digital/";
         if (!$("#imprenta_serie").value.trim()) $("#imprenta_serie").value = "A";
       }
     };
     $("#imprenta_proveedor_tipo")?.addEventListener("change", actualizarAltaImprenta);
     $("#imprenta_ambiente")?.addEventListener("change", actualizarAltaImprenta);
+    $("#alta-ver-imp-clave")?.addEventListener("click", () => {
+      const inp = $("#imprenta_clave");
+      const btn = $("#alta-ver-imp-clave");
+      if (!inp || !btn) return;
+      const mostrar = inp.type === "password";
+      inp.type = mostrar ? "text" : "password";
+      btn.textContent = mostrar ? "🙈 Ocultar" : "👁️ Ver";
+    });
+    $("#imprenta_usuario")?.addEventListener("paste", (ev) => {
+      const txt = ev.clipboardData?.getData("text");
+      if (txt && /[\r\n\u200B-\u200D\uFEFF]/.test(txt)) {
+        ev.preventDefault();
+        $("#imprenta_usuario").value = txt.replace(/[\s\u200B-\u200D\uFEFF]+/g, "");
+      }
+    });
+    $("#imprenta_clave")?.addEventListener("paste", (ev) => {
+      const txt = ev.clipboardData?.getData("text");
+      if (txt && /[\r\n\u200B-\u200D\uFEFF]/.test(txt)) {
+        ev.preventDefault();
+        $("#imprenta_clave").value = txt.replace(/[\r\n\u200B-\u200D\uFEFF]+/g, "").trim();
+      }
+    });
     $("#alta-logo-archivo").addEventListener("change", async (ev) => {
       const file = ev.target.files?.[0];
       if (!file) return;

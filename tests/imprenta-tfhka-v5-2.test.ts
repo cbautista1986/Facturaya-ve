@@ -1031,7 +1031,7 @@ test("5. v5.3.0 puro: 5 alícuotas G/R/A/E/P, descuentos, moneda base USD, IGTF 
   assert.equal(encD.Totales.FormasPago[0].Moneda, "USD");
   assert.equal(encD.Totales.FormasPago[0].TipoCambio, "50.0000");
 
-  // 5.3 Factura moneda base USD pagada en VES sin IGTF (con TotalesOtraMoneda en VES)
+  // 5.3 Factura moneda base USD pagada en VES sin IGTF (regla oficial 01-factura-moneda-usd + [1031]: Totales en VES, TotalesOtraMoneda en USD)
   const usdEnBs = construirDocumentoElectronicoTfhka({
     documento_id: 203,
     tipo_documento: "FACTURA",
@@ -1054,12 +1054,16 @@ test("5. v5.3.0 puro: 5 alícuotas G/R/A/E/P, descuentos, moneda base USD, IGTF 
   });
   const encU = (usdEnBs.DocumentoElectronico as any).Encabezado;
   assert.equal(encU.IdentificacionDocumento.Moneda, "USD");
-  assert.equal(encU.Totales.TotalAPagar, "116.00");
+  assert.equal((usdEnBs.DocumentoElectronico as any).DetallesItems[0].PrecioItem, "100.00");
+  assert.equal(encU.Totales.TotalAPagar, "5800.00");
+  assert.equal(encU.Totales.ImpuestosSubtotal[0].BaseImponibleImp, "5000.00");
   assert.equal(encU.Totales.FormasPago[0].Forma, "02");
   assert.equal(encU.Totales.FormasPago[0].Moneda, "VES");
   assert.equal(encU.Totales.FormasPago[0].TipoCambio, "50.0000");
-  assert.equal(encU.TotalesOtraMoneda.Moneda, "VES");
-  assert.equal(encU.TotalesOtraMoneda.TotalAPagar, "5800.00");
+  assert.equal(encU.TotalesOtraMoneda.Moneda, "USD");
+  assert.equal(encU.TotalesOtraMoneda.TipoCambio, "50.0000");
+  assert.equal(encU.TotalesOtraMoneda.ImpuestosSubtotal[0].BaseImponibleImp, "100.00");
+  assert.equal(encU.TotalesOtraMoneda.TotalAPagar, "116.00");
 
   // 5.4 Retención IVA 75% (05), Retención ISLR (06) y Guía de Despacho (04)
   const retIva = construirComprobanteRetencionIvaTfhka({
@@ -1080,6 +1084,9 @@ test("5. v5.3.0 puro: 5 alícuotas G/R/A/E/P, descuentos, moneda base USD, IGTF 
     monto_retenido_bs: 60000,
   });
   assert.equal((retIva.DocumentoElectronico as any).Encabezado.IdentificacionDocumento.TipoDocumento, "05");
+  assert.equal((retIva.DocumentoElectronico as any).Encabezado.IdentificacionDocumento.NumeroDocumento, "20261100000001");
+  assert.equal((retIva.DocumentoElectronico as any).Encabezado.TotalesRetencion.NumeroCompRetencion, "20261100000001");
+  assert.equal((retIva.DocumentoElectronico as any).Encabezado.TotalesRetencion.TotalISRL, undefined);
   assert.equal((retIva.DocumentoElectronico as any).DetallesRetencion[0].Porcentaje, "0.16");
   assert.equal((retIva.DocumentoElectronico as any).DetallesRetencion[0].PorcentajeRetencion, "0.75");
   assert.equal((retIva.DocumentoElectronico as any).DetallesRetencion[0].Percibido, "200.00");
@@ -1099,25 +1106,36 @@ test("5. v5.3.0 puro: 5 alícuotas G/R/A/E/P, descuentos, moneda base USD, IGTF 
     monto_retenido_bs: 10000,
   });
   assert.equal((retIslr.DocumentoElectronico as any).Encabezado.IdentificacionDocumento.TipoDocumento, "06");
+  assert.equal((retIslr.DocumentoElectronico as any).Encabezado.IdentificacionDocumento.NumeroDocumento, "20261100000002");
   assert.equal((retIslr.DocumentoElectronico as any).Encabezado.TotalesRetencion.TotalISRL, "100.00");
   assert.equal((retIslr.DocumentoElectronico as any).Encabezado.TotalesRetencion.TipoComprobante, "1");
+  assert.equal((retIslr.DocumentoElectronico as any).Encabezado.TotalesRetencion.TotalRetenido, undefined);
+  assert.equal((retIslr.DocumentoElectronico as any).Encabezado.TotalesRetencion.TotalIVA, undefined);
+  assert.equal((retIslr.DocumentoElectronico as any).DetallesRetencion[0].MontoExento, undefined);
+  assert.equal((retIslr.DocumentoElectronico as any).DetallesRetencion[0].Porcentaje, undefined);
 
   const guia = construirGuiaDespachoTfhka({
     numero: 203,
     fecha_emision: "2026-11-26",
     cliente_rif: "J-30111222-3",
     cliente_nombre: "DESTINATARIO C.A.",
-    motivo_traslado: "Traslado mercancía",
+    motivo_traslado: "Venta",
     origen_producto: "Caracas",
     destino_producto: "Valencia",
     conductor_nombre: "Pedro Chofer",
     conductor_rif: "V-15000000",
     vehiculo_placa: "AA123BB",
+    transportista: "Transporte Demo, C.A.",
+    transportista_rif: "J-301112223",
     renglones: [{ descripcion: "Servidores", cantidad_milli: 2000 }],
   });
   assert.equal((guia.DocumentoElectronico as any).Encabezado.IdentificacionDocumento.TipoDocumento, "04");
-  assert.equal((guia.DocumentoElectronico as any).GuiaDespacho.esGuiaDespacho, "1");
-  assert.equal((guia.DocumentoElectronico as any).GuiaDespacho.numeroPlaca, "AA123BB");
+  assert.equal((guia.DocumentoElectronico as any).Encabezado.Totales.NroItems, "1");
+  assert.equal((guia.DocumentoElectronico as any).GuiaDespacho.EsGuiaDespacho, "1");
+  assert.equal((guia.DocumentoElectronico as any).GuiaDespacho.Vehiculo.NumeroPlaca, "AA123BB");
+  assert.equal((guia.DocumentoElectronico as any).GuiaDespacho.Conductor.NombreCompleto, "Pedro Chofer");
+  assert.equal((guia.DocumentoElectronico as any).GuiaDespacho.Transportista.RazonSocial, "Transporte Demo, C.A.");
+  assert.equal((guia.DocumentoElectronico as any).GuiaDespacho.Transportista.NumeroIdentificacion, "J-301112223");
 });
 
 // =========================================================================
@@ -1215,13 +1233,59 @@ test("6. v5.3.0 E2E TFHKA: /api/ auto-prefix, ConsultaNumeraciones, DescargaArch
       });
     }
     if (url === `${HOST_TFHKA_DEMO}api/Emision`) {
-      const idDoc = body?.DocumentoElectronico?.Encabezado?.IdentificacionDocumento;
+      const docE = body?.DocumentoElectronico;
+      const enc = docE?.Encabezado;
+      const idDoc = enc?.IdentificacionDocumento;
       const tipo = String(idDoc?.TipoDocumento ?? "");
       const num = String(idDoc?.NumeroDocumento ?? "");
-      const comp = body?.DocumentoElectronico?.Encabezado?.Comprador;
-      const suj = body?.DocumentoElectronico?.Encabezado?.SujetoRetenido;
+      const comp = enc?.Comprador;
+      const suj = enc?.SujetoRetenido;
       if (!num || (!comp?.NumeroIdentificacion && !suj?.NumeroIdentificacion)) {
         return new Response(JSON.stringify({ codigo: "400", mensaje: "Faltan campos obligatorios (NumeroDocumento / Receptor)" }), { status: 400 });
+      }
+      // Validaciones estrictas del motor real TFHKA v2 (evita regresión de las 7 fallas de certificación)
+      if ((tipo === "01" || tipo === "02" || tipo === "03") && enc?.Totales && enc?.TotalesOtraMoneda) {
+        const tc = Number(enc.TotalesOtraMoneda.TipoCambio || 0);
+        if (tc > 0 && Array.isArray(enc.Totales.ImpuestosSubtotal) && Array.isArray(enc.TotalesOtraMoneda.ImpuestosSubtotal)) {
+          for (let i = 0; i < enc.Totales.ImpuestosSubtotal.length; i++) {
+            const bVes = Number(enc.Totales.ImpuestosSubtotal[i]?.BaseImponibleImp ?? 0);
+            const bUsd = Number(enc.TotalesOtraMoneda.ImpuestosSubtotal[i]?.BaseImponibleImp ?? 0);
+            if (Math.abs(bVes / tc - bUsd) > 0.02) {
+              return new Response(JSON.stringify({ codigo: "400", mensaje: `[1031] BaseImponibleImp otra moneda (${bUsd}) != ${bVes}/${tc}` }), { status: 400 });
+            }
+          }
+        }
+        if (Array.isArray(docE?.DetallesItems)) {
+          for (const it of docE.DetallesItems) {
+            const esperado = Number(it.Cantidad) * Number(it.PrecioUnitario) - Number(it.DescuentoMonto || 0);
+            if (Math.abs(Number(it.PrecioItem) - esperado) > 0.02) {
+              return new Response(JSON.stringify({ codigo: "400", mensaje: `[1044] PrecioItem ${it.PrecioItem} != ${esperado}` }), { status: 400 });
+            }
+          }
+        }
+        const totDesc = Number(enc.Totales.TotalDescuento || 0);
+        if (totDesc > 0 && enc.Totales.SubtotalAntesDescuento) {
+          const esperadoSub = Number(enc.Totales.SubtotalAntesDescuento) - totDesc;
+          if (Math.abs(Number(enc.Totales.Subtotal) - esperadoSub) > 0.02) {
+            return new Response(JSON.stringify({ codigo: "400", mensaje: `[1006] Subtotal ${enc.Totales.Subtotal} != ${esperadoSub}` }), { status: 400 });
+          }
+        }
+      }
+      if (tipo === "05" || tipo === "06") {
+        if (!/^(20\d{2})(0[1-9]|1[0-2])\d{8}$/.test(num)) {
+          return new Response(JSON.stringify({ codigo: "400", mensaje: `Comprobante ${num} debe ser AAAAMM + 8 dígitos` }), { status: 400 });
+        }
+        if (tipo === "06") {
+          if (enc?.TotalesRetencion?.TotalRetenido !== undefined || enc?.TotalesRetencion?.TotalIVA !== undefined || docE?.DetallesRetencion?.[0]?.MontoExento !== undefined) {
+            return new Response(JSON.stringify({ codigo: "400", mensaje: "[0128] Campos exclusivos de retención IVA en ISLR" }), { status: 400 });
+          }
+        }
+      }
+      if (tipo === "04") {
+        const g = docE?.GuiaDespacho;
+        if (!g || typeof g.Transportista !== "object" || !g.Transportista?.RazonSocial || typeof g.Conductor !== "object" || typeof g.Vehiculo !== "object" || !enc?.Totales) {
+          return new Response(JSON.stringify({ codigo: "400", mensaje: "GuiaDespacho.Transportista/Conductor/Vehiculo debe ser objeto estructurado con Encabezado.Totales" }), { status: 400 });
+        }
       }
       const key = `${tipo}:${num}`;
       if (emitidosMock.has(key)) {

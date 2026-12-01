@@ -392,6 +392,79 @@ export function construirDocumentoElectronicoTfhka(
   const totalUsd = Math.max(0, Math.round(Number(payload.total_usd) || 0));
   const totalConIvaUsd = subtotalUsd + ivaUsd;
 
+  // Regla oficial TFHKA [1006]/[1044] (ejemplo 01-factura-descuentos-recargos-oti):
+  // Cuando hay descuento global y los renglones vienen con su precio bruto (sin rebaja de ítem),
+  // prorratear el descuento global en centavos enteros sobre las bases de ImpuestosSubtotal y Totales.
+  if (descGlobalBs > 0 && impFuente.length > 0 && !(Array.isArray(payload.impuestos) && payload.impuestos.length > 0)) {
+    const sumaBrutaBs = impFuente.reduce((acc, g) => acc + g.base_bs, 0);
+    if (sumaBrutaBs > subtotalBs && sumaBrutaBs - subtotalBs === descGlobalBs) {
+      let restanteDescBs = descGlobalBs;
+      let idxMaxBs = 0;
+      for (let i = 0; i < impFuente.length; i++) {
+        if (impFuente[i].base_bs > impFuente[idxMaxBs].base_bs) idxMaxBs = i;
+      }
+      for (let i = 0; i < impFuente.length; i++) {
+        const g = impFuente[i];
+        const cuota =
+          i === idxMaxBs
+            ? 0
+            : Math.min(g.base_bs, Math.floor((g.base_bs * descGlobalBs + Math.floor(sumaBrutaBs / 2)) / sumaBrutaBs));
+        if (i !== idxMaxBs) {
+          g.base_bs -= cuota;
+          restanteDescBs -= cuota;
+        }
+      }
+      impFuente[idxMaxBs].base_bs = Math.max(0, impFuente[idxMaxBs].base_bs - restanteDescBs);
+
+      const sumaBrutaUsd = impFuente.reduce((acc, g) => acc + g.base_usd, 0);
+      if (descGlobalUsd > 0 && sumaBrutaUsd > subtotalUsd && sumaBrutaUsd - subtotalUsd === descGlobalUsd) {
+        let restanteDescUsd = descGlobalUsd;
+        let idxMaxUsd = 0;
+        for (let i = 0; i < impFuente.length; i++) {
+          if (impFuente[i].base_usd > impFuente[idxMaxUsd].base_usd) idxMaxUsd = i;
+        }
+        for (let i = 0; i < impFuente.length; i++) {
+          const g = impFuente[i];
+          const cuota =
+            i === idxMaxUsd
+              ? 0
+              : Math.min(g.base_usd, Math.floor((g.base_usd * descGlobalUsd + Math.floor(sumaBrutaUsd / 2)) / sumaBrutaUsd));
+          if (i !== idxMaxUsd) {
+            g.base_usd -= cuota;
+            restanteDescUsd -= cuota;
+          }
+        }
+        impFuente[idxMaxUsd].base_usd = Math.max(0, impFuente[idxMaxUsd].base_usd - restanteDescUsd);
+      }
+
+      gravadoBs = 0;
+      exentoBs = 0;
+      percibidoBs = 0;
+      gravadoUsd = 0;
+      exentoUsd = 0;
+      percibidoUsd = 0;
+      for (const g of impFuente) {
+        g.iva_bs = g.alicuota_cent > 0 ? Math.floor((g.base_bs * g.alicuota_cent + 5000) / 10000) : 0;
+        g.iva_usd = g.alicuota_cent > 0 ? Math.floor((g.base_usd * g.alicuota_cent + 5000) / 10000) : 0;
+        if (g.codigo === "P") {
+          percibidoBs += g.base_bs;
+          percibidoUsd += g.base_usd;
+        } else if (g.alicuota_cent > 0) {
+          gravadoBs += g.base_bs;
+          gravadoUsd += g.base_usd;
+        } else {
+          exentoBs += g.base_bs;
+          exentoUsd += g.base_usd;
+        }
+      }
+      const gravadosPost = impFuente.filter((g) => g.alicuota_cent > 0);
+      if (gravadosPost.length === 1) {
+        gravadosPost[0].iva_bs = ivaBs;
+        gravadosPost[0].iva_usd = ivaUsd;
+      }
+    }
+  }
+
   const impuestosSubtotalBs: Record<string, string>[] = impFuente.map((x) => ({
     CodigoTotalImp: x.codigo,
     AlicuotaImp: tasaAlicuotaStr(x.alicuota_cent),
@@ -532,91 +605,52 @@ export function construirDocumentoElectronicoTfhka(
   const listaDescBs = descGlobalBs > 0 ? [{ DescDescuento: descGlobalTxt, MontoDescuento: formatearCentavosCg(descGlobalBs) }] : null;
   const listaDescUsd = descGlobalUsd > 0 ? [{ DescDescuento: descGlobalTxt, MontoDescuento: formatearCentavosCg(descGlobalUsd) }] : null;
 
-  const totalesPrincipal = esBaseUsd
-    ? {
-        NroItems: String(detallesItems.length),
-        MontoGravadoTotal: formatearCentavosCg(gravadoUsd),
-        MontoExentoTotal: formatearCentavosCg(exentoUsd),
-        MontoPercibidoTotal: formatearCentavosCg(percibidoUsd),
-        SubtotalAntesDescuento: formatearCentavosCg(subtotalUsd + descGlobalUsd),
-        TotalDescuento: formatearCentavosCg(descGlobalUsd),
-        TotalRecargos: "0.00",
-        Subtotal: formatearCentavosCg(subtotalUsd),
-        TotalIVA: formatearCentavosCg(ivaUsd),
-        MontoTotalConIVA: formatearCentavosCg(totalConIvaUsd),
-        TotalAPagar: formatearCentavosCg(totalUsd),
-        MontoEnLetras: montoEnLetrasEntero(totalUsd, "USD"),
-        ListaRecargo: null,
-        ListaDescBonificacion: listaDescUsd,
-        ImpuestosSubtotal: impuestosSubtotalUsd,
-        OtrosImpuestosSubtotal: null,
-        FormasPago: formasPago,
-        TotalIGTF: formatearCentavosCg(igtfUsd),
-        TotalIGTF_VES: formatearCentavosCg(igtfBs),
-      }
-    : {
-        NroItems: String(detallesItems.length),
-        MontoGravadoTotal: formatearCentavosCg(gravadoBs),
-        MontoExentoTotal: formatearCentavosCg(exentoBs),
-        MontoPercibidoTotal: formatearCentavosCg(percibidoBs),
-        SubtotalAntesDescuento: formatearCentavosCg(subtotalBs + descGlobalBs),
-        TotalDescuento: formatearCentavosCg(descGlobalBs),
-        TotalRecargos: "0.00",
-        Subtotal: formatearCentavosCg(subtotalBs),
-        TotalIVA: formatearCentavosCg(ivaBs),
-        MontoTotalConIVA: formatearCentavosCg(totalConIvaBs),
-        TotalAPagar: formatearCentavosCg(totalBs),
-        MontoEnLetras: montoEnLetrasEntero(totalBs, "VES"),
-        ListaRecargo: null,
-        ListaDescBonificacion: listaDescBs,
-        ImpuestosSubtotal: impuestosSubtotalBs,
-        OtrosImpuestosSubtotal: null,
-        FormasPago: formasPago,
-        TotalIGTF: formatearCentavosCg(igtfBs),
-        TotalIGTF_VES: formatearCentavosCg(igtfBs),
-      };
+  // Regla oficial TFHKA Emisión v2 (ejemplo 01-factura-moneda-usd + validación [1031]):
+  // Incluso cuando IdentificacionDocumento.Moneda === "USD", `Totales` va siempre en VES (moneda de curso legal)
+  // y `TotalesOtraMoneda` va siempre en USD con `TipoCambio` = tasa BCV (de modo que TotalesOtraMoneda = Totales / TipoCambio).
+  const totalesPrincipal = {
+    NroItems: String(detallesItems.length),
+    MontoGravadoTotal: formatearCentavosCg(gravadoBs),
+    MontoExentoTotal: formatearCentavosCg(exentoBs),
+    MontoPercibidoTotal: formatearCentavosCg(percibidoBs),
+    SubtotalAntesDescuento: formatearCentavosCg(subtotalBs + descGlobalBs),
+    TotalDescuento: formatearCentavosCg(descGlobalBs),
+    TotalRecargos: "0.00",
+    Subtotal: formatearCentavosCg(subtotalBs),
+    TotalIVA: formatearCentavosCg(ivaBs),
+    MontoTotalConIVA: formatearCentavosCg(totalConIvaBs),
+    TotalAPagar: formatearCentavosCg(totalBs),
+    MontoEnLetras: montoEnLetrasEntero(totalBs, "VES"),
+    ListaRecargo: null,
+    ListaDescBonificacion: listaDescBs,
+    ImpuestosSubtotal: impuestosSubtotalBs,
+    OtrosImpuestosSubtotal: null,
+    FormasPago: formasPago,
+    TotalIGTF: formatearCentavosCg(esBaseUsd && igtfUsd > 0 ? igtfUsd : igtfBs),
+    TotalIGTF_VES: formatearCentavosCg(igtfBs),
+  };
 
   const totalesOtraMoneda =
     tasaSegura > 0
-      ? esBaseUsd
-        ? {
-            Moneda: "VES",
-            TipoCambio: tasaStr,
-            MontoGravadoTotal: formatearCentavosCg(gravadoBs),
-            MontoExentoTotal: formatearCentavosCg(exentoBs),
-            MontoPercibidoTotal: formatearCentavosCg(percibidoBs),
-            Subtotal: formatearCentavosCg(subtotalBs),
-            TotalAPagar: formatearCentavosCg(totalBs),
-            TotalIVA: formatearCentavosCg(ivaBs),
-            MontoTotalConIVA: formatearCentavosCg(totalConIvaBs),
-            MontoEnLetras: montoEnLetrasEntero(totalBs, "VES"),
-            SubtotalAntesDescuento: formatearCentavosCg(subtotalBs + descGlobalBs),
-            TotalDescuento: formatearCentavosCg(descGlobalBs),
-            TotalRecargos: "0.00",
-            ListaRecargo: null,
-            ListaDescBonificacion: listaDescBs,
-            ImpuestosSubtotal: impuestosSubtotalBs,
-            OtrosImpuestosSubtotal: null,
-          }
-        : {
-            Moneda: "USD",
-            TipoCambio: tasaStr,
-            MontoGravadoTotal: formatearCentavosCg(gravadoUsd),
-            MontoExentoTotal: formatearCentavosCg(exentoUsd),
-            MontoPercibidoTotal: formatearCentavosCg(percibidoUsd),
-            Subtotal: formatearCentavosCg(subtotalUsd),
-            TotalAPagar: formatearCentavosCg(totalUsd),
-            TotalIVA: formatearCentavosCg(ivaUsd),
-            MontoTotalConIVA: formatearCentavosCg(totalConIvaUsd),
-            MontoEnLetras: montoEnLetrasEntero(totalUsd, "USD"),
-            SubtotalAntesDescuento: formatearCentavosCg(subtotalUsd + descGlobalUsd),
-            TotalDescuento: formatearCentavosCg(descGlobalUsd),
-            TotalRecargos: "0.00",
-            ListaRecargo: null,
-            ListaDescBonificacion: listaDescUsd,
-            ImpuestosSubtotal: impuestosSubtotalUsd,
-            OtrosImpuestosSubtotal: null,
-          }
+      ? {
+          Moneda: "USD",
+          TipoCambio: tasaStr,
+          MontoGravadoTotal: formatearCentavosCg(gravadoUsd),
+          MontoExentoTotal: formatearCentavosCg(exentoUsd),
+          MontoPercibidoTotal: formatearCentavosCg(percibidoUsd),
+          Subtotal: formatearCentavosCg(subtotalUsd),
+          TotalAPagar: formatearCentavosCg(totalUsd),
+          TotalIVA: formatearCentavosCg(ivaUsd),
+          MontoTotalConIVA: formatearCentavosCg(totalConIvaUsd),
+          MontoEnLetras: montoEnLetrasEntero(totalUsd, "USD"),
+          SubtotalAntesDescuento: formatearCentavosCg(subtotalUsd + descGlobalUsd),
+          TotalDescuento: formatearCentavosCg(descGlobalUsd),
+          TotalRecargos: "0.00",
+          ListaRecargo: null,
+          ListaDescBonificacion: listaDescUsd,
+          ImpuestosSubtotal: impuestosSubtotalUsd,
+          OtrosImpuestosSubtotal: null,
+        }
       : null;
 
   return {
@@ -689,6 +723,23 @@ function fraccionDecimalDesdeCent(cent: number): string {
   return `${ent}.${dec}`;
 }
 
+export function normalizarNumeroComprobanteRetencionTfhka(
+  comprobanteRaw: string | undefined,
+  fechaIso: string,
+  numeroFallback: number | string
+): string {
+  // SENIAT / TFHKA (Tipo 05 y 06): AAAAMM + consecutivo de 8 dígitos (14 dígitos totales, consecutivo > 0)
+  const soloDig = String(comprobanteRaw ?? "").replace(/\D/g, "");
+  const mComp = /^((?:19|20)\d{2})(0[1-9]|1[0-2])(\d{1,8})$/.exec(soloDig);
+  if (mComp && Number(mComp[3]) > 0) {
+    return `${mComp[1]}${mComp[2]}${mComp[3].padStart(8, "0")}`;
+  }
+  const fechaFmt = formatearFechaTfhka(fechaIso); // DD/MM/YYYY
+  const [, mm = "01", yyyy = "2026"] = fechaFmt.split("/");
+  const seq = Math.max(1, Math.trunc(Number(String(numeroFallback ?? "").replace(/\D/g, "")) || 1));
+  return `${yyyy}${mm}${String(seq).padStart(8, "0").slice(-8)}`;
+}
+
 export function construirComprobanteRetencionIvaTfhka(
   input: PayloadRetencionIvaTfhka,
   opts?: { serie?: string; sucursal?: string; fechaRef?: Date }
@@ -699,13 +750,14 @@ export function construirComprobanteRetencionIvaTfhka(
   const horaEmision = horaCaracas12h(opts?.fechaRef);
   const sujetoId = dividirRifTfhka(input.sujeto_rif);
   const percibidoBs = Math.max(0, Math.round(input.monto_iva_bs) - Math.round(input.monto_retenido_bs));
+  const numComp = normalizarNumeroComprobanteRetencionTfhka(input.numero_comprobante, input.fecha_emision, input.numero);
 
   return {
     DocumentoElectronico: {
       Encabezado: {
         IdentificacionDocumento: {
           TipoDocumento: "05",
-          NumeroDocumento: numeroDocumentoTfhka(input.numero),
+          NumeroDocumento: numComp,
           TipoProveedor: null,
           TipoTransaccion: "01",
           FechaEmision: fechaEmision,
@@ -730,12 +782,10 @@ export function construirComprobanteRetencionIvaTfhka(
         },
         TotalesRetencion: {
           TotalBaseImponible: formatearCentavosCg(input.base_imponible_bs),
-          NumeroCompRetencion: limpiarTextoTfhka(input.numero_comprobante, 20, "20261100000001"),
+          NumeroCompRetencion: numComp,
           FechaEmisionCR: fechaEmision,
           TotalIVA: formatearCentavosCg(input.monto_iva_bs),
           TotalRetenido: formatearCentavosCg(input.monto_retenido_bs),
-          TotalISRL: null,
-          TipoComprobante: null,
         },
       },
       DetallesRetencion: [
@@ -796,14 +846,16 @@ export function construirComprobanteRetencionIslrTfhka(
   const horaEmision = horaCaracas12h(opts?.fechaRef);
   const sujetoId = dividirRifTfhka(input.sujeto_rif);
   const sustraendoBs = Math.max(0, Math.round(Number(input.sustraendo_bs ?? 0) || 0));
-  const percibidoBs = Math.max(0, Math.round(input.base_imponible_bs) - Math.round(input.monto_retenido_bs));
+  const numComp = normalizarNumeroComprobanteRetencionTfhka(input.numero_comprobante, input.fecha_emision, input.numero);
 
+  // Regla oficial TFHKA Tipo 06 (06-retencion-islr · código 0128):
+  // NO enviar TotalIVA, TotalRetenido, MontoExento ni Porcentaje (exclusivos de Retención IVA 05).
   return {
     DocumentoElectronico: {
       Encabezado: {
         IdentificacionDocumento: {
           TipoDocumento: "06",
-          NumeroDocumento: numeroDocumentoTfhka(input.numero),
+          NumeroDocumento: numComp,
           TipoProveedor: null,
           TipoTransaccion: "01",
           FechaEmision: fechaEmision,
@@ -828,11 +880,9 @@ export function construirComprobanteRetencionIslrTfhka(
         },
         TotalesRetencion: {
           TotalBaseImponible: formatearCentavosCg(input.base_imponible_bs),
-          NumeroCompRetencion: limpiarTextoTfhka(input.numero_comprobante, 20, "20261100000002"),
+          NumeroCompRetencion: numComp,
           FechaEmisionCR: fechaEmision,
-          TotalIVA: null,
           TotalISRL: formatearCentavosCg(input.monto_retenido_bs),
-          TotalRetenido: formatearCentavosCg(input.monto_retenido_bs),
           TipoComprobante: "1",
         },
       },
@@ -844,15 +894,11 @@ export function construirComprobanteRetencionIslrTfhka(
           SerieDocumento: limpiarTextoTfhka(input.factura_serie, 10, serieLimpia),
           NumeroDocumento: numeroDocumentoTfhka(input.factura_numero),
           NumeroControl: limpiarTextoTfhka(input.factura_control, 30, "00-00000001"),
-          TipoTransaccion: "01",
           MontoTotal: formatearCentavosCg(input.monto_total_bs),
-          MontoExento: "0.00",
           BaseImponible: formatearCentavosCg(input.base_imponible_bs),
-          Porcentaje: fraccionDecimalDesdeCent(input.porcentaje_retencion_cent),
           PorcentajeRetencion: fraccionDecimalDesdeCent(input.porcentaje_retencion_cent),
           Sustraendo: formatearCentavosCg(sustraendoBs),
           Retenido: formatearCentavosCg(input.monto_retenido_bs),
-          Percibido: formatearCentavosCg(percibidoBs),
           CodigoConcepto: limpiarTextoTfhka(input.codigo_concepto, 10, "053"),
           Moneda: "VES",
         },
@@ -873,13 +919,19 @@ export type PayloadGuiaDespachoTfhka = {
   cliente_telefono?: string;
   cliente_email?: string;
   motivo_traslado: string;
+  tipo_producto?: string;
   origen_producto: string;
   destino_producto: string;
   conductor_nombre: string;
   conductor_rif: string;
+  conductor_licencia?: string;
+  conductor_contacto?: string;
   vehiculo_tipo?: string;
+  vehiculo_numero?: string;
   vehiculo_placa: string;
   transportista?: string;
+  transportista_rif?: string;
+  transportista_domicilio?: string;
   peso_total?: string;
   renglones: { descripcion: string; cantidad_milli: number; codigo?: string }[];
 };
@@ -918,6 +970,8 @@ export function construirGuiaDespachoTfhka(
     InfoAdicionalItem: [],
   }));
 
+  // Esquema oficial TFHKA 04-nota-entrega-guia-despacho:
+  // Incluye Encabezado.Totales y objetos estructurados Conductor, Vehiculo y Transportista.
   return {
     DocumentoElectronico: {
       Encabezado: {
@@ -946,21 +1000,51 @@ export function construirGuiaDespachoTfhka(
           Telefono: [normalizarTelefonoCg(input.cliente_telefono)],
           Correo: [normalizarCorreoCg(input.cliente_email)],
         },
+        Totales: {
+          NroItems: String(detallesItems.length),
+          MontoGravadoTotal: "0.00",
+          MontoExentoTotal: "0.00",
+          Subtotal: "0.00",
+          TotalIVA: "0.00",
+          MontoTotalConIVA: "0.00",
+          TotalAPagar: "0.00",
+          MontoEnLetras: montoEnLetrasEntero(0, "VES"),
+          ImpuestosSubtotal: [
+            {
+              CodigoTotalImp: "E",
+              AlicuotaImp: "0.00",
+              BaseImponibleImp: "0.00",
+              ValorTotalImp: "0.00",
+            },
+          ],
+        },
       },
       DetallesItems: detallesItems,
       GuiaDespacho: {
-        esGuiaDespacho: "1",
-        motivoTraslado: limpiarTextoTfhka(input.motivo_traslado, 120, "Traslado de mercancía"),
-        descripcionServicio: limpiarTextoTfhka(input.motivo_traslado, 120, "Traslado de mercancía"),
-        origenProducto: limpiarTextoTfhka(input.origen_producto, 150, "Depósito Principal"),
-        destinoProducto: limpiarTextoTfhka(input.destino_producto, 150, "Dirección del Cliente"),
-        nombreCompleto: limpiarTextoTfhka(input.conductor_nombre, 80, "Conductor"),
-        tipoIdentificacion: conductorId.tipo,
-        numeroIdentificacion: conductorId.numero,
-        tipoVehiculo: limpiarTextoTfhka(input.vehiculo_tipo, 40, "Camioneta"),
-        numeroPlaca: limpiarTextoTfhka(input.vehiculo_placa, 16, "AA000AA"),
-        transportista: limpiarTextoTfhka(input.transportista, 80, "Transporte Propio"),
-        pesoTotal: limpiarTextoTfhka(input.peso_total, 20, "10.00"),
+        EsGuiaDespacho: "1",
+        MotivoTraslado: limpiarTextoTfhka(input.motivo_traslado, 55, "Traslado de mercancía"),
+        DescripcionServicio: limpiarTextoTfhka(input.motivo_traslado, 255, "Traslado de mercancía"),
+        TipoProducto: limpiarTextoTfhka(input.tipo_producto, 55, "Mercancía general"),
+        OrigenProducto: limpiarTextoTfhka(input.origen_producto, 255, "Depósito Principal"),
+        PesoOVolumenTotal: limpiarTextoTfhka(input.peso_total, 55, "10.00 kg"),
+        DestinoProducto: limpiarTextoTfhka(input.destino_producto, 255, "Dirección del Cliente"),
+        Conductor: {
+          NombreCompleto: limpiarTextoTfhka(input.conductor_nombre, 100, "Conductor"),
+          TipoIdentificacion: conductorId.tipo,
+          NumeroIdentificacion: conductorId.numero,
+          TipoLicencia: limpiarTextoTfhka(input.conductor_licencia, 55, "Quinta"),
+          InfoContacto: limpiarTextoTfhka(input.conductor_contacto, 255, normalizarTelefonoCg(input.cliente_telefono)),
+        },
+        Vehiculo: {
+          TipoVehiculo: limpiarTextoTfhka(input.vehiculo_tipo, 255, "Camioneta"),
+          NumeroTransporte: limpiarTextoTfhka(input.vehiculo_numero, 55, "T-01"),
+          NumeroPlaca: limpiarTextoTfhka(input.vehiculo_placa, 12, "AA000AA"),
+        },
+        Transportista: {
+          RazonSocial: limpiarTextoTfhka(input.transportista, 255, "Transporte Propio, C.A."),
+          NumeroIdentificacion: limpiarTextoTfhka(input.transportista_rif, 45, `${conductorId.tipo}-${conductorId.numero}`),
+          DomicilioFiscal: limpiarTextoTfhka(input.transportista_domicilio, 255, input.origen_producto || "Venezuela"),
+        },
       },
       InfoAdicional: [],
     },

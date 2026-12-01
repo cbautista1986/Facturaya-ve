@@ -203,10 +203,10 @@ export async function enlazarMedio(alCambiar) {
       <hr><h3>🌐 Configuración API y Plan · Imprenta Digital Autorizada</h3>
       <p class="suave"><b>Conectores oficiales:</b> <b>CG La Imprenta Digital (SNAT/INTI/012)</b> y <b>The Factory HKA Venezuela (Emisión v2)</b>, además de proveedores compatibles. La contraseña y el token JWT se guardan cifrados con AES-256-GCM. En modalidad Imprenta Digital los números de control se obtienen exclusivamente desde la API (sin edición manual, conforme a SNAT/2024/000102).</p>
       <form id="imp-form">
-        <label for="imp_proveedor_tipo">Conector / Imprenta Digital</label>
+        <label for="imp_proveedor_tipo">Empresa de Imprenta Digital</label>
         <select id="imp_proveedor_tipo" name="imp_proveedor_tipo">
-          <option value="CG_IMPRENTA" ${esCg ? "selected" : ""}>🏛️ CG La Imprenta Digital (Oficial · SNAT/INTI/012)</option>
-          <option value="THE_FACTORY_HKA" ${esTfhka ? "selected" : ""}>🏭 The Factory HKA Venezuela (Oficial · Emisión v2)</option>
+          <option value="CG_IMPRENTA" ${esCg ? "selected" : ""}>🏛️ CG La Imprenta Digital, C.A.</option>
+          <option value="THE_FACTORY_HKA" ${esTfhka ? "selected" : ""}>🏭 The Factory HKA Venezuela, C.A.</option>
           <option value="GENERICO" ${!esOficial ? "selected" : ""}>🌐 Otro proveedor autorizado (API genérica)</option>
         </select>
         <label for="imp_ambiente">Ambiente</label>
@@ -214,24 +214,14 @@ export async function enlazarMedio(alCambiar) {
           <option value="PRUEBAS" ${imprenta.ambiente === "PRUEBAS" ? "selected" : ""}>🧪 Calidad / Pruebas (Sandbox / Demo)</option>
           <option value="PRODUCCION" ${imprenta.ambiente === "PRODUCCION" ? "selected" : ""}>🟢 Producción (Fiscal en vivo)</option>
         </select>
-        ${campo("imp_proveedor", "Nombre del proveedor", imprenta.proveedor || (esCg ? "CG La Imprenta Digital" : esTfhka ? "The Factory HKA Venezuela" : ""), "text", 'required maxlength="60" autocomplete="off" placeholder="Ej: The Factory HKA Venezuela o CG La Imprenta Digital"')}
-        ${campo("imp_url", "URL base única de la API (https://…)", imprenta.url || (esCg && imprenta.ambiente !== "PRODUCCION" ? HOST_CG_CALIDAD : esTfhka ? (imprenta.ambiente === "PRODUCCION" ? HOST_TFHKA_PROD : HOST_TFHKA_DEMO) : ""), "url", 'required maxlength="200" autocomplete="off" placeholder="https://demoemisionv2.thefactoryhka.com.ve/ o https://calidad.cgimprenta.digital/"')}
-        <small class="pista" id="imp-url-guia" style="display:block;margin:-4px 0 8px">${esTfhka
-          ? "Solo pegas UNA URL base: Demo <code>https://demoemisionv2.thefactoryhka.com.ve/</code> · Producción <code>https://emisionv2.thefactoryhka.com.ve/</code>. FacturaYa agrega automáticamente <code>/api/Autenticacion</code>, <code>/api/Emision</code>, <code>/api/EstadoDocumento</code>, <code>/api/Anular</code>, <code>/api/ConsultaNumeraciones</code> y <code>/api/DescargaArchivo</code>."
-          : esCg
-            ? "Solo pegas UNA URL base (Calidad: <code>https://calidad.cgimprenta.digital/</code> o tu URL de Producción entregada por CG). FacturaYa conecta todos los endpoints automáticamente."
-            : "Pega la URL base HTTPS entregada por tu Imprenta Digital Autorizada."}</small>
+        ${campo("imp_proveedor", "Nombre del proveedor", imprenta.proveedor || (esCg ? "CG La Imprenta Digital, C.A." : esTfhka ? "The Factory HKA Venezuela, C.A." : ""), "text", 'required maxlength="60" autocomplete="off" placeholder="Ej: The Factory HKA Venezuela, C.A."')}
+        ${campo("imp_url", "URL base única de la API (https://…)", imprenta.url || (esCg && imprenta.ambiente !== "PRODUCCION" ? HOST_CG_CALIDAD : esTfhka ? (imprenta.ambiente === "PRODUCCION" ? HOST_TFHKA_PROD : HOST_TFHKA_DEMO) : ""), "url", 'required maxlength="200" autocomplete="off" placeholder="https://demoemisionv2.thefactoryhka.com.ve/"')}
         <small class="error" id="imp-url-aviso" hidden style="display:block;margin:-4px 0 8px"></small>
-        <label for="imp_usuario" id="lbl-imp-usuario">${esTfhka ? "Usuario API The Factory HKA (SERVICIOS WEB / API)" : esCg ? "Correo / Usuario API CG" : "Usuario o RIF"}</label>
+        <label for="imp_usuario" id="lbl-imp-usuario">${esTfhka ? "Usuario API (The Factory HKA)" : esCg ? "Correo / Usuario API (CG)" : "Usuario o RIF"}</label>
         <input id="imp_usuario" name="imp_usuario" type="text" value="${esc(imprenta.usuario || "")}" ${esOficial ? "required " : ""}maxlength="100" autocomplete="off" placeholder="${esTfhka ? "Ej: usuario_tfhka" : "usuario@empresa.com"}">
-        <small class="pista" id="imp-usuario-guia" style="display:block;margin:-4px 0 8px">${esTfhka
-          ? "Usa el usuario y la clave de la columna derecha <b>SERVICIOS WEB (API)</b> de tu correo de HKA (termina en <code>_tfhka</code>), <b>NO</b> el correo del Portal Web."
-          : esCg
-            ? "Usa el correo/usuario y la contraseña API entregados por CG La Imprenta Digital."
-            : "Usuario o identificador API entregado por tu proveedor."}</small>
-        <label for="imp_clave" id="lbl-imp-clave">${imprenta.clave_configurada ? `Contraseña API / Token (••••${esc(imprenta.clave_final)}; vacío para conservar)` : (esTfhka ? "Clave API The Factory HKA (SERVICIOS WEB / API)" : esCg ? "Contraseña API CG" : "Token / API Key")}</label>
+        <label for="imp_clave" id="lbl-imp-clave">${imprenta.clave_configurada ? `Contraseña API / Token (••••${esc(imprenta.clave_final)}; vacío para conservar)` : (esTfhka ? "Clave API (The Factory HKA)" : esCg ? "Contraseña API (CG)" : "Token / API Key")}</label>
         <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
-          <input id="imp_clave" name="imp_clave" type="password" value="" style="flex:1;margin:0" maxlength="200" autocomplete="new-password"${imprenta.clave_configurada ? "" : " required"} placeholder="${esTfhka ? "Clave exacta de SERVICIOS WEB (API)" : "Contraseña API"}">
+          <input id="imp_clave" name="imp_clave" type="password" value="" style="flex:1;margin:0" maxlength="200" autocomplete="new-password"${imprenta.clave_configurada ? "" : " required"} placeholder="Contraseña o clave API">
           <button type="button" class="boton chico contorno" id="imp-ver-clave" style="width:auto;white-space:nowrap;margin:0" aria-label="Mostrar u ocultar clave API">👁️ Ver</button>
         </div>
         <label for="imp_serie" id="lbl-imp-serie">${esTfhka ? "Serie de facturación (opcional en HKA; dejar vacío)" : "Serie de facturación (ej: A)"}</label>
@@ -261,11 +251,11 @@ export async function enlazarMedio(alCambiar) {
       ${puede("super") && (esTfhka || esCg) && imprenta.ambiente === "PRUEBAS" && imprenta.clave_configurada ? `<hr>
         <details id="imp-cert-box">
           <summary style="cursor:pointer;font-weight:700">${esCg
-            ? "🧪 Suite de Certificación Calidad (CG La Imprenta Digital · 13 pruebas · Solo Súper Admin)"
-            : "🧪 Suite de Certificación Demo (The Factory HKA · 21 pruebas · Solo Súper Admin)"}</summary>
+            ? "🧪 Suite de Certificación Calidad (CG La Imprenta Digital, C.A. · 13 pruebas · Solo Súper Admin)"
+            : "🧪 Suite de Certificación Demo (The Factory HKA Venezuela, C.A. · 21 pruebas · Solo Súper Admin)"}</summary>
           <p class="suave" style="margin:8px 0">${esCg
-            ? "Ejecuta los 13 escenarios de certificación contra el ambiente de Calidad de CG La Imprenta Digital (IVA 16%, 8%, 31%, Exento, Mixta, Multi-renglón, Nota de Crédito Total, Nota de Crédito Parcial por productos, Nota de Débito, Anulación, Consulta en línea y 2 validaciones de error) <b>exclusivamente en ambiente Pruebas/Calidad</b>, sin tocar tus facturas ni correlativos locales."
-            : "Ejecuta los 21 escenarios oficiales requeridos por The Factory HKA Venezuela (IVA 16%, 8%, 31%, Exento, Percibido, Mixta, USD+VES, USD pagada en Bs, IGTF 3%, Descuento por renglón y global, 25 ítems, NC Total/Parcial, ND, Retención IVA 75%/100%, ISLR, Guía de Despacho y 2 validaciones de error) <b>exclusivamente en ambiente Demo</b>, sin tocar tus facturas ni correlativos locales."}</p>
+            ? "Ejecuta los 13 escenarios de certificación contra el ambiente de Calidad de CG La Imprenta Digital, C.A. (IVA 16%, 8%, 31%, Exento, Mixta, Multi-renglón, Nota de Crédito Total, Nota de Crédito Parcial por productos, Nota de Débito, Anulación, Consulta en línea y 2 validaciones de error) <b>exclusivamente en ambiente Pruebas/Calidad</b>, sin tocar tus facturas ni correlativos locales."
+            : "Ejecuta los 21 escenarios oficiales requeridos por The Factory HKA Venezuela, C.A. (IVA 16%, 8%, 31%, Exento, Percibido, Mixta, USD+VES, USD pagada en Bs, IGTF 3%, Descuento por renglón y global, 25 ítems, NC Total/Parcial, ND, Retención IVA 75%/100%, ISLR, Guía de Despacho y 2 validaciones de error) <b>exclusivamente en ambiente Demo</b>, sin tocar tus facturas ni correlativos locales."}</p>
           <form id="imp-cert-form">
             ${campo("imp_cert_inicio", esCg ? "Número de documento inicial para la batería Calidad CG" : "Número de documento inicial para la batería Demo", "100", "number", 'required min="1" max="99999000" step="1"')}
             ${campo("imp_cert_email", "Correo de prueba para el comprador (opcional; vacío = certificacion@facturayave.com)", "", "email", 'maxlength="120" placeholder="certificacion@facturayave.com"')}
@@ -273,14 +263,14 @@ export async function enlazarMedio(alCambiar) {
             <label class="opcion"><input type="checkbox" id="imp_cert_errores" checked> Incluir las 2 pruebas de rechazo controlado (duplicado + campos faltantes)</label>
             ${campo("imp_cert_password", "🔒 Tu contraseña (Súper Administrador)", "", "password", 'required autocomplete="current-password"')}
             <label class="opcion"><input type="checkbox" id="imp_cert_confirmo" required> ☑️ ${esCg
-              ? "Confirmo ejecutar la batería de certificación únicamente en el ambiente Calidad / Pruebas de CG La Imprenta Digital."
-              : "Confirmo ejecutar la batería de certificación únicamente en el ambiente Demo de The Factory HKA."}</label>
+              ? "Confirmo ejecutar la batería de certificación únicamente en el ambiente Calidad / Pruebas de CG La Imprenta Digital, C.A."
+              : "Confirmo ejecutar la batería de certificación únicamente en el ambiente Demo de The Factory HKA Venezuela, C.A."}</label>
             ${ERROR}<button class="boton chico morado" type="submit" id="imp-cert-ir" disabled>${esCg
               ? "🚀 Ejecutar batería Calidad CG (13 pruebas)"
               : "🚀 Ejecutar batería Demo (21 pruebas)"}</button>
           </form>
           <div id="imp-cert-res" hidden style="margin-top:12px"></div>
-        </details>` : ""}` : `<p class="pista" style="margin-top:10px">🔌 <b>¿Quieres conectar The Factory HKA o CG La Imprenta Digital?</b> Cambia primero la modalidad arriba a <b>Imprenta Digital Autorizada (API)</b> para abrir el formulario donde pegas tu <b>URL base única</b>, usuario y clave API, el contador de folios y el botón de prueba.</p>`}
+        </details>` : ""}` : `<p class="pista" style="margin-top:10px">🔌 <b>¿Quieres conectar The Factory HKA Venezuela, C.A. o CG La Imprenta Digital, C.A.?</b> Cambia primero la modalidad arriba a <b>Imprenta Digital Autorizada (API)</b> para abrir el formulario de credenciales, el contador de folios y el botón de prueba.</p>`}
     ${historial.length ? `<small class="suave">Historial: ${historial.map((h) => `${esc(String(h.cambiado_en).slice(0, 10))}: ${esc(NOMBRE_MEDIO[h.medio_anterior] ?? h.medio_anterior)} → ${esc(NOMBRE_MEDIO[h.medio_nuevo] ?? h.medio_nuevo)}${h.por ? ` (${esc(h.por)})` : ""}`).join(" · ")}</small>` : ""}`;
 
   $("#medio-confirmo").addEventListener("change", () => { $("#medio-ir").disabled = !$("#medio-confirmo").checked; });
@@ -315,13 +305,13 @@ export async function enlazarMedio(alCambiar) {
     const tipo = selTipo.value;
     if (boxTfhka) boxTfhka.hidden = tipo !== "THE_FACTORY_HKA";
     if (tipo === "CG_IMPRENTA") {
-      if (cambioTipo || !inpProv.value.trim() || /the\s*factory/i.test(inpProv.value)) inpProv.value = "CG La Imprenta Digital";
+      if (cambioTipo || !inpProv.value.trim() || /the\s*factory/i.test(inpProv.value)) inpProv.value = "CG La Imprenta Digital, C.A.";
       if (selAmb?.value === "PRUEBAS" && (!inpUrl.value.trim() || /thefactoryhka|miimprenta/i.test(inpUrl.value))) {
         inpUrl.value = HOST_CG_CALIDAD;
       }
       if (cambioTipo && !inpSerie.value.trim()) inpSerie.value = "A";
     } else if (tipo === "THE_FACTORY_HKA") {
-      if (cambioTipo || !inpProv.value.trim() || /cg\s*(la\s*)?imprenta/i.test(inpProv.value)) inpProv.value = "The Factory HKA Venezuela";
+      if (cambioTipo || !inpProv.value.trim() || /cg\s*(la\s*)?imprenta/i.test(inpProv.value)) inpProv.value = "The Factory HKA Venezuela, C.A.";
       const urlAct = inpUrl.value.trim();
       const esUrlConocida = !urlAct || /cgimprenta|thefactoryhka|miimprenta/i.test(urlAct);
       if (esUrlConocida) {
@@ -329,51 +319,33 @@ export async function enlazarMedio(alCambiar) {
       }
       if (cambioTipo && inpSerie.value.trim().toUpperCase() === "A") inpSerie.value = "";
     }
-    const guiaUrl = $("#imp-url-guia");
-    if (guiaUrl) {
-      guiaUrl.innerHTML =
-        tipo === "THE_FACTORY_HKA"
-          ? "Solo pegas UNA URL base: Demo <code>https://demoemisionv2.thefactoryhka.com.ve/</code> · Producción <code>https://emisionv2.thefactoryhka.com.ve/</code>. FacturaYa agrega automáticamente <code>/api/Autenticacion</code>, <code>/api/Emision</code>, <code>/api/EstadoDocumento</code>, <code>/api/Anular</code>, <code>/api/ConsultaNumeraciones</code> y <code>/api/DescargaArchivo</code>."
-          : tipo === "CG_IMPRENTA"
-            ? "Solo pegas UNA URL base (Calidad: <code>https://calidad.cgimprenta.digital/</code> o tu URL de Producción entregada por CG). FacturaYa conecta todos los endpoints automáticamente."
-            : "Pega la URL base HTTPS entregada por tu Imprenta Digital Autorizada.";
-    }
     const lblUsu = $("#lbl-imp-usuario");
     const inpUsu = $("#imp_usuario");
-    const guiaUsu = $("#imp-usuario-guia");
     const lblClave = $("#lbl-imp-clave");
     const inpClave = $("#imp_clave");
     const lblSerie = $("#lbl-imp-serie");
     if (lblUsu) {
       lblUsu.textContent =
         tipo === "THE_FACTORY_HKA"
-          ? "Usuario API The Factory HKA (SERVICIOS WEB / API)"
+          ? "Usuario API (The Factory HKA)"
           : tipo === "CG_IMPRENTA"
-            ? "Correo / Usuario API CG"
+            ? "Correo / Usuario API (CG)"
             : "Usuario o RIF";
     }
     if (inpUsu) {
       inpUsu.placeholder = tipo === "THE_FACTORY_HKA" ? "Ej: usuario_tfhka" : "usuario@empresa.com";
       inpUsu.required = tipo === "THE_FACTORY_HKA" || tipo === "CG_IMPRENTA";
     }
-    if (guiaUsu) {
-      guiaUsu.innerHTML =
-        tipo === "THE_FACTORY_HKA"
-          ? "Usa el usuario y la clave de la columna derecha <b>SERVICIOS WEB (API)</b> de tu correo de HKA (termina en <code>_tfhka</code>), <b>NO</b> el correo del Portal Web."
-          : tipo === "CG_IMPRENTA"
-            ? "Usa el correo/usuario y la contraseña API entregados por CG La Imprenta Digital."
-            : "Usuario o identificador API entregado por tu proveedor.";
-    }
     if (lblClave && !imprenta.clave_configurada) {
       lblClave.textContent =
         tipo === "THE_FACTORY_HKA"
-          ? "Clave API The Factory HKA (SERVICIOS WEB / API)"
+          ? "Clave API (The Factory HKA)"
           : tipo === "CG_IMPRENTA"
-            ? "Contraseña API CG"
+            ? "Contraseña API (CG)"
             : "Token / API Key";
     }
     if (inpClave) {
-      inpClave.placeholder = tipo === "THE_FACTORY_HKA" ? "Clave exacta de SERVICIOS WEB (API)" : "Contraseña API";
+      inpClave.placeholder = "Contraseña o clave API";
     }
     if (lblSerie) {
       lblSerie.textContent =

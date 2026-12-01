@@ -21,6 +21,7 @@ import {
   normalizarHostTfhka,
   tipoDocumentoTfhka,
   numeroDocumentoTfhka,
+  normalizarNumeroComprobanteRetencionTfhka,
   formatearFechaTfhka,
   limpiarTextoTfhka,
   construirDocumentoElectronicoTfhka,
@@ -1361,7 +1362,8 @@ export async function ejecutarSuiteCertificacionTfhka(
             descuento_global_desc: "Descuento pronto pago 10%",
             subtotal_bs: 450000, iva_bs: 72000, total_bs: 522000,
             subtotal_usd: 9000, iva_usd: 1440, total_usd: 10440,
-            renglones: [{ orden: 1, descripcion: "Consultoría con descuento global", cantidad_milli: 1000, precio_usd: 10000, monto_usd: 9000, monto_bs: 450000, alicuota_cent: 1600 }],
+            // Ítem con precio bruto (5000.00 Bs): el descuento global (500.00 Bs) se aplica a nivel Totales/ImpuestosSubtotal (reglas [1006] y [1044]).
+            renglones: [{ orden: 1, descripcion: "Consultoría con descuento global", cantidad_milli: 1000, precio_usd: 10000, alicuota_cent: 1600 }],
           }),
           serieOpt
         ),
@@ -1455,13 +1457,13 @@ export async function ejecutarSuiteCertificacionTfhka(
       codigo: "RET_IVA_75",
       descripcion: "Comprobante de Retención IVA 75% (05)",
       tipo_documento: "05",
-      numero_documento: numeroDocumentoTfhka(numRetIva75),
+      numero_documento: normalizarNumeroComprobanteRetencionTfhka(undefined, fechaIso, numRetIva75),
       esperaba_error: false,
       construir: (controles) =>
         construirComprobanteRetencionIvaTfhka(
           {
             numero: numRetIva75,
-            numero_comprobante: `${fechaIso.slice(0, 7).replace("-", "")}${String(numRetIva75).padStart(8, "0")}`,
+            numero_comprobante: normalizarNumeroComprobanteRetencionTfhka(undefined, fechaIso, numRetIva75),
             fecha_emision: fechaIso,
             sujeto_rif: "J-30111222-3",
             sujeto_nombre: "PROVEEDOR CERTIFICACION C.A.",
@@ -1484,13 +1486,13 @@ export async function ejecutarSuiteCertificacionTfhka(
       codigo: "RET_IVA_100",
       descripcion: "Comprobante de Retención IVA 100% (05)",
       tipo_documento: "05",
-      numero_documento: numeroDocumentoTfhka(numRetIva100),
+      numero_documento: normalizarNumeroComprobanteRetencionTfhka(undefined, fechaIso, numRetIva100),
       esperaba_error: false,
       construir: (controles) =>
         construirComprobanteRetencionIvaTfhka(
           {
             numero: numRetIva100,
-            numero_comprobante: `${fechaIso.slice(0, 7).replace("-", "")}${String(numRetIva100).padStart(8, "0")}`,
+            numero_comprobante: normalizarNumeroComprobanteRetencionTfhka(undefined, fechaIso, numRetIva100),
             fecha_emision: fechaIso,
             sujeto_rif: "J-30111222-3",
             sujeto_nombre: "PROVEEDOR CERTIFICACION C.A.",
@@ -1513,13 +1515,13 @@ export async function ejecutarSuiteCertificacionTfhka(
       codigo: "RET_ISLR",
       descripcion: "Comprobante de Retención ISLR (06)",
       tipo_documento: "06",
-      numero_documento: numeroDocumentoTfhka(numRetIslr),
+      numero_documento: normalizarNumeroComprobanteRetencionTfhka(undefined, fechaIso, numRetIslr),
       esperaba_error: false,
       construir: (controles) =>
         construirComprobanteRetencionIslrTfhka(
           {
             numero: numRetIslr,
-            numero_comprobante: `${fechaIso.slice(0, 7).replace("-", "")}${String(numRetIslr).padStart(8, "0")}`,
+            numero_comprobante: normalizarNumeroComprobanteRetencionTfhka(undefined, fechaIso, numRetIslr),
             fecha_emision: fechaIso,
             sujeto_rif: "J-30111222-3",
             sujeto_nombre: "PROVEEDOR SERVICIOS C.A.",
@@ -1552,15 +1554,18 @@ export async function ejecutarSuiteCertificacionTfhka(
             cliente_nombre: "DESTINATARIO CERTIFICACION C.A.",
             cliente_direccion: "Valencia, Carabobo",
             cliente_email: emailPrueba,
-            motivo_traslado: "Traslado de mercancía vendida",
+            motivo_traslado: "Venta",
+            tipo_producto: "Equipos de computación",
             origen_producto: "Almacén Central Caracas",
             destino_producto: "Sucursal Valencia",
             conductor_nombre: "Carlos Conductor",
             conductor_rif: "V-18123456",
             vehiculo_tipo: "Camión 350",
             vehiculo_placa: "A12BC3D",
-            transportista: "Transporte Propio",
-            peso_total: "25.00",
+            transportista: "Transporte Propio, C.A.",
+            transportista_rif: "J-301112223",
+            transportista_domicilio: "Almacén Central Caracas",
+            peso_total: "25 kg",
             renglones: [{ descripcion: "Equipos de computación sellados", cantidad_milli: 2000, codigo: "EQ-01" }],
           },
           serieOpt

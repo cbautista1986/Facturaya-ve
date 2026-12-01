@@ -1,7 +1,7 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
 import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261130v5100";
 import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261130v5100";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261130v5100";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261130v5101";
 import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261130v5100";
 import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261130v5100";
 import { vistaClientes } from "./clientes.js?v=20261130v5100";
@@ -13,7 +13,7 @@ import { vistaInformes } from "./informes.js?v=20261130v5100";
 import { generarQrSvg } from "./qr.js?v=20261130v5100";
 import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261130v5100";
 import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261130v5100";
-import { vistaInquilinos } from "./inquilinos.js?v=20261130v5100";
+import { vistaInquilinos } from "./inquilinos.js?v=20261130v5101";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],

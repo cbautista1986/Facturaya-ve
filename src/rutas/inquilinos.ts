@@ -421,12 +421,16 @@ inquilinos.post("/", async (c) => {
   const imprenta_proveedor =
     imprenta_proveedor_raw ||
     (imprenta_proveedor_tipo === PROVEEDOR_CG
-      ? "CG La Imprenta Digital"
+      ? "CG La Imprenta Digital, C.A."
       : imprenta_proveedor_tipo === PROVEEDOR_TFHKA
-        ? "The Factory HKA Venezuela"
+        ? "The Factory HKA Venezuela, C.A."
         : "");
-  const imprenta_usuario = texto(b.imprenta_usuario, 100);
-  const imprenta_clave = texto(b.imprenta_clave, 200);
+  const imprenta_usuario_raw = texto(b.imprenta_usuario, 100);
+  const imprenta_usuario =
+    imprenta_proveedor_tipo === PROVEEDOR_CG || imprenta_proveedor_tipo === PROVEEDOR_TFHKA
+      ? imprenta_usuario_raw.replace(/[\s\u200B-\u200D\uFEFF]+/g, "")
+      : imprenta_usuario_raw;
+  const imprenta_clave = String(b.imprenta_clave ?? "").replace(/[\r\n\u200B-\u200D\uFEFF]+/g, "").trim().slice(0, 200);
   const imprenta_ambiente = texto(b.imprenta_ambiente, 12).toUpperCase() === "PRODUCCION" ? "PRODUCCION" : "PRUEBAS";
   const imprenta_serie =
     imprenta_proveedor_tipo === PROVEEDOR_TFHKA

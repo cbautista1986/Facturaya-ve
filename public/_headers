@@ -13,10 +13,10 @@
   Cache-Control: no-cache
 
 /*.js
-  Cache-Control: no-cache
+  Cache-Control: public, max-age=0, must-revalidate
 
 /*.css
-  Cache-Control: no-cache
+  Cache-Control: public, max-age=0, must-revalidate
 
 /sw.js
   Cache-Control: no-cache
@@ -24,5 +24,17 @@
 /manifest.webmanifest
   Cache-Control: no-cache
 
+/vendor/*
+  Cache-Control: public, max-age=2592000
+
 /img/*
+  Cache-Control: public, max-age=2592000
+
+/*.png
+  Cache-Control: public, max-age=2592000
+
+/*.ico
+  Cache-Control: public, max-age=2592000
+
+/*.svg
   Cache-Control: public, max-age=2592000

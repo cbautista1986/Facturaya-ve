@@ -4,6 +4,10 @@ compatibility_date = "2025-10-20"
 # Dominio propio conectado en Cloudflare (facturayave.com): mantiene *.workers.dev desactivado en cada despliegue
 workers_dev = false
 
+# Smart Placement (gratis en Cloudflare): ejecuta el Worker junto a la base D1 para reducir latencia en cada factura
+[placement]
+mode = "smart"
+
 # El front end (carpeta public/) se sirve gratis y sin límite; el Worker solo corre para /api/*
 [assets]
 directory = "./public"

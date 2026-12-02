@@ -66,9 +66,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.10.0)</span>
-  <p class="suave">Descarga el paquete completo <b>v5.10.0 — Estabilización integral: 23 correcciones fiscales SENIAT, seguridad, integridad de BD (migración 0027 sin pérdida de datos) y UI móvil oscuro (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.10.0)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.11.1)</span>
+  <p class="suave">Descarga el paquete completo <b>v5.11.1 — SNAT/2026/00093, Imprentas Digitales (The Factory HKA y CG), UT oficial + catálogo ISLR 16 conceptos, páginas legales, SEO y endurecimiento PDF (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.11.1)</button>
   <div class="dos-botones">
     <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
     <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>
@@ -372,7 +372,7 @@ function vistaLogin() {
         <div class="portada-hero-texto">
           <p class="portada-kicker">FACTURAYAVE.COM · PLATAFORMA EMPRESARIAL PARA VENEZUELA</p>
           <h1 id="hero-titulo">Factura en segundos, vende en dos monedas y cumple con el SENIAT sin dolores de cabeza.</h1>
-          <p class="portada-lead">Tu negocio merece verse como una gran empresa. Emite facturas, presupuestos y recibos con tu logo en Bolívares y Dólares a la tasa oficial del BCV desde el celular, tablet o computadora, y entrega los libros listos a tu contador con un clic.</p>
+          <p class="portada-lead">Tu negocio merece verse como una gran empresa. Emite facturas, presupuestos y recibos con tu logo en Bolívares y Dólares a la tasa oficial del BCV desde el celular, tablet o computadora — con integración lista para <b>The Factory HKA</b>, <b>CG La Imprenta Digital</b> y el <b>Sistema Digital SENIAT</b> — y entrega los libros listos a tu contador con un clic.</p>
           <div class="portada-hero-ctas">
             ${wa
               ? `<a class="portada-btn-wa" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Activar mi empresa por WhatsApp</span></a>
@@ -380,7 +380,7 @@ function vistaLogin() {
               : `<button type="button" class="portada-btn-wa" data-scroll="acceso-empresa">Ingresar al sistema ↓</button>
                  <button type="button" class="portada-btn-sec" data-scroll="marco-legal">Ver cumplimiento SENIAT</button>`}
           </div>
-          <p class="portada-meta">Respaldo legal verificable · SNAT/2011/0071 · SNAT/2024/000102 · SNAT/2022/000013 (IGTF 3% total y parcial) · Arts. 70 y 72 RLIVA · Art. 128 Ley BCV</p>
+          <p class="portada-meta">Compatible con The Factory HKA · CG La Imprenta Digital · Sistema Digital SENIAT · SNAT/2026/00093 · SNAT/2024/000102 · IGTF 3% parcial · Arts. 70 y 72 RLIVA · Art. 128 Ley BCV</p>
         </div>
 
         <div class="portada-hero-media">
@@ -461,10 +461,10 @@ function vistaLogin() {
         <div class="portada-bento">
           <article class="bento-card bento-wide bento-con-foto">
             <div class="bento-texto">
-              <span class="bento-num">01 · Ventas, pagos mixtos y envío inmediato</span>
-              <h3>Emite documentos impecables con tu logotipo en segundos</h3>
-              <p>Crea Facturas, Presupuestos convertibles en factura con un toque, Notas de Crédito, Notas de Débito y Recibos de Pago. Acepta pagos mixtos (por ejemplo, parte en Pago Móvil y parte en divisas) aplicando el IGTF del 3% solo sobre la fracción pagada en moneda extranjera.</p>
-              <p class="bento-ley">Cumple SNAT/2011/0071, SNAT/2024/000102 (Imprenta Digital) y SNAT/2022/000013.</p>
+              <span class="bento-num">01 · Ventas, Imprenta Digital y pagos mixtos</span>
+              <h3>Emite documentos fiscales impecables con tu logotipo en segundos</h3>
+              <p>Crea Facturas, Presupuestos convertibles en un toque, Notas de Crédito, Notas de Débito y Recibos. Conéctate directamente con <b>The Factory HKA</b> o <b>CG La Imprenta Digital</b> para asignar N.º de Control y código QR legal al instante (o trabaja con el <b>Sistema Digital SENIAT</b>), aceptando pagos mixtos con IGTF del 3% solo sobre la fracción en divisas.</p>
+              <p class="bento-ley">Cumple SNAT/2026/00093, SNAT/2024/000102 (The Factory HKA · CG La Imprenta Digital) y SNAT/2022/000013.</p>
             </div>
             <figure class="bento-foto">
               <img src="/img/home-pos.jpg" alt="Comercio moderno emitiendo facturas digitales desde teléfono y tablet" width="960" height="720" loading="lazy" referrerpolicy="no-referrer">

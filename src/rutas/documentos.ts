@@ -1437,18 +1437,42 @@ async function obtenerPdfOficialImprenta(
     return { ok: false, status: 404, error: "Este documento no cuenta con un enlace PDF oficial remoto en la Imprenta Digital." };
   }
 
-  let res: Response;
-  try {
-    res = await fetch(pdfSeguro, {
-      method: "GET",
-      headers: { Accept: "application/pdf,*/*" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(12_000),
-    });
-  } catch (e) {
-    return { ok: false, status: 502, error: `No se pudo conectar con la Imprenta Digital para descargar el PDF oficial (${String((e as Error)?.message || e).slice(0, 120)}).` };
+  let urlActual = pdfSeguro;
+  let res: Response | null = null;
+  for (let salto = 0; salto <= 3; salto++) {
+    try {
+      res = await fetch(urlActual, {
+        method: "GET",
+        headers: { Accept: "application/pdf,*/*" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(12_000),
+      });
+    } catch (e) {
+      return { ok: false, status: 502, error: `No se pudo conectar con la Imprenta Digital para descargar el PDF oficial (${String((e as Error)?.message || e).slice(0, 120)}).` };
+    }
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      if (!loc || salto === 3) {
+        return { ok: false, status: 502, error: "La Imprenta Digital devolvió demasiadas redirecciones o una redirección inválida al descargar el PDF oficial." };
+      }
+      let siguiente: string | null = null;
+      try {
+        siguiente = validarUrlPdfSegura(new URL(loc, urlActual).toString());
+      } catch {
+        siguiente = null;
+      }
+      if (!siguiente) {
+        return { ok: false, status: 502, error: "La redirección del PDF de la Imprenta Digital apunta a una URL no permitida." };
+      }
+      urlActual = siguiente;
+      continue;
+    }
+    break;
   }
 
+  if (!res) {
+    return { ok: false, status: 502, error: "No se obtuvo respuesta válida de la Imprenta Digital al descargar el PDF oficial." };
+  }
   if (res.url && !validarUrlPdfSegura(res.url)) {
     return { ok: false, status: 502, error: "La redirección del PDF de la Imprenta Digital apunta a una URL no permitida." };
   }

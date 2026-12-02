@@ -3,7 +3,7 @@
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://facturayave.com/</loc>
-    <lastmod>2026-11-28</lastmod>
+    <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <image:image>
@@ -22,5 +22,17 @@
       <image:loc>https://facturayave.com/img/home-libros.jpg</image:loc>
       <image:title>Libros de Ventas, Compras, IVA y Retenciones listos para el contador</image:title>
     </image:image>
+  </url>
+  <url>
+    <loc>https://facturayave.com/terminos.html</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://facturayave.com/privacidad.html</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
   </url>
 </urlset>

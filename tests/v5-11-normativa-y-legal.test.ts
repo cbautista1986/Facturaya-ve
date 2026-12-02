@@ -31,9 +31,12 @@ async function reqApi(
   return { status: res.status, json, cookie: m ? m[0] : null };
 }
 
-test("v5.11 (1): Higiene de versión (5.11.0), ausencia de RIF personal en src/tests y páginas legales sin scripts inline", () => {
+test("v5.11.1 (1): Higiene de versión (5.11.1 + lockfile), ausencia de RIF personal, sitemap/README, portada HKA+CG y PDF redirect manual", () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8"));
-  assert.equal(pkg.version, "5.11.0");
+  const lock = JSON.parse(fs.readFileSync(path.resolve("package-lock.json"), "utf8"));
+  assert.equal(pkg.version, "5.11.1");
+  assert.equal(lock.version, "5.11.1");
+  assert.equal(lock.packages?.[""]?.version, "5.11.1");
   assert.equal(NORMATIVA_FACTURACION_ACTUAL, "SNAT/2026/00093");
 
   // Verificar que no exista el RIF personal en ningún archivo de src/ ni tests/
@@ -52,10 +55,14 @@ test("v5.11 (1): Higiene de versión (5.11.0), ausencia de RIF personal en src/t
   revisarDir(path.resolve("src"));
   revisarDir(path.resolve("tests"));
 
-  // Páginas legales estáticas existen, respetan CSP (sin <script>) y están enlazadas en app.js
+  // Páginas legales estáticas existen, respetan CSP (sin <script>) y están enlazadas en app.js y sitemap.xml
   const terminos = fs.readFileSync(path.resolve("public/terminos.html"), "utf8");
   const privacidad = fs.readFileSync(path.resolve("public/privacidad.html"), "utf8");
   const appJs = fs.readFileSync(path.resolve("public/app.js"), "utf8");
+  const indexHtml = fs.readFileSync(path.resolve("public/index.html"), "utf8");
+  const sitemap = fs.readFileSync(path.resolve("public/sitemap.xml"), "utf8");
+  const readme = fs.readFileSync(path.resolve("README.md"), "utf8");
+  const docsTs = fs.readFileSync(path.resolve("src/rutas/documentos.ts"), "utf8");
 
   assert.match(terminos, /SNAT\/2026\/00093/);
   assert.equal(/<script/i.test(terminos), false, "terminos.html no debe contener scripts inline");
@@ -63,6 +70,17 @@ test("v5.11 (1): Higiene de versión (5.11.0), ausencia de RIF personal en src/t
   assert.equal(/<script/i.test(privacidad), false, "privacidad.html no debe contener scripts inline");
   assert.match(appJs, /href="\/terminos\.html"/);
   assert.match(appJs, /href="\/privacidad\.html"/);
+  assert.match(appJs, /The Factory HKA/);
+  assert.match(appJs, /CG La Imprenta Digital/);
+  assert.match(indexHtml, /The Factory HKA/);
+  assert.match(indexHtml, /CG La Imprenta Digital/);
+  assert.match(sitemap, /https:\/\/facturayave\.com\/terminos\.html/);
+  assert.match(sitemap, /https:\/\/facturayave\.com\/privacidad\.html/);
+  assert.match(readme, /v5\.11\.1/);
+  assert.match(readme, /0029_snat_2026_00093_y_ut_v5_11/);
+  assert.match(readme, /The Factory HKA/);
+  assert.match(readme, /CG La Imprenta Digital/);
+  assert.match(docsTs, /redirect:\s*"manual"/);
 });
 
 test("v5.11 (2): Migración 0029 alinea UT oficial (2025-06-02) y SNAT/2026/00093, y catálogo ISLR tiene 16 conceptos con validación estricta por defecto", async () => {

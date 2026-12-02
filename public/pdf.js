@@ -235,13 +235,13 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
     if (esImprentaSellada) {
       const razonImp = impEnv?.imprenta_razon_social || impEnv?.proveedor || "Imprenta Digital Autorizada";
       const fechaHoraImp = impEnv?.fecha_asignacion ? ` · Asignado: ${impEnv.fecha_asignacion}${impEnv.hora_asignacion ? ` ${impEnv.hora_asignacion}` : ""}` : "";
-      const autImp = impEnv?.imprenta_autorizacion || "Imprenta Digital Autorizada por el SENIAT · Providencia SNAT/2024/000102";
+      const autImp = impEnv?.imprenta_autorizacion || "Imprenta Digital Autorizada por el SENIAT · Providencias SNAT/2026/00093 y SNAT/2024/000102";
       T(`COPIA INTERNA DE RESPALDO · Imprenta Digital: ${razonImp} · Control: ${D.control_fiscal}${fechaHoraImp}`, M, ALTO - 49, { s: 6.8, b: true, c: [0.22, 0.28, 0.38], p });
       T(`${autImp} · El documento fiscal legal con QR es el PDF emitido por la Imprenta Digital.`, M, ALTO - 39, { s: 6.6, c: [0.42, 0.46, 0.52], p });
     } else if (esAppSeniatInterno) {
-      T("Control interno de facturación · Emisión fiscal oficial vía Sistema Digital SENIAT (SNAT/2024/000102)", R, ALTO - 39, { s: 7, c: [0.45, 0.45, 0.45], der: true, p });
+      T("Control interno de facturación · Emisión fiscal oficial vía Sistema Digital SENIAT (SNAT/2026/00093 · SNAT/2024/000102)", R, ALTO - 39, { s: 7, c: [0.45, 0.45, 0.45], der: true, p });
     }
-    T(`Página ${i + 1} de ${paginas.length}  ·  Conforme a Providencias SENIAT SNAT/2011/0071 y SNAT/2024/000102`, ANCHO / 2 + 115, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true, p });
+    T(`Página ${i + 1} de ${paginas.length}  ·  Conforme a Providencias SENIAT SNAT/2026/00093 y SNAT/2024/000102`, ANCHO / 2 + 115, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true, p });
   });
   return pdf.save();
 }

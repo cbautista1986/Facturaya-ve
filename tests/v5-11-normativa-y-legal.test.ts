@@ -1,0 +1,163 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { crearBaseDatosD1 } from "./d1";
+import app from "../src/index";
+import { migrar, MIGRACIONES } from "../src/migraciones";
+import { CATALOGO_ISLR_1808, NORMATIVA_FACTURACION_ACTUAL } from "../src/reglas-fiscales";
+
+async function reqApi(
+  env: Record<string, unknown>,
+  ruta: string,
+  opts: { method?: string; body?: unknown; cookie?: string } = {}
+): Promise<{ status: number; json: Record<string, any> | null; cookie: string | null }> {
+  const headers: Record<string, string> = { Origin: "https://facturayave.com" };
+  if (opts.cookie) headers.Cookie = opts.cookie;
+  let body: string | undefined;
+  if (opts.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(opts.body);
+  }
+  const res = await app.fetch(new Request(`https://facturayave.com${ruta}`, { method: opts.method ?? "GET", headers, body }), env as any);
+  const setCookie = res.headers.get("set-cookie");
+  const m = setCookie ? /sid=[^;]+/.exec(setCookie) : null;
+  let json: Record<string, any> | null = null;
+  try {
+    json = (await res.json()) as Record<string, any>;
+  } catch {
+    json = null;
+  }
+  return { status: res.status, json, cookie: m ? m[0] : null };
+}
+
+test("v5.11 (1): Higiene de versión (5.11.0), ausencia de RIF personal en src/tests y páginas legales sin scripts inline", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8"));
+  assert.equal(pkg.version, "5.11.0");
+  assert.equal(NORMATIVA_FACTURACION_ACTUAL, "SNAT/2026/00093");
+
+  // Verificar que no exista el RIF personal en ningún archivo de src/ ni tests/
+  const rifBloqueado = ["1852", "9773"].join("");
+  const revisarDir = (dir: string) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        revisarDir(full);
+      } else if (ent.isFile() && /\.(ts|js|json|html)$/.test(ent.name)) {
+        const txt = fs.readFileSync(full, "utf8");
+        assert.equal(txt.includes(rifBloqueado), false, `RIF personal detectado en ${full}`);
+      }
+    }
+  };
+  revisarDir(path.resolve("src"));
+  revisarDir(path.resolve("tests"));
+
+  // Páginas legales estáticas existen, respetan CSP (sin <script>) y están enlazadas en app.js
+  const terminos = fs.readFileSync(path.resolve("public/terminos.html"), "utf8");
+  const privacidad = fs.readFileSync(path.resolve("public/privacidad.html"), "utf8");
+  const appJs = fs.readFileSync(path.resolve("public/app.js"), "utf8");
+
+  assert.match(terminos, /SNAT\/2026\/00093/);
+  assert.equal(/<script/i.test(terminos), false, "terminos.html no debe contener scripts inline");
+  assert.match(privacidad, /AES-256-GCM/);
+  assert.equal(/<script/i.test(privacidad), false, "privacidad.html no debe contener scripts inline");
+  assert.match(appJs, /href="\/terminos\.html"/);
+  assert.match(appJs, /href="\/privacidad\.html"/);
+});
+
+test("v5.11 (2): Migración 0029 alinea UT oficial (2025-06-02) y SNAT/2026/00093, y catálogo ISLR tiene 16 conceptos con validación estricta por defecto", async () => {
+  assert.ok(CATALOGO_ISLR_1808.length >= 16, `Esperado >= 16 conceptos ISLR, actual: ${CATALOGO_ISLR_1808.length}`);
+  assert.equal(MIGRACIONES[MIGRACIONES.length - 1]?.id, "0029_snat_2026_00093_y_ut_v5_11");
+
+  const db = crearBaseDatosD1(":memory:");
+  await migrar(db);
+
+  const utRow = await db
+    .prepare("SELECT valor, vigente_desde FROM parametros_fiscales WHERE clave = 'unidad_tributaria_bs_cent' AND vigente_desde = '2025-06-02'")
+    .first<{ valor: string; vigente_desde: string }>();
+  assert.equal(utRow?.valor, "4300");
+  assert.equal(utRow?.vigente_desde, "2025-06-02");
+
+  const normRow = await db
+    .prepare("SELECT valor, vigente_desde FROM parametros_fiscales WHERE clave = 'providencia_facturacion_vigente'")
+    .first<{ valor: string; vigente_desde: string }>();
+  assert.equal(normRow?.valor, "SNAT/2026/00093");
+  assert.equal(normRow?.vigente_desde, "2026-10-21");
+
+  // Probar validación estricta por defecto en /api/compras/:id/retenciones sin enviar validar_catalogo:true
+  const env: Record<string, unknown> = {
+    DB: db,
+    MASTER_KEY: "clave-maestra-v511-normativa-32b!",
+    SUPER_ADMIN_EMAIL: "admin@v511.test",
+  };
+  const inst = await reqApi(env, "/api/instalar", {
+    method: "POST",
+    body: {
+      nombre: "Corporación Demo 511 C.A.",
+      rif: "J-50987654-3",
+      direccion: "Caracas",
+      telefono: "04125550011",
+      email: "admin@v511.test",
+      clave: "ClaveSegura2026!V511",
+      tipo_contribuyente: "ESPECIAL",
+      medio_facturacion: "APP_SENIAT",
+    },
+  });
+  assert.equal(inst.status, 200, JSON.stringify(inst.json));
+  const cookie = inst.cookie!;
+
+  const hoy = new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 10);
+  await reqApi(env, "/api/config", {
+    method: "PUT",
+    cookie,
+    body: { tasa_bcv: "100", tasa_bcv_fecha: hoy, tasa_bcv_modo: "MANUAL" },
+  });
+
+  const prov = await reqApi(env, "/api/proveedores", {
+    method: "POST",
+    cookie,
+    body: { nombre: "Servicios Técnicos Norte C.A.", rif: "J-40112233-4" },
+  });
+  assert.equal(prov.status, 200);
+
+  const compra = await reqApi(env, "/api/compras", {
+    method: "POST",
+    cookie,
+    body: {
+      proveedor_id: prov.json?.id,
+      factura_numero: "FAC-511-001",
+      fecha: hoy,
+      lineas: [{ tipo: "GASTO", categoria: "SERVICIOS", descripcion: "Mantenimiento servidores", cantidad: "1", costo_usd: "100,00", alicuota_iva: 0 }],
+    },
+  });
+  assert.equal(compra.status, 200);
+
+  // Código "053" (Servicios / Contratistas PJ = 2%): enviar 9% SIN validar_catalogo debe rechazarse por defecto
+  const retRechazada = await reqApi(env, `/api/compras/${compra.json?.id}/retenciones`, {
+    method: "POST",
+    cookie,
+    body: {
+      tipo_impuesto: "ISLR",
+      concepto_codigo: "053",
+      porcentaje: "9",
+      fecha_retencion: hoy,
+    },
+  });
+  assert.equal(retRechazada.status, 400);
+  assert.match(String(retRechazada.json?.error || ""), /Decreto 1\.808/);
+
+  // Con porcentaje_manual: true debe permitir excepción explícita
+  const retManual = await reqApi(env, `/api/compras/${compra.json?.id}/retenciones`, {
+    method: "POST",
+    cookie,
+    body: {
+      tipo_impuesto: "ISLR",
+      concepto_codigo: "053",
+      porcentaje: "5",
+      porcentaje_manual: true,
+      fecha_retencion: hoy,
+    },
+  });
+  assert.equal(retManual.status, 200, JSON.stringify(retManual.json));
+  assert.equal(retManual.json?.retencion?.porcentaje_cent, 500);
+});

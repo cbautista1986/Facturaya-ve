@@ -538,12 +538,12 @@ function vistaLogin() {
         </div>
         <div class="legal-lista">
           <div class="legal-item">
-            <strong>Providencia SNAT/2011/0071</strong>
-            <p>Requisitos formales de emisión, correlativos consecutivos atómicos sin saltos y respaldo mediante Notas de Crédito y Débito.</p>
+            <strong>Providencia SNAT/2026/00093</strong>
+            <p>Régimen general de facturación digital (Gaceta 43.484): libre elección de Imprenta Digital o Sistema Digital SENIAT, correlativos atómicos y hora exacta de emisión.</p>
           </div>
           <div class="legal-item">
-            <strong>Providencia SNAT/2024/000102</strong>
-            <p>Preparado para facturación digital moderna e integración con Imprenta Digital autorizada, número de control y código QR legal.</p>
+            <strong>Transición SNAT/2024/000102</strong>
+            <p>Integración certificada con Imprenta Digital autorizada (The Factory HKA y CG La Imprenta Digital), número de control oficial y código QR legal.</p>
           </div>
           <div class="legal-item">
             <strong>Art. 128 · Ley del BCV</strong>
@@ -605,6 +605,8 @@ function vistaLogin() {
       <footer class="portada-pie">
         <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · facturayave.com · Facturación Digital y Libros Contables</span>
         <div class="portada-pie-enlaces">
+          <a href="/terminos.html">Términos de Uso</a>
+          <a href="/privacidad.html">Privacidad</a>
           ${wa ? `<a href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">WhatsApp comercial</a>` : ""}
           <button type="button" class="portada-pie-btn" data-correo-comercial>Correo de solicitudes</button>
         </div>

@@ -71,7 +71,7 @@ test("v5.10.2 (2): Unidad Tributaria configurable, sustraendo ISLR Decreto 1.808
   assert.equal(calcularSustraendoIslrBsCent(4300, 100), 3583);   // UT Bs 43,00 * 1% = Bs 35,83
   assert.equal(calcularSustraendoIslrBsCent(4300, 300), 10750);  // UT Bs 43,00 * 3% = Bs 107,50
   assert.equal(esProveedorPersonaJuridica("J-12345678-9"), true);
-  assert.equal(esProveedorPersonaJuridica("V-18529773-6"), false);
+  assert.equal(esProveedorPersonaJuridica("V-12345678-9"), false);
 
   const db = crearBaseDatosD1(":memory:");
   const env: Record<string, unknown> = {
@@ -136,7 +136,7 @@ test("v5.10.2 (2): Unidad Tributaria configurable, sustraendo ISLR Decreto 1.808
   const prov = await reqApi(env, "/api/proveedores", {
     method: "POST",
     cookie: cookieSuper,
-    body: { nombre: "Consultor Natural", rif: "V-18529773-6" },
+    body: { nombre: "Consultor Natural", rif: "V-12345678-9" },
   });
   assert.equal(prov.status, 200, JSON.stringify(prov.json));
 

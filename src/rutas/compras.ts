@@ -103,9 +103,9 @@ async function leerUnidadTributariaVigente(
     .catch(() => null);
   const parsed = Math.trunc(Number(fila?.valor ?? 0));
   if (Number.isFinite(parsed) && parsed > 0) {
-    return { ut_bs_cent: parsed, vigente_desde: String(fila?.vigente_desde || "2025-06-09") };
+    return { ut_bs_cent: parsed, vigente_desde: String(fila?.vigente_desde || "2025-06-02") };
   }
-  return { ut_bs_cent: VALOR_UT_DEFECTO_BS_CENT, vigente_desde: "2025-06-09" };
+  return { ut_bs_cent: VALOR_UT_DEFECTO_BS_CENT, vigente_desde: "2025-06-02" };
 }
 
 // Catálogo referencial Decreto 1.808 (ISLR Venezuela) + Unidad Tributaria vigente para cálculo automático del sustraendo
@@ -557,7 +557,7 @@ compras.post("/:id/retenciones", async (c) => {
     if (porcentajeCent < 100 || porcentajeCent > 3400) {
       return falla(c, 400, "El porcentaje de retención de ISLR debe estar entre 1% y 34%.");
     }
-    if (b.validar_catalogo === true && itemCat) {
+    if (itemCat && b.validar_catalogo !== false && b.porcentaje_manual !== true) {
       const pctEsperado = (esPj ? itemCat.porcentaje_pj : itemCat.porcentaje_pn) * 100;
       if (porcentajeCent !== pctEsperado) {
         return falla(

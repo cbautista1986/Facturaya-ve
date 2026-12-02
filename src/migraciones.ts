@@ -1075,6 +1075,14 @@ export const MIGRACIONES: Migracion[] = [
         ('unidad_tributaria_bs_cent', '2025-06-09', '4300', 'Unidad Tributaria SENIAT en céntimos de Bs (Bs. 43,00 · SNAT/2025/000048; editable por Admin para sustraendo ISLR Decreto 1.808)')`,
     ],
   },
+  {
+    id: "0029_snat_2026_00093_y_ut_v5_11",
+    sql: [
+      `INSERT OR IGNORE INTO parametros_fiscales (clave, vigente_desde, valor, nota) VALUES
+        ('unidad_tributaria_bs_cent', '2025-06-02', '4300', 'Fecha oficial Gaceta 43.140 · Providencia SNAT/2025/000048 (Bs. 43,00 por UT)'),
+        ('providencia_facturacion_vigente', '2026-10-21', 'SNAT/2026/00093', 'Gaceta Oficial 43.484 (21-oct-2026) · Normas Generales y Medios de Facturación (adecuación 180 días hasta 19-abr-2027)')`,
+    ],
+  },
 ];
 
 export async function migrar(db: D1Database) {

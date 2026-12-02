@@ -1,4 +1,6 @@
-// Reglas fiscales puras SENIAT (LIVA Arts. 36, 50 y 58 · Providencias SNAT/2011/0071, SNAT/2022/000013, SNAT/2024/000102 y SNAT/2025/000054).
+// Reglas fiscales puras SENIAT (LIVA Arts. 36, 50 y 58 · Providencias SNAT/2026/00093, SNAT/2024/000102, SNAT/2011/0071, SNAT/2022/000013 y SNAT/2025/000054).
+export const NORMATIVA_FACTURACION_ACTUAL = "SNAT/2026/00093";
+export const NORMATIVA_FACTURACION_ETIQUETA = "SNAT/2026/00093 (adecuación desde SNAT/2024/000102)";
 // Módulo sin dependencias externas para compartir la misma lógica verificable entre rutas y pruebas unitarias.
 
 export interface DocFiscalAnulacion {
@@ -440,16 +442,24 @@ export interface ConceptoIslr1808 {
 
 export const CATALOGO_ISLR_1808: readonly ConceptoIslr1808[] = [
   { codigo: "001", concepto: "Honorarios profesionales no mercantiles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "002", concepto: "Honorarios profesionales (sociedades / servicios técnicos especializados)", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "014", concepto: "Comisiones por venta de bienes inmuebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
   { codigo: "015", concepto: "Comisiones mercantiles (distintas a remuneraciones accesorias)", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "021", concepto: "Intereses sobre capitales y financiamientos", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "051", concepto: "Regalías y participaciones análogas", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
   { codigo: "053", concepto: "Ejecución de obras y prestación de servicios (contratistas/subcontratistas)", porcentaje_pn: 1, porcentaje_pj: 2, sustraendo_pn: true },
+  { codigo: "054", concepto: "Servicios técnicos, mantenimiento y asistencia en el país", porcentaje_pn: 3, porcentaje_pj: 3, sustraendo_pn: true },
   { codigo: "056", concepto: "Arrendamiento de bienes inmuebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
   { codigo: "058", concepto: "Arrendamiento de bienes muebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
   { codigo: "064", concepto: "Fletes nacionales (transporte de carga)", porcentaje_pn: 1, porcentaje_pj: 3, sustraendo_pn: true },
   { codigo: "071", concepto: "Publicidad y propaganda", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "073", concepto: "Servicios de telecomunicaciones, alojamiento y tecnología", porcentaje_pn: 1, porcentaje_pj: 2, sustraendo_pn: true },
   { codigo: "078", concepto: "Primas de seguros y reaseguros", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: false },
+  { codigo: "081", concepto: "Adquisición / enajenación de fondos de comercio", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "083", concepto: "Gastos de transporte y encomiendas", porcentaje_pn: 1, porcentaje_pj: 3, sustraendo_pn: true },
 ];
 
-// Valor referencial de la Unidad Tributaria SENIAT en céntimos de Bs (Bs. 43,00 · SNAT/2025/000048; editable por empresa)
+// Valor referencial de la Unidad Tributaria SENIAT en céntimos de Bs (Bs. 43,00 · Gaceta 43.140 / SNAT/2025/000048 del 02-jun-2025; editable por empresa)
 export const VALOR_UT_DEFECTO_BS_CENT = 4300;
 
 export function esProveedorPersonaJuridica(rifRaw: string | null | undefined): boolean {

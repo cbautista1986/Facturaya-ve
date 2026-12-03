@@ -892,7 +892,8 @@ informes.post("/enviar-cierre", async (c) => {
   const b = await leerJson(c), u = c.get("usuario");
   const mes = texto(b.mes, 7) || fechaCaracas().slice(0, 7);
   const emailExtra = texto(b.email, 120).toLowerCase() || undefined;
-  const res = await enviarCierreMensualInquilino(c.env.DB, c.env as unknown as Record<string, string>, mes, emailExtra);
+  const inqCod = c.get("inquilinoCodigo") || "principal";
+  const res = await enviarCierreMensualInquilino(c.env.DB, c.env as unknown as Record<string, string>, mes, emailExtra, inqCod);
   if (!res.ok) return falla(c, 400, res.error);
   await auditar(c, u.id, "CIERRE_MENSUAL_CORREO", `${mes} -> ${res.destinos.join(",")}`);
   return c.json({ ok: true, mes: res.mes, destinos: res.destinos, destinatarios: res.destinos });

@@ -88,7 +88,7 @@ test("v5.6 CSRF: ignora X-Forwarded-Host falsificado y rechaza Sec-Fetch-Site: c
         Origin: "https://facturayave.com",
         "Sec-Fetch-Site": "same-origin",
       },
-      body: JSON.stringify({ rif_cedula: "V-12345678-0", nombre_apellido: "Legitimo" }),
+      body: JSON.stringify({ rif_cedula: "V-12345678-0", nombre_apellido: "Legitimo", direccion: "Caracas, Venezuela" }),
     }),
     env as never
   );

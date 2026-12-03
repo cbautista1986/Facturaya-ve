@@ -396,7 +396,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           <hr>
           <span class="etiqueta">7️⃣ SUSCRIPCIÓN MENSUAL SAAS (CORTE DÍA 1 · PRORRATEO MES 1 · TASA BCV)</span>
           <p class="suave">Si se da de alta después del día 1, el primer mes se calcula automáticamente con prorrateo exacto. La Imprenta Digital la paga cada cliente directamente a su proveedor.</p>
-          <div>${campo("fecha_alta", "📅 Fecha de alta", new Date().toISOString().slice(0, 10), "date", "required")}</div>
+          <div>${campo("fecha_alta", "📅 Fecha de alta", new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(new Date()), "date", "required")}</div>
           <div class="dos-botones">
             <div>${campo("precio_promo_usd", "🏷️ Tarifa promo (USD/mes)", "5", "number", 'min="0" max="999" step="0.01"')}</div>
             <div>${campo("meses_promo", "🗓️ Meses promocionales", "3", "number", 'min="0" max="36" step="1"')}</div>
@@ -1932,13 +1932,16 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       badge.className = `insignia ${rep.sano_global ? "verde" : "rojo"}`;
       const items = (rep.reportes || []).map((r) => {
         const probs = (r.problemas || []).map((p) => `<li><b>${esc(p.codigo)}:</b> ${esc(p.mensaje)}</li>`).join("");
+        const totTrig = Number(r.triggers_esperados || 18);
+        const faltTrig = Array.isArray(r.triggers_faltantes) ? r.triggers_faltantes.length : 0;
+        const trigTxt = r.triggers_ok ? `${totTrig}/${totTrig}` : `${Math.max(0, totTrig - faltTrig)}/${totTrig} (Incompletos)`;
         return `<div class="reng">
           <div class="reng-cab">
             <strong>${esc(r.nombre_negocio)} <small class="suave">(${esc(r.codigo)})</small></strong>
             <span class="insignia ${r.sano ? "verde" : "rojo"}">${r.sano ? "SANA ✅" : `${r.problemas.length} alerta(s)`}</span>
           </div>
           <small class="suave">
-            Modo: <b>${esc(r.modo)}</b> · Migraciones: <b>${r.migraciones_ok ? "OK" : "Faltan"}</b> · Candados SENIAT: <b>${r.triggers_ok ? "16/16" : "Incompletos"}</b> · Correlativos: <b>${r.correlativos_ok ? "OK" : "Desfase"}</b><br>
+            Modo: <b>${esc(r.modo)}</b> · Migraciones: <b>${r.migraciones_ok ? "OK" : "Faltan"}</b> · Candados SENIAT: <b>${trigTxt}</b> · Correlativos: <b>${r.correlativos_ok ? "OK" : "Desfase"}</b><br>
             Docs REAL: <b>${r.conteo?.documentos_real ?? 0}</b> · Pagos REAL: <b>${r.conteo?.pagos_real ?? 0}</b> · Clientes: <b>${r.conteo?.clientes ?? 0}</b>
           </small>
           ${probs ? `<ul class="lista-errores">${probs}</ul>` : ""}

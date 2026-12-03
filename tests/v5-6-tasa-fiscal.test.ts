@@ -112,7 +112,7 @@ test("v5.6 Bloqueo Tasa Vencida en Modo REAL: 409 en factura/NC/ND/pago Bs, over
   const rCli = await reqApi(env, "/api/clientes", {
     method: "POST",
     cookie: cAdmin,
-    body: { rif_cedula: "V-12345678-0", nombre_apellido: "Cliente Real" },
+    body: { rif_cedula: "V-12345678-0", nombre_apellido: "Cliente Real", direccion: "Caracas, Venezuela" },
   });
   assert.equal(rCli.status, 200, JSON.stringify(rCli.json));
   const cliId = rCli.json!.id;

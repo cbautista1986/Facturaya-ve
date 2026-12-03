@@ -17,11 +17,12 @@ function normalizarRifCedula(bruto: string): string {
 
 function validar(b: Record<string, unknown>) {
   const rifBruto = texto(b.rif_cedula, 20).toUpperCase(), nombre = texto(b.nombre_apellido, 120);
-  const direccion = texto(b.direccion, 200) || null, whatsapp = normalizarWhatsapp(texto(b.whatsapp, 40));
+  const direccion = texto(b.direccion, 200), whatsapp = normalizarWhatsapp(texto(b.whatsapp, 40));
   const email = texto(b.email, 120).toLowerCase() || null;
   if (!RIF.test(rifBruto)) return "La cédula o el RIF no es válido (ejemplos: V-12345678, J-12345678-9).";
   const rif = normalizarRifCedula(rifBruto);
   if (nombre.length < 2) return "Escribe el nombre y apellido (o la razón social).";
+  if (direccion.length < 3) return "Escribe la dirección fiscal o domicilio del cliente (mínimo 3 letras, requisito legal SENIAT).";
   if (email && !EMAIL.test(email)) return "El correo no es válido.";
   if (whatsapp !== null && typeof whatsapp === "object") return whatsapp.error;
   return { rif, nombre, direccion, whatsapp, email };

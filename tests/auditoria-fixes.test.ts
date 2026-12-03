@@ -98,6 +98,7 @@ test("1. NC: bloqueo de PUT en borrador NC, concurrencia /devolver sin huérfano
   const cli = await reqJson(env, jar, "/api/clientes", "POST", {
     rif_cedula: "J-40112233-4",
     nombre_apellido: "Cliente Prueba S.A.",
+    direccion: "Caracas, Venezuela",
   });
   assert.equal(cli.status, 200);
 
@@ -538,6 +539,7 @@ test("4. Auditoría v2: enviar-correo en REAL sin violar doc_inmutable, cifrado 
   const cliSinGuion = await reqJson(env, jar, "/api/clientes", "POST", {
     rif_cedula: "J401122334",
     nombre_apellido: "Inversiones Los Andes C.A.",
+    direccion: "Mérida, Venezuela",
   });
   assert.equal(cliSinGuion.status, 200);
   const cliDetalle = await reqJson(env, jar, `/api/clientes/${cliSinGuion.data.id}`);
@@ -546,12 +548,14 @@ test("4. Auditoría v2: enviar-correo en REAL sin violar doc_inmutable, cifrado 
   const cliDuplicadoConGuion = await reqJson(env, jar, "/api/clientes", "POST", {
     rif_cedula: "J-40112233-4",
     nombre_apellido: "Inversiones Los Andes Duplicado",
+    direccion: "Mérida, Venezuela",
   });
   assert.equal(cliDuplicadoConGuion.status, 409, "No debe permitir duplicar el mismo RIF con o sin guiones");
 
   const cliCedula = await reqJson(env, jar, "/api/clientes", "POST", {
     rif_cedula: "V12345678",
     nombre_apellido: "Persona Natural",
+    direccion: "Caracas, Venezuela",
   });
   assert.equal(cliCedula.status, 200);
   const cliCedDetalle = await reqJson(env, jar, `/api/clientes/${cliCedula.data.id}`);
@@ -694,6 +698,7 @@ test("5. SENIAT Libros Contables v2: Retención de IVA (75%/100%), Declaración 
   const cli = await reqJson(env, jar, "/api/clientes", "POST", {
     rif_cedula: "J-29998877-0",
     nombre_apellido: "Corporación Especial C.A.",
+    direccion: "Valencia, Carabobo",
   });
   assert.equal(cli.status, 200);
 
@@ -933,6 +938,7 @@ test("6. Paquete v3.4: Tasa BCV Centralizada (Auto vs Manual), Notas de Débito 
     const cli = await reqJson(env, jar, "/api/clientes", "POST", {
       rif_cedula: "J-31223344-5",
       nombre_apellido: " Constructora Andina C.A.",
+      direccion: "San Cristóbal, Táchira",
       email: "pagos@constructora.com",
     });
     assert.equal(cli.status, 200);
@@ -1049,6 +1055,7 @@ test("7. Paquete v3.4.1: ISLR 1..34% estricto, CSV seguro con ; y prefijo ND-, c
   const cli = await reqJson(env, jar, "/api/clientes", "POST", {
     rif_cedula: "J-40556677-8",
     nombre_apellido: "=SUM(A1:A2) Distribuidora C.A.",
+    direccion: "Barquisimeto, Lara",
     email: "cli@distribuidora.com",
   });
   assert.equal(cli.status, 200);

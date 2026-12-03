@@ -362,6 +362,7 @@ test("3. Modo PRACTICA nunca llama a Imprenta Digital HTTP en vivo y clonar sani
     const cli = await reqJson(env, jar, "/api/clientes", "POST", {
       rif_cedula: "V-19123456",
       nombre_apellido: "Cliente Práctica",
+      direccion: "Caracas, Venezuela",
     });
     const borrador = await reqJson(env, jar, "/api/documentos", "POST", {
       tipo: "FACTURA",

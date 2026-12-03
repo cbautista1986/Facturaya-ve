@@ -21,6 +21,7 @@ import {
 } from "./seguridad-red";
 import { aRifSeniat } from "../public/dinero.js";
 import {
+  COOLDOWN_SYNC_BCV_MS,
   guardarConfigSemaforoBcv,
   intentarCierreMensualAutomatico,
   leerConfigSemaforoBcv,
@@ -474,7 +475,7 @@ app.get("/api/estado", async (c) => {
     const mesAnt = mesAnteriorCaracas(hoyIso);
     if (inqCod !== CODIGO_DEMO && !esHorarioDiurnoCaracas() && esNavegador && Number(negocio.cierre_mensual_correo ?? 1) === 1 && diaMes >= 1 && diaMes <= 5 && negocio.ultimo_cierre_correo !== mesAnt) {
       const envStr = c.env as unknown as Record<string, string>;
-      const promCierre = intentarCierreMensualAutomatico(c.env.DB, envStr, mesAnt).catch(() => false);
+      const promCierre = intentarCierreMensualAutomatico(c.env.DB, envStr, mesAnt, inqCod).catch(() => false);
       try {
         c.executionCtx?.waitUntil?.(promCierre);
       } catch {
@@ -729,7 +730,7 @@ app.post("/api/login", async (c) => {
     return falla(c, 403, "Se detectaron varios intentos fallidos sobre esta cuenta. Completa la verificación anti-bots para continuar.");
   }
 
-  let u = await db.prepare(`SELECT id, rol, password_hash, clave_temporal_hash, clave_temporal_expira, activo FROM usuarios WHERE email = ?`).bind(email)
+  let u = await db.prepare(`SELECT id, rol, password_hash, clave_temporal_hash, clave_temporal_expira, activo FROM usuarios WHERE lower(email) = ?`).bind(email)
     .first<{ id: number; rol: string; password_hash: string; clave_temporal_hash?: string | null; clave_temporal_expira?: number | null; activo: number }>();
 
   // Si es el Súper Admin entrando a un inquilino donde aún no estaba sincronizado su usuario, sincronizarlo desde principal
@@ -740,7 +741,7 @@ app.post("/api/login", async (c) => {
         `INSERT OR IGNORE INTO usuarios (nombre, email, password_hash, rol, activo, debe_cambiar_clave, codigo_recuperacion_hash)
          VALUES (?, ?, ?, 'SUPER_ADMIN', 1, 0, ?)`
       ).bind(uPrin.nombre, email, uPrin.password_hash, uPrin.codigo_recuperacion_hash).run();
-      u = await db.prepare(`SELECT id, rol, password_hash, clave_temporal_hash, clave_temporal_expira, activo FROM usuarios WHERE email = ?`).bind(email)
+      u = await db.prepare(`SELECT id, rol, password_hash, clave_temporal_hash, clave_temporal_expira, activo FROM usuarios WHERE lower(email) = ?`).bind(email)
         .first<{ id: number; rol: string; password_hash: string; clave_temporal_hash?: string | null; clave_temporal_expira?: number | null; activo: number }>();
     }
   }
@@ -1258,7 +1259,14 @@ app.post("/api/sistema/tasa-bcv/sincronizar", async (c) => {
   const rawDb = c.get("rawDb") || c.env.DB;
   const envObj = c.env as unknown as Record<string, unknown>;
   const usuario = c.get("usuario");
-  const global = await obtenerTasaBcvGlobal(rawDb, { forzar: true, permitirRed: true, env: envObj });
+  const b = await leerJson(c).catch(() => ({} as Record<string, unknown>));
+  const esSuperForzado = esSuperAdmin(usuario.rol, usuario.email, envObj) && b.forzar === true;
+  const global = await obtenerTasaBcvGlobal(rawDb, {
+    forzar: true,
+    permitirRed: true,
+    cooldownMs: esSuperForzado ? 0 : COOLDOWN_SYNC_BCV_MS,
+    env: envObj,
+  });
   if (!global?.tasa_bcv) {
     return falla(c, 502, "No se pudo consultar la tasa oficial del BCV en este momento; se mantiene la última tasa registrada.");
   }
@@ -1273,7 +1281,9 @@ app.post("/api/sistema/tasa-bcv/sincronizar", async (c) => {
   // Escala Pro (50–200+ empresas): NO iteramos las N bases de clientes en una sola petición HTTP.
   // La tasa oficial ya quedó guardada en `_mt_tasa_bcv_global` y cada empresa en modo AUTOMATICO la hereda
   // instantáneamente en su siguiente lectura de `/api/estado` (y durante el mantenimiento nocturno 2:00 AM).
-  await auditar(c, usuario.id, "TASA_BCV_SYNC", `${global.tasa_bcv} (${global.fuente})${global.pendiente_aprobacion ? " [PENDIENTE_APROBACION]" : ""}`);
+  if (!global.enfriamiento_activo) {
+    await auditar(c, usuario.id, "TASA_BCV_SYNC", `${global.tasa_bcv} (${global.fuente})${global.pendiente_aprobacion ? " [PENDIENTE_APROBACION]" : ""}`);
+  }
   return c.json({
     ok: true,
     tasa_bcv: global.tasa_bcv,
@@ -1281,6 +1291,9 @@ app.post("/api/sistema/tasa-bcv/sincronizar", async (c) => {
     fecha_valor: global.fecha_valor,
     fecha_valor_asumida: global.fecha_valor_asumida ?? 0,
     actualizado_en: global.actualizado_en,
+    desde_cache: Boolean(global.desde_cache),
+    enfriamiento_activo: Boolean(global.enfriamiento_activo),
+    minutos_hace: global.minutos_hace ?? 0,
     alerta_discrepancia: global.alerta_discrepancia ?? null,
     pendiente_aprobacion: Boolean(global.pendiente_aprobacion),
     tasa_pendiente: global.tasa_pendiente ?? null,
@@ -1313,7 +1326,7 @@ app.route("/api/sistema/restaurar", restaurar);
 app.route("/api/correo", webhookCorreo);
 app.route("/api/correos", correos);
 
-app.notFound((c) => c.json({ ok: false, error: "No encontrado." }, 404));
+app.notFound((c) => c.json({ ok: false, error: "No encontramos el recurso o la pantalla solicitada. Verifica e intenta de nuevo." }, 404));
 app.onError((e, c) => {
   if (e instanceof ErrorPayloadGrande) {
     return c.json({ ok: false, error: e.message }, 413);
@@ -1332,9 +1345,15 @@ app.onError((e, c) => {
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 140);
-    return c.json({ ok: false, error: `Error interno del servidor (${ref}: ${raw || "error inesperado"}).`, ref }, 500);
+    return c.json(
+      { ok: false, error: `Ocurrió un error interno (Ref. ${ref}: ${raw || "error inesperado"}). Revisa el registro del servidor para más detalle.`, ref },
+      500
+    );
   }
-  return c.json({ ok: false, error: "Error interno del servidor.", ref }, 500);
+  return c.json(
+    { ok: false, error: `Ocurrió un inconveniente temporal en el servidor. Intenta de nuevo en unos segundos (Ref. ${ref}).`, ref },
+    500
+  );
 });
 
 // Tarea programada (Cron Trigger de Cloudflare Workers v5.0.0):

@@ -5,7 +5,7 @@ import { getCookie } from "hono/cookie";
 import { cifrarSecreto, descifrarSecreto, exigirLlaveMaestra, llaveMaestraConfigurada } from "../cifrado";
 import { EMAIL, ahora, auditar, falla, idParam, ip, leerJson, texto, type Ctx, type Env } from "../comun";
 import { asegurarTablasMultiTenant, obtenerSuperAdminPrincipal, registrarCorreoDirectorio } from "../inquilinos";
-import { ROLES, NOMBRE_ROL, esSuperAdmin, tiene } from "../permisos";
+import { ROLES, NOMBRE_ROL, emailSuperAdminConfig, esSuperAdmin, tiene } from "../permisos";
 import { claveTemporal, codigoRecuperacion, hashClave, sha256, verificarClave } from "../seguridad";
 import {
   construirUriOtpauth,
@@ -27,9 +27,17 @@ usuarios.get("/", async (c) => {
   const yo = c.get("usuario");
   const envObj = c.env as unknown as Record<string, unknown>;
   const esSuper = esSuperAdmin(yo.rol, yo.email, envObj);
-  const { results } = await c.env.DB.prepare(`SELECT id, nombre, email, rol, activo, debe_cambiar_clave, creado_en FROM usuarios ORDER BY activo DESC, nombre COLLATE NOCASE`).all();
+  const emailSuper = emailSuperAdminConfig(envObj);
+  const { results } = await c.env.DB.prepare(
+    esSuper
+      ? `SELECT id, nombre, email, rol, activo, debe_cambiar_clave, creado_en FROM usuarios ORDER BY activo DESC, nombre COLLATE NOCASE`
+      : `SELECT id, nombre, email, rol, activo, debe_cambiar_clave, creado_en FROM usuarios WHERE rol <> 'SUPER_ADMIN' ORDER BY activo DESC, nombre COLLATE NOCASE`
+  ).all<Record<string, unknown>>();
+  const visibles = esSuper
+    ? results
+    : results.filter((u) => !emailSuper || String(u.email ?? "").trim().toLowerCase() !== emailSuper);
   const rolesDisponibles = ROLES.filter((r) => r !== "SUPER_ADMIN" || esSuper);
-  return c.json({ ok: true, usuarios: results, roles: rolesDisponibles.map((r) => ({ clave: r, nombre: NOMBRE_ROL[r] })) });
+  return c.json({ ok: true, usuarios: visibles, roles: rolesDisponibles.map((r) => ({ clave: r, nombre: NOMBRE_ROL[r] })) });
 });
 
 usuarios.post("/", async (c) => {
@@ -45,7 +53,8 @@ usuarios.post("/", async (c) => {
   if (otroNegocio && otroNegocio.inquilino_codigo !== inqCod) {
     return falla(c, 409, "Ese correo ya está registrado en otro negocio del sistema. Usa un correo único.");
   }
-  const n = await db.prepare(`SELECT COUNT(*) AS n FROM usuarios`).first<{ n: number }>();
+  const esSuper = esSuperAdmin(yo.rol, yo.email, envObj);
+  const n = await db.prepare(esSuper ? `SELECT COUNT(*) AS n FROM usuarios` : `SELECT COUNT(*) AS n FROM usuarios WHERE rol <> 'SUPER_ADMIN'`).first<{ n: number }>();
   if ((n?.n ?? 0) >= MAX_USUARIOS) return falla(c, 409, `Ya hay ${MAX_USUARIOS} usuarios: desactiva o reutiliza alguno.`);
   const temporal = claveTemporal();
   try {
@@ -65,7 +74,7 @@ usuarios.put("/:id", async (c) => {
   const envObj = c.env as unknown as Record<string, unknown>;
   const u = await db.prepare(`SELECT id, nombre, email, rol, activo FROM usuarios WHERE id = ?`).bind(id).first<{ id: number; nombre: string; email: string; rol: string; activo: number }>();
   if (!u) return falla(c, 404, "Usuario no encontrado.");
-  if (esSuperAdmin(u.rol, u.email, envObj) && !esSuperAdmin(yo.rol, yo.email, envObj)) return falla(c, 403, "No puedes modificar la cuenta del Súper Administrador.");
+  if (esSuperAdmin(u.rol, u.email, envObj) && !esSuperAdmin(yo.rol, yo.email, envObj)) return falla(c, 404, "Usuario no encontrado.");
   const nombre = "nombre" in b ? texto(b.nombre, 120) : u.nombre, rol = "rol" in b ? texto(b.rol, 16) : u.rol, activo = "activo" in b ? (b.activo ? 1 : 0) : u.activo;
   if (nombre.length < 2) return falla(c, 400, "Escribe el nombre de la persona.");
   if (!(ROLES as readonly string[]).includes(rol)) return falla(c, 400, "Elige un rol válido.");
@@ -90,7 +99,7 @@ usuarios.post("/:id/reset-clave", async (c) => {
   if (id === yo.id) return falla(c, 400, "Para cambiar tu propia clave usa «Mi cuenta».");
   const u = await db.prepare(`SELECT id, email, rol FROM usuarios WHERE id = ?`).bind(id).first<{ id: number; email: string; rol: string }>();
   if (!u) return falla(c, 404, "Usuario no encontrado.");
-  if (esSuperAdmin(u.rol, u.email, envObj) && !esSuperAdmin(yo.rol, yo.email, envObj)) return falla(c, 403, "No puedes restablecer la clave del Súper Administrador.");
+  if (esSuperAdmin(u.rol, u.email, envObj) && !esSuperAdmin(yo.rol, yo.email, envObj)) return falla(c, 404, "Usuario no encontrado.");
   const directa = String(b.clave_nueva ?? "").trim();
   if (directa && directa.length < 10) return falla(c, 400, "La contraseña nueva del empleado debe tener al menos 10 caracteres.");
   const claveFinal = directa || claveTemporal();

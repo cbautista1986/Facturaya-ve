@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, ERROR } from "./comun.js?v=20261130v5100";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, ERROR } from "./comun.js?v=20261202v600";
 import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261130v5100";
 import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261130v5100";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261130v5100";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261202v600";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -211,9 +211,11 @@ function editor(estado, existente, tipoNuevo) {
       <div id="cli-res" class="lista"></div>
       <button type="button" class="boton chico" id="cli-nuevo">＋ Cliente nuevo</button>
       <form id="cli-form" hidden>
-        ${campo("rif_cedula", "🪪 Cédula o RIF", "", "text", 'required placeholder="V-12345678 o J-12345678-9" autocapitalize="characters"')}
-        ${campo("nombre_apellido", "👤 Nombre y apellido (o razón social)", "", "text", "required")}
-        ${campo("whatsapp", "📲 WhatsApp (opcional)", "", "tel", 'placeholder="0414-1234567"')}
+        ${campo("rif_cedula", "🪪 Cédula o RIF (obligatorio)", "", "text", 'required placeholder="V-12345678 o J-12345678-9" autocapitalize="characters"')}
+        ${campo("nombre_apellido", "👤 Nombre y apellido o razón social (obligatorio)", "", "text", "required")}
+        ${campo("direccion", "📍 Dirección fiscal o domicilio (obligatorio SENIAT)", "", "text", 'required minlength="3" maxlength="200" placeholder="Ej: Av. Principal, Edif. Centro, Caracas"')}
+        ${campo("whatsapp", "📲 WhatsApp / Teléfono (opcional)", "", "tel", 'placeholder="0414-1234567"')}
+        ${campo("email", "✉️ Correo electrónico (opcional)", "", "email", 'placeholder="cliente@correo.com"')}
         ${ERROR}<button class="boton" type="submit">GUARDAR Y USAR</button></form>`;
     const buscar = async () => {
       if (!$("#cli-q")) return;
@@ -544,6 +546,7 @@ async function ver(estado, id) {
       <p class="pista">${esImprentaSellada
         ? `Se adjuntará automáticamente el <b>PDF Fiscal Oficial con código QR</b> emitido por ${esc(provEtiqueta)}.`
         : "Envía el detalle en Bolívares y USD con el PDF adjunto."}</p>
+      ${!(D.cliente_email || cliente?.email) ? `<p class="aviso-control">ℹ️ Este cliente no tiene correo guardado en su ficha. Escribe el correo aquí para enviarlo ahora, o guárdalo luego en <b>Clientes</b>.</p>` : ""}
       ${campo("email_destino", "✉️ Correo del cliente", D.cliente_email || cliente?.email || "", "email", 'required placeholder="cliente@correo.com"')}
       ${ERROR}<button class="boton verde" type="submit">${esImprentaSellada ? "ENVIAR PDF FISCAL OFICIAL ➔" : "ENVIAR CORREO CON PDF ➔"}</button>
     </form>
@@ -795,7 +798,7 @@ async function ver(estado, id) {
     copiar: () => pedir(async () => { const r = await api(`documentos/${id}/copiar`, "POST"); aviso("Copia creada como borrador"); location.hash = `#/factura/${r.id}`; }),
     pagar: () => (location.hash = `#/pagos/nuevo/${id}`),
     whatsapp: () => pedir(async () => {
-      if (!D.cliente_whatsapp) throw new Error("Este cliente no tiene WhatsApp: agrégalo en Clientes.");
+      if (!D.cliente_whatsapp) throw new Error("Este cliente no tiene WhatsApp guardado en su ficha. Ve a Clientes para agregar su número antes de enviar por WhatsApp.");
       const { metodos } = await api("pagos/metodos");
       abrirEnlace(enlaceWhatsApp(D.cliente_whatsapp, mensajeDocumento({ D, pagado: pagado_usd, saldo: saldo_usd ?? D.total_usd, metodos })));
       aviso("Se abrió WhatsApp con el mensaje. Adjunta el PDF con «Compartir PDF».");

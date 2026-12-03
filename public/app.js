@@ -1,19 +1,19 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261130v5100";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261202v600";
 import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261130v5100";
 import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261130v5101";
 import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261130v5100";
 import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261130v5100";
-import { vistaClientes } from "./clientes.js?v=20261130v5100";
+import { vistaClientes } from "./clientes.js?v=20261202v600";
 import { vistaCatalogo } from "./catalogo.js?v=20261130v5100";
-import { vistaFactura } from "./factura.js?v=20261130v5100";
-import { vistaPagos } from "./pagos.js?v=20261130v5100";
+import { vistaFactura } from "./factura.js?v=20261202v600";
+import { vistaPagos } from "./pagos.js?v=20261202v600";
 import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261130v5100";
 import { vistaInformes } from "./informes.js?v=20261130v5100";
 import { generarQrSvg } from "./qr.js?v=20261130v5100";
 import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261130v5100";
 import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261130v5100";
-import { vistaInquilinos } from "./inquilinos.js?v=20261130v5101";
+import { vistaInquilinos } from "./inquilinos.js?v=20261202v600";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -66,9 +66,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v5.11.1)</span>
-  <p class="suave">Descarga el paquete completo <b>v5.11.1 — SNAT/2026/00093, Imprentas Digitales (The Factory HKA y CG), UT oficial + catálogo ISLR 16 conceptos, páginas legales, SEO y endurecimiento PDF (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v5.11.1)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v6.0.0)</span>
+  <p class="suave">Descarga el paquete completo <b>v6.0.0 — Privacidad total Súper Admin en inquilinos, avatar neutro sin logo, alta legal SENIAT de clientes, enfriamiento global BCV (10 min), mensajes de error claros y 2FA opcional (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v6.0.0)</button>
   <div class="dos-botones">
     <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
     <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>
@@ -186,11 +186,28 @@ function optimizarLogo(archivo) {
   });
 }
 
+function inicialesNegocio(nombre) {
+  const palabras = String(nombre ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9\s]/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!palabras.length) return "";
+  if (palabras.length === 1) return palabras[0].slice(0, 2).toUpperCase();
+  return `${palabras[0][0]}${palabras[1][0]}`.toUpperCase();
+}
+
 function logoHeader(n) {
   if (n?.logo_base64 && String(n.logo_base64).startsWith("data:image/")) {
     return `<span class="logo logo-con-img"><img src="${esc(n.logo_base64)}" alt="Logo" class="logo-img"></span>`;
   }
-  return `<span class="logo logo-con-img"><img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" class="logo-img"></span>`;
+  const ini = inicialesNegocio(n?.nombre_razon_social);
+  if (ini) {
+    return `<span class="logo logo-avatar" title="Sin logo cargado — puedes subir el tuyo en Ajustes" aria-label="Sin logo (${esc(ini)})">${esc(ini)}</span>`;
+  }
+  return `<span class="logo logo-avatar" title="Sin logo cargado — puedes subir el tuyo en Ajustes" aria-label="Sin logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg></span>`;
 }
 
 let timerDemo = null;
@@ -631,10 +648,35 @@ function vistaLogin() {
     vistaRecuperar(vistaLogin, estado.turnstile_site_key);
   });
   const tsLogin = montarTurnstile($("#ts-login"), estado.turnstile_site_key, "login");
+  let emailCon2fa = "";
+  const ocultarBloque2fa = () => {
+    emailCon2fa = "";
+    const b2 = $("#bloque-2fa");
+    if (b2) b2.hidden = true;
+    const inp = $("#codigo_2fa");
+    if (inp) {
+      inp.required = false;
+      inp.value = "";
+    }
+    if ($("#btn-login")) $("#btn-login").textContent = "Ingresar al sistema";
+  };
+  const sincronizarCambioCorreo2fa = () => {
+    const actual = ($("#email")?.value || "").trim().toLowerCase();
+    if (emailCon2fa && actual !== emailCon2fa) ocultarBloque2fa();
+  };
+  $("#email")?.addEventListener("input", sincronizarCambioCorreo2fa);
+  $("#email")?.addEventListener("change", sincronizarCambioCorreo2fa);
+  $("#email")?.addEventListener("blur", sincronizarCambioCorreo2fa);
   enviar($("#f"), async (d) => {
     try {
-      const r = await api("login", "POST", { ...d, cf_turnstile_response: d["cf-turnstile-response"] || tsLogin.token() });
+      const emailActual = String(d.email || "").trim().toLowerCase();
+      if (emailCon2fa && emailActual !== emailCon2fa) ocultarBloque2fa();
+      const b2Visible = $("#bloque-2fa") && !$("#bloque-2fa").hidden;
+      const payload = { ...d, cf_turnstile_response: d["cf-turnstile-response"] || tsLogin.token() };
+      if (!b2Visible) delete payload.codigo_2fa;
+      const r = await api("login", "POST", payload);
       if (r?.requiere_2fa) {
+        emailCon2fa = emailActual;
         const b2 = $("#bloque-2fa");
         if (b2) b2.hidden = false;
         if (r.mensaje && $("#msg-2fa")) $("#msg-2fa").textContent = r.mensaje;
@@ -1030,7 +1072,12 @@ function vistaAjustes() {
       btn.textContent = "⏳ Consultando BCV…";
       try {
         const r = await api("sistema/tasa-bcv/sincronizar", "POST", {});
-        aviso(`Tasa BCV sincronizada: Bs. ${bs(Number(r.tasa_bcv))} (${r.fuente}) ✅`);
+        if (r.enfriamiento_activo) {
+          const hace = r.minutos_hace > 0 ? `hace ${r.minutos_hace} min` : "hace menos de 1 min";
+          aviso(`Tasa BCV al día (${hace}): Bs. ${bs(Number(r.tasa_bcv))} (${r.fuente}) ✅`);
+        } else {
+          aviso(`Tasa BCV sincronizada: Bs. ${bs(Number(r.tasa_bcv))} (${r.fuente}) ✅`);
+        }
         await ruta();
       } catch (e) {
         aviso(e.message);
@@ -1130,7 +1177,7 @@ function vistaAjustes() {
     $("#ir-panel-correos-plat")?.addEventListener("click", () => (location.hash = "#/inquilinos/correos-plataforma"));
     $("#correo-probar")?.addEventListener("click", async () => {
       try {
-        const r = await api("sistema/correo/probar", "POST", { para: estado.usuario.email });
+        const r = await api("sistema/correo/probar", "POST", {});
         aviso(`Correo de prueba enviado a ${r.destino} ✅`);
         renderHistorialCorreoInquilino($("#correo-historial-box"));
       } catch (e) {

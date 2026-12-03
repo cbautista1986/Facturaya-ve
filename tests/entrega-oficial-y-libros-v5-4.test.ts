@@ -233,6 +233,7 @@ test("2. Auditoría Contable Total v5.4.0: Libros de Ventas, Compras, Resumen IV
   const cli = await reqJson(env, jar, "/api/clientes", "POST", {
     rif_cedula: "J-30555666-9",
     nombre_apellido: "COMERCIAL ANDINA S.A.",
+    direccion: "Caracas, Venezuela",
     email: "contabilidad@andina.ve",
   });
   assert.equal(cli.status, 200);

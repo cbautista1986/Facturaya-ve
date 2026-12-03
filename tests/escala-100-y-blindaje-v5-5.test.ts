@@ -478,7 +478,7 @@ test("v5.5.0 #7: Escaneo dinámico D1 soporta DB_25/DB_100, historial SaaS no tr
     method: "POST",
     cookie,
     headers: { Origin: "https://facturayave.com" },
-    body: { nombre_apellido: "Cliente Legitimo", rif_cedula: "V-12345678" },
+    body: { nombre_apellido: "Cliente Legitimo", rif_cedula: "V-12345678", direccion: "Caracas, Venezuela" },
   });
   assert.notEqual(rSame.status, 403, "No debe rechazar mutación same-origin con 403");
   assert.equal(rSame.status, 200, `Debe permitir mutación same-origin: ${JSON.stringify(rSame.json)}`);

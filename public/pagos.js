@@ -1,6 +1,6 @@
 // Módulo PAGOS (pantallas): por cobrar, cobros, datos de cobro, registrar un pago y recibos.
 // El saldo siempre lo calcula el servidor (total - pagos vigentes); aquí solo se muestra. Los Bs se convierten con la tasa del día del pago.
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20261130v5100";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20261202v600";
 import { aTasaE8, aCentavos, bsAUsd, usdABs } from "./dinero.js?v=20261130v5100";
 import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20261130v5100";
 
@@ -422,6 +422,7 @@ async function verRecibo(estado, id) {
     <form id="recibo-correo-form" class="tarjeta" hidden>
       <h2>✉️ Enviar Recibo ${esc(numeroRecibo(P.numero))} con PDF adjunto</h2>
       <p class="pista">Se enviará el comprobante de pago en Bolívares y USD con el PDF del recibo adjunto.</p>
+      ${!clienteEmail ? `<p class="aviso-control">ℹ️ Este cliente no tiene correo guardado en su ficha. Escribe el correo aquí para enviarlo ahora, o guárdalo luego en <b>Clientes</b>.</p>` : ""}
       ${campo("email_destino", "✉️ Correo del cliente", clienteEmail, "email", 'required placeholder="cliente@correo.com"')}
       ${ERROR}<button class="boton verde" type="submit">ENVIAR RECIBO POR CORREO ➔</button>
     </form>
@@ -440,7 +441,7 @@ async function verRecibo(estado, id) {
       if (!$("#recibo-correo-form").hidden) $("#email_destino")?.focus();
     },
     whatsapp: () => pedir(async () => {
-      if (!D.cliente_whatsapp) throw new Error("Este cliente no tiene WhatsApp: agrégalo en Clientes.");
+      if (!D.cliente_whatsapp) throw new Error("Este cliente no tiene WhatsApp guardado en su ficha. Ve a Clientes para agregar su número antes de enviar por WhatsApp.");
       const texto = `Hola ${D.cliente_nombre} 👋\nRecibimos tu pago: Recibo N.º ${numeroRecibo(P.numero)} por ${usd(P.monto_usd)}`
         + `${P.moneda === "BS" ? ` (Bs. ${bs(P.monto_recibido / 100)}, tasa ${bs(P.tasa_e8 / 1e8)})` : ""} del ${fechaDoc(P.fecha_pago)}, `
         + `${D.tipo === "FACTURA" ? `${D.es_nota_debito ? "Nota de Débito" : "Factura"} N.º ${numeroDoc(D)}${nroControl ? ` (Control ${nroControl})` : ""}` : `Presupuesto N.º ${numeroDoc(D)}`}`

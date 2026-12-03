@@ -136,6 +136,7 @@ test("2. Ciclo completo de Regímenes Fiscales: alta FORMAL, bloqueos, cambio pr
   const cli = await reqJson(env, jarAdmin, "/api/clientes", "POST", {
     rif_cedula: "V-20111222-0",
     nombre_apellido: "Paciente Ejemplo",
+    direccion: "Caracas, Venezuela",
   });
   assert.equal(cli.status, 200);
 

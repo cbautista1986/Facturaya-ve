@@ -202,7 +202,7 @@ test("v5.9 (Protección de datos en actualizaciones): migrar() repetido y rollba
   const cli = await reqApi(env, "/api/clientes", {
     method: "POST",
     cookie,
-    body: { rif_cedula: "J-30555666-7", nombre_apellido: "Cliente Protegido C.A." },
+    body: { rif_cedula: "J-30555666-7", nombre_apellido: "Cliente Protegido C.A.", direccion: "Caracas, Venezuela" },
   });
   assert.equal(cli.status, 200, JSON.stringify(cli.json));
 

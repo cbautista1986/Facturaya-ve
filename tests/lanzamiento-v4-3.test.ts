@@ -618,6 +618,7 @@ test("Seguridad v4.5.1: Súper Admin solo por SUPER_ADMIN_EMAIL (con rol ADMIN/C
   const rCli = await req(envPromovido, "POST", "/api/clientes", {
     rif_cedula: "J-40998877-1",
     nombre_apellido: "Cliente Prueba Env C.A.",
+    direccion: "Caracas, Venezuela",
   }, cookiePorEnv);
   assert.equal(rCli.status, 200);
   const cliId = ((await rCli.json()) as any).id;

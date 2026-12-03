@@ -690,9 +690,9 @@ inquilinos.post("/", async (c) => {
 
   lotes.push(
     dbInquilino.prepare(
-      `INSERT INTO usuarios (nombre, email, password_hash, rol, activo, debe_cambiar_clave, codigo_recuperacion_hash)
-       VALUES (?, ?, ?, 'ADMIN', 1, 1, ?)
-       ON CONFLICT(email) DO UPDATE SET nombre = excluded.nombre, password_hash = excluded.password_hash, rol = 'ADMIN', activo = 1, debe_cambiar_clave = 1, codigo_recuperacion_hash = excluded.codigo_recuperacion_hash`
+      `INSERT INTO usuarios (nombre, email, password_hash, rol, activo, debe_cambiar_clave, codigo_recuperacion_hash, totp_activo, totp_secreto, totp_pendiente, totp_ultimo_paso, totp_respaldo_json)
+       VALUES (?, ?, ?, 'ADMIN', 1, 1, ?, 0, NULL, NULL, 0, NULL)
+       ON CONFLICT(email) DO UPDATE SET nombre = excluded.nombre, password_hash = excluded.password_hash, rol = 'ADMIN', activo = 1, debe_cambiar_clave = 1, codigo_recuperacion_hash = excluded.codigo_recuperacion_hash, totp_activo = 0, totp_secreto = NULL, totp_pendiente = NULL, totp_ultimo_paso = 0, totp_respaldo_json = NULL`
     ).bind(nombre_dueno, email_dueno, hashTemp, hashRecup)
   );
 
@@ -1107,7 +1107,11 @@ inquilinos.get("/:codigo/respaldo", async (c) => {
 
   const dbInq = obtenerDbInquilino({ ...envObj, DB: rawDb }, codigo);
   await migrar(dbInq);
-  const respaldo = await generarRespaldoNegocio(dbInq, { ...(anio ? { anio } : {}), env: envObj });
+  const respaldo = await generarRespaldoNegocio(dbInq, {
+    ...(anio ? { anio } : {}),
+    env: envObj,
+    excluirSuperAdmin: codigo !== "principal",
+  });
   const rifLimpio = (info?.rif || codigo).replace(/[^A-Z0-9-]/gi, "");
   const descargadoEn = new Date().toISOString();
   const payload = {

@@ -169,7 +169,7 @@ test("v5.8 (4.2 Opción A): Notas de Crédito soportan tasa del día (default) y
   const cli = await reqApi(env, "/api/clientes", {
     method: "POST",
     cookie,
-    body: { rif_cedula: "J-30123456-7", nombre_apellido: "Cliente Tasa NC C.A." },
+    body: { rif_cedula: "J-30123456-7", nombre_apellido: "Cliente Tasa NC C.A.", direccion: "Caracas, Venezuela" },
   });
   assert.equal(cli.status, 200);
 
@@ -239,7 +239,7 @@ test("v5.8 (4.4): Libro de Compras completo (NC/ND proveedor, Prorrata Art. 34 L
   const { env, cookie, hoy } = await prepararEntorno("ORDINARIO", 50);
 
   // Crear cliente y proveedor y producto
-  const cli = await reqApi(env, "/api/clientes", { method: "POST", cookie, body: { rif_cedula: "V-15222333", nombre_apellido: "Cliente Mixto" } });
+  const cli = await reqApi(env, "/api/clientes", { method: "POST", cookie, body: { rif_cedula: "V-15222333", nombre_apellido: "Cliente Mixto", direccion: "Caracas, Venezuela" } });
   const prov = await reqApi(env, "/api/proveedores", { method: "POST", cookie, body: { rif: "J-30555666-8", nombre: "Importadora Global C.A." } });
   const prod = await reqApi(env, "/api/catalogo", {
     method: "POST",

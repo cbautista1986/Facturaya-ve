@@ -188,7 +188,7 @@ test("v5.6 RBAC Costos: CAJERO, SUPERVISOR y BODEGA nunca reciben costos ni gana
   const rCli = await reqApi(env, "/api/clientes", {
     method: "POST",
     cookie: cookieAdmin,
-    body: { rif_cedula: "V-11111111-1", nombre_apellido: "Cliente Prueba" },
+    body: { rif_cedula: "V-11111111-1", nombre_apellido: "Cliente Prueba", direccion: "Caracas, Venezuela" },
   });
   assert.equal(rCli.status, 200, JSON.stringify(rCli.json));
 

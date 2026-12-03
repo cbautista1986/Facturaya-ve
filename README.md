@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v5.11.1`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.0`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -50,7 +50,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
-- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v5111`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v600`) que jamás cachea rutas `/api/*`.
 
 ---
 
@@ -110,6 +110,22 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.0` (2026-12-02) — Privacidad Total Súper Admin, Avatar Neutro, Clientes SENIAT, Enfriamiento BCV y UX Clara
+- **Aislamiento total de privacidad del Súper Administrador en cuentas de inquilinos (`src/tasa-bcv.ts`, `src/rutas/usuarios.ts`, `src/rutas/sistema.ts`, `src/salud-bd.ts`, `src/rutas/inquilinos.ts`, `src/rutas/informes.ts`, `public/app.js`):**
+  - El **Cierre Contable Mensual por Correo** (manual y automático) excluye estrictamente a `SUPER_ADMIN` y al correo del Súper Administrador en cuentas de clientes (`inqCod !== "principal"`), enviándose únicamente al Administrador y Contadores del cliente.
+  - La lista de **Usuarios (`/api/usuarios`)** oculta la cuenta de plataforma (`SUPER_ADMIN`) a los administradores y empleados del inquilino (sin consumir cupo y respondiendo `404` ante cualquier intento de acceso).
+  - El botón **«Enviar correo de prueba»** en Ajustes de un inquilino envía la prueba automáticamente al **Administrador de ese cliente** (nunca al correo del Súper Administrador).
+  - Los **Respaldos JSON de clientes** (`/api/sistema/respaldo` y `/api/inquilinos/:codigo/respaldo`) excluyen al usuario `SUPER_ADMIN`, y el historial de modalidad muestra *«Soporte Plataforma»* para acciones administrativas externas.
+- **Avatar neutro cuando la empresa no carga logo (`public/app.js`, `public/estilos.css`):** Si un cliente aún no sube su logotipo, el encabezado muestra un avatar limpio con las iniciales de su negocio (o ícono neutro) en lugar de reutilizar el logotipo oficial de FacturaYa. Los PDFs continúan generándose sin logo hasta que el cliente suba el suyo.
+- **Alta legal de clientes SENIAT y avisos claros de contacto (`src/rutas/clientes.ts`, `public/clientes.js`, `public/factura.js`, `public/pagos.js`):** Exige **Cédula/RIF**, **Nombre o Razón Social** y **Dirección fiscal/domicilio** (SNAT/2011/0071 Art. 13), manteniendo **WhatsApp/Teléfono** y **Correo** como campos opcionales visibles con avisos explícitos si el usuario intenta enviar un documento por WhatsApp o correo sin haberlos guardado.
+- **Protección global de consultas BCV (`src/tasa-bcv.ts`, `src/index.ts`, `public/app.js`):** Enfriamiento global de **10 minutos** (`COOLDOWN_SYNC_BCV_MS`) en `POST /api/sistema/tasa-bcv/sincronizar` respaldado por `_mt_tasa_bcv_global`: aunque 5 o más usuarios pulsen *«Sincronizar con BCV ahora»* al mismo tiempo, solo se realiza 1 consulta externa y el resto lee instantáneamente desde la base de datos.
+- **Mensajes de error comprensibles y mejoras acumuladas (`src/index.ts`, `public/comun.js`, `public/app.js`, `public/inquilinos.js`):** Traducción amigable de errores HTTP/servidor en español claro (con código de referencia para soporte), reseteo automático del bloque 2FA al cambiar de correo en el login (`totp_activo = 0` explícito en altas), fecha de alta en hora `America/Caracas` y conteo dinámico `18/18` candados SENIAT en Salud BD.
+
+### `v5.11.2` (2026-12-02) — Login 2FA Opcional al Cambiar Cuenta, Fecha Alta VE y Salud BD 18/18
+- **Login 2FA siempre opcional (`public/app.js`, `src/rutas/inquilinos.ts`, `src/index.ts`):** Al cambiar el correo en la pantalla de acceso (por ejemplo, tras intentar ingresar con una cuenta con 2FA activo y luego escribir el correo de un cliente recién creado), el bloque `#bloque-2fa` se oculta automáticamente, limpia `required` y restaura el botón a *«Ingresar al sistema»*. Además, el alta de inquilino garantiza explícitamente `totp_activo = 0` para el nuevo administrador y el login usa comparación `lower(email)`.
+- **Panel Multi-Tenant (`public/inquilinos.js`):** La fecha de alta por defecto usa zona horaria `America/Caracas` (evitando saltar al día siguiente después de las 8:00 PM VE) y el diagnóstico de Salud BD muestra el conteo dinámico de candados SENIAT (`18/18` en lugar de `16/16` fijo).
+- **Pruebas (`tests/v5-11-normativa-y-legal.test.ts`):** Nueva prueba end-to-end verificando que un cliente nuevo en `DB_1` ingresa con su clave temporal sin pedir 2FA (aun cuando el Súper Admin tenga 2FA activo) y pasa directo a elegir su contraseña personal.
 
 ### `v5.11.1` (2026-12-01) — Endurecimiento PDF, SEO, Consistencia y Portada Imprentas Digitales
 - **Seguridad en descarga de PDF oficial (`src/rutas/documentos.ts`):** Se reemplazó `redirect: "follow"` por validación manual salto a salto (`redirect: "manual"`, máx. 3 redirecciones) verificando cada destino con `validarUrlPdfSegura()` antes de emitir la solicitud de red.

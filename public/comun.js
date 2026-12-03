@@ -35,6 +35,27 @@ export function fijarInquilinoTab(cod) {
   } catch {}
 }
 
+export function traducirErrorHttp(status, mensajeBruto = "") {
+  const limpio = String(mensajeBruto ?? "").trim();
+  const pareceTecnico = !limpio
+    || /^error\s+\d{3}$/i.test(limpio)
+    || /SQLITE_|D1_ERROR|TypeError|SyntaxError|ReferenceError|Unexpected token|Failed to fetch|NetworkError/i.test(limpio);
+  if (!pareceTecnico) return limpio;
+  switch (Number(status)) {
+    case 400: return "Revisa los datos ingresados: falta algún campo obligatorio o tiene un formato incorrecto.";
+    case 401: return "Tu sesión venció o no has iniciado sesión. Ingresa de nuevo con tu correo y contraseña.";
+    case 403: return "No tienes permiso para realizar esta acción con tu rol actual.";
+    case 404: return "No encontramos el registro o la pantalla que buscas. Actualiza la página e intenta de nuevo.";
+    case 408: return "La solicitud tardó demasiado por señal lenta. Intenta de nuevo en unos segundos.";
+    case 413: return "El archivo o imagen que intentas subir es demasiado grande. Usa uno más liviano e intenta de nuevo.";
+    case 429: return "Hiciste demasiados intentos seguidos. Espera un minuto antes de volver a intentar.";
+    case 502:
+    case 504: return "Un servicio externo (como BCV o la Imprenta Digital) no respondió a tiempo. Intenta de nuevo en unos segundos.";
+    case 503: return "El sistema está en mantenimiento breve o temporalmente ocupado. Intenta de nuevo en un momento.";
+    default: return "Ocurrió un inconveniente temporal con el servidor. Intenta de nuevo en unos segundos.";
+  }
+}
+
 export async function api(ruta, metodo = "GET", cuerpo) {
   const headers = {};
   if (cuerpo) headers["Content-Type"] = "application/json";
@@ -66,7 +87,7 @@ export async function api(ruta, metodo = "GET", cuerpo) {
   }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const err = new Error(j.error || `Error ${r.status}`);
+    const err = new Error(traducirErrorHttp(r.status, j.error));
     err.status = r.status;
     err.codigo = j.codigo || "";
     err.datos = j;

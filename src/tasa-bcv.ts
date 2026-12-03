@@ -6,7 +6,7 @@ import { aTasaE8, aRifSeniat, estadoSemaforoTasaBcv } from "../public/dinero.js"
 import { EMAIL, fechaCaracas, modoActual } from "./comun";
 import { enviarCorreo, leerConfigCorreo } from "./correo";
 import { normalizarTipoContribuyente, reglasRegimen } from "./regimen";
-import { esSuperAdmin } from "./permisos";
+import { emailSuperAdminConfig, esSuperAdmin } from "./permisos";
 import { aplicarProrrataCreditoBs, calcularProrrataIva } from "./reglas-fiscales";
 
 export type TasaBcvGlobal = {
@@ -16,6 +16,8 @@ export type TasaBcvGlobal = {
   fecha_valor_asumida?: number; // 0 = extraída de la fuente oficial, 1 = asumida con fecha actual
   actualizado_en: string;
   desde_cache?: boolean;
+  enfriamiento_activo?: boolean;
+  minutos_hace?: number;
   alerta_discrepancia?: string;
   pendiente_aprobacion?: boolean;
   tasa_pendiente?: TasaPendienteBcv | null;
@@ -44,7 +46,8 @@ export type ResultadoConsultaBcv = {
   alerta_discrepancia?: string;
 };
 
-const TTL_CACHE_BCV_MS = 4 * 60 * 60 * 1000; // 4 horas entre consultas externas
+const TTL_CACHE_BCV_MS = 4 * 60 * 60 * 1000; // 4 horas entre consultas externas automáticas
+export const COOLDOWN_SYNC_BCV_MS = 10 * 60 * 1000; // 10 minutos de enfriamiento global ante clics manuales repetidos
 const CLAVE_FERIADOS_BCV = "tasa_bcv_feriados";
 const CLAVE_TASA_PENDIENTE_BCV = "tasa_bcv_pendiente";
 const FECHA_ISO_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -367,7 +370,7 @@ export async function resolverTasaPendienteBcv(
 
 export async function obtenerTasaBcvGlobal(
   rawDb: D1Database,
-  opc?: { forzar?: boolean; permitirRed?: boolean; fetchFn?: typeof fetch; maxVariacionPct?: number; env?: Record<string, unknown> }
+  opc?: { forzar?: boolean; permitirRed?: boolean; fetchFn?: typeof fetch; maxVariacionPct?: number; cooldownMs?: number; env?: Record<string, unknown> }
 ): Promise<TasaBcvGlobal | null> {
   await asegurarTablaTasaBcvGlobal(rawDb);
   const actual = await rawDb
@@ -377,7 +380,20 @@ export async function obtenerTasaBcvGlobal(
 
   const ahoraMs = Date.now();
   const actMs = parsearFechaUtcMs(actual?.actualizado_en);
-  const cacheVigente = !!actual?.tasa_bcv && actMs > 0 && ahoraMs - actMs < TTL_CACHE_BCV_MS;
+  const edadMs = actMs > 0 ? Math.max(0, ahoraMs - actMs) : Number.POSITIVE_INFINITY;
+  const cacheVigente = !!actual?.tasa_bcv && edadMs < TTL_CACHE_BCV_MS;
+
+  // Enfriamiento global para clics repetidos del botón "Sincronizar con BCV ahora":
+  // evita consumir llamadas externas si otro usuario actualizó hace menos de cooldownMs (10 min por defecto).
+  if (opc?.forzar && opc?.cooldownMs && opc.cooldownMs > 0 && actual?.tasa_bcv && edadMs < opc.cooldownMs) {
+    return {
+      ...actual,
+      actualizado_en: String(actual.actualizado_en),
+      desde_cache: true,
+      enfriamiento_activo: true,
+      minutos_hace: Math.max(0, Math.floor(edadMs / 60000)),
+    };
+  }
 
   if (!opc?.forzar && cacheVigente && actual) {
     return { ...actual, actualizado_en: String(actual.actualizado_en), desde_cache: true };
@@ -634,7 +650,8 @@ export async function enviarCierreMensualInquilino(
   db: D1Database,
   env: Record<string, string>,
   mes: string,
-  paraExtra?: string
+  paraExtra?: string,
+  inquilinoCodigo?: string
 ): Promise<{ ok: true; destinos: string[]; mes: string } | { ok: false; error: string }> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) {
     return { ok: false, error: "Indica el mes en formato AAAA-MM (ejemplo: 2026-04)." };
@@ -652,20 +669,33 @@ export async function enviarCierreMensualInquilino(
   const reg = reglasRegimen(tipoContrib);
   const esFormal = tipoContrib === "FORMAL";
 
+  const codInq = String(inquilinoCodigo || (env as Record<string, unknown>)?.__inquilinoCodigo || "").trim();
+  const esInquilinoCliente = Boolean(codInq && codInq !== "principal");
+  const emailSuper = emailSuperAdminConfig(env as unknown as Record<string, unknown>);
+
+  // Privacidad multi-inquilino (v6.0.0): en cuentas de clientes jamás incluir ni exponer el correo del Súper Administrador.
   const { results: usuariosDest } = await db
-    .prepare(`SELECT email FROM usuarios WHERE activo = 1 AND rol IN ('SUPER_ADMIN', 'ADMIN', 'CONTADOR') ORDER BY id`)
+    .prepare(
+      esInquilinoCliente
+        ? `SELECT email FROM usuarios WHERE activo = 1 AND rol IN ('ADMIN', 'CONTADOR') ORDER BY id`
+        : `SELECT email FROM usuarios WHERE activo = 1 AND rol IN ('SUPER_ADMIN', 'ADMIN', 'CONTADOR') ORDER BY id`
+    )
     .all<{ email: string }>();
 
   const setDestinos = new Set<string>();
-  if (paraExtra && EMAIL.test(paraExtra.trim().toLowerCase())) {
-    setDestinos.add(paraExtra.trim().toLowerCase());
+  const extraNorm = String(paraExtra ?? "").trim().toLowerCase();
+  if (extraNorm && EMAIL.test(extraNorm) && (!esInquilinoCliente || !emailSuper || extraNorm !== emailSuper)) {
+    setDestinos.add(extraNorm);
   }
   for (const u of usuariosDest) {
     const em = String(u.email ?? "").trim().toLowerCase();
-    if (EMAIL.test(em)) setDestinos.add(em);
+    if (EMAIL.test(em) && (!esInquilinoCliente || !emailSuper || em !== emailSuper)) {
+      setDestinos.add(em);
+    }
   }
-  if (perfil?.email && EMAIL.test(perfil.email.trim().toLowerCase())) {
-    setDestinos.add(perfil.email.trim().toLowerCase());
+  const emailPerfil = String(perfil?.email ?? "").trim().toLowerCase();
+  if (emailPerfil && EMAIL.test(emailPerfil) && (!esInquilinoCliente || !emailSuper || emailPerfil !== emailSuper)) {
+    setDestinos.add(emailPerfil);
   }
 
   const destinos = [...setDestinos];
@@ -1029,7 +1059,8 @@ export async function enviarCierreMensualInquilino(
 export async function intentarCierreMensualAutomatico(
   db: D1Database,
   env: Record<string, string>,
-  mes: string
+  mes: string,
+  inquilinoCodigo?: string
 ): Promise<boolean> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return false;
   const perfil = await db
@@ -1051,7 +1082,7 @@ export async function intentarCierreMensualAutomatico(
     .catch(() => null);
   if (!reclamo || Number(reclamo.meta?.changes ?? 0) !== 1) return false;
 
-  const res = await enviarCierreMensualInquilino(db, env, mes).catch(() => ({ ok: false as const, error: "Error enviando cierre." }));
+  const res = await enviarCierreMensualInquilino(db, env, mes, undefined, inquilinoCodigo).catch(() => ({ ok: false as const, error: "Error enviando cierre." }));
   if (!res.ok) {
     await db
       .prepare(`UPDATE perfil_emisor SET ultimo_cierre_correo = ? WHERE id = 1 AND ultimo_cierre_correo = ?`)

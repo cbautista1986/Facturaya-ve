@@ -7,7 +7,7 @@ import { enviarCorreo, leerConfigCorreo } from "../correo";
 import { eliminarBaseD1EnCloudflare, obtenerUuidBdPrincipal } from "../cloudflare-api";
 import { fijarVistaSuperAdmin, hidratarBindingsCloudflare, obtenerSuperAdminPrincipal } from "../inquilinos";
 import { migrar } from "../migraciones";
-import { esSuperAdmin } from "../permisos";
+import { emailSuperAdminConfig, esSuperAdmin } from "../permisos";
 import { sha256, verificarClave } from "../seguridad";
 import { generarRespaldoNegocio, obtenerFirmaCoberturaReal } from "../salud-bd";
 import {
@@ -90,14 +90,21 @@ sistema.post("/salir-en-vivo", async (c) => {
 // Solo el dueño lo cambia, con su contraseña y un motivo; queda en el historial.
 const MEDIOS = ["APP_SENIAT", "IMPRENTA_DIGITAL"];
 sistema.get("/medio", async (c) => {
-  const db = c.env.DB, envObj = c.env as unknown as Record<string, unknown>;
+  const db = c.env.DB, envObj = c.env as unknown as Record<string, unknown>, yo = c.get("usuario");
+  const esSuper = esSuperAdmin(yo.rol, yo.email, envObj);
   const p = await db.prepare(`SELECT medio_facturacion AS medio FROM perfil_emisor WHERE id = 1`).first<{ medio: string }>();
-  const { results } = await db.prepare(`SELECT h.medio_anterior, h.medio_nuevo, h.motivo, h.cambiado_en, u.nombre AS por FROM medio_historial h LEFT JOIN usuarios u ON u.id = h.cambiado_por ORDER BY h.id DESC LIMIT 10`).all();
+  const { results } = await db
+    .prepare(`SELECT h.medio_anterior, h.medio_nuevo, h.motivo, h.cambiado_en, u.nombre AS por, u.rol AS por_rol, u.email AS por_email FROM medio_historial h LEFT JOIN usuarios u ON u.id = h.cambiado_por ORDER BY h.id DESC LIMIT 10`)
+    .all<Record<string, unknown>>();
+  const historial = results.map(({ por_rol, por_email, ...rest }) => ({
+    ...rest,
+    por: !esSuper && esSuperAdmin(String(por_rol ?? ""), String(por_email ?? ""), envObj) ? "Soporte Plataforma" : rest.por,
+  }));
   const estadoImp = await obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true });
   return c.json({
     ok: true,
     medio: p?.medio ?? "APP_SENIAT",
-    historial: results,
+    historial,
     imprenta: await leerImprenta(db, envObj),
     imprenta_estado: estadoImp,
   });
@@ -921,9 +928,38 @@ sistema.post("/correo", async (c) => {
 
 sistema.post("/correo/probar", async (c) => {
   const db = c.env.DB, b = await leerJson(c), yo = c.get("usuario");
-  const destino = texto(b.para || yo.email, 120).toLowerCase();
-  if (!EMAIL.test(destino)) return falla(c, 400, "Escribe un correo de destino válido.");
-  const r = await enviarCorreo(db, c.env as unknown as Record<string, unknown>, {
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const inqCod = c.get("inquilinoCodigo") || "principal";
+  const emailSuper = emailSuperAdminConfig(envObj);
+  const pedido = texto(b.para, 120).toLowerCase();
+
+  let destino = pedido;
+  if (inqCod !== "principal") {
+    // En la cuenta de un inquilino, el correo de prueba SIEMPRE se envía al Administrador del cliente (jamás al Gmail del Súper Admin)
+    const esEmailSuperPedido = Boolean(destino && ((emailSuper && destino === emailSuper) || (esSuperAdmin(yo.rol, yo.email, envObj) && destino === yo.email.trim().toLowerCase())));
+    if (!destino || esEmailSuperPedido) {
+      const adminCliente = await db
+        .prepare(`SELECT email FROM usuarios WHERE rol = 'ADMIN' AND activo = 1 ORDER BY id ASC LIMIT 1`)
+        .first<{ email: string }>()
+        .catch(() => null);
+      const perfil = await db
+        .prepare(`SELECT email FROM perfil_emisor WHERE id = 1`)
+        .first<{ email: string }>()
+        .catch(() => null);
+      const candidatoAdmin = String(adminCliente?.email ?? "").trim().toLowerCase();
+      const candidatoPerfil = String(perfil?.email ?? "").trim().toLowerCase();
+      destino = (EMAIL.test(candidatoAdmin) && candidatoAdmin !== emailSuper ? candidatoAdmin : "")
+        || (EMAIL.test(candidatoPerfil) && candidatoPerfil !== emailSuper ? candidatoPerfil : "")
+        || (!esSuperAdmin(yo.rol, yo.email, envObj) ? yo.email.trim().toLowerCase() : "");
+    }
+  } else if (!destino) {
+    destino = yo.email.trim().toLowerCase();
+  }
+
+  if (!EMAIL.test(destino)) {
+    return falla(c, 400, "No hay un correo de Administrador configurado en esta empresa. Registra primero el correo del administrador o de la empresa en Ajustes.");
+  }
+  const r = await enviarCorreo(db, envObj, {
     para: destino,
     alcance: "PLATAFORMA",
     tipo: "PRUEBA",
@@ -1076,7 +1112,11 @@ sistema.get("/respaldo", async (c) => {
   const envObj = c.env as unknown as Record<string, unknown>;
   const anioParam = Number(c.req.query("anio") || 0);
   const anio = Number.isInteger(anioParam) && anioParam >= 2000 && anioParam <= 2100 ? anioParam : undefined;
-  const respaldo = await generarRespaldoNegocio(db, { ...(anio ? { anio } : {}), env: envObj });
+  const respaldo = await generarRespaldoNegocio(db, {
+    ...(anio ? { anio } : {}),
+    env: envObj,
+    excluirSuperAdmin: inqCod !== "principal",
+  });
   if (!anio) {
     const ahoraIso = new Date().toISOString();
     const firmaCob = respaldo.cobertura_real?.firma ?? "0:0";

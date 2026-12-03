@@ -4,6 +4,7 @@ import { asegurarLlavePlataforma, firmarHmacDigestRespaldo, firmarHmacRespaldo }
 import { auditar, modoActual, type Ctx } from "./comun";
 import { asegurarTablasMultiTenant, hidratarBindingsCloudflare, obtenerDbInquilino, prefijoTablaDeCodigo, tieneBindingDedicado } from "./inquilinos";
 import { MIGRACIONES, migrar } from "./migraciones";
+import { emailSuperAdminConfig } from "./permisos";
 import { calcularSumas } from "./rutas/restaurar";
 
 export type ProblemaSalud = {
@@ -742,11 +743,19 @@ export async function obtenerFirmaCoberturaReal(db: D1Database): Promise<{ n: nu
   return { n, max_id, firma: `${n}:${max_id}` };
 }
 
-export async function generarRespaldoNegocio(db: D1Database, opts?: { anio?: number; env?: Record<string, unknown> }) {
+export async function generarRespaldoNegocio(
+  db: D1Database,
+  opts?: { anio?: number; env?: Record<string, unknown>; excluirSuperAdmin?: boolean }
+) {
   await asegurarLlavePlataforma(db, opts?.env);
   const datos: Record<string, Record<string, unknown>[]> = {};
   const nombres = [...TABLAS_EXPORTAR, "usuarios"];
   const anioStr = opts?.anio && opts.anio >= 2000 && opts.anio <= 2100 ? String(opts.anio) : null;
+  const excluirSuper = Boolean(opts?.excluirSuperAdmin);
+  const emailSuper = excluirSuper ? emailSuperAdminConfig(opts?.env || {}) : "";
+  const sqlUsuarios = excluirSuper
+    ? `SELECT id, nombre, email, rol, activo, creado_en FROM usuarios WHERE rol <> 'SUPER_ADMIN'`
+    : `SELECT id, nombre, email, rol, activo, creado_en FROM usuarios`;
 
   const armarStmtTabla = (name: string) => {
     if (!anioStr) return db.prepare(`SELECT * FROM ${name}`);
@@ -777,7 +786,7 @@ export async function generarRespaldoNegocio(db: D1Database, opts?: { anio?: num
   try {
     const stmts = [
       ...TABLAS_EXPORTAR.map((name) => armarStmtTabla(name)),
-      db.prepare(`SELECT id, nombre, email, rol, activo, creado_en FROM usuarios`),
+      db.prepare(sqlUsuarios),
     ];
     const lote = await db.batch(stmts);
     nombres.forEach((n, idx) => {
@@ -787,7 +796,10 @@ export async function generarRespaldoNegocio(db: D1Database, opts?: { anio?: num
     for (const name of TABLAS_EXPORTAR) {
       datos[name] = (await armarStmtTabla(name).all().catch(() => ({ results: [] }))).results;
     }
-    datos.usuarios = (await db.prepare(`SELECT id, nombre, email, rol, activo, creado_en FROM usuarios`).all()).results;
+    datos.usuarios = (await db.prepare(sqlUsuarios).all()).results;
+  }
+  if (excluirSuper && emailSuper && Array.isArray(datos.usuarios)) {
+    datos.usuarios = datos.usuarios.filter((u) => String(u.email ?? "").trim().toLowerCase() !== emailSuper);
   }
   const conteos = Object.fromEntries(Object.entries(datos).map(([t, f]) => [t, f.length]));
   const huella = await huellaHex(JSON.stringify(datos));

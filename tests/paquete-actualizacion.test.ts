@@ -1021,6 +1021,7 @@ test("9. Paquete v4.2 Blindaje de Auditoría Claude: Llave Privada por Instancia
   const cli = await reqJson(env, jar, "/api/clientes", "POST", {
     rif_cedula: "J-40123987-0",
     nombre_apellido: "Cliente Blindaje C.A.",
+    direccion: "Caracas, Venezuela",
   });
   assert.equal(cli.status, 200);
 

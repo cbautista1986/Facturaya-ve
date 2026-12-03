@@ -1,6 +1,6 @@
 // Pantallas de USUARIOS Y CUENTA (Fase 7.1): lista y alta de usuarios (solo el administrador), claves temporales, código de recuperación,
 // recuperar la clave olvidada y cambio de clave. Las claves temporales y los códigos se muestran UNA sola vez.
-import { $, raiz, esc, api, aviso, campo, enviar, montarTurnstile, ERROR } from "./comun.js?v=20261130v5100";
+import { $, raiz, esc, api, aviso, campo, enviar, montarTurnstile, ERROR } from "./comun.js?v=20261203v601";
 
 const ETIQUETA_ROL = {
   SUPER_ADMIN: "Súper Administrador (Plataforma)",

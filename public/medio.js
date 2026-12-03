@@ -1,5 +1,5 @@
 // Tarjeta MODALIDAD DE FACTURACIÓN DIGITAL + CG La Imprenta Digital (SNAT/INTI/012) + Visor de Plan y Consumo.
-import { $, esc, api, aviso, campo, enviar, puede, ERROR } from "./comun.js?v=20261130v5100";
+import { $, esc, api, aviso, campo, enviar, puede, ERROR } from "./comun.js?v=20261203v601";
 
 const dia = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(d);
 const fechaDoc = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");

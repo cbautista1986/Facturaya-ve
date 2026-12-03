@@ -31,12 +31,12 @@ async function reqApi(
   return { status: res.status, json, cookie: m ? m[0] : null };
 }
 
-test("v6.0.0 (1): Higiene de versión (6.0.0 + lockfile), ausencia de RIF personal, sitemap/README, portada HKA+CG, PDF redirect manual y login 2FA opcional", () => {
+test("v6.0.1 (1): Higiene de versión (6.0.1 + lockfile), ausencia de RIF personal, sitemap/README, portada HKA+CG, PDF redirect manual y login 2FA opcional", () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8"));
   const lock = JSON.parse(fs.readFileSync(path.resolve("package-lock.json"), "utf8"));
-  assert.equal(pkg.version, "6.0.0");
-  assert.equal(lock.version, "6.0.0");
-  assert.equal(lock.packages?.[""]?.version, "6.0.0");
+  assert.equal(pkg.version, "6.0.1");
+  assert.equal(lock.version, "6.0.1");
+  assert.equal(lock.packages?.[""]?.version, "6.0.1");
   assert.equal(NORMATIVA_FACTURACION_ACTUAL, "SNAT/2026/00093");
 
   // Verificar que no exista el RIF personal en ningún archivo de src/ ni tests/

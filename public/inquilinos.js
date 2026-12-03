@@ -1,7 +1,7 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, puede, ERROR } from "./comun.js?v=20261130v5100";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261130v5100";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261203v601";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261203v601";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -946,12 +946,19 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           const fd = new FormData(f);
           const clave = String(fd.get("clave") || "");
           const confirmar = String(fd.get("confirmar") || "").trim();
+          const btnSub = f.querySelector("button[type='submit']");
+          if (btnSub) btnSub.disabled = true;
           try {
-            await api(`inquilinos/${encodeURIComponent(cod)}/eliminar`, "POST", { clave, confirmar, eliminar_d1_cloudflare: true });
-            aviso(`Cliente ${cod} eliminado y base D1 liberada ✅`);
+            const res = await api(`inquilinos/${encodeURIComponent(cod)}/eliminar`, "POST", { clave, confirmar, eliminar_d1_cloudflare: true });
+            if (activo === cod || res?.inquilino_actual === "principal") {
+              fijarInquilinoTab("principal");
+            }
+            const msgExtra = res?.advertencia_d1 ? ` (${res.advertencia_d1})` : "";
+            aviso(`Cliente ${cod} eliminado y base D1 liberada ✅${msgExtra}`);
             await vistaInquilinos("empresas", ctx);
           } catch (e) {
             aviso(e.message);
+            if (btnSub) btnSub.disabled = false;
           }
         });
       });

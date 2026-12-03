@@ -147,9 +147,10 @@ const NAV = [
   ["informes", "📊", "Libros", "#/informes", "informes_contador"],
 ];
 // Permisos de quien tiene la sesión (los manda el servidor en /api/estado). Solo sirven para MOSTRAR u ocultar: el servidor es quien los hace cumplir.
-let PERMISOS = [];
-export const fijarPermisos = (p) => { PERMISOS = Array.isArray(p) ? p : []; };
-export const puede = (p) => PERMISOS.includes(p);
+// Se guardan en globalThis para mantener una única fuente de verdad incluso ante cachés parciales de ES Modules.
+if (!Array.isArray(globalThis.__FACTURAYA_PERMISOS__)) globalThis.__FACTURAYA_PERMISOS__ = [];
+export const fijarPermisos = (p) => { globalThis.__FACTURAYA_PERMISOS__ = Array.isArray(p) ? p : []; };
+export const puede = (p) => Array.isArray(globalThis.__FACTURAYA_PERMISOS__) && globalThis.__FACTURAYA_PERMISOS__.includes(p);
 export function navegacion(activo) {
   return `<nav class="nav">${NAV.filter(([, , , , req]) => !req || puede(req)).map(([id, icono, nombre, destino]) =>
     `<button data-nombre="${nombre}" data-destino="${destino}" data-ayuda="${nombre}" class="${id === activo ? "activo" : ""}"><span>${icono}</span>${nombre}</button>`).join("")}</nav>`;

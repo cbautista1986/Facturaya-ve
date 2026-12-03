@@ -74,9 +74,25 @@ export const esForanea = (e: unknown) => String(e).includes("FOREIGN KEY");
 // El dinero se guarda en centavos enteros (nunca decimales). La lectura de montos vive en public/dinero.js (misma regla en servidor y navegador).
 export { aCentavos } from "../public/dinero.js";
 
-export async function auditar(c: Ctx, usuarioId: number | null, accion: string, detalle = "") {
-  await c.env.DB.prepare(`INSERT INTO auditoria (usuario_id, accion, detalle, ip) VALUES (?, ?, ?, ?)`)
+export async function auditar(c: Ctx, usuarioId: number | null, accion: string, detalle = "", db?: D1Database) {
+  await (db || c.env.DB).prepare(`INSERT INTO auditoria (usuario_id, accion, detalle, ip) VALUES (?, ?, ?, ?)`)
     .bind(usuarioId, accion, detalle.slice(0, 300), ip(c)).run();
+}
+
+/** Registra una acción global de plataforma (Súper Admin) siempre en la BD principal (rawDb), nunca en la BD del cliente en vista. */
+export async function auditarPlataforma(c: Ctx, accion: string, detalle = "") {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const u = c.get("usuario");
+  let uid: number | null = u?.id ?? null;
+  if (rawDb !== c.env.DB && u?.email) {
+    const row = await rawDb
+      .prepare(`SELECT id FROM usuarios WHERE lower(email) = ? LIMIT 1`)
+      .bind(u.email.trim().toLowerCase())
+      .first<{ id: number }>()
+      .catch(() => null);
+    uid = row?.id ?? null;
+  }
+  await auditar(c, uid, accion, detalle, rawDb).catch(() => {});
 }
 
 export async function usuarioActual(c: Ctx) {

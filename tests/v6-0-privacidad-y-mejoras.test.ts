@@ -389,7 +389,143 @@ test("v6.0.0 (4): Avatar neutro sin logo de plataforma, mensajes de error amigab
   // Traductor de errores claros presente en comun.js
   assert.ok(comunJs.includes("export function traducirErrorHttp("));
 
-  // Metadatos v6.0.0 sincronizados
-  assert.ok(indexHtml.includes('"softwareVersion": "6.0.0"'));
-  assert.ok(swJs.includes('const CACHE_NAME = "facturaya-shell-v600"'));
+  // Metadatos v6.0.1 sincronizados
+  assert.ok(indexHtml.includes('"softwareVersion": "6.0.1"'));
+  assert.ok(swJs.includes('const CACHE_NAME = "facturaya-shell-v601"'));
+});
+
+test("v6.0.1 (5): Auditoría de plataforma aislada en rawDb y baja definitiva limpia mientras se visualiza el mismo inquilino", async () => {
+  const rawDb = crearD1Memoria();
+  const dbInq1 = crearD1Memoria();
+  const emailSuper = "dueno.plataforma@example.com";
+  const emailCliente = "admin.prueba@example.com";
+  const claveSuper = "ClaveSuperV601!123";
+  const env: Record<string, unknown> = {
+    DB: rawDb,
+    DB_1: dbInq1,
+    MASTER_KEY: "clave-maestra-v601-baja-limpia!!",
+    SUPER_ADMIN_EMAIL: emailSuper,
+  };
+
+  // 1) Instalar plataforma y crear cliente DB_1
+  const inst = await reqApi(env, "/api/instalar", {
+    method: "POST",
+    body: {
+      nombre: "Plataforma Principal C.A.",
+      rif: "J-50000010-9",
+      direccion: "Caracas, Venezuela",
+      telefono: "04120002233",
+      email: emailSuper,
+      clave: claveSuper,
+      tipo_contribuyente: "ORDINARIO",
+      medio_facturacion: "APP_SENIAT",
+    },
+  });
+  assert.equal(inst.status, 200, JSON.stringify(inst.json));
+  let cookieSuper = inst.cookie!;
+
+  const alta = await reqApi(env, "/api/inquilinos", {
+    method: "POST",
+    cookie: cookieSuper,
+    body: {
+      nombre_negocio: "Cliente Prueba Baja C.A.",
+      rif: "J-40009999-1",
+      direccion: "Valencia, Carabobo",
+      telefono: "04141112233",
+      nombre_dueno: "Dueño Prueba",
+      email_dueno: emailCliente,
+      tipo_contribuyente: "ORDINARIO",
+      medio_facturacion: "APP_SENIAT",
+    },
+  });
+  assert.equal(alta.status, 200, JSON.stringify(alta.json));
+  assert.equal(alta.json.codigo, "DB_1");
+
+  // 2) Súper Admin cambia su vista activa a DB_1 (escenario exacto del usuario en producción)
+  const cambiar = await reqApi(env, "/api/inquilinos/cambiar", {
+    method: "POST",
+    cookie: cookieSuper,
+    body: { codigo: "DB_1" },
+  });
+  assert.equal(cambiar.status, 200, JSON.stringify(cambiar.json));
+  cookieSuper = unirCookies(cookieSuper, cambiar.cookie);
+  const hdrInq1 = { "X-Inquilino": "DB_1" };
+
+  // 3) Suspender DB_1 mientras la vista sigue en DB_1
+  const susp = await reqApi(env, "/api/inquilinos/DB_1/estado", {
+    method: "PUT",
+    cookie: cookieSuper,
+    headers: hdrInq1,
+    body: { activo: false, motivo: "Prueba de suspensión", clave: claveSuper },
+  });
+  assert.equal(susp.status, 200, JSON.stringify(susp.json));
+
+  // 4) Descargar respaldo de entrega mientras la vista sigue en DB_1
+  const respRes = await app.fetch(
+    new Request("http://127.0.0.1/api/inquilinos/DB_1/respaldo", {
+      method: "GET",
+      headers: { Cookie: cookieSuper, ...hdrInq1 },
+    }),
+    env as never
+  );
+  assert.equal(respRes.status, 200);
+  const respaldoJson = (await respRes.json()) as { datos: { auditoria: Array<{ accion: string }> } };
+
+  // Verificar que NINGÚN log de plataforma (INQUILINO_ESTADO, INQUILINO_RESPALDO_ENTREGA, etc.) se filtró a DB_1.auditoria
+  const accionesInq1 = (respaldoJson.datos?.auditoria || []).map((a) => a.accion);
+  assert.equal(accionesInq1.includes("INQUILINO_ESTADO"), false, "INQUILINO_ESTADO no debe escribirse en DB_1.auditoria");
+  assert.equal(accionesInq1.includes("INQUILINO_RESPALDO_ENTREGA"), false, "INQUILINO_RESPALDO_ENTREGA no debe escribirse en DB_1.auditoria");
+
+  // 5) Eliminar definitivamente DB_1 mientras la vista/cookie/header SIGUE en DB_1 -> debe responder 200 OK y regresar a principal
+  const elim = await reqApi(env, "/api/inquilinos/DB_1/eliminar", {
+    method: "POST",
+    cookie: cookieSuper,
+    headers: hdrInq1,
+    body: { clave: claveSuper, confirmar: "ELIMINAR", eliminar_d1_cloudflare: false },
+  });
+  assert.equal(elim.status, 200, JSON.stringify(elim.json));
+  assert.equal(elim.json.ok, true);
+  assert.equal(elim.json.codigo_liberado, "DB_1");
+  assert.equal(elim.json.inquilino_actual, "principal");
+
+  // 6) Confirmar que los 3 logs de plataforma quedaron registrados en la BD principal (rawDb.auditoria)
+  const logsPrincipal = await rawDb
+    .prepare(`SELECT accion FROM auditoria WHERE accion IN ('INQUILINO_ESTADO', 'INQUILINO_RESPALDO_ENTREGA', 'INQUILINO_BAJA_DEFINITIVA')`)
+    .all<{ accion: string }>();
+  const accionesPrincipal = new Set((logsPrincipal.results || []).map((r) => r.accion));
+  assert.ok(accionesPrincipal.has("INQUILINO_ESTADO"));
+  assert.ok(accionesPrincipal.has("INQUILINO_RESPALDO_ENTREGA"));
+  assert.ok(accionesPrincipal.has("INQUILINO_BAJA_DEFINITIVA"));
+});
+
+test("v6.0.1 (6): Todos los ES Modules en public/ usan una única versión ?v=... (evita doble instancia de comun.js/PERMISOS)", () => {
+  const dirPublic = path.resolve("public");
+  const archivos = fs
+    .readdirSync(dirPublic)
+    .filter((f) => f.endsWith(".js") || f === "index.html")
+    .map((f) => path.join(dirPublic, f));
+
+  const versionesPorModulo = new Map<string, Set<string>>();
+  const rx = /(?:\.\/|\/)([a-z0-9_-]+\.(?:js|css))\?v=([0-9A-Za-z_-]+)/g;
+  for (const archivo of archivos) {
+    const contenido = fs.readFileSync(archivo, "utf8");
+    for (const m of contenido.matchAll(rx)) {
+      const mod = m[1];
+      const ver = m[2];
+      if (!versionesPorModulo.has(mod)) versionesPorModulo.set(mod, new Set());
+      versionesPorModulo.get(mod)!.add(ver);
+    }
+  }
+
+  assert.ok(versionesPorModulo.has("comun.js"), "comun.js debe aparecer importado en public/");
+  for (const [mod, versiones] of versionesPorModulo.entries()) {
+    assert.equal(
+      versiones.size,
+      1,
+      `El módulo ${mod} se importó con múltiples versiones ?v=... (${[...versiones].join(", ")}). Esto crea instancias separadas en ES Modules y rompe PERMISOS/navegacion.`
+    );
+  }
+
+  const comunJs = fs.readFileSync(path.join(dirPublic, "comun.js"), "utf8");
+  assert.ok(comunJs.includes("__FACTURAYA_PERMISOS__"), "PERMISOS debe respaldarse en globalThis para evitar desincronización.");
 });

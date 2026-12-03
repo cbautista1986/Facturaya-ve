@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.0`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.1`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -50,7 +50,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
-- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v600`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v601`) que jamás cachea rutas `/api/*`.
 
 ---
 
@@ -89,7 +89,7 @@ Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni alter
 
 ## 7. Pruebas Automatizadas e Integración Continua (CI)
 
-El repositorio cuenta con **122 pruebas unitarias y de integración** en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
+El repositorio cuenta con **129 pruebas unitarias y de integración** en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
 
 ```bash
 npm ci
@@ -110,6 +110,10 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.1` (2026-12-03) — Auditoría de Plataforma Aislada, Baja Limpia y ES Modules Unificados
+- **Corrección de navegación y botones de Inquilinos (`public/*.js`, `public/comun.js`, `public/index.html`):** Unificación total de la versión `?v=20261203v601` en todos los módulos ES y respaldo de `PERMISOS` en `globalThis.__FACTURAYA_PERMISOS__`. Elimina la doble instancia de `comun.js` que ocultaba los botones de la barra inferior en Inventario/Libros y devolvía al Inicio al pulsar *«Mis Inquilinos»* / *«Inquilinos»*.
+- **Baja definitiva sin error 500 al eliminar el inquilino actualmente en vista (`src/comun.ts`, `src/rutas/inquilinos.ts`, `src/rutas/correos.ts`, `src/index.ts`, `public/inquilinos.js`):** Todas las acciones globales del Súper Administrador (`auditarPlataforma()`) se registran siempre en la base de datos principal (`rawDb`) y jamás en la base del cliente que se esté visualizando. Así se evita escribir registros de plataforma en el historial/respaldo del cliente y se elimina el error `500` que aparecía al dar de baja un inquilino cuando la vista seguía posicionada en esa misma empresa, devolviendo automáticamente la sesión a `principal`.
 
 ### `v6.0.0` (2026-12-02) — Privacidad Total Súper Admin, Avatar Neutro, Clientes SENIAT, Enfriamiento BCV y UX Clara
 - **Aislamiento total de privacidad del Súper Administrador en cuentas de inquilinos (`src/tasa-bcv.ts`, `src/rutas/usuarios.ts`, `src/rutas/sistema.ts`, `src/salud-bd.ts`, `src/rutas/inquilinos.ts`, `src/rutas/informes.ts`, `public/app.js`):**

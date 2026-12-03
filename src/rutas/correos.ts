@@ -3,7 +3,7 @@
 // - Historial propio del inquilino: GET /api/correos/historial (Dueño / Admin y Súper Admin)
 // - Panel global de correos, cuotas, circuitos, bloqueos, límites y pruebas: /api/correos/* (EXCLUSIVO Súper Admin)
 import { Hono } from "hono";
-import { EMAIL, auditar, falla, leerJson, texto, type Env } from "../comun";
+import { EMAIL, auditarPlataforma, falla, leerJson, texto, type Env } from "../comun";
 import { hmacTextoPlataforma } from "../cifrado";
 import { enviarCorreo, leerConfigCorreo } from "../correo";
 import {
@@ -372,7 +372,7 @@ correos.post("/probar", async (c) => {
     forzarProveedor,
   });
   if (!r.ok) return falla(c, 400, r.error);
-  await auditar(c, yo.id, "CORREO_PLAT_PRUEBA", `${r.proveedor || "AUTO"}`);
+  await auditarPlataforma(c, "CORREO_PLAT_PRUEBA", `${r.proveedor || "AUTO"}`);
   return c.json({ ok: true, proveedor: r.proveedor, destino });
 });
 
@@ -392,7 +392,7 @@ correos.post("/bloqueos/desbloquear", async (c) => {
   if (!hash) return falla(c, 400, "Indica el bloqueo o correo a desbloquear.");
 
   const res = await rawDb.prepare(`DELETE FROM _mt_correos_bloqueos WHERE email_hash = ?`).bind(hash).run();
-  await auditar(c, c.get("usuario").id, "CORREO_DESBLOQUEAR", `hash:${hash.slice(0, 12)}`);
+  await auditarPlataforma(c, "CORREO_DESBLOQUEAR", `hash:${hash.slice(0, 12)}`);
   return c.json({ ok: true, eliminados: Number(res.meta?.changes ?? 0) });
 });
 
@@ -407,7 +407,7 @@ correos.post("/circuitos/reiniciar", async (c) => {
   }
   await asegurarEsquemaCorreos(rawDb, envObj);
   await limpiarCircuito(rawDb, prov as ProveedorPlataforma);
-  await auditar(c, c.get("usuario").id, "CORREO_CIRCUITO_RESET", prov);
+  await auditarPlataforma(c, "CORREO_CIRCUITO_RESET", prov);
   return c.json({ ok: true, proveedor: prov });
 });
 
@@ -434,7 +434,7 @@ correos.put("/limites/:codigo", async (c) => {
     )
     .bind(codigo, alerta, fusible)
     .run();
-  await auditar(c, c.get("usuario").id, "CORREO_LIMITES", `${codigo} alerta=${alerta} fusible=${fusible}`);
+  await auditarPlataforma(c, "CORREO_LIMITES", `${codigo} alerta=${alerta} fusible=${fusible}`);
   return c.json({ ok: true, codigo, alerta_diaria: alerta, fusible_diario: fusible });
 });
 

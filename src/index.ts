@@ -9,7 +9,7 @@ import { enviarCorreo } from "./correo";
 import { asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, obtenerDbInquilino, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
 import { usuarios, cuenta } from "./rutas/usuarios";
 import { estaRestaurandoCacheado, restaurar } from "./rutas/restaurar";
-import { EMAIL, ErrorPayloadGrande, RIF, ahora, auditar, falla, fechaCaracas, ip, leerJson, modoActual, usuarioActual, type Ctx, type Env } from "./comun";
+import { EMAIL, ErrorPayloadGrande, RIF, ahora, auditar, auditarPlataforma, falla, fechaCaracas, ip, leerJson, modoActual, usuarioActual, type Ctx, type Env } from "./comun";
 import {
   POLITICA_LIMITE,
   asegurarTablaLimitesRed,
@@ -1232,7 +1232,7 @@ app.post("/api/sistema/tasa-bcv/feriados", async (c) => {
   const feriados = Array.isArray(b.feriados) ? b.feriados.map((x) => String(x || "")) : undefined;
   const sinPub = "sin_publicacion_hoy" in b ? (b.sin_publicacion_hoy ? String(b.sin_publicacion_hoy) : "") : undefined;
   const config = await guardarConfigSemaforoBcv(rawDb, { feriados, sin_publicacion_hoy: sinPub });
-  await auditar(c, usuario.id, "TASA_BCV_FERIADOS", JSON.stringify(config));
+  await auditarPlataforma(c, "TASA_BCV_FERIADOS", JSON.stringify(config));
   return c.json({ ok: true, config });
 });
 
@@ -1251,7 +1251,7 @@ app.post("/api/sistema/tasa-bcv/aprobar-pendiente", async (c) => {
       .run()
       .catch(() => {});
   }
-  await auditar(c, usuario.id, aprobar ? "TASA_BCV_PENDIENTE_APROBAR" : "TASA_BCV_PENDIENTE_RECHAZAR", res.tasa ? `${res.tasa.tasa_bcv}` : "rechazada");
+  await auditarPlataforma(c, aprobar ? "TASA_BCV_PENDIENTE_APROBAR" : "TASA_BCV_PENDIENTE_RECHAZAR", res.tasa ? `${res.tasa.tasa_bcv}` : "rechazada");
   return c.json(res);
 });
 

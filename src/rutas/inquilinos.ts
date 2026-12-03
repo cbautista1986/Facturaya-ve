@@ -47,7 +47,7 @@ import {
   leerEstadoMantenimiento,
   listarLogsMantenimiento,
 } from "../mantenimiento";
-import { EMAIL, RIF, ahora, auditar, falla, fechaCaracas, leerJson, requiereSesion, texto, type Env } from "../comun";
+import { EMAIL, RIF, ahora, auditarPlataforma, falla, fechaCaracas, leerJson, requiereSesion, texto, type Env } from "../comun";
 import { enviarCorreo } from "../correo";
 import {
   asegurarTablasMultiTenant,
@@ -773,7 +773,7 @@ inquilinos.post("/", async (c) => {
     }
   }
 
-  await auditar(c, c.get("usuario").id, "INQUILINO_CREAR", `${codigo} (${d1Nombre}${d1Uuid ? " · D1:" + d1Uuid : ""}) ${nombre_negocio} (${rif}) -> ${email_dueno}`);
+  await auditarPlataforma(c, "INQUILINO_CREAR", `${codigo} (${d1Nombre}${d1Uuid ? " · D1:" + d1Uuid : ""}) ${nombre_negocio} (${rif}) -> ${email_dueno}`);
   return c.json({
     ok: true,
     codigo,
@@ -895,9 +895,8 @@ inquilinos.put("/:codigo/estado", async (c) => {
       .run();
     sesionesCerradas = Number(del.meta?.changes || 0);
   }
-  await auditar(
+  await auditarPlataforma(
     c,
-    c.get("usuario").id,
     "INQUILINO_ESTADO",
     `${codigo} -> ${activo ? "ACTIVO" : `SUSPENDIDO (${motivo}) · ${sesionesCerradas} sesión(es) cerrada(s)`}`
   );
@@ -968,9 +967,8 @@ inquilinos.put("/:codigo/suscripcion", async (c) => {
     .bind(fechaAlta, promoCent, mesesPromo, regularCent, Math.round(regularCent / 100), cobroAuto, codigo)
     .run();
   invalidarCacheInquilinos(rawDb);
-  await auditar(
+  await auditarPlataforma(
     c,
-    c.get("usuario").id,
     "SAAS_SUSCRIPCION_CONFIG",
     `${codigo} · alta=${fechaAlta} · promo=$${(promoCent / 100).toFixed(2)}x${mesesPromo}m · reg=$${(regularCent / 100).toFixed(2)} · autoDia1=${cobroAuto}`
   );
@@ -1002,9 +1000,8 @@ inquilinos.post("/:codigo/cobrar", async (c) => {
       forzarReenvioCorreo,
     });
     if (!soloVistaPrevia) {
-      await auditar(
+      await auditarPlataforma(
         c,
-        c.get("usuario").id,
         forzarReenvioCorreo ? "SAAS_COBRO_REENVIAR" : "SAAS_COBRAR",
         `${codigo} · ${res.calculo.periodo_ym} · Fac #${res.cobro?.numero_factura ?? "-"} · USD ${(res.calculo.total_usd_cent / 100).toFixed(2)}`
       );
@@ -1077,9 +1074,8 @@ inquilinos.post("/:codigo/cobros/:cobroId/pagar", async (c) => {
       nota,
       usuarioId: c.get("usuario").id,
     });
-    await auditar(
+    await auditarPlataforma(
       c,
-      c.get("usuario").id,
       "SAAS_PAGO",
       `${codigo} · ${res.cobro.periodo_ym} · ${metodo} ${moneda} · ref=${referencia || "-"} · Recibo #${res.recibo_numero ?? "-"}`
     );
@@ -1153,7 +1149,7 @@ inquilinos.get("/:codigo/respaldo", async (c) => {
       .catch(() => {});
   }
 
-  await auditar(c, c.get("usuario").id, "INQUILINO_RESPALDO_ENTREGA", `${codigo} (${payload.nombre_negocio})`);
+  await auditarPlataforma(c, "INQUILINO_RESPALDO_ENTREGA", `${codigo} (${payload.nombre_negocio})`);
   return new Response(JSON.stringify(payload, null, 2), {
     headers: {
       "Content-Type": "application/json",
@@ -1216,9 +1212,9 @@ inquilinos.post("/:codigo/eliminar", async (c) => {
   const eliminarD1Remota = b.eliminar_d1_cloudflare !== false;
   const res = await eliminarInquilinoDefinitivo(rawDb, envObj, codigo, eliminarD1Remota);
 
-  // Si el Súper Admin estaba viendo ese inquilino, regresarlo a principal
-  const inqActual = getCookie(c, "inq") || "principal";
-  if (inqActual === codigo) {
+  // Si el Súper Admin estaba viendo ese inquilino (por cookie o cabecera X-Inquilino), regresarlo a principal
+  const inqActual = c.get("inquilinoCodigo") || getCookie(c, "inq") || "principal";
+  if (inqActual === codigo || getCookie(c, "inq") === codigo) {
     const url = new URL(c.req.url);
     const esHttps = c.req.header("x-forwarded-proto") === "https" || url.protocol === "https:";
     const enIframePreview = url.hostname.endsWith(".run.app");
@@ -1228,15 +1224,15 @@ inquilinos.post("/:codigo/eliminar", async (c) => {
     });
   }
 
-  await auditar(
+  await auditarPlataforma(
     c,
-    c.get("usuario").id,
     "INQUILINO_BAJA_DEFINITIVA",
     `${codigo} eliminado (D1 remota eliminada: ${res.d1_remota_eliminada ? "SI" : "NO"})`
   );
   return c.json({
     ok: true,
     codigo_liberado: codigo,
+    inquilino_actual: inqActual === codigo ? "principal" : inqActual,
     d1_remota_eliminada: res.d1_remota_eliminada,
     advertencia_d1: res.advertencia_d1,
   });
@@ -1272,7 +1268,7 @@ inquilinos.post("/liberar-correo", async (c) => {
     }
   }
   await rawDb.prepare(`DELETE FROM _mt_directorio WHERE email = ?`).bind(email).run();
-  await auditar(c, c.get("usuario").id, "INQUILINO_LIBERAR_CORREO", `${email} (de ${dir.inquilino_codigo})`);
+  await auditarPlataforma(c, "INQUILINO_LIBERAR_CORREO", `${email} (de ${dir.inquilino_codigo})`);
   return c.json({ ok: true });
 });
 
@@ -1318,7 +1314,7 @@ inquilinos.post("/cloudflare/config", async (c) => {
   });
   invalidarCacheInquilinos(rawDb);
 
-  await auditar(c, c.get("usuario").id, "CLOUDFLARE_API_CONFIG", `Account: ${accountId.slice(0, 8)}… · Worker: ${workerName} · Plan: ${planD1 || "AUTO"}`);
+  await auditarPlataforma(c, "CLOUDFLARE_API_CONFIG", `Account: ${accountId.slice(0, 8)}… · Worker: ${workerName} · Plan: ${planD1 || "AUTO"}`);
   const estado = await consultarEstadoCloudflare(rawDb, envObj);
   return c.json(estado);
 });
@@ -1350,7 +1346,7 @@ inquilinos.post("/cloudflare/crear-bd", async (c) => {
   }
   invalidarCacheInquilinos(rawDb);
 
-  await auditar(c, c.get("usuario").id, "CLOUDFLARE_D1_CREAR", `${res.name} (${res.uuid})`);
+  await auditarPlataforma(c, "CLOUDFLARE_D1_CREAR", `${res.name} (${res.uuid})`);
   const estado = await consultarEstadoCloudflare(rawDb, envObj);
   return c.json({ ok: true, creada: res, estado });
 });
@@ -1383,7 +1379,7 @@ inquilinos.post("/cloudflare/eliminar-bd", async (c) => {
   if (!res.ok) return falla(c, 400, res.error || "No se pudo eliminar la base D1 en Cloudflare.");
   invalidarCacheInquilinos(rawDb);
 
-  await auditar(c, c.get("usuario").id, "CLOUDFLARE_D1_ELIMINAR", uuid);
+  await auditarPlataforma(c, "CLOUDFLARE_D1_ELIMINAR", uuid);
   const estado = await consultarEstadoCloudflare(rawDb, envObj);
   return c.json({ ok: true, estado });
 });
@@ -1410,7 +1406,7 @@ inquilinos.post("/cloudflare/sincronizar-bindings", async (c) => {
     resumen: res.ok ? (res.mensaje || "Bindings D1 sincronizados.") : (res.error || "No se pudo sincronizar bindings D1."),
     detalle_json: JSON.stringify(res),
   });
-  await auditar(c, c.get("usuario").id, "CLOUDFLARE_BINDINGS_SYNC", `${res.cambios} enlazado(s): ${res.enlazados.join(", ") || "sin cambios"}`);
+  await auditarPlataforma(c, "CLOUDFLARE_BINDINGS_SYNC", `${res.cambios} enlazado(s): ${res.enlazados.join(", ") || "sin cambios"}`);
   const estado = await consultarEstadoCloudflare(rawDb, envObj);
   if (!res.ok) return c.json({ ok: false, error: res.error, permiso_faltante: res.permiso_faltante, resultado: res, estado }, 400);
   return c.json({ ok: true, resultado: res, estado });
@@ -1464,9 +1460,8 @@ inquilinos.post("/cloudflare/bindings-revertir", async (c) => {
     resumen: res.ok ? (res.mensaje || "Bindings D1 revertidos.") : (res.error || "No se pudo revertir los bindings D1."),
     detalle_json: JSON.stringify(res),
   });
-  await auditar(
+  await auditarPlataforma(
     c,
-    c.get("usuario").id,
     "CLOUDFLARE_BINDINGS_REVERTIR",
     `${res.snapshot_id || "ultimo"} -> ${res.ok ? `OK (${res.d1_bindings.join(", ")})` : `ERROR: ${res.error}`}`
   );
@@ -1541,7 +1536,7 @@ inquilinos.post("/cloudflare/builds/reintentar", async (c) => {
   if (mant.activo) {
     await actualizarEtapaDespliegue(rawDb, "DESPLEGANDO", { ultimo_build_uuid: res.build_uuid, ultimo_build_estado: "COMPILANDO" });
   }
-  await auditar(c, c.get("usuario").id, "CLOUDFLARE_BUILD_REINTENTAR", `Build: ${res.build_uuid} · Rama: ${res.branch} · Cache: ${purgarCache ? "purgado" : "normal"}`);
+  await auditarPlataforma(c, "CLOUDFLARE_BUILD_REINTENTAR", `Build: ${res.build_uuid} · Rama: ${res.branch} · Cache: ${purgarCache ? "purgado" : "normal"}`);
   const [estado, mantDespues, logsDesp] = await Promise.all([
     consultarDesplieguesYBuilds(rawDb, envObj),
     leerEstadoMantenimiento(rawDb, { omitirCache: true }),
@@ -1565,7 +1560,7 @@ inquilinos.post("/cloudflare/rollback", async (c) => {
 
   const res = await rollbackWorkerCloudflare(rawDb, envObj, versionId, motivo);
   if (!res.ok) return falla(c, 400, res.error);
-  await auditar(c, c.get("usuario").id, "CLOUDFLARE_ROLLBACK", `Version: ${res.version_id} · ${motivo}`);
+  await auditarPlataforma(c, "CLOUDFLARE_ROLLBACK", `Version: ${res.version_id} · ${motivo}`);
   const [estado, mantDespues, logsDesp] = await Promise.all([
     consultarDesplieguesYBuilds(rawDb, envObj),
     leerEstadoMantenimiento(rawDb, { omitirCache: true }),
@@ -1647,7 +1642,7 @@ inquilinos.get("/respaldo-maestro", async (c) => {
     ? `-lote-${maestro.desde + 1}-a-${maestro.desde + maestro.empresas_en_archivo}`
     : "";
   const sufijoAnio = anioQ ? `-${anioQ}` : "";
-  await auditar(c, c.get("usuario").id, "RESPALDO_MAESTRO", `${maestro.empresas_en_archivo}/${maestro.total_empresas} empresa(s)${anioQ ? ` (${anioQ})` : ""}`);
+  await auditarPlataforma(c, "RESPALDO_MAESTRO", `${maestro.empresas_en_archivo}/${maestro.total_empresas} empresa(s)${anioQ ? ` (${anioQ})` : ""}`);
   return new Response(JSON.stringify(maestro), {
     headers: {
       "Content-Type": "application/json",
@@ -1676,9 +1671,8 @@ inquilinos.post("/respaldos-r2/ejecutar", async (c) => {
   const mesIso = /^\d{4}-\d{2}$/.test(String(b.mes ?? "").trim()) ? String(b.mes).trim() : undefined;
   await hidratarBindingsCloudflare(rawDb, envObj);
   const resultado = await ejecutarRespaldoR2(rawDb, envObj, { tipo, ...(mesIso ? { mesIso } : {}) });
-  await auditar(
+  await auditarPlataforma(
     c,
-    c.get("usuario").id,
     tipo === "mensual" ? "RESPALDO_R2_MENSUAL_MANUAL" : "RESPALDO_R2_MANUAL",
     `${resultado.claves.length} archivo(s) · ${resultado.total_empresas} emp · ${resultado.bytes_totales} B`
   );
@@ -1698,7 +1692,7 @@ inquilinos.get("/respaldos-r2/descargar", async (c) => {
   const descomprimir = esGz && c.req.query("descomprimir") === "1";
   const nombreRaw = (key.split("/").pop() || (esGz ? "respaldo-r2.json.gz" : "respaldo-r2.json")).replace(/[^a-zA-Z0-9._-]/g, "_");
   const nombre = descomprimir ? nombreRaw.replace(/\.gz$/, "") : nombreRaw;
-  await auditar(c, c.get("usuario").id, "RESPALDO_R2_DESCARGAR", key);
+  await auditarPlataforma(c, "RESPALDO_R2_DESCARGAR", key);
 
   let cuerpo: unknown = obj.body ?? (await obj.arrayBuffer());
   if (descomprimir) {
@@ -1755,9 +1749,8 @@ inquilinos.post("/mantenimiento/despliegue/activar", async (c) => {
     emailSuper: c.get("usuario").email,
     mensaje: mensaje || undefined,
   });
-  await auditar(
+  await auditarPlataforma(
     c,
-    c.get("usuario").id,
     "MANTENIMIENTO_DESPLIEGUE_ACTIVAR",
     `${res.sesiones_cerradas} sesión(es) cerrada(s) en ${res.empresas_procesadas} empresa(s)`
   );
@@ -1792,9 +1785,8 @@ inquilinos.post("/mantenimiento/despliegue/desactivar", async (c) => {
     emailSuper: c.get("usuario").email,
     sincronizarBindings: b.sincronizar_bindings !== false,
   });
-  await auditar(
+  await auditarPlataforma(
     c,
-    c.get("usuario").id,
     "MANTENIMIENTO_DESPLIEGUE_DESACTIVAR",
     `Sesiones listas para usar · bindings sanados: ${res.bindings_sanados}`
   );
@@ -1806,7 +1798,7 @@ inquilinos.post("/mantenimiento/nocturno/ejecutar", async (c) => {
   const rawDb = c.get("rawDb") || c.env.DB;
   const envObj = c.env as unknown as Record<string, unknown>;
   const resultado = await ejecutarMantenimientoNocturno(rawDb, envObj, { tipo: "NOCTURNO_MANUAL" });
-  await auditar(c, c.get("usuario").id, "MANTENIMIENTO_NOCTURNO_MANUAL", resultado.resumen);
+  await auditarPlataforma(c, "MANTENIMIENTO_NOCTURNO_MANUAL", resultado.resumen);
   const logs = await listarLogsMantenimiento(rawDb, 40);
   return c.json({ ok: true, resultado, logs });
 });
@@ -1819,7 +1811,7 @@ inquilinos.post("/mantenimiento/correo-modo", async (c) => {
     return falla(c, 400, "Modo de correo no válido (SOLO_ALERTAS, SIEMPRE o DESACTIVADO).");
   }
   const mantenimiento = await configurarCorreoResumenMantenimiento(rawDb, modoRaw as "SOLO_ALERTAS" | "SIEMPRE" | "DESACTIVADO");
-  await auditar(c, c.get("usuario").id, "MANTENIMIENTO_CORREO_MODO", modoRaw);
+  await auditarPlataforma(c, "MANTENIMIENTO_CORREO_MODO", modoRaw);
   return c.json({ ok: true, mantenimiento });
 });
 

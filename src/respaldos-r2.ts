@@ -356,12 +356,14 @@ export async function ejecutarRespaldoR2(
 
   await asegurarTablasMultiTenant(rawDb);
   await hidratarBindingsCloudflare(rawDb, envObj);
-  const [resInq, resDir] = await Promise.all([
-    rawDb.prepare(`SELECT * FROM _mt_inquilinos ORDER BY CASE WHEN codigo = 'principal' THEN 0 ELSE 1 END, creado_en ASC`).all<Record<string, unknown>>().catch(() => ({ results: [] as Record<string, unknown>[] })),
-    rawDb.prepare(`SELECT * FROM _mt_directorio ORDER BY email ASC`).all<Record<string, unknown>>().catch(() => ({ results: [] as Record<string, unknown>[] })),
-  ]);
-  const mtInq = resInq.results ?? [];
-  const mtDir = resDir.results ?? [];
+  const loteMt = await rawDb
+    .batch([
+      rawDb.prepare(`SELECT * FROM _mt_inquilinos ORDER BY CASE WHEN codigo = 'principal' THEN 0 ELSE 1 END, creado_en ASC`),
+      rawDb.prepare(`SELECT * FROM _mt_directorio ORDER BY email ASC`),
+    ])
+    .catch(() => null);
+  const mtInq = ((loteMt?.[0]?.results ?? []) as Record<string, unknown>[]);
+  const mtDir = ((loteMt?.[1]?.results ?? []) as Record<string, unknown>[]);
 
   let codigos: string[];
   if (Array.isArray(opts?.codigos) && opts.codigos.length > 0) {
@@ -379,8 +381,6 @@ export async function ejecutarRespaldoR2(
 
   for (const cod of codigos) {
     try {
-      const dbInq = cod === "principal" ? rawDb : obtenerDbInquilino({ ...envObj, DB: rawDb }, cod);
-      await migrar(dbInq);
       const codSeguro = sanitizarCodigo(cod);
       const key =
         tipo === "mensual"
@@ -388,6 +388,39 @@ export async function ejecutarRespaldoR2(
           : tipo === "diario"
             ? `${PREFIJO_R2_DIARIOS}${hoyIso}/respaldo-${hoyIso}-${codSeguro}.json.gz`
             : `${PREFIJO_R2_MANUALES}${hoyIso}/respaldo-${stamp}-${codSeguro}.json.gz`;
+
+      // Optimización Plan Free (v6.0.2): en archivo mensual, si el respaldo diario firmado de hoy ya existe en R2,
+      // se promueve directamente a respaldos/mensuales/ con 0 consultas D1 y 0 CPU de compresión adicional.
+      if (tipo === "mensual") {
+        const keyDiarioHoy = `${PREFIJO_R2_DIARIOS}${hoyIso}/respaldo-${hoyIso}-${codSeguro}.json.gz`;
+        const diarioExistente = await bucket.get(keyDiarioHoy).catch(() => null);
+        if (diarioExistente) {
+          const bufDiario = await diarioExistente.arrayBuffer();
+          const metaDiario = diarioExistente.customMetadata || {};
+          const metaMensual: Record<string, string> = {
+            ...metaDiario,
+            tipo: "mensual",
+            fecha: mesIso,
+            empresa: cod,
+            generado_en: metaDiario.generado_en || generadoEn,
+            total_empresas: String(totalEmpresas),
+            empresas_en_archivo: "1",
+            conservacion: `${CONSERVACION_FISCAL_ANIOS}_anios`,
+          };
+          await bucket.put(key, bufDiario, {
+            httpMetadata: { contentType: "application/gzip" },
+            customMetadata: metaMensual,
+          });
+          if (metaMensual.firmado !== "1") firmado = false;
+          claves.push(key);
+          bytesTotales += bufDiario.byteLength;
+          partesTotales += 1;
+          continue;
+        }
+      }
+
+      const dbInq = cod === "principal" ? rawDb : obtenerDbInquilino({ ...envObj, DB: rawDb }, cod);
+      await migrar(dbInq);
 
       const subida = await subirStreamComprimidoR2(
         bucket,

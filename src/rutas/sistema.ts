@@ -6,7 +6,7 @@ import { EMAIL, ahora, auditar, falla, fechaCaracas, leerJson, modoActual, requi
 import { enviarCorreo, leerConfigCorreo } from "../correo";
 import { eliminarBaseD1EnCloudflare, obtenerUuidBdPrincipal } from "../cloudflare-api";
 import { fijarVistaSuperAdmin, hidratarBindingsCloudflare, obtenerSuperAdminPrincipal } from "../inquilinos";
-import { migrar } from "../migraciones";
+import { invalidarCacheMigraciones, migrar } from "../migraciones";
 import { emailSuperAdminConfig, esSuperAdmin } from "../permisos";
 import { sha256, verificarClave } from "../seguridad";
 import { generarRespaldoNegocio, obtenerFirmaCoberturaReal } from "../salud-bd";
@@ -1074,6 +1074,7 @@ sistema.post("/reiniciar-fabrica", async (c) => {
     "verificaciones", "auditoria", "intentos_login", "sesiones", "usuarios", "emisor_logos", "perfil_emisor", "_migraciones",
   ];
   await db.batch(ordenTablas.map((t) => db.prepare(`DROP TABLE IF EXISTS ${t}`))).catch(() => {});
+  invalidarCacheMigraciones(db);
   if (inqCod === "principal") {
     await migrar(db);
     await rawDb.prepare(`DELETE FROM _mt_inquilinos WHERE codigo = 'principal'`).run().catch(() => {});

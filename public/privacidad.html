@@ -152,9 +152,11 @@
       </ul>
       <p><strong>FacturaYa Venezuela nunca vende, alquila ni comparte los datos fiscales o listados de clientes con terceros con fines publicitarios.</strong></p>
 
-      <h2>3. Arquitectura de aislamiento y medidas de seguridad</h2>
+      <h2>3. Arquitectura de aislamiento, alojamiento en la nube y seguridad</h2>
       <ul>
         <li><strong>Aislamiento físico por empresa (Database-per-Tenant):</strong> cada contribuyente dispone de su propia base de datos Cloudflare D1 independiente, evitando mezcla de datos entre empresas.</li>
+        <li><strong>Alojamiento internacional en la nube:</strong> los datos se alojan y procesan en infraestructura de <strong>Cloudflare</strong> (Workers, Cloudflare D1 con preferencia regional en Norteamérica <code>enam</code> para reducir latencia hacia Venezuela y respaldos comprimidos y firmados en Cloudflare R2).</li>
+        <li><strong>Acceso técnico auditado para soporte:</strong> el personal técnico autorizado de <strong>EXENET / FacturaYa Venezuela</strong> únicamente puede acceder temporalmente a un entorno de cliente para atender solicitudes de soporte, diagnósticos de integridad o mantenimiento programado, dejando constancia en bitácora de auditoría sin exponer datos a terceros ni alterar documentos emitidos en Modo Real.</li>
         <li><strong>Cifrado en tránsito y en reposo:</strong> todas las comunicaciones operan exclusivamente bajo HTTPS/TLS (HSTS). Las credenciales sensibles (tokens de Imprenta Digital, llaves de correo SMTP/API y secretos 2FA) se almacenan cifradas con <strong>AES-256-GCM</strong>.</li>
         <li><strong>Cookies estrictamente necesarias:</strong> únicamente se emplean cookies de sesión seguras (<code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code>) necesarias para autenticar al usuario. No utilizamos cookies publicitarias ni rastreadores de terceros.</li>
         <li><strong>Protección anti-bot y analítica sin cookies:</strong> la plataforma puede emplear Cloudflare Turnstile para proteger formularios contra tráfico automatizado y analítica agregada sin seguimiento individual.</li>
@@ -163,8 +165,8 @@
       <h2>4. Conservación de datos y respaldos</h2>
       <p>De conformidad con las obligaciones tributarias en Venezuela (Código Orgánico Tributario), los contribuyentes deben conservar sus registros y respaldos fiscales por el período legal aplicable. La plataforma permite al administrador descargar en cualquier momento sus libros contables, PDFs y respaldos íntegros (JSON/ZIP) para resguardo propio.</p>
 
-      <h2>5. Derechos del titular</h2>
-      <p>El titular de la cuenta puede solicitar en cualquier momento la exportación completa de su información, la rectificación de datos de perfil o la baja definitiva de su entorno en la nube escribiendo a <a href="mailto:soporte@facturayave.com">soporte@facturayave.com</a>. La eliminación de una cuenta no altera la obligación legal del contribuyente de conservar localmente los respaldos fiscales ya emitidos.</p>
+      <h2>5. Derechos del titular y contacto</h2>
+      <p>Responsable del tratamiento: <strong>EXENET / FacturaYa Venezuela</strong> (República Bolivariana de Venezuela). El titular de la cuenta puede solicitar en cualquier momento la exportación completa de su información, la rectificación de datos de perfil o la baja definitiva de su entorno en la nube escribiendo a <a href="mailto:soporte@facturayave.com">soporte@facturayave.com</a> (horario de atención: lunes a sábado, 8:00 AM a 8:00 PM VET). La eliminación de una cuenta no altera la obligación legal del contribuyente de conservar localmente los respaldos fiscales ya emitidos.</p>
 
       <h2>6. Cambios en esta Política</h2>
       <p>Cualquier modificación relevante a esta Política de Privacidad será publicada en esta página con indicación de la fecha de actualización.</p>

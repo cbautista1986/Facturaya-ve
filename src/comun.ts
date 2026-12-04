@@ -22,6 +22,8 @@ export type Env = {
     SUPER_ADMIN_EMAIL?: string;
     WHATSAPP_CONTACTO?: string;
     PRINCIPAL_D1_UUID?: string;
+    MODO_PLAN_FREE?: string;
+    PBKDF2_ITERACIONES?: string;
   };
   Variables: { usuario: Usuario; rawDb?: D1Database; inquilinoCodigo?: string };
 };

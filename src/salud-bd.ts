@@ -3,7 +3,7 @@
 import { asegurarLlavePlataforma, firmarHmacDigestRespaldo, firmarHmacRespaldo } from "./cifrado";
 import { auditar, modoActual, type Ctx } from "./comun";
 import { asegurarTablasMultiTenant, hidratarBindingsCloudflare, obtenerDbInquilino, prefijoTablaDeCodigo, tieneBindingDedicado } from "./inquilinos";
-import { MIGRACIONES, migrar } from "./migraciones";
+import { invalidarCacheMigraciones, MIGRACIONES, migrar } from "./migraciones";
 import { emailSuperAdminConfig } from "./permisos";
 import { calcularSumas } from "./rutas/restaurar";
 
@@ -632,6 +632,7 @@ export async function repararInquilino(
   const antesMig = new Set(
     ((await dbInq.prepare(`SELECT id FROM _migraciones`).all<{ id: string }>().catch(() => ({ results: [] }))).results ?? []).map((r) => r.id)
   );
+  invalidarCacheMigraciones(dbInq);
   await migrar(dbInq);
   const despuesMig = new Set(
     ((await dbInq.prepare(`SELECT id FROM _migraciones`).all<{ id: string }>().catch(() => ({ results: [] }))).results ?? []).map((r) => r.id)
@@ -1054,40 +1055,86 @@ export async function emitirRespaldoEmpresaStreaming(
       `"negocios":{${JSON.stringify(codigo)}:{"formato":"respaldo-facturacion","version":2,"generado_en":${JSON.stringify(generado_en)},"modo_origen":${JSON.stringify(modo_origen)},"cobertura_real":${JSON.stringify(cobertura_real)},"datos":`
   );
 
+  // v6.0.2 (Plan Free): precarga en 1 solo dbInq.batch() las tablas de configuración/catálogo livianas (página 1)
+  // para reducir ~10 subconsultas D1 por empresa sin afectar la paginación en streaming cuando cualquier tabla supera pageSize.
+  const TABLAS_BATCH_P1 = new Set([
+    "ajustes",
+    "contadores",
+    "emisor_logos",
+    "medio_historial",
+    "metodos_cobro",
+    "perfil_emisor",
+    "usuarios",
+    "proveedores",
+    "clientes",
+    "catalogo",
+  ]);
+  const tablas = [...TABLAS_EXPORTAR, "usuarios"];
+  const tablasPrefetch = tablas.filter((t) => TABLAS_BATCH_P1.has(t));
+  const cachePrimeraPagina = new Map<string, Record<string, unknown>[]>();
+  if (tablasPrefetch.length > 0) {
+    try {
+      const stmts = tablasPrefetch.map((tabla) => {
+        if (tabla === "usuarios") {
+          return dbInq
+            .prepare(`SELECT id, nombre, email, rol, activo, creado_en FROM usuarios WHERE id > ? ORDER BY id ASC LIMIT ?`)
+            .bind(0, pageSize);
+        }
+        if (TABLAS_CON_ID.has(tabla)) {
+          return dbInq.prepare(`SELECT * FROM ${tabla} WHERE id > ? ORDER BY id ASC LIMIT ?`).bind(0, pageSize);
+        }
+        return dbInq.prepare(`SELECT rowid AS __rk, * FROM ${tabla} WHERE rowid > ? ORDER BY rowid ASC LIMIT ?`).bind(0, pageSize);
+      });
+      const resLote = await dbInq.batch(stmts);
+      for (let i = 0; i < tablasPrefetch.length; i++) {
+        cachePrimeraPagina.set(tablasPrefetch[i], ((resLote[i]?.results ?? []) as Record<string, unknown>[]));
+      }
+    } catch {
+      // Si alguna tabla legada faltara en una BD parcial, cae al bucle individual con try/catch por tabla.
+      cachePrimeraPagina.clear();
+    }
+  }
+
   // Stream de "datos" (hasheado en streaming para firma HMAC v2)
   await escribirDatos("{");
-  const tablas = [...TABLAS_EXPORTAR, "usuarios"];
   for (let tIdx = 0; tIdx < tablas.length; tIdx++) {
     const tabla = tablas[tIdx];
     await escribirDatos(`${tIdx > 0 ? "," : ""}${JSON.stringify(tabla)}:[`);
     let ultimoCursor = 0;
     let totalFilas = 0;
     const usaId = TABLAS_CON_ID.has(tabla);
+    let primeraPaginaUsada = false;
 
     while (true) {
       let lote: Record<string, unknown>[] = [];
-      try {
-        if (tabla === "usuarios") {
-          const r = await dbInq
-            .prepare(`SELECT id, nombre, email, rol, activo, creado_en FROM usuarios WHERE id > ? ORDER BY id ASC LIMIT ?`)
-            .bind(ultimoCursor, pageSize)
-            .all<Record<string, unknown>>();
-          lote = r.results ?? [];
-        } else if (usaId) {
-          const r = await dbInq
-            .prepare(`SELECT * FROM ${tabla} WHERE id > ? ORDER BY id ASC LIMIT ?`)
-            .bind(ultimoCursor, pageSize)
-            .all<Record<string, unknown>>();
-          lote = r.results ?? [];
-        } else {
-          const r = await dbInq
-            .prepare(`SELECT rowid AS __rk, * FROM ${tabla} WHERE rowid > ? ORDER BY rowid ASC LIMIT ?`)
-            .bind(ultimoCursor, pageSize)
-            .all<Record<string, unknown>>();
-          lote = r.results ?? [];
+      if (!primeraPaginaUsada && cachePrimeraPagina.has(tabla)) {
+        primeraPaginaUsada = true;
+        lote = cachePrimeraPagina.get(tabla) || [];
+        cachePrimeraPagina.delete(tabla);
+      } else {
+        try {
+          if (tabla === "usuarios") {
+            const r = await dbInq
+              .prepare(`SELECT id, nombre, email, rol, activo, creado_en FROM usuarios WHERE id > ? ORDER BY id ASC LIMIT ?`)
+              .bind(ultimoCursor, pageSize)
+              .all<Record<string, unknown>>();
+            lote = r.results ?? [];
+          } else if (usaId) {
+            const r = await dbInq
+              .prepare(`SELECT * FROM ${tabla} WHERE id > ? ORDER BY id ASC LIMIT ?`)
+              .bind(ultimoCursor, pageSize)
+              .all<Record<string, unknown>>();
+            lote = r.results ?? [];
+          } else {
+            const r = await dbInq
+              .prepare(`SELECT rowid AS __rk, * FROM ${tabla} WHERE rowid > ? ORDER BY rowid ASC LIMIT ?`)
+              .bind(ultimoCursor, pageSize)
+              .all<Record<string, unknown>>();
+            lote = r.results ?? [];
+          }
+        } catch {
+          break;
         }
-      } catch {
-        break;
       }
 
       if (!lote.length) break;

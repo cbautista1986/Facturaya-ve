@@ -1,7 +1,7 @@
-// Service Worker seguro de FacturaYa Venezuela (v6.0.1)
+// Service Worker seguro de FacturaYa Venezuela (v6.0.2)
 // REGLA FISCAL INQUEBRANTABLE: JAMÁS cachea /api/*, /descargar-cf/* ni peticiones POST/PUT/DELETE.
 // Solo resguarda la carcasa estática para arranque instantáneo y aviso limpio cuando no hay internet.
-const CACHE_NAME = "facturaya-shell-v601";
+const CACHE_NAME = "facturaya-shell-v602";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

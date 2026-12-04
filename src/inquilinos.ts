@@ -2,8 +2,12 @@
 // Estandariza que cada cliente nuevo ocupe su propia ranura dedicada (DB_1, DB_2... aprovechando las 9 bases D1 gratis restantes de Cloudflare y 50.000 en Plan Pro),
 // operando ya sea por API directa de Cloudflare D1 (d1_uuid), por Binding nativo (env.DB_1) o por bóveda aislada local (db1_).
 import { crearDbCloudflareHttp, eliminarBaseD1EnCloudflare, leerConfigCloudflare, obtenerUuidBdPrincipal } from "./cloudflare-api";
+import { invalidarCacheMigraciones } from "./migraciones";
 import { emailSuperAdminConfig } from "./permisos";
+import { marcarTablaLimitesRedAsegurada } from "./seguridad-red";
+import { marcarTablaTasaBcvGlobalAsegurada } from "./tasa-bcv";
 
+export const MT_ESQUEMA_VERSION = "v602";
 export const RANURAS_ESTANDAR_D1 = ["DB_1", "DB_2", "DB_3", "DB_4", "DB_5", "DB_6", "DB_7", "DB_8", "DB_9"] as const;
 
 export const TABLAS_INQUILINO = [
@@ -302,7 +306,40 @@ export type InquilinoInfo = {
 
 export async function asegurarTablasMultiTenant(rawDb: D1Database, env: Record<string, unknown> = {}) {
   if (!ddlMtAsegurado.has(rawDb)) {
+    // Ruta rápida en arranque en frío (v6.0.2): 1 sola lectura liviana evita 15 CREATE TABLE + 13 ALTER TABLE redundantes
+    const marca = await rawDb
+      .prepare(
+        `SELECT
+           (SELECT valor FROM integraciones WHERE clave = 'mt_esquema_version' LIMIT 1) AS ver,
+           (SELECT 1 FROM _mt_inquilinos WHERE codigo = 'principal' LIMIT 1) AS tiene_prin`
+      )
+      .first<{ ver?: string | null; tiene_prin?: number | null }>()
+      .catch(() => null);
+    if (marca?.ver === MT_ESQUEMA_VERSION) {
+      ddlMtAsegurado.add(rawDb);
+      marcarTablaLimitesRedAsegurada(rawDb);
+      marcarTablaTasaBcvGlobalAsegurada(rawDb);
+      if (Number(marca.tiene_prin) === 1) {
+        principalSincronizado.add(rawDb);
+      }
+    }
+  }
+  if (!ddlMtAsegurado.has(rawDb)) {
     await rawDb.batch([
+      rawDb.prepare(`CREATE TABLE IF NOT EXISTS _mt_rate_limit (
+        clave TEXT PRIMARY KEY,
+        intentos INTEGER NOT NULL DEFAULT 0,
+        ventana_inicio INTEGER NOT NULL,
+        bloqueado_hasta INTEGER NOT NULL DEFAULT 0
+      )`),
+      rawDb.prepare(`CREATE TABLE IF NOT EXISTS _mt_tasa_bcv_global (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        tasa_bcv TEXT NOT NULL,
+        fuente TEXT NOT NULL,
+        fecha_valor TEXT NOT NULL,
+        fecha_valor_asumida INTEGER NOT NULL DEFAULT 0,
+        actualizado_en TEXT NOT NULL
+      )`),
       rawDb.prepare(`CREATE TABLE IF NOT EXISTS _mt_inquilinos (
         codigo TEXT PRIMARY KEY,
         tipo_db TEXT NOT NULL DEFAULT 'BINDING',
@@ -489,6 +526,17 @@ export async function asegurarTablasMultiTenant(rawDb: D1Database, env: Record<s
     await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN precio_regular_usd_cent INTEGER NOT NULL DEFAULT 1000`).run().catch(() => {});
     await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN cobro_auto_dia1 INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
     await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN motivo_suspension TEXT DEFAULT ''`).run().catch(() => {});
+    await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_asumida INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
+    await rawDb
+      .prepare(
+        `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES ('mt_esquema_version', ?, datetime('now'))
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+      )
+      .bind(MT_ESQUEMA_VERSION)
+      .run()
+      .catch(() => {});
+    marcarTablaLimitesRedAsegurada(rawDb);
+    marcarTablaTasaBcvGlobalAsegurada(rawDb);
     ddlMtAsegurado.add(rawDb);
   }
 
@@ -611,6 +659,7 @@ export async function eliminarInquilinoDefinitivo(
   // 1) Destruir triggers y tablas del inquilino en su bóveda o base dedicada
   await dbInq.batch(TRIGGERS_CONOCIDOS_INQUILINO.map((t) => dbInq.prepare(`DROP TRIGGER IF EXISTS ${t}`))).catch(() => {});
   await dbInq.batch(ordenTablas.map((t) => dbInq.prepare(`DROP TABLE IF EXISTS ${t}`))).catch(() => {});
+  invalidarCacheMigraciones(dbInq);
 
   // Si también quedaron tablas locales prefijadas (db1_ o t2_) en rawDb, limpiarlas por completo
   const prefijoLocal = prefijoTablaDeCodigo(codigo);

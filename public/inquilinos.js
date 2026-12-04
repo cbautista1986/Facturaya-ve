@@ -1,7 +1,7 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261203v601";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261203v601";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261204v602";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261204v602";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -1704,10 +1704,10 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       ${barraVolverInq("🌙 Mantenimiento Nocturno")}
       <section class="tarjeta" id="mant-nocturno-card">
         <div class="reng-cab">
-          <h2>🌙 Mantenimiento Automático Nocturno (2:00 AM VET)</h2>
+          <h2>🌙 Mantenimiento Automático Nocturno (2:00–2:55 AM VET)</h2>
           <span class="insignia gris" id="mn-horario-badge">Consultando…</span>
         </div>
-        <p class="suave">Protección operativa garantizada: entre <b>6:00 AM y 9:00 PM (hora Venezuela)</b> el sistema mantiene <b>silencio total</b> (cero respaldos R2, cero escaneos PRAGMA ni cierres pesados) para no afectar a ningún cajero. Cada madrugada a las <b>2:00 AM VET</b> audita todas las BD, aplica saneamiento seguro, sincroniza Bindings Nativos D1, respalda en R2 y registra su resumen aquí.</p>
+        <p class="suave">Protección operativa garantizada: entre <b>6:00 AM y 9:00 PM (hora Venezuela)</b> el sistema mantiene <b>silencio total</b> (cero respaldos R2, cero escaneos PRAGMA ni cierres pesados) para no afectar a ningún cajero. En la madrugada procesa <b>empresa por empresa cada 5 minutos</b> (en Plan Free) sin saturar la CPU ni las consultas D1.</p>
         <div id="mn-resumen"><p class="suave">Cargando estado y bitácora…</p></div>
         <div class="dos-botones" style="margin-top:10px">
           <button type="button" class="boton chico verde" id="mn-ejecutar-ahora">▶️ Ejecutar mantenimiento ahora</button>
@@ -1722,6 +1722,14 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           </select>
         </div>
       </section>
+      <section class="tarjeta" id="mn-checklist-card">
+        <div class="reng-cab">
+          <h2>✅ Checklist de Empresas (Hoy)</h2>
+          <span class="insignia gris" id="mn-checklist-badge">Cargando…</span>
+        </div>
+        <p class="suave" id="mn-checklist-meta">Verificando turno y avance por empresa…</p>
+        <div id="mn-checklist-lista" class="lista"><p class="suave">Cargando empresas…</p></div>
+      </section>
       <section class="tarjeta">
         <h2>📜 Historial de Ejecuciones y Logs</h2>
         <div id="mn-logs" class="lista"><p class="suave">Cargando registros…</p></div>
@@ -1731,6 +1739,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
 
     const pintarMantenimientoNocturno = (res) => {
       const badge = $("#mn-horario-badge"), resBox = $("#mn-resumen"), logsBox = $("#mn-logs"), selCorreo = $("#mn-correo-modo");
+      const checkBadge = $("#mn-checklist-badge"), checkMeta = $("#mn-checklist-meta"), checkLista = $("#mn-checklist-lista");
       if (badge) {
         const esDiurno = Boolean(res.horario_diurno_vet);
         const horaTxt = typeof res.hora_caracas === "number" ? `${String(res.hora_caracas).padStart(2, "0")}:00` : String(res.hora_caracas || "");
@@ -1741,6 +1750,28 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       }
       const modoCorreo = res.mantenimiento?.correo_resumen_modo || res.correo_resumen_modo;
       if (selCorreo && modoCorreo) selCorreo.value = modoCorreo;
+
+      const chk = res.checklist;
+      if (chk && checkBadge && checkMeta && checkLista) {
+        const todoOk = chk.total > 0 && chk.pendientes === 0 && chk.con_alerta === 0;
+        checkBadge.textContent = `${chk.completadas}/${chk.total} listas`;
+        checkBadge.className = `insignia ${todoOk ? "verde" : chk.con_alerta > 0 ? "ambar" : "azul"}`;
+        checkMeta.innerHTML = `Fecha Caracas: <b>${esc(chk.fecha)}</b> · Modalidad: <b>${chk.modo_plan_free ? "Plan Free (1 empresa por turno cada 5 min)" : `Plan Paid (${chk.lote_por_turno} empresas por turno)`}</b>${chk.pendientes > 0 ? ` · <b>${chk.pendientes} pendiente(s)</b>` : " · <b>Jornada completada ✅</b>"}`;
+        checkLista.innerHTML = (chk.empresas || []).length
+          ? chk.empresas.map((emp) => {
+              const estColor = emp.estado === "OK" ? "verde" : emp.estado === "PENDIENTE" ? "gris" : emp.estado === "ALERTA" ? "ambar" : "rojo";
+              const estTxt = emp.estado === "OK" ? "✅ Lista" : emp.estado === "PENDIENTE" ? "⏳ Pendiente" : emp.estado === "ALERTA" ? "⚠️ Alerta" : "❌ Error";
+              const r2Txt = emp.respaldo_r2_ok ? "☁️ Respaldo R2 hoy" : emp.ultimo_respaldo_r2 ? `Último R2: ${emp.ultimo_respaldo_r2}` : "Sin respaldo R2 registrado";
+              return `<div class="reng">
+                <div class="reng-cab">
+                  <strong>${esc(emp.nombre)} <small class="suave">(${esc(emp.codigo)})</small></strong>
+                  <span class="insignia ${estColor}">${estTxt}</span>
+                </div>
+                <small class="suave">${esc(emp.resumen)}${emp.hora_vet ? ` · ${esc(emp.hora_vet)}` : ""} · ${esc(r2Txt)}</small>
+              </div>`;
+            }).join("")
+          : `<p class="suave">No hay empresas registradas aún.</p>`;
+      }
 
       const logs = res.logs || [];
       const ultimoNocturno = logs.find((l) => l.tipo === "NOCTURNO_AUTO" || l.tipo === "NOCTURNO_MANUAL");

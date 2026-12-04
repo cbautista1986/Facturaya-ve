@@ -1,9 +1,13 @@
 // PDF de presupuestos y facturas. Se genera en el navegador con pdf-lib (incluida en /vendor, sin internet).
 // construirPdf(PDFLib, { doc, lineas, impuestos }) -> Uint8Array. Los datos son los que devuelve GET /api/documentos/:id.
 // Solo depende de dinero.js, para poder probarlo fuera del navegador.
-import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261203v601";
+import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261204v602";
 
 const etiquetaExencionPdf = (t) => (t === "EXONERADA" ? "Exon." : t === "NO_SUJETA" ? "No Suj." : "Exento");
+const etiquetaProvidenciaPdf = (fechaIso) => {
+  const f = String(fechaIso ?? "").trim().slice(0, 10) || new Date().toISOString().slice(0, 10);
+  return f < "2027-04-19" ? "Providencia SENIAT SNAT/2024/000102 (en adecuación a SNAT/2026/00093)" : "Providencia SENIAT SNAT/2026/00093";
+};
 
 const ANCHO = 595.28, ALTO = 841.89, M = 40;
 const num = (c) => (c / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -231,17 +235,18 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
   cambio.forEach((l) => { T(l, M, y, { s: 8, c: [0.4, 0.4, 0.4] }); y += 11; });
   y += 4; notaLineas.forEach((l) => { T(l, M, y, { s: 9 }); y += 12; });
 
+  const etqProvPdf = etiquetaProvidenciaPdf(D.fecha_emision);
   paginas.forEach((p, i) => { // pie de cada página
     if (esImprentaSellada) {
       const razonImp = impEnv?.imprenta_razon_social || impEnv?.proveedor || "Imprenta Digital Autorizada";
       const fechaHoraImp = impEnv?.fecha_asignacion ? ` · Asignado: ${impEnv.fecha_asignacion}${impEnv.hora_asignacion ? ` ${impEnv.hora_asignacion}` : ""}` : "";
-      const autImp = impEnv?.imprenta_autorizacion || "Imprenta Digital Autorizada por el SENIAT · Providencias SNAT/2026/00093 y SNAT/2024/000102";
+      const autImp = impEnv?.imprenta_autorizacion || `Imprenta Digital Autorizada por el SENIAT · ${etqProvPdf}`;
       T(`COPIA INTERNA DE RESPALDO · Imprenta Digital: ${razonImp} · Control: ${D.control_fiscal}${fechaHoraImp}`, M, ALTO - 49, { s: 6.8, b: true, c: [0.22, 0.28, 0.38], p });
       T(`${autImp} · El documento fiscal legal con QR es el PDF emitido por la Imprenta Digital.`, M, ALTO - 39, { s: 6.6, c: [0.42, 0.46, 0.52], p });
     } else if (esAppSeniatInterno) {
-      T("Control interno de facturación · Emisión fiscal oficial vía Sistema Digital SENIAT (SNAT/2026/00093 · SNAT/2024/000102)", R, ALTO - 39, { s: 7, c: [0.45, 0.45, 0.45], der: true, p });
+      T(`Control interno de facturación · Emisión fiscal oficial vía Sistema Digital SENIAT (${etqProvPdf})`, R, ALTO - 39, { s: 7, c: [0.45, 0.45, 0.45], der: true, p });
     }
-    T(`Página ${i + 1} de ${paginas.length}  ·  Conforme a Providencias SENIAT SNAT/2026/00093 y SNAT/2024/000102`, ANCHO / 2 + 115, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true, p });
+    T(`Página ${i + 1} de ${paginas.length}  ·  Conforme a ${etqProvPdf}`, ANCHO / 2 + 115, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true, p });
   });
   return pdf.save();
 }

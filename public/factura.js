@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, ERROR } from "./comun.js?v=20261203v601";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261203v601";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261203v601";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261203v601";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261204v602";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261204v602";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261204v602";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261204v602";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -478,12 +478,13 @@ async function ver(estado, id) {
       ...(puedeEmitirNd ? [["nota_debito", "📈 Emitir Nota de débito (Recargo / Ajuste)", "contorno-azul"]] : []),
       ...(puedeAnularDirecto ? [["anular", "⛔ Anular", "contorno"]] : [])];
 
+  const etqProv = etiquetaProvidencia(D.fecha_emision, estado?.providencia_vigente);
   raiz.innerHTML = `
     <header class="encabezado"><button class="icono" id="atras" data-ayuda="Volver a la lista" aria-label="Volver">←</button>
       <h1>${esc(titulo)} ${emitido ? esc(numeroDoc(D)) : "(borrador)"}</h1><span class="insignia ${estColor}">${estTxt}</span></header>
     ${D.modo === "PRACTICA" ? bannerPractica({ modo: "PRACTICA" }) : ""}
-    ${imprentaPendiente ? `<section class="aviso-control" id="aviso-imprenta-pendiente">⏳ <b>PENDIENTE DE IMPRENTA DIGITAL (SNAT/2026/00093 · SNAT/2024/000102):</b> Este documento aún no tiene N.º de Control oficial asignado por tu Imprenta Digital. Por normativa legal, la descarga y envío al cliente están bloqueados hasta obtener el sello digital (usa <b>Reintentar</b> abajo o <b>Conciliar</b> en Ajustes).</section>` : ""}
-    ${docEsFormal && D.tipo === "FACTURA" ? `<section class="aviso-control">🩺 <b>CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL</b> (Providencia SENIAT SNAT/2026/00093 · SNAT/2011/0071).</section>` : ""}
+    ${imprentaPendiente ? `<section class="aviso-control" id="aviso-imprenta-pendiente">⏳ <b>PENDIENTE DE IMPRENTA DIGITAL (${esc(etqProv)}):</b> Este documento aún no tiene N.º de Control oficial asignado por tu Imprenta Digital. Por normativa legal, la descarga y envío al cliente están bloqueados hasta obtener el sello digital (usa <b>Reintentar</b> abajo o <b>Conciliar</b> en Ajustes).</section>` : ""}
+    ${docEsFormal && D.tipo === "FACTURA" ? `<section class="aviso-control">🩺 <b>CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL</b> (Providencia SENIAT ${esc(etqProv)} · SNAT/2011/0071).</section>` : ""}
     ${D.estado === "ANULADO" ? `<section class="aviso-anulado">⛔ ANULADO el ${fechaDoc(D.anulado_en)} · Motivo: ${esc(D.motivo_anulacion)}</section>` : ""}
     ${esNc || esNd ? `<section class="tarjeta"><span class="etiqueta">${esNd ? "📈 FACTURA AFECTADA POR NOTA DE DÉBITO (SENIAT)" : "↩️ FACTURA AFECTADA (NORMATIVA SENIAT)"}</span>
       <div class="tot"><span>Factura original</span><b>${FA ? `<a href="#/factura/${FA.id}">Factura ${String(FA.numero).padStart(8, "0")}</a>` : esc(String(reglas.factura_afectada_numero ?? "").padStart(8, "0"))}</b></div>
@@ -497,18 +498,18 @@ async function ver(estado, id) {
       ${emitido ? `<div class="tot"><span>Fecha de emisión</span><b>${fechaDoc(D.fecha_emision)}</b></div>` : ""}
       ${emitido && (impEnv?.hora_asignacion || D.emitido_en) ? `<div class="tot"><span>Hora de emisión (VE)</span><b>${esc(impEnv?.hora_asignacion || new Date(String(D.emitido_en).includes("T") ? D.emitido_en : String(D.emitido_en).replace(" ", "T") + "Z").toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }))}</b></div>` : ""}
       ${D.tipo === "FACTURA" && emitido ? `<div class="tot"><span>N.º de Control</span><b>${esc(nroControlEtiqueta)}</b></div>
-        <div class="tot"><span>Modalidad digital</span><b>${esImprenta ? "🌐 Imprenta Digital (SNAT/2026/00093 · SNAT/2024/000102)" : "📱 Sistema Digital SENIAT (SNAT/2026/00093 · SNAT/2024/000102)"}</b></div>` : ""}
+        <div class="tot"><span>Modalidad digital</span><b>${esImprenta ? `🌐 Imprenta Digital (${esc(etqProv)})` : `📱 Sistema Digital SENIAT (${esc(etqProv)})`}</b></div>` : ""}
       ${impEnv ? `<div class="tot"><span>Estado Imprenta (${esc(provEtiqueta)})</span><b><span class="insignia ${impEnv.estado === "ENVIADO_OK" ? "verde" : impEnv.estado === "ANULADO_OK" ? "gris" : "rojo"}">${impEnv.estado === "ENVIADO_OK" ? "✅ Retornado OK" : impEnv.estado === "ANULADO_OK" ? "⛔ Anulado en Imprenta" : "⏳ Pendiente"}</span></b></div>` : ""}
       ${impEnv?.ultimo_error && !D.control_fiscal ? `<p class="error" style="margin:6px 0 0">Último error imprenta: ${esc(impEnv.ultimo_error)}</p>` : ""}
       ${emitido ? `<div class="tot"><span>Tasa BCV (Art. 128 Ley BCV)</span><b>Bs. ${bs(D.tasa_e8 / 1e8)}</b></div>` : ""}
     </section>
     ${esImprentaSellada ? `<section class="tarjeta" id="sello-legal-imprenta">
-      <span class="etiqueta">🏛️ DOCUMENTO FISCAL LEGAL · IMPRENTA DIGITAL (SNAT/2026/00093 · SNAT/2024/000102)</span>
+      <span class="etiqueta">🏛️ DOCUMENTO FISCAL LEGAL · IMPRENTA DIGITAL (${esc(etqProv)})</span>
       <div class="tot"><span>Imprenta Digital Autorizada</span><b>${esc(impEnv?.imprenta_razon_social || provEtiqueta)}</b></div>
       <div class="tot"><span>N.º de Control Fiscal</span><b><code>${esc(D.control_fiscal)}</code></b></div>
       ${impEnv?.fecha_asignacion ? `<div class="tot"><span>Fecha y hora de asignación</span><b>${esc(impEnv.fecha_asignacion)}${impEnv.hora_asignacion ? ` · ${esc(impEnv.hora_asignacion)}` : ""}</b></div>` : ""}
       ${urlPdfOficialImprenta ? `<div style="margin-top:10px"><a class="boton verde" id="btn-pdf-oficial-imprenta" href="${esc(urlPdfOficialImprenta)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;height:auto;padding:12px 20px;line-height:1.3;border-radius:18px;text-align:center">🏛️ Ver PDF Fiscal Oficial (${esc(provEtiqueta)})</a></div>` : ""}
-      <small class="suave" style="display:block;margin-top:6px">${esc(impEnv?.imprenta_autorizacion || "Imprenta Digital Autorizada por el SENIAT · Providencias SNAT/2026/00093 y SNAT/2024/000102")}. Descargar, compartir y enviar por correo entregan exclusivamente este PDF oficial con código QR y pie de imprenta.</small>
+      <small class="suave" style="display:block;margin-top:6px">${esc(impEnv?.imprenta_autorizacion || `Imprenta Digital Autorizada por el SENIAT · Providencia ${etqProv}`)}. Descargar, compartir y enviar por correo entregan exclusivamente este PDF oficial con código QR y pie de imprenta.</small>
     </section>` : ""}
     <section class="tarjeta"><span class="etiqueta">🧾 RENGLONES</span>${lineas.map((l) => `<div class="reng-ver"><div><b>${esc(l.descripcion)}</b><br><small class="suave">${cantidadTexto(l.cantidad_milli)} × ${usd(l.precio_usd)} · ${l.alicuota_cent ? "IVA " + l.alicuota_cent / 100 + "%" : etiquetaExencion(l.tipo_exencion)}${l.devuelto_milli > 0 ? ` · ↩️ Devuelto: ${cantidadTexto(l.devuelto_milli)}` : ""}</small></div><b>${usd(l.monto_usd)}</b></div>`).join("")}</section>
     <section class="tarjeta"><span class="etiqueta">💰 TOTALES</span>
@@ -520,9 +521,9 @@ async function ver(estado, id) {
       <div class="tot grande"><span>${D.aplica_igtf && D.igtf_usd > 0 ? "TOTAL + IGTF" : "TOTAL"}</span><b>${usd(D.total_usd)}</b></div>
       ${emitido ? `<div class="tot"><span>Total en Bs.</span><b>Bs. ${bs(D.total_bs / 100)}</b></div>` : `<small class="suave">Los montos en Bs. se fijan al emitir a la tasa BCV vigente.</small>`}
       ${D.costo_total_usd ? `<small class="ganancia-txt">🔒 Ganancia: ${usd(D.subtotal_usd - D.costo_total_usd)} (solo la ves tú)</small>` : ""}</section>
-    ${pideFiscal ? `<section class="tarjeta"><span class="etiqueta">🔢 ${esAppSeniat ? "CONTROL INTERNO Y N.º FISCAL SENIAT (SNAT/2026/00093)" : "N.º DE CONTROL FISCAL (IMPRENTA DIGITAL)"}</span>
+    ${pideFiscal ? `<section class="tarjeta"><span class="etiqueta">🔢 ${esAppSeniat ? `CONTROL INTERNO Y N.º FISCAL SENIAT (${esc(etqProv)})` : "N.º DE CONTROL FISCAL (IMPRENTA DIGITAL)"}</span>
       ${imprentaPendiente
-        ? `<p class="suave">Correlativo interno: <b>${esc(nroControlMostrar)}</b>. Por normativa <b>SNAT/2026/00093 / SNAT/2024/000102</b>, en modalidad Imprenta Digital el N.º de Control <b>no se escribe ni edita manualmente</b>: se obtiene exclusivamente desde la API de tu Imprenta Digital.</p>
+        ? `<p class="suave">Correlativo interno: <b>${esc(nroControlMostrar)}</b>. Por normativa <b>${esc(etqProv)}</b>, en modalidad Imprenta Digital el N.º de Control <b>no se escribe ni edita manualmente</b>: se obtiene exclusivamente desde la API de tu Imprenta Digital.</p>
            <div class="dos-botones">
              <button type="button" class="boton chico verde" id="reintentar-imprenta">🔄 Reintentar / Recuperar N.º de Control</button>
              <a class="boton chico contorno-azul" href="#/ajustes" style="text-align:center;text-decoration:none">⚙️ Ir a Conciliar en Ajustes</a>

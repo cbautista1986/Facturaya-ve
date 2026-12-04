@@ -1085,7 +1085,26 @@ export const MIGRACIONES: Migracion[] = [
   },
 ];
 
+const dbsMigradasEnIsolate = new WeakSet<D1Database>();
+
+export function invalidarCacheMigraciones(db?: D1Database) {
+  if (db) dbsMigradasEnIsolate.delete(db);
+}
+
 export async function migrar(db: D1Database) {
+  if (dbsMigradasEnIsolate.has(db)) return;
+  const ultimaId = MIGRACIONES[MIGRACIONES.length - 1]?.id;
+  if (ultimaId) {
+    const estado = await db
+      .prepare(`SELECT COUNT(*) AS n, MAX(CASE WHEN id = ? THEN 1 ELSE 0 END) AS tiene_ultima FROM _migraciones`)
+      .bind(ultimaId)
+      .first<{ n: number; tiene_ultima: number }>()
+      .catch(() => null);
+    if (estado && Number(estado.n) >= MIGRACIONES.length && Number(estado.tiene_ultima) === 1) {
+      dbsMigradasEnIsolate.add(db);
+      return;
+    }
+  }
   await db.prepare(
     `CREATE TABLE IF NOT EXISTS _migraciones (id TEXT PRIMARY KEY, aplicada_en TEXT NOT NULL DEFAULT (datetime('now')))`
   ).run();
@@ -1113,4 +1132,5 @@ export async function migrar(db: D1Database) {
       if (!yaAplicada) throw e;
     }
   }
+  dbsMigradasEnIsolate.add(db);
 }

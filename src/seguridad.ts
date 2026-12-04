@@ -1,7 +1,26 @@
 // Seguridad: contraseñas (PBKDF2), tokens de sesión y comparación segura.
 // Cloudflare Workers permite como máximo 100.000 iteraciones de PBKDF2.
+// En Plan Free (MODO_PLAN_FREE=1) se puede usar 50.000 iteraciones junto al pepper HMAC-SHA256 (MASTER_KEY)
+// para mantener el login dentro del presupuesto de 10ms de CPU; verificarClave() siempre respeta las iteraciones guardadas en cada hash.
 const ITERACIONES = 100_000;
+const ITERACIONES_PLAN_FREE = 50_000;
+const ITERACIONES_MIN_SEGURAS = 30_000;
 const enc = new TextEncoder();
+
+export function resolverIteracionesPbkdf2(env?: Record<string, unknown>): number {
+  const raw = env?.PBKDF2_ITERACIONES;
+  if (raw !== undefined && raw !== null && String(raw).trim() !== "") {
+    const n = Math.trunc(Number(raw));
+    if (Number.isFinite(n) && n >= ITERACIONES_MIN_SEGURAS && n <= ITERACIONES) {
+      return n;
+    }
+  }
+  const modoFree = String(env?.MODO_PLAN_FREE ?? "").trim().toLowerCase();
+  if (modoFree === "1" || modoFree === "true" || modoFree === "si") {
+    return ITERACIONES_PLAN_FREE;
+  }
+  return ITERACIONES;
+}
 
 const aB64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
 const deB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -43,16 +62,24 @@ function compararConstante(a: Uint8Array, b: Uint8Array): boolean {
 // - Legado / sin MASTER_KEY: pbkdf2$iteraciones$sal$hash (retrocompatible para cuentas anteriores)
 export async function hashClave(clave: string, env?: Record<string, unknown>) {
   const sal = crypto.getRandomValues(new Uint8Array(16));
+  const iter = resolverIteracionesPbkdf2(env);
   const { actual } = leerPepperEnv(env);
   if (actual) {
     const pre = await aplicarPepper(clave, actual);
-    return `pbkdf2p$${ITERACIONES}$${aB64(sal)}$${aB64(await derivar(pre, sal, ITERACIONES))}`;
+    return `pbkdf2p$${iter}$${aB64(sal)}$${aB64(await derivar(pre, sal, iter))}`;
   }
-  return `pbkdf2$${ITERACIONES}$${aB64(sal)}$${aB64(await derivar(clave, sal, ITERACIONES))}`;
+  return `pbkdf2$${iter}$${aB64(sal)}$${aB64(await derivar(clave, sal, iter))}`;
 }
 
+const SAL_FALSA_B64 = aB64(new Uint8Array(16));
+const HASH_FALSO_B64 = aB64(new Uint8Array(32));
+
 // Hash de relleno: el login tarda lo mismo aunque el correo no exista.
-export const CLAVE_FALSA = `pbkdf2$${ITERACIONES}$${aB64(new Uint8Array(16))}$${aB64(new Uint8Array(32))}`;
+export const CLAVE_FALSA = `pbkdf2$${ITERACIONES}$${SAL_FALSA_B64}$${HASH_FALSO_B64}`;
+
+export function claveFalsaPara(env?: Record<string, unknown>): string {
+  return `pbkdf2$${resolverIteracionesPbkdf2(env)}$${SAL_FALSA_B64}$${HASH_FALSO_B64}`;
+}
 
 export async function verificarClave(clave: string, guardado: string, env?: Record<string, unknown>) {
   const [alg, iter, sal, hash] = String(guardado || "").split("$");

@@ -3,7 +3,8 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { asegurarLlavePlataforma, cargarLlavesLegadas, descifrarSecreto, ErrorLlaveMaestra, llaveMaestraConfigurada } from "./cifrado";
 import { recifrarSecretosHeredados } from "./recifrado";
 import { migrar } from "./migraciones";
-import { CLAVE_FALSA, claveTemporal, codigoRecuperacion, hashClave, necesitaRehashClave, normalizarCodigo, sha256, tokenAleatorio, verificarClave } from "./seguridad";
+import { claveFalsaPara, claveTemporal, codigoRecuperacion, hashClave, necesitaRehashClave, normalizarCodigo, sha256, tokenAleatorio, verificarClave } from "./seguridad";
+import { resolverProvidenciaFacturacionVigente } from "./reglas-fiscales";
 import { NOMBRE_ROL, emailSuperAdminConfig, esSuperAdmin, permisosDe, permitido, sinCostos, tiene, veCostos } from "./permisos";
 import { enviarCorreo } from "./correo";
 import { asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, obtenerDbInquilino, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
@@ -111,12 +112,15 @@ app.use("/api/*", async (c, next) => {
   const rawDb = c.env.DB;
   c.set("rawDb", rawDb);
   if (!migrados.has(rawDb)) {
+    const envBoot = c.env as unknown as Record<string, unknown>;
     await migrar(rawDb);
-    await asegurarTablasMultiTenant(rawDb);
+    await asegurarTablasMultiTenant(rawDb, envBoot);
     await asegurarTablaLimitesRed(rawDb);
-    await asegurarLlavePlataforma(rawDb, c.env as unknown as Record<string, unknown>);
+    await asegurarLlavePlataforma(rawDb, envBoot);
     await cargarLlavesLegadas(rawDb);
-    await recifrarSecretosHeredados(rawDb, c.env as unknown as Record<string, unknown>, rawDb).catch((e) => console.error("[recifrado] principal:", e));
+    if (typeof envBoot.MASTER_KEY_ANTERIOR === "string" && envBoot.MASTER_KEY_ANTERIOR.trim()) {
+      await recifrarSecretosHeredados(rawDb, envBoot, rawDb).catch((e) => console.error("[recifrado] principal:", e));
+    }
     migrados.add(rawDb);
   }
   const inqHeader = String(c.req.header("X-Inquilino") || "").trim();
@@ -162,7 +166,9 @@ app.use("/api/*", async (c, next) => {
       if (!setInq.has(inqCookie)) {
         try {
           await migrar(dbInq);
-          await recifrarSecretosHeredados(dbInq, envObj, rawDb).catch((e) => console.error(`[recifrado] ${inqCookie}:`, e));
+          if (typeof envObj.MASTER_KEY_ANTERIOR === "string" && envObj.MASTER_KEY_ANTERIOR.trim()) {
+            await recifrarSecretosHeredados(dbInq, envObj, rawDb).catch((e) => console.error(`[recifrado] ${inqCookie}:`, e));
+          }
           setInq.add(inqCookie);
         } catch {
           // Si falla transitoriamente D1, no marcar como migrado para reintentar en la siguiente petición
@@ -307,17 +313,22 @@ app.get("/api/estado", async (c) => {
   const envObj = c.env as unknown as Record<string, unknown>;
   const turnstileKey = String(c.env.TURNSTILE_SITE_KEY ?? "").trim() || null;
   const whatsappContacto = digitosWhatsappContacto(c.env.WHATSAPP_CONTACTO) ? { activo: true } : null;
-  const [hayAdmin, mantEstado] = await Promise.all([
-    rawDb.prepare(`SELECT 1 AS x FROM usuarios LIMIT 1`).first(),
-    leerEstadoMantenimiento(rawDb),
-  ]);
+  const tieneSid = Boolean(getCookie(c, "sid"));
+  let mantEstado = await leerEstadoMantenimiento(rawDb);
+  let hayAdmin: Record<string, unknown> | null = tieneSid ? { x: 1 } : await rawDb.prepare(`SELECT 1 AS x FROM usuarios LIMIT 1`).first();
   if (!hayAdmin) return c.json({ instalado: false, turnstile_site_key: turnstileKey, ...(whatsappContacto ? { whatsapp_contacto: whatsappContacto } : {}) });
   let tenantRoto = false;
-  let usuario = await usuarioActual(c).catch(() => {
-    tenantRoto = true;
-    return null;
-  });
+  let usuario = tieneSid
+    ? await usuarioActual(c).catch(() => {
+        tenantRoto = true;
+        return null;
+      })
+    : null;
   let inqCod = c.get("inquilinoCodigo") || "principal";
+  if (!usuario && tieneSid) {
+    hayAdmin = await rawDb.prepare(`SELECT 1 AS x FROM usuarios LIMIT 1`).first();
+    if (!hayAdmin) return c.json({ instalado: false, turnstile_site_key: turnstileKey, ...(whatsappContacto ? { whatsapp_contacto: whatsappContacto } : {}) });
+  }
   if (!usuario && tenantRoto && inqCod !== "principal") {
     const tok = getCookie(c, "sid");
     const uPrin = tok
@@ -490,67 +501,98 @@ app.get("/api/estado", async (c) => {
     negocio.tipo_contribuyente = tipoContrib;
     negocio.igtf_activo = tipoContrib === "ESPECIAL" ? 1 : 0;
   }
+  // Empaquetado db.batch() v6.0.2: agrupa todas las lecturas de la BD activa en 1 sola operación D1 (reduce CPU y consultas en Plan Free)
+  const stmtsDb: D1PreparedStatement[] = [
+    c.env.DB.prepare(`SELECT 1 AS x FROM documentos WHERE tipo = 'FACTURA' AND aplica_igtf = 1 AND igtf_bs > 0 LIMIT 1`),
+    c.env.DB.prepare(`SELECT valor FROM ajustes WHERE clave = 'modo' LIMIT 1`),
+    c.env.DB.prepare(`SELECT valor FROM parametros_fiscales WHERE clave = 'providencia_facturacion_vigente' ORDER BY vigente_desde DESC LIMIT 1`),
+  ];
+  const idxFacturasReales = esSuper ? stmtsDb.length : -1;
+  if (esSuper) {
+    stmtsDb.push(c.env.DB.prepare(`SELECT COUNT(*) AS n FROM documentos WHERE modo = 'REAL' AND estado <> 'BORRADOR'`));
+  }
+  const idxTotpAdmin = !esSuper && usuario.rol === "ADMIN" ? stmtsDb.length : -1;
+  if (idxTotpAdmin >= 0) {
+    stmtsDb.push(c.env.DB.prepare(`SELECT totp_activo, totp_secreto FROM usuarios WHERE id = ? LIMIT 1`).bind(usuario.id));
+  }
+
   const [
-    tieneIgtfRow,
+    batchDbRes,
     restaurandoAhora,
-    modoAhora,
     filaDemoGlobal,
     datosSuper,
-    filaTotpAdmin,
   ] = await Promise.all([
-    c.env.DB.prepare(`SELECT 1 AS x FROM documentos WHERE tipo = 'FACTURA' AND aplica_igtf = 1 AND igtf_bs > 0 LIMIT 1`).first().catch(() => null),
+    c.env.DB.batch(stmtsDb).catch(() => null),
     estaRestaurandoCacheado(c.env.DB),
-    modoActual(c.env.DB),
-    inqCod === CODIGO_DEMO || esSuper ? leerFilaDemoEstado(rawDb) : Promise.resolve(null),
+    inqCod === CODIGO_DEMO && !esSuper ? leerFilaDemoEstado(rawDb) : Promise.resolve(null),
     esSuper
       ? (async () => {
           await asegurarTablasMultiTenant(rawDb);
-          const [resInq, resFact, superPrin, errR2] = await Promise.all([
-            rawDb.prepare(
-              `SELECT codigo, tipo_db, nombre_negocio, rif, direccion, telefono, nombre_dueno, email_dueno, cedula_dueno, zona_postal, firma_personal, respaldo_descargado_en, medio_facturacion, tipo_contribuyente, plan_usd,
-                      COALESCE(NULLIF(fecha_alta, ''), substr(creado_en, 1, 10)) AS fecha_alta,
-                      COALESCE(precio_promo_usd_cent, 500) AS precio_promo_usd_cent,
-                      COALESCE(meses_promo, 3) AS meses_promo,
-                      COALESCE(precio_regular_usd_cent, 1000) AS precio_regular_usd_cent,
-                      COALESCE(cobro_auto_dia1, 0) AS cobro_auto_dia1,
-                      COALESCE(motivo_suspension, '') AS motivo_suspension,
-                      activo, creado_en, d1_uuid, d1_nombre
-               FROM _mt_inquilinos ORDER BY CASE WHEN codigo = 'principal' THEN 0 ELSE 1 END, creado_en DESC`
-            ).all<InquilinoInfo>(),
-            c.env.DB.prepare(`SELECT COUNT(*) AS n FROM documentos WHERE modo = 'REAL' AND estado <> 'BORRADOR'`).first<{ n: number }>().catch(() => null),
-            obtenerSuperAdminPrincipal(rawDb, envObj),
-            leerUltimoErrorR2(rawDb),
-          ]);
-          const filaTotpSuper = await rawDb
-            .prepare(`SELECT totp_activo, totp_secreto FROM usuarios WHERE lower(email) = ? LIMIT 1`)
-            .bind((superPrin?.email || usuario.email).trim().toLowerCase())
-            .first<{ totp_activo?: number | null; totp_secreto?: string | null }>()
+          const batchSuper = await rawDb
+            .batch([
+              rawDb.prepare(
+                `SELECT codigo, tipo_db, nombre_negocio, rif, direccion, telefono, nombre_dueno, email_dueno, cedula_dueno, zona_postal, firma_personal, respaldo_descargado_en, medio_facturacion, tipo_contribuyente, plan_usd,
+                        COALESCE(NULLIF(fecha_alta, ''), substr(creado_en, 1, 10)) AS fecha_alta,
+                        COALESCE(precio_promo_usd_cent, 500) AS precio_promo_usd_cent,
+                        COALESCE(meses_promo, 3) AS meses_promo,
+                        COALESCE(precio_regular_usd_cent, 1000) AS precio_regular_usd_cent,
+                        COALESCE(cobro_auto_dia1, 0) AS cobro_auto_dia1,
+                        COALESCE(motivo_suspension, '') AS motivo_suspension,
+                        activo, creado_en, d1_uuid, d1_nombre
+                 FROM _mt_inquilinos ORDER BY CASE WHEN codigo = 'principal' THEN 0 ELSE 1 END, creado_en DESC`
+              ),
+              rawDb.prepare(`SELECT * FROM _mt_demo_estado WHERE id = 1`),
+              rawDb.prepare(`SELECT valor FROM integraciones WHERE clave = 'ultimo_error_respaldo_r2' LIMIT 1`),
+              rawDb.prepare(`SELECT id, nombre, email, rol, totp_activo, totp_secreto FROM usuarios WHERE rol IN ('SUPER_ADMIN', 'ADMIN') ORDER BY CASE WHEN rol = 'SUPER_ADMIN' THEN 0 ELSE 1 END, id ASC LIMIT 5`),
+            ])
             .catch(() => null);
+          const listaInquilinos = ((batchSuper?.[0]?.results ?? []) as InquilinoInfo[]);
+          const filaDemoSuper = (batchSuper?.[1]?.results?.[0] ?? null) as Record<string, unknown> | null;
+          const errR2Raw = String((batchSuper?.[2]?.results?.[0] as { valor?: string } | undefined)?.valor ?? "").trim();
+          let ultimoErrorR2: Record<string, unknown> | null = null;
+          if (errR2Raw) {
+            try {
+              const p = JSON.parse(errR2Raw) as Record<string, unknown>;
+              if (p && typeof p === "object") ultimoErrorR2 = p;
+            } catch {}
+          }
+          const adminsPrin = (batchSuper?.[3]?.results ?? []) as Array<{ email?: string; rol?: string; totp_activo?: number | null; totp_secreto?: string | null }>;
+          const emailConf = emailSuperAdminConfig(envObj);
+          const superRow =
+            (emailConf ? adminsPrin.find((a) => String(a.email || "").trim().toLowerCase() === emailConf) : null) ??
+            adminsPrin.find((a) => String(a.email || "").trim().toLowerCase() === usuario.email.trim().toLowerCase()) ??
+            adminsPrin[0] ??
+            null;
           return {
-            listaInquilinos: resInq.results,
-            facturasRealesN: resFact?.n ?? 0,
-            totpActivo: Boolean(filaTotpSuper && Number(filaTotpSuper.totp_activo ?? 0) === 1 && filaTotpSuper.totp_secreto),
-            ultimoErrorR2: errR2,
+            listaInquilinos,
+            filaDemoSuper,
+            totpActivo: Boolean(superRow && Number(superRow.totp_activo ?? 0) === 1 && superRow.totp_secreto),
+            ultimoErrorR2,
           };
         })()
       : Promise.resolve(null),
-    !esSuper && usuario.rol === "ADMIN"
-      ? c.env.DB
-          .prepare(`SELECT totp_activo, totp_secreto FROM usuarios WHERE id = ? LIMIT 1`)
-          .bind(usuario.id)
-          .first<{ totp_activo?: number | null; totp_secreto?: string | null }>()
-          .catch(() => null)
-      : Promise.resolve(null),
   ]);
+
+  const tieneIgtfRow = batchDbRes?.[0]?.results?.[0] ?? null;
+  const modoRaw = String((batchDbRes?.[1]?.results?.[0] as { valor?: string } | undefined)?.valor ?? "");
+  const modoAhora = modoRaw === "REAL" ? "REAL" : "PRACTICA";
+  const provParamVal = String((batchDbRes?.[2]?.results?.[0] as { valor?: string } | undefined)?.valor ?? "").trim() || null;
+  const providenciaVigente = resolverProvidenciaFacturacionVigente(fechaCaracas(), provParamVal);
+  const facturasRealesN =
+    idxFacturasReales >= 0 ? Number((batchDbRes?.[idxFacturasReales]?.results?.[0] as { n?: number } | undefined)?.n ?? 0) : 0;
+  const filaTotpAdmin =
+    idxTotpAdmin >= 0
+      ? ((batchDbRes?.[idxTotpAdmin]?.results?.[0] ?? null) as { totp_activo?: number | null; totp_secreto?: string | null } | null)
+      : null;
 
   const tieneDocumentosIgtf = Boolean(tieneIgtfRow);
   const listaInquilinos: InquilinoInfo[] = datosSuper?.listaInquilinos ?? [];
-  const facturasRealesN = datosSuper?.facturasRealesN ?? 0;
   const ultimoErrorR2 = datosSuper?.ultimoErrorR2 ?? null;
   const totpActivoUsuario = esSuper
     ? Boolean(datosSuper?.totpActivo)
     : Boolean(filaTotpAdmin && Number(filaTotpAdmin.totp_activo ?? 0) === 1 && filaTotpAdmin.totp_secreto);
-  const estDemoGlobal = inqCod === CODIGO_DEMO || esSuper ? calcularEstadoDemo(filaDemoGlobal) : null;
+  const filaDemoFinal = esSuper ? (datosSuper?.filaDemoSuper ?? null) : filaDemoGlobal;
+  const estDemoGlobal = inqCod === CODIGO_DEMO || esSuper ? calcularEstadoDemo(filaDemoFinal as Parameters<typeof calcularEstadoDemo>[0]) : null;
   const demoInfoRespuesta =
     inqCod === CODIGO_DEMO && estDemoGlobal
       ? {
@@ -576,6 +618,7 @@ app.get("/api/estado", async (c) => {
     permisos: permisosDe(usuario.rol, usuario.email, envObj), ve_costos: veCostos(usuario.rol, usuario.email, envObj),
     restaurando: restaurandoAhora,
     negocio, regimen: reglasRegimen(tipoContrib), tiene_documentos_igtf: tieneDocumentosIgtf, modo: modoAhora,
+    providencia_vigente: providenciaVigente,
     inquilino_actual: inqCod,
     ...(demoInfoRespuesta ? { demo: demoInfoRespuesta } : {}),
     ...(esSuper ? {
@@ -746,7 +789,7 @@ app.post("/api/login", async (c) => {
     }
   }
 
-  const okNormal = await verificarClave(clave, u?.password_hash ?? CLAVE_FALSA, envObjLogin);
+  const okNormal = await verificarClave(clave, u?.password_hash ?? claveFalsaPara(envObjLogin), envObjLogin);
   const okTemporal = !okNormal
     && Boolean(u?.clave_temporal_hash && Number(u.clave_temporal_expira ?? 0) > t)
     && (await verificarClave(clave, String(u!.clave_temporal_hash), envObjLogin));
@@ -911,7 +954,7 @@ app.post("/api/recuperar", async (c) => {
   const lim = await db.prepare(`SELECT fallos, bloqueado_hasta FROM intentos_login WHERE clave = ?`).bind(llave).first<{ fallos: number; bloqueado_hasta: number }>();
   if (lim && lim.bloqueado_hasta > t) return falla(c, 429, "Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.");
   const u = await db.prepare(`SELECT id, rol, codigo_recuperacion_hash AS h, totp_activo FROM usuarios WHERE email = ? AND rol IN ('ADMIN', 'SUPER_ADMIN') AND activo = 1`).bind(email).first<{ id: number; rol: string; h: string | null; totp_activo?: number | null }>();
-  const ok = await verificarClave(codigo, u?.h ?? CLAVE_FALSA, envObjRec);
+  const ok = await verificarClave(codigo, u?.h ?? claveFalsaPara(envObjRec), envObjRec);
   if (!u || !u.h || !ok) {
     const fallos = (lim?.fallos ?? 0) + 1, bloquear = fallos >= 5;
     await db.prepare(`INSERT INTO intentos_login (clave, fallos, bloqueado_hasta) VALUES (?, ?, ?)

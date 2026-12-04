@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.1`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.2`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -12,8 +12,8 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
 
 | Norma Tributaria | Alcance técnico y contable implementado |
 | :--- | :--- |
-| **Providencia SNAT/2026/00093** *(Gaceta 43.484 · 21-oct-2026)* | Régimen general de facturación y medios de emisión (período de adecuación de 180 días hasta ~19-abr-2027). Libre elección entre **Imprenta Digital Autorizada**, **Sistema Digital SENIAT** o Máquina Fiscal, correlativos atómicos inmutables, **hora exacta de emisión (VET)** en vistas y comprobantes PDF, y parámetro fiscal `providencia_facturacion_vigente` registrado en BD (migración `0029`). |
-| **Providencia SNAT/2024/000102** *(Transición Imprenta Digital)* | Integración API productiva y verificada con **The Factory HKA** *(21/21 casos en Demo, saneamiento automático de `TransaccionId` según regla `[1002]`)* y **CG La Imprenta Digital / Corporación Gráfica** *(13/13 casos en Calidad)*, con idempotencia de emisión, asignación oficial de N.º de Control, códigos QR legales, descarga segura de PDF oficial y distinción `[EXONERADA]` / `[NO SUJETA]` en renglones al 0% (código tributario `E`). |
+| **Providencia SNAT/2026/00093** *(Gaceta 43.484 · 21-oct-2026)* | Régimen general de facturación y medios de emisión (período de adecuación de 180 días hasta ~19-abr-2027). Libre elección entre **Imprenta Digital Autorizada**, **Sistema Digital SENIAT** o Máquina Fiscal, correlativos atómicos inmutables, **hora exacta de emisión (VET)** en vistas y comprobantes PDF, y lectura dinámica del parámetro fiscal `providencia_facturacion_vigente` según fecha de emisión. |
+| **Providencia SNAT/2024/000102** *(Vigente en transición)* | Conectores API verificados en ambientes de pruebas/certificación con **The Factory HKA** *(21/21 casos en Demo, saneamiento automático de `TransaccionId` según regla `[1002]`)* y **CG La Imprenta Digital / Corporación Gráfica** *(13/13 casos en Calidad)*, listos para credenciales de producción, con idempotencia de emisión, asignación oficial de N.º de Control, códigos QR legales, descarga segura de PDF oficial y distinción `[EXONERADA]` / `[NO SUJETA]` en renglones al 0% (código tributario `E`). |
 | **Providencia SNAT/2011/0071** | Estructura legal de Facturas, Notas de Crédito (`NC`), Notas de Débito (`ND`) y Presupuestos con identificación completa de emisor/receptor, RIF, domicilio fiscal y leyenda obligatoria `CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL` cuando corresponde. |
 | **Providencia SNAT/2022/000013 (IGTF 3% total y parcial)** | Exclusivo para **Sujetos Pasivos Especiales (SPE)** (oculto y bloqueado en servidor para Formales y Ordinarios). Soporta **IGTF 3% total o parcial en pagos mixtos** (porción en divisas + remanente en Bolívares) en Facturas, Notas de Débito y Notas de Crédito proporcionales con tope de base disponible, registro congelado (`igtf_base_usd` / `igtf_base_bs`), relación quincenal Forma 99032 y división automática de `FormasPago` (`09` USD + `02` VES) en The Factory HKA. |
 | **Arts. 70 y 72 del RLIVA · Art. 34 LIVA** | **Libro de Ventas** (con criterio seleccionable de tasa BCV del día o histórica en Notas de Crédito) y **Libro de Compras** completo con **Notas de Crédito y Notas de Débito de proveedores**, clasificación de crédito fiscal (**100% deducible**, **Prorrata Art. 34 LIVA** automática en enteros exactos o **Sin derecho a crédito**), campos de importación (**Planilla DUA / Expediente**), separación al 0% en Exentas, Exoneradas y No Sujetas, Resumen de IVA, Alcaldía y exportación en PDF y Excel/CSV. |
@@ -50,18 +50,18 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
-- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v601`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v602`) que jamás cachea rutas `/api/*`.
 
 ---
 
-## 4. Automatización Nocturna y Silencio Diurno
+## 4. Automatización Nocturna, Modo Plan Free y Silencio Diurno
 
-`wrangler.toml` separa la operación comercial diurna del mantenimiento nocturno para escalar a más de 100 empresas dentro de los límites de Workers:
+`wrangler.toml` separa la operación comercial diurna del mantenimiento nocturno y soporta **`MODO_PLAN_FREE = "1"`** (1 empresa por turno cada 5 minutos con checklist visible en panel) para operar dentro de los límites de Cloudflare Workers Free (10 ms CPU / 50 consultas D1 por invocación) antes de migrar a Workers Paid (`MODO_PLAN_FREE = "0"`, lotes de 25 empresas):
 
 | Cron (UTC) | Hora Venezuela (VET) | Proceso ejecutado |
 | :--- | :--- | :--- |
-| `0 6 * * *` | **2:00 AM** | Inicio de mantenimiento nocturno: salud y migración de inquilinos, purga de borradores huérfanos de NC/ND (>24 h), respaldos R2 `.json.gz`, archivado >12 meses, cierre mensual por correo (días 1–5) y facturación de suscripciones (día 1). |
-| `15,30,45 6 * * *` | **2:15 / 2:30 / 2:45 AM** | Lotes adicionales con **rotación circular multi-día** (retoma desde puntero persistido; alerta crítica si alguna empresa supera 2 días sin respaldo R2). |
+| `0 6 * * *` | **2:00 AM** | Inicio de mantenimiento nocturno: tasa BCV global, bindings D1, primera empresa del turno (salud, limpieza en `db.batch()`, respaldo R2 `.json.gz`, archivado >12 meses, cierre mensual días 1–5 y cobro SaaS día 1 — sin suspensión automática; la suspensión es siempre manual con contraseña del Súper Admin). |
+| `5,10,15,20,25,30,35,40,45,50,55 6 * * *` | **2:05 – 2:55 AM (cada 5 min)** | Continuación escalonada (**12 turnos/noche**, 1 empresa por turno en Plan Free) con **checklist por empresa** y rotación circular multi-día. Al terminar todas las empresas del día, los turnos restantes salen en <5 ms. |
 | `0 12,17,22 * * *` | **8:00 AM / 1:00 PM / 6:00 PM** | **Silencio diurno (6:00 AM – 9:00 PM VET):** consulta únicamente la tasa BCV oficial global y limpia entornos `DB_DEMO` expirados. |
 
 ---
@@ -89,7 +89,7 @@ Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni alter
 
 ## 7. Pruebas Automatizadas e Integración Continua (CI)
 
-El repositorio cuenta con **129 pruebas unitarias y de integración** en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
+El repositorio cuenta con **136 pruebas unitarias y de integración** en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
 
 ```bash
 npm ci
@@ -110,6 +110,12 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.2` (2026-12-04) — Optimización Cloudflare Plan Free (CPU/D1), Checklist Nocturno 1 a 1, Legales y Etiqueta Normativa Dinámica
+- **Arranque en frío ultra-ligero (`src/migraciones.ts`, `src/inquilinos.ts`, `src/index.ts`, `src/seguridad-red.ts`):** Marca de versión `mt_esquema_version = "v602"` y verificación de 1 sola lectura en `migrar()` para evitar ~27 sentencias DDL (`CREATE TABLE` / `ALTER TABLE`) redundantes en cada arranque en frío; `recifrarSecretosHeredados()` sale del tráfico normal y corre solo en rotación de `MASTER_KEY_ANTERIOR` o mantenimiento.
+- **Empaquetado `db.batch()` en `GET /api/estado`, BCV acotado y `PBKDF2` configurable (`src/index.ts`, `src/tasa-bcv.ts`, `src/seguridad.ts`):** Reduce drásticamente consultas D1 y latencia al cargar la app, recorta únicamente la ventana de `id="dolar"` / `Fecha Valor` al leer `bcv.org.ve` y habilita `MODO_PLAN_FREE = "1"` / `PBKDF2_ITERACIONES` (50.000 ciclos en nuevos hashes con 100% retrocompatibilidad para hashes de 100.000).
+- **Mantenimiento Nocturno 1 empresa por turno cada 5 min + Checklist visual (`src/mantenimiento.ts`, `wrangler.toml`, `src/rutas/inquilinos.ts`, `public/inquilinos.js`):** 12 turnos escalonados de 2:00 a 2:55 AM VET (1 empresa por disparo en Plan Free) con checklist diario por empresa (`✅ Lista`, `⏳ Pendiente`, `⚠️ Alerta`, hora VET y estado de respaldo R2) visible en el panel de Súper Admin.
+- **Dirección de clientes opcional, legales y normativa por fecha (`src/rutas/clientes.ts`, `public/clientes.js`, `public/terminos.html`, `public/privacidad.html`, `src/reglas-fiscales.ts`, `public/factura.js`, `public/pdf.js`):** Dirección del cliente ahora opcional (acepta ciudad corta como *«Caracas»* o vacío), Términos y Privacidad ampliados con acceso técnico auditado, alojamiento Cloudflare (`enam`) y horario de soporte (lunes a sábado 8:00 AM–8:00 PM VET), y cita legal dinámica según `providencia_facturacion_vigente` y fecha (`SNAT/2024/000102` en adecuación → `SNAT/2026/00093` desde `2027-04-19`).
 
 ### `v6.0.1` (2026-12-03) — Auditoría de Plataforma Aislada, Baja Limpia y ES Modules Unificados
 - **Corrección de navegación y botones de Inquilinos (`public/*.js`, `public/comun.js`, `public/index.html`):** Unificación total de la versión `?v=20261203v601` en todos los módulos ES y respaldo de `PERMISOS` en `globalThis.__FACTURAYA_PERMISOS__`. Elimina la doble instancia de `comun.js` que ocultaba los botones de la barra inferior en Inventario/Libros y devolvía al Inicio al pulsar *«Mis Inquilinos»* / *«Inquilinos»*.

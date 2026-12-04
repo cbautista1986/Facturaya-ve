@@ -67,7 +67,14 @@ function parsearFechaUtcMs(f: unknown): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
+const tablaTasaBcvAsegurada = new WeakSet<D1Database>();
+
+export function marcarTablaTasaBcvGlobalAsegurada(rawDb: D1Database) {
+  tablaTasaBcvAsegurada.add(rawDb);
+}
+
 export async function asegurarTablaTasaBcvGlobal(rawDb: D1Database): Promise<void> {
+  if (tablaTasaBcvAsegurada.has(rawDb)) return;
   await rawDb
     .prepare(
       `CREATE TABLE IF NOT EXISTS _mt_tasa_bcv_global (
@@ -84,6 +91,7 @@ export async function asegurarTablaTasaBcvGlobal(rawDb: D1Database): Promise<voi
     .prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_asumida INTEGER NOT NULL DEFAULT 0`)
     .run()
     .catch(() => {});
+  tablaTasaBcvAsegurada.add(rawDb);
 }
 
 function normalizarTasaTexto(valor: unknown): string | null {
@@ -109,11 +117,22 @@ function validarFechaIso(iso: string): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null;
 }
 
+function ventanaTexto(texto: string, marcadores: string[], antes = 200, despues = 1800): string {
+  const bajo = texto.toLowerCase();
+  for (const m of marcadores) {
+    const idx = bajo.indexOf(m.toLowerCase());
+    if (idx !== -1) {
+      return texto.slice(Math.max(0, idx - antes), Math.min(texto.length, idx + despues));
+    }
+  }
+  return texto.length > 40_000 ? texto.slice(0, 40_000) : texto;
+}
+
 export function extraerFechaValorBcvHtml(html: string): string | null {
-  // 1) Drupal date-display-single con content="2026-04-17T00:00:00-04:00" cerca de Fecha Valor
-  const bloque = html.match(/Fecha\s*Valor[\s\S]{0,600}/i)?.[0] ?? html;
+  // 1) Drupal date-display-single con content="2026-04-17T00:00:00-04:00" cerca de Fecha Valor (ventana acotada para CPU < 1ms)
+  const bloque = ventanaTexto(html, ["Fecha Valor", "date-display-single"], 120, 1200);
   const mIso = bloque.match(/content=["'](\d{4}-\d{2}-\d{2})(?:T[^"']*)?["']/i)
-    || html.match(/date-display-single[^>]*content=["'](\d{4}-\d{2}-\d{2})/i);
+    || bloque.match(/date-display-single[^>]*content=["'](\d{4}-\d{2}-\d{2})/i);
   if (mIso?.[1]) {
     const ok = validarFechaIso(mIso[1]);
     if (ok) return ok;
@@ -137,6 +156,17 @@ export function extraerFechaValorBcvHtml(html: string): string | null {
   return null;
 }
 
+export function extraerTasaUsdBcvHtml(html: string): { tasa: string; fecha_valor: string | null } | null {
+  const bloqueDolar = ventanaTexto(html, ['id="dolar"', "id='dolar'", ">USD<", "USD"], 100, 1200);
+  const m =
+    bloqueDolar.match(/id=["']dolar["'][\s\S]{0,600}?<strong>\s*([0-9]+[.,][0-9]+)\s*<\/strong>/i) ||
+    bloqueDolar.match(/USD[\s\S]{0,300}?<strong>\s*([0-9]+[.,][0-9]+)\s*<\/strong>/i);
+  if (!m?.[1]) return null;
+  const tasa = normalizarTasaTexto(m[1]);
+  if (!tasa) return null;
+  return { tasa, fecha_valor: extraerFechaValorBcvHtml(html) };
+}
+
 async function consultarBcvDirecto(fetchFn: typeof fetch, hoy: string): Promise<ResultadoConsultaBcv | null> {
   try {
     const r = await fetchFn("https://www.bcv.org.ve/", {
@@ -145,18 +175,13 @@ async function consultarBcvDirecto(fetchFn: typeof fetch, hoy: string): Promise<
     });
     if (!r.ok) return null;
     const html = await r.text();
-    const m =
-      html.match(/id=["']dolar["'][\s\S]{0,600}?<strong>\s*([0-9]+[.,][0-9]+)\s*<\/strong>/i) ||
-      html.match(/USD[\s\S]{0,300}?<strong>\s*([0-9]+[.,][0-9]+)\s*<\/strong>/i);
-    if (!m?.[1]) return null;
-    const tasa = normalizarTasaTexto(m[1]);
-    if (!tasa) return null;
-    const fvReal = extraerFechaValorBcvHtml(html);
+    const extraido = extraerTasaUsdBcvHtml(html);
+    if (!extraido) return null;
     return {
-      tasa_bcv: tasa,
+      tasa_bcv: extraido.tasa,
       fuente: "BCV Oficial (bcv.org.ve)",
-      fecha_valor: fvReal ?? hoy,
-      fecha_valor_asumida: fvReal ? 0 : 1,
+      fecha_valor: extraido.fecha_valor ?? hoy,
+      fecha_valor_asumida: extraido.fecha_valor ? 0 : 1,
     };
   } catch {
     return null;

@@ -1,5 +1,5 @@
 // Módulo CLIENTES (pantallas): lista con búsqueda, formulario de alta y edición.
-import { $, raiz, esc, api, aviso, campo, enviar, navegacion, activar, telefono, ERROR } from "./comun.js?v=20261203v601";
+import { $, raiz, esc, api, aviso, campo, enviar, navegacion, activar, telefono, ERROR } from "./comun.js?v=20261204v602";
 
 export async function vistaClientes(estado, id) {
   if (id === "nuevo") return formulario(null);
@@ -51,7 +51,7 @@ function formulario(c) {
     <form id="f" class="tarjeta">
       ${campo("rif_cedula", "🪪 Cédula o RIF (obligatorio)", v.rif_cedula, "text", 'required placeholder="V-12345678 o J-12345678-9" autocapitalize="characters"')}
       ${campo("nombre_apellido", "👤 Nombre y apellido o razón social (obligatorio)", v.nombre_apellido, "text", "required")}
-      ${campo("direccion", "📍 Dirección fiscal o domicilio (obligatorio SENIAT)", v.direccion, "text", 'required minlength="3" maxlength="200" placeholder="Ej: Av. Principal, Edif. Centro, Caracas"')}
+      ${campo("direccion", "📍 Dirección o ciudad (opcional)", v.direccion, "text", 'maxlength="200" placeholder="Ej: Caracas"')}
       ${campo("whatsapp", "📲 WhatsApp / Teléfono (opcional)", v.whatsapp ? (telefono(v.whatsapp)?.bonito ?? v.whatsapp) : "", "tel", 'placeholder="0414-1234567" autocomplete="off"')}
       <p class="pista">Opcional. Si lo guardas podrás enviar facturas y recibos por WhatsApp. Acepta <b>0414-1234567</b>, <b>+58 414 1234567</b> o internacional con +.</p>
       <p class="pista" id="wa-vista" hidden></p>

@@ -253,7 +253,7 @@ test("v6.0.0 (1): Privacidad total del Súper Admin en cuentas de inquilinos (us
   }
 });
 
-test("v6.0.0 (2): Alta legal de clientes SENIAT exige dirección, mantiene WhatsApp y correo opcionales", async () => {
+test("v6.0.2 (2): Alta de clientes permite dirección opcional (vacía o corta como Caracas), mantiene WhatsApp y correo opcionales", async () => {
   const rawDb = crearD1Memoria();
   const env: Record<string, unknown> = {
     DB: rawDb,
@@ -276,7 +276,7 @@ test("v6.0.0 (2): Alta legal de clientes SENIAT exige dirección, mantiene Whats
   assert.equal(inst.status, 200, JSON.stringify(inst.json));
   const cookie = inst.cookie!;
 
-  // Sin dirección -> debe rechazar con 400 y mensaje claro SENIAT
+  // Sin dirección -> v6.0.2 permite crear el cliente sin fricción en caja
   const sinDir = await reqApi(env, "/api/clientes", {
     method: "POST",
     cookie,
@@ -285,20 +285,20 @@ test("v6.0.0 (2): Alta legal de clientes SENIAT exige dirección, mantiene Whats
       nombre_apellido: "Carlos Pérez",
     },
   });
-  assert.equal(sinDir.status, 400);
-  assert.match(String(sinDir.json?.error || ""), /direcci[oó]n/i);
+  assert.equal(sinDir.status, 200, JSON.stringify(sinDir.json));
+  assert.ok(sinDir.json.id > 0);
 
-  // Con dirección y SIN WhatsApp ni correo -> debe crearse correctamente
+  // Con dirección corta ("Caracas") y SIN WhatsApp ni correo -> debe crearse correctamente
   const valido = await reqApi(env, "/api/clientes", {
     method: "POST",
     cookie,
     body: {
-      rif_cedula: "V-18123456",
-      nombre_apellido: "Carlos Pérez",
-      direccion: "Av. Bolívar, Edif. Central, Piso 1, Maracay",
+      rif_cedula: "V-19123456",
+      nombre_apellido: "María Gómez",
+      direccion: "Caracas",
     },
   });
-  assert.equal(valido.status, 200);
+  assert.equal(valido.status, 200, JSON.stringify(valido.json));
   assert.ok(valido.json.id > 0);
 });
 
@@ -389,9 +389,9 @@ test("v6.0.0 (4): Avatar neutro sin logo de plataforma, mensajes de error amigab
   // Traductor de errores claros presente en comun.js
   assert.ok(comunJs.includes("export function traducirErrorHttp("));
 
-  // Metadatos v6.0.1 sincronizados
-  assert.ok(indexHtml.includes('"softwareVersion": "6.0.1"'));
-  assert.ok(swJs.includes('const CACHE_NAME = "facturaya-shell-v601"'));
+  // Metadatos v6.0.2 sincronizados
+  assert.ok(indexHtml.includes('"softwareVersion": "6.0.2"'));
+  assert.ok(swJs.includes('const CACHE_NAME = "facturaya-shell-v602"'));
 });
 
 test("v6.0.1 (5): Auditoría de plataforma aislada en rawDb y baja definitiva limpia mientras se visualiza el mismo inquilino", async () => {

@@ -243,3 +243,11 @@ export function montarTurnstile(contenedor, siteKey, accion = "") {
   };
 }
 
+// Etiqueta normativa dinámica según providencia_facturacion_vigente y fecha (transición hasta 19-abr-2027)
+export function etiquetaProvidencia(fechaIso, provObj) {
+  if (provObj?.etiqueta_corta && !fechaIso) return provObj.etiqueta_corta;
+  const f = String(fechaIso ?? "").trim().slice(0, 10) || new Date().toISOString().slice(0, 10);
+  const corte = provObj?.fecha_entrada_vigor || "2027-04-19";
+  return f < corte ? "SNAT/2024/000102 (adecuación SNAT/2026/00093)" : "SNAT/2026/00093";
+}
+

@@ -46,6 +46,7 @@ import {
   horaCaracas,
   leerEstadoMantenimiento,
   listarLogsMantenimiento,
+  obtenerChecklistMantenimientoHoy,
 } from "../mantenimiento";
 import { EMAIL, RIF, ahora, auditarPlataforma, falla, fechaCaracas, leerJson, requiereSesion, texto, type Env } from "../comun";
 import { enviarCorreo } from "../correo";
@@ -70,7 +71,7 @@ import { NOMBRE_ROL, esSuperAdmin } from "../permisos";
 import { reglasRegimen, validarTipoContribuyenteEstricto } from "../regimen";
 import { claveR2Valida, ejecutarRespaldoR2, listarRespaldosR2, obtenerBucketR2 } from "../respaldos-r2";
 import { diagnosticarTodoElSistema, generarRespaldoMaestro, generarRespaldoNegocio, obtenerFirmaCoberturaReal, repararInquilino } from "../salud-bd";
-import { CLAVE_FALSA, claveTemporal, codigoRecuperacion, hashClave, normalizarCodigo, sha256, verificarClave } from "../seguridad";
+import { claveFalsaPara, claveTemporal, codigoRecuperacion, hashClave, normalizarCodigo, sha256, verificarClave } from "../seguridad";
 
 const inquilinos = new Hono<Env>();
 inquilinos.use("*", requiereSesion);
@@ -87,7 +88,7 @@ inquilinos.use("*", async (c, next) => {
 async function verificarClaveSuperAdmin(rawDb: D1Database, clave: string, envObj: Record<string, unknown>): Promise<boolean> {
   if (!clave) return false;
   const u = await obtenerSuperAdminPrincipal(rawDb, envObj);
-  return verificarClave(clave, u?.password_hash ?? CLAVE_FALSA, envObj);
+  return verificarClave(clave, u?.password_hash ?? claveFalsaPara(envObj), envObj);
 }
 
 // Lista todos los negocios (inquilinos), cuál está viendo actualmente el Súper Admin y qué ranuras estándar D1 existen (DB_1..DB_9)
@@ -1720,18 +1721,21 @@ inquilinos.get("/respaldos-r2/descargar", async (c) => {
 
 inquilinos.get("/mantenimiento/estado", async (c) => {
   const rawDb = c.get("rawDb") || c.env.DB;
+  const envObj = c.env as unknown as Record<string, unknown>;
   await asegurarTablasMultiTenant(rawDb);
-  const [mantenimiento, logs] = await Promise.all([
+  const [mantenimiento, logs, checklist] = await Promise.all([
     leerEstadoMantenimiento(rawDb, { omitirCache: true }),
     listarLogsMantenimiento(rawDb, 40),
+    obtenerChecklistMantenimientoHoy(rawDb, envObj),
   ]);
   return c.json({
     ok: true,
     mantenimiento,
     horario_diurno_vet: esHorarioDiurnoCaracas(),
     hora_caracas: horaCaracas(),
-    ventana_nocturna: "1:00 AM – 5:00 AM (Hora Venezuela · Cron automático 2:00 AM)",
+    ventana_nocturna: "1:00 AM – 5:00 AM (Hora Venezuela · Turnos cada 5 min de 2:00 a 2:55 AM)",
     silencio_diurno: "6:00 AM – 9:00 PM (Cero tareas pesadas ni respaldos)",
+    checklist,
     logs,
   });
 });

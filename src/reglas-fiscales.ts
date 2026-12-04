@@ -1,6 +1,47 @@
 // Reglas fiscales puras SENIAT (LIVA Arts. 36, 50 y 58 · Providencias SNAT/2026/00093, SNAT/2024/000102, SNAT/2011/0071, SNAT/2022/000013 y SNAT/2025/000054).
 export const NORMATIVA_FACTURACION_ACTUAL = "SNAT/2026/00093";
-export const NORMATIVA_FACTURACION_ETIQUETA = "SNAT/2026/00093 (adecuación desde SNAT/2024/000102)";
+export const NORMATIVA_FACTURACION_TRANSICION = "SNAT/2024/000102";
+export const FECHA_VIGENCIA_SNAT_2026_00093 = "2027-04-19";
+export const NORMATIVA_FACTURACION_ETIQUETA = "SNAT/2024/000102 (adecuación SNAT/2026/00093)";
+
+export interface ProvidenciaFacturacionResuelta {
+  codigo: string;
+  proxima: string | null;
+  fecha_entrada_vigor: string;
+  en_transicion: boolean;
+  etiqueta_corta: string;
+  etiqueta_pdf: string;
+}
+
+// Lee el parámetro `providencia_facturacion_vigente` y la fecha (YYYY-MM-DD) para emitir la cita legal exacta:
+// antes del 19-abr-2027 rige SNAT/2024/000102 en adecuación a SNAT/2026/00093; desde el 19-abr-2027 rige SNAT/2026/00093.
+export function resolverProvidenciaFacturacionVigente(
+  fechaIso?: string | null,
+  valorParametro?: string | null,
+  fechaEntradaVigor = FECHA_VIGENCIA_SNAT_2026_00093
+): ProvidenciaFacturacionResuelta {
+  const fecha = String(fechaIso ?? "").trim().slice(0, 10) || new Date().toISOString().slice(0, 10);
+  const param = String(valorParametro ?? "").trim();
+  const objetivo = param || NORMATIVA_FACTURACION_ACTUAL;
+  if (objetivo === NORMATIVA_FACTURACION_ACTUAL && fecha < fechaEntradaVigor) {
+    return {
+      codigo: NORMATIVA_FACTURACION_TRANSICION,
+      proxima: NORMATIVA_FACTURACION_ACTUAL,
+      fecha_entrada_vigor: fechaEntradaVigor,
+      en_transicion: true,
+      etiqueta_corta: `${NORMATIVA_FACTURACION_TRANSICION} (adecuación ${NORMATIVA_FACTURACION_ACTUAL})`,
+      etiqueta_pdf: `Providencia SENIAT ${NORMATIVA_FACTURACION_TRANSICION} (en adecuación a ${NORMATIVA_FACTURACION_ACTUAL})`,
+    };
+  }
+  return {
+    codigo: objetivo,
+    proxima: null,
+    fecha_entrada_vigor: fechaEntradaVigor,
+    en_transicion: false,
+    etiqueta_corta: objetivo,
+    etiqueta_pdf: `Providencia SENIAT ${objetivo}`,
+  };
+}
 // Módulo sin dependencias externas para compartir la misma lógica verificable entre rutas y pruebas unitarias.
 
 export interface DocFiscalAnulacion {

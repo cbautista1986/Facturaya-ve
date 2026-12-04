@@ -12,6 +12,10 @@ export type PoliticaLimite = (typeof POLITICA_LIMITE)[keyof typeof POLITICA_LIMI
 
 const tablaRateLimitAsegurada = new WeakSet<D1Database>();
 
+export function marcarTablaLimitesRedAsegurada(rawDb: D1Database) {
+  tablaRateLimitAsegurada.add(rawDb);
+}
+
 export async function asegurarTablaLimitesRed(rawDb: D1Database) {
   if (tablaRateLimitAsegurada.has(rawDb)) return;
   await rawDb.prepare(

@@ -13,7 +13,7 @@ import {
   invalidarCacheInquilinos,
   registrarCorreoDirectorio,
 } from "./inquilinos";
-import { migrar } from "./migraciones";
+import { invalidarCacheMigraciones, migrar } from "./migraciones";
 import { validarTipoContribuyenteEstricto, type TipoContribuyente } from "./regimen";
 import { hashClave } from "./seguridad";
 
@@ -267,6 +267,7 @@ export async function limpiarBaseDemo(rawDb: D1Database, envObj: Record<string, 
     ];
     await dbDemo.batch(TRIGGERS_CONOCIDOS_INQUILINO.map((t) => dbDemo.prepare(`DROP TRIGGER IF EXISTS ${t}`))).catch(() => {});
     await dbDemo.batch(ordenTablas.map((t) => dbDemo.prepare(`DROP TABLE IF EXISTS ${t}`))).catch(() => {});
+    invalidarCacheMigraciones(dbDemo);
     limpiadaBd = true;
   }
 

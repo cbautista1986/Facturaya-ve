@@ -34,15 +34,15 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAGBXwZFePzf-zu4f"
 TURNSTILE_HOSTNAMES = "facturayave.com,www.facturayave.com"
 EMAIL_REMITENTE = "facturas@mail.facturayave.com"
 EMAIL_NOMBRE_PLATAFORMA = "FacturaYa Venezuela"
-# Modo Plan Free (v6.0.2): procesa 1 empresa por turno nocturno cada 5 min y reduce iteraciones PBKDF2 en nuevos hashes (cambiar a "0" en Workers Paid)
+# Modo Plan Free (v6.0.3): procesa 1 empresa por turno nocturno cada 2 min y reduce iteraciones PBKDF2 en nuevos hashes (cambiar a "0" en Workers Paid)
 MODO_PLAN_FREE = "1"
 # WHATSAPP_CONTACTO -> configurar SOLO como Secreto en Cloudflare (nunca en este archivo)
 # SUPER_ADMIN_EMAIL -> configurar SOLO como Secreto en Cloudflare (nunca en este archivo)
 
-# Ventana de Mantenimiento Nocturno (2:00 AM VET = "0 6 * * *" + turnos cada 5 min 2:05..2:55 AM VET = "5,10,15,20,25,30,35,40,45,50,55 6 * * *" — 12 turnos/noche, 1 empresa por turno en Plan Free)
+# Ventana de Mantenimiento Nocturno (2:00 AM VET = "0 6 * * *" + turnos cada 2 min 2:00..3:58 AM VET = "*/2 6-7 * * *" — ~60 turnos/noche, 1 empresa o fase por turno en Plan Free)
 # + Sincronización ultraliviana de Tasa BCV en horario laboral (8:00 AM, 1:00 PM y 6:00 PM VET = "0 12,17,22 * * *"; cero tareas pesadas de 6 AM a 9 PM)
 [triggers]
-crons = ["0 6 * * *", "5,10,15,20,25,30,35,40,45,50,55 6 * * *", "0 12,17,22 * * *"]
+crons = ["0 6 * * *", "*/2 6-7 * * *", "0 12,17,22 * * *"]
 
 # Respaldo automático diario (30 días) y archivo mensual fiscal (10 años) en Cloudflare R2 (bucket privado, gratis hasta 10 GB/mes):
 [[r2_buckets]]

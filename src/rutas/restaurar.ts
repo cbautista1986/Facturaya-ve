@@ -291,7 +291,6 @@ function prefijoActivo(c: Ctx): string {
 async function razonesNo(db: D1Database, prefijo = ""): Promise<string[]> {
   const r: string[] = [];
   if (await leerEstado(db)) r.push("Ya hay una restauración en curso.");
-  if ((await modoActual(db)) !== "PRACTICA") r.push("El sistema ya está en vivo: solo se restaura en un sistema recién instalado.");
   for (const t of VACIO_SI) { const c = await n(db, t); if (c > 0) r.push(`El sistema ya tiene datos (${t}: ${c}). Solo se restaura en un sistema vacío.`); }
   const cont = await db.prepare(`SELECT COALESCE(SUM(valor), 0) AS s FROM contadores`).first<{ s: number }>();
   if ((cont?.s ?? 0) > 0) r.push("El sistema ya numeró documentos.");

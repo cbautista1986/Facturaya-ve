@@ -658,6 +658,130 @@ export async function intentarArchivoMensualR2(
   }
 }
 
+export const MAX_PROMOCION_MENSUAL_R2_LOTE = 8;
+
+// Verifica livianamente (1 consulta D1) si el archivo fiscal mensual de `mesIso` ya fue completado.
+export async function mesMensualYaArchivado(rawDb: D1Database, mesIso: string): Promise<boolean> {
+  const previo = await rawDb
+    .prepare(`SELECT valor FROM integraciones WHERE clave = ?`)
+    .bind(CLAVE_MES_ARCHIVO)
+    .first<{ valor: string }>()
+    .catch(() => null);
+  return previo?.valor === mesIso;
+}
+
+// Poda de respaldos diarios > 30 días separada para ejecutarse en el turno dedicado de cierre nocturno (v6.0.3).
+export async function podarRespaldosDiariosR2(
+  envObj: Record<string, unknown>,
+  hoyIso = fechaCaracas(),
+  retencionDias = RETENCION_DIAS_R2
+): Promise<{ ok: boolean; podados: number; motivo?: string }> {
+  const bucket = obtenerBucketR2(envObj);
+  if (!bucket) return { ok: false, podados: 0, motivo: "SIN_BUCKET_R2" };
+  const podados = await podarRespaldosDiariosAntiguos(bucket, hoyIso, retencionDias);
+  return { ok: true, podados };
+}
+
+// Promueve respaldos diarios de hoy en R2 hacia el Archivo Fiscal Mensual (10 años) por lotes (hasta 8 empresas/turno)
+// SIN leer D1 por empresa (0 consultas D1 en la copia R2 -> R2), ideal para respetar el presupuesto Plan Free (v6.0.3).
+export async function promoverArchivoMensualR2Lote(
+  rawDb: D1Database,
+  envObj: Record<string, unknown>,
+  opts: {
+    hoyIso?: string;
+    mesIso?: string;
+    codigos: string[];
+    totalEmpresas?: number;
+    finalizarMes?: boolean;
+  }
+): Promise<{
+  ok: boolean;
+  mes: string;
+  promovidas: string[];
+  faltantes: string[];
+  bytes_totales: number;
+  finalizado: boolean;
+  motivo?: string;
+}> {
+  const bucket = obtenerBucketR2(envObj);
+  const hoyIso = opts.hoyIso || fechaCaracas();
+  const mesIso = opts.mesIso || mesAnteriorCaracas(hoyIso);
+  if (!bucket) {
+    return { ok: false, mes: mesIso, promovidas: [], faltantes: [], bytes_totales: 0, finalizado: false, motivo: "SIN_BUCKET_R2" };
+  }
+
+  const lote = (opts.codigos || [])
+    .map((c) => String(c || "").trim())
+    .filter((c) => c && c !== "DB_DEMO")
+    .slice(0, MAX_PROMOCION_MENSUAL_R2_LOTE);
+  const totalEmp = Math.max(lote.length, Number(opts.totalEmpresas || lote.length));
+  const generadoEn = new Date().toISOString();
+  const promovidas: string[] = [];
+  const faltantes: string[] = [];
+  let bytesTotales = 0;
+
+  for (const cod of lote) {
+    const codSeguro = sanitizarCodigo(cod);
+    const keyDiarioHoy = `${PREFIJO_R2_DIARIOS}${hoyIso}/respaldo-${hoyIso}-${codSeguro}.json.gz`;
+    const keyMensual = `${PREFIJO_R2_MENSUALES}${mesIso}/respaldo-fiscal-${mesIso}-${codSeguro}.json.gz`;
+    try {
+      const diarioExistente = await bucket.get(keyDiarioHoy).catch(() => null);
+      if (!diarioExistente) {
+        faltantes.push(cod);
+        continue;
+      }
+      const bufDiario = await diarioExistente.arrayBuffer();
+      const metaDiario = diarioExistente.customMetadata || {};
+      const metaMensual: Record<string, string> = {
+        ...metaDiario,
+        tipo: "mensual",
+        fecha: mesIso,
+        empresa: cod,
+        generado_en: metaDiario.generado_en || generadoEn,
+        total_empresas: String(totalEmp),
+        empresas_en_archivo: "1",
+        conservacion: `${CONSERVACION_FISCAL_ANIOS}_anios`,
+      };
+      await bucket.put(keyMensual, bufDiario, {
+        httpMetadata: { contentType: "application/gzip" },
+        customMetadata: metaMensual,
+      });
+      promovidas.push(cod);
+      bytesTotales += bufDiario.byteLength;
+    } catch {
+      faltantes.push(cod);
+    }
+  }
+
+  let finalizado = false;
+  if (opts.finalizarMes) {
+    const ahoraIso = new Date().toISOString();
+    await rawDb
+      .batch([
+        rawDb
+          .prepare(
+            `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, ?)
+             ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+          )
+          .bind(CLAVE_MES_ARCHIVO, mesIso, ahoraIso),
+        rawDb
+          .prepare(`INSERT INTO auditoria (usuario_id, accion, detalle, ip) VALUES (NULL, 'RESPALDO_R2_MENSUAL', ?, 'cron')`)
+          .bind(`${mesIso} · ${totalEmp} emp · promoción R2 por lotes`),
+      ])
+      .catch(() => {});
+    finalizado = true;
+  }
+
+  return {
+    ok: true,
+    mes: mesIso,
+    promovidas,
+    faltantes,
+    bytes_totales: bytesTotales,
+    finalizado,
+  };
+}
+
 export async function listarRespaldosR2(rawDb: D1Database, envObj: Record<string, unknown>, limite = 60) {
   const bucket = obtenerBucketR2(envObj);
   const [filaMeta, ultimoError] = await Promise.all([

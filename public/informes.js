@@ -1,7 +1,7 @@
 // Pantallas de INFORMES (Fase 6): menú de informes y cada informe con selector de periodo, vista compacta y exportación CSV / PDF.
 // Todo el contenido sale de informe-tabla.js (mismo modelo para pantalla, CSV y PDF); aquí solo se dibuja y se descarga.
-import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261204v602";
-import { informesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas } from "./informe-tabla.js?v=20261204v602";
+import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261205v603";
+import { informesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas } from "./informe-tabla.js?v=20261205v603";
 
 let periodo = null; // { preset, desde, hasta }: se recuerda al pasar de un informe a otro
 let pedido = 0;     // contador para ignorar respuestas tardías
@@ -95,13 +95,15 @@ export async function vistaInformes(estado, clave) {
   const inf = informesDisponibles(estado, puede("admin")).find((i) => i.clave === clave);
   if (!inf) return menu(estado);
   const hoy = hoyCaracas();
-  if (!periodo) {
+  const ocultarAnioFree = Boolean(estado?.modo_plan_free) && clave !== "resumen-iva";
+  if (!periodo || (ocultarAnioFree && periodo.preset === "anio")) {
     const def = clave === "cierre-caja" ? "hoy" : "mes";
     periodo = { preset: def, ...rangoDe(def, hoy) };
   }
+  const presetsChips = [["hoy", "Hoy"], ["mes", "Este mes"], ["anterior", "Mes anterior"], ...(ocultarAnioFree ? [] : [["anio", "Este año"]]), ["otro", "Otro"]];
   raiz.innerHTML = `
     <header class="encabezado"><button class="icono" id="atras" data-ayuda="Volver a informes" aria-label="Volver">←</button><h1>${inf.icono} ${esc(inf.nombre)}</h1></header>
-    ${inf.periodo ? `<div class="chips" id="chips">${[["hoy", "Hoy"], ["mes", "Este mes"], ["anterior", "Mes anterior"], ["anio", "Este año"], ["otro", "Otro"]]
+    ${inf.periodo ? `<div class="chips" id="chips">${presetsChips
       .map(([k, t]) => `<button type="button" class="chip${periodo.preset === k ? " activo" : ""}" data-preset="${k}">${t}</button>`).join("")}</div>
       <form id="rango" class="tarjeta" ${periodo.preset === "otro" ? "" : "hidden"}>
         <label for="desde">Desde</label><input id="desde" name="desde" type="date" value="${periodo.desde}" required max="${hoy}">

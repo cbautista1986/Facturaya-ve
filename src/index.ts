@@ -3,7 +3,7 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { asegurarLlavePlataforma, cargarLlavesLegadas, descifrarSecreto, ErrorLlaveMaestra, llaveMaestraConfigurada } from "./cifrado";
 import { recifrarSecretosHeredados } from "./recifrado";
 import { migrar } from "./migraciones";
-import { claveFalsaPara, claveTemporal, codigoRecuperacion, hashClave, necesitaRehashClave, normalizarCodigo, sha256, tokenAleatorio, verificarClave } from "./seguridad";
+import { claveFalsaPara, claveTemporal, codigoRecuperacion, esModoPlanFree, hashClave, necesitaRehashClave, normalizarCodigo, resolverIteracionesPbkdf2, sha256, tokenAleatorio, verificarClave } from "./seguridad";
 import { resolverProvidenciaFacturacionVigente } from "./reglas-fiscales";
 import { NOMBRE_ROL, emailSuperAdminConfig, esSuperAdmin, permisosDe, permitido, sinCostos, tiene, veCostos } from "./permisos";
 import { enviarCorreo } from "./correo";
@@ -618,6 +618,7 @@ app.get("/api/estado", async (c) => {
     permisos: permisosDe(usuario.rol, usuario.email, envObj), ve_costos: veCostos(usuario.rol, usuario.email, envObj),
     restaurando: restaurandoAhora,
     negocio, regimen: reglasRegimen(tipoContrib), tiene_documentos_igtf: tieneDocumentosIgtf, modo: modoAhora,
+    modo_plan_free: esModoPlanFree(envObj),
     providencia_vigente: providenciaVigente,
     inquilino_actual: inqCod,
     ...(demoInfoRespuesta ? { demo: demoInfoRespuesta } : {}),
@@ -638,6 +639,7 @@ app.get("/api/estado", async (c) => {
         totp_activo: totpActivoUsuario,
         r2_respaldos: Boolean(obtenerBucketR2(envObj)),
         ultimo_error_r2: ultimoErrorR2,
+        pbkdf2_iteraciones: resolverIteracionesPbkdf2(envObj),
       },
     } : {}),
   });
@@ -690,6 +692,9 @@ app.post("/api/instalar", async (c) => {
   const hash = await hashClave(clave, envObj), codigo = codigoRecuperacion();
   const r = await rawDb.batch([
     rawDb.prepare(
+      `INSERT OR REPLACE INTO ajustes (clave, valor) SELECT 'modo', 'REAL' WHERE NOT EXISTS (SELECT 1 FROM usuarios)`
+    ),
+    rawDb.prepare(
       `INSERT OR REPLACE INTO perfil_emisor (id, instalado, nombre_razon_social, rif, direccion_fiscal, telefono, email, tasa_bcv, medio_facturacion, tipo_contribuyente, igtf_activo)
        SELECT 1, 1, ?, ?, ?, ?, ?, 0, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM usuarios)`
     ).bind(nombre, rif, direccion, telefono, email, medioElegido, tipoContrib, igtfInicial),
@@ -697,8 +702,8 @@ app.post("/api/instalar", async (c) => {
       `INSERT INTO usuarios (nombre, email, password_hash, rol, codigo_recuperacion_hash) SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM usuarios)`
     ).bind(nombre, email, hash, rolInicial, await hashClave(codigo.replace(/-/g, ""), envObj)),
   ]);
-  if (!r[1].meta.changes) return falla(c, 409, "El sistema ya está instalado.");
-  const id = Number(r[1].meta.last_row_id);
+  if (!r[2].meta.changes) return falla(c, 409, "El sistema ya está instalado.");
+  const id = Number(r[2].meta.last_row_id);
   await asegurarTablasMultiTenant(rawDb);
   await rawDb.prepare(
     `INSERT OR REPLACE INTO _mt_inquilinos (codigo, tipo_db, nombre_negocio, rif, direccion, telefono, nombre_dueno, email_dueno, medio_facturacion, tipo_contribuyente, plan_usd, activo)

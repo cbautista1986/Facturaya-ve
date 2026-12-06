@@ -2,7 +2,7 @@
 // la vista del celular, el CSV y el PDF (los tres salen del MISMO modelo, así nunca dicen cosas distintas).
 // Modelo: { clave, titulo, periodo, resumen: [[etiqueta, valor]], notas: [texto], secciones: [{ titulo, columnas: [{ t, der }], filas: [[texto]], totales: [[texto]] }] }
 // Solo muestra números que ya calculó el servidor; aquí no se hace ninguna cuenta de dinero salvo sumas de la propia pantalla.
-import { cantidadTexto } from "./dinero.js?v=20261204v602";
+import { cantidadTexto } from "./dinero.js?v=20261205v603";
 
 export const num = (c) => (c == null ? "" : (c / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const fecha = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
@@ -520,7 +520,10 @@ function modeloPorCobrar(r) {
   }
   return { clave: "por-cobrar", titulo: "Cuentas por cobrar", periodo: `Al ${fecha(r.hoy)}`,
     resumen: [["Por cobrar", num(r.total_usd)], ["Facturas con saldo", String(r.n_facturas)], ["Clientes", String(r.clientes.length)]],
-    notas: ["El saldo es el total de la factura o nota de débito menos los pagos vigentes (incluye abonos hechos al presupuesto de origen). La antigüedad cuenta los días pasados desde el vencimiento."],
+    notas: [
+      "El saldo es el total de la factura o nota de débito menos los pagos vigentes (incluye abonos hechos al presupuesto de origen). La antigüedad cuenta los días pasados desde el vencimiento.",
+      ...(r.recortado ? [`Mostrando las primeras ${r.n_facturas} facturas con saldo pendiente (límite Plan Free de ${r.limite_filas || 300} filas). Consulta el detalle completo paginado en Pagos → Por cobrar.`] : []),
+    ],
     secciones: [
       { titulo: "Antigüedad de saldos", columnas: [izq("Tramo"), der("Saldo (USD)")], filas: r.tramos.map((t) => [t.etiqueta, num(t.saldo_usd)]), totales: [["TOTAL", num(r.total_usd)]] },
       { titulo: "Estado de cuenta por cliente", columnas: [izq("Cliente"), izq("RIF / Cédula"), izq("N.º doc."), izq("Emisión"), izq("Vence"), der("Días de atraso"), der("Total (USD)"), der("Pagado (USD)"), der("Saldo (USD)")],

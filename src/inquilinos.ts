@@ -1,13 +1,14 @@
 // Arquitectura Multi-Tenant (Multi-Inquilino) con Ranuras D1 Dedicadas (DB_1..DB_9) y Control por API de Cloudflare para FacturaYa Venezuela.
 // Estandariza que cada cliente nuevo ocupe su propia ranura dedicada (DB_1, DB_2... aprovechando las 9 bases D1 gratis restantes de Cloudflare y 50.000 en Plan Pro),
 // operando ya sea por API directa de Cloudflare D1 (d1_uuid), por Binding nativo (env.DB_1) o por bóveda aislada local (db1_).
-import { crearDbCloudflareHttp, eliminarBaseD1EnCloudflare, leerConfigCloudflare, obtenerUuidBdPrincipal } from "./cloudflare-api";
-import { invalidarCacheMigraciones } from "./migraciones";
+import { crearBaseD1EnCloudflare, crearDbCloudflareHttp, eliminarBaseD1EnCloudflare, leerConfigCloudflare, obtenerUuidBdPrincipal } from "./cloudflare-api";
+import { invalidarCacheMigraciones, migrar } from "./migraciones";
 import { emailSuperAdminConfig } from "./permisos";
+import { esModoPlanFree } from "./seguridad";
 import { marcarTablaLimitesRedAsegurada } from "./seguridad-red";
 import { marcarTablaTasaBcvGlobalAsegurada } from "./tasa-bcv";
 
-export const MT_ESQUEMA_VERSION = "v602";
+export const MT_ESQUEMA_VERSION = "v603";
 export const RANURAS_ESTANDAR_D1 = ["DB_1", "DB_2", "DB_3", "DB_4", "DB_5", "DB_6", "DB_7", "DB_8", "DB_9"] as const;
 
 export const TABLAS_INQUILINO = [
@@ -93,18 +94,78 @@ export const OBJETOS_ESQUEMA_INQUILINO = [
   "idx_correo_envios_fecha",
   "idx_correo_envios_msgid",
   "idx_imprenta_envios_estado",
+  "idx_imprenta_envios_control",
   "idx_imprenta_recargas_fecha",
   "idx_doc_borrador_notas",
   "idx_ret_compras_compra",
   "idx_ret_compras_comprobante",
   "idx_ret_compras_fecha",
+  "idx_ret_compras_vigente_unica",
 ] as const;
 
 const REGEX_OBJETOS = new RegExp(`\\b(${[...OBJETOS_ESQUEMA_INQUILINO].sort((a, b) => b.length - a.length).join("|")})\\b`, "g");
+const REGEX_TABLAS_PLATAFORMA = /\b_mt_[a-z0-9_]+\b/i;
+
+const REGEX_OBJETO_LITERAL_EXACTO = new RegExp(`^'(${[...OBJETOS_ESQUEMA_INQUILINO].sort((a, b) => b.length - a.length).join("|")})'$`);
+const REGEX_CATALOGO_SQLITE = /\bsqlite_master\b|^\s*PRAGMA\s+table_info\s*\(/i;
+
+// Separa literales entre comillas simples ('...' con escape '') para nunca alterar mensajes ni valores dentro de triggers/SQL.
+function recorrerSegmentosSql(
+  sql: string,
+  transformarCodigo: (codigo: string) => string,
+  transformarLiteral?: (literal: string) => string
+): string {
+  let out = "";
+  let i = 0;
+  let inicioCodigo = 0;
+  while (i < sql.length) {
+    if (sql[i] === "'") {
+      if (i > inicioCodigo) {
+        out += transformarCodigo(sql.slice(inicioCodigo, i));
+      }
+      let j = i + 1;
+      while (j < sql.length) {
+        if (sql[j] === "'") {
+          if (sql[j + 1] === "'") {
+            j += 2;
+            continue;
+          }
+          j++;
+          break;
+        }
+        j++;
+      }
+      const lit = sql.slice(i, j);
+      out += transformarLiteral ? transformarLiteral(lit) : lit;
+      i = j;
+      inicioCodigo = i;
+      continue;
+    }
+    i++;
+  }
+  if (inicioCodigo < sql.length) {
+    out += transformarCodigo(sql.slice(inicioCodigo));
+  }
+  return out;
+}
+
+export function verificarAislamientoPrefijo(sql: string): void {
+  recorrerSegmentosSql(sql, (seg) => {
+    if (REGEX_TABLAS_PLATAFORMA.test(seg)) {
+      throw new Error("Aislamiento de inquilino: acceso denegado a tablas globales de plataforma (_mt_*) desde modo PREFIJO.");
+    }
+    return seg;
+  });
+}
 
 export function reescribirSqlInquilino(sql: string, prefijo: string): string {
   if (!prefijo) return sql;
-  return sql.replace(REGEX_OBJETOS, `${prefijo}$1`);
+  const esCatalogo = REGEX_CATALOGO_SQLITE.test(sql);
+  return recorrerSegmentosSql(
+    sql,
+    (seg) => seg.replace(REGEX_OBJETOS, `${prefijo}$1`),
+    esCatalogo ? (lit) => lit.replace(REGEX_OBJETO_LITERAL_EXACTO, `'${prefijo}$1'`) : undefined
+  );
 }
 
 export function prefijoTablaDeCodigo(codigo: string): string {
@@ -125,6 +186,7 @@ export function crearDbInquilino(rawDb: D1Database, prefijo: string): D1Database
   const r = rawDb as unknown as Record<string, (...args: unknown[]) => unknown>;
   return {
     prepare(query: string) {
+      verificarAislamientoPrefijo(query);
       const sqlReescrito = reescribirSqlInquilino(query, prefijo);
       const stmt = rawDb.prepare(sqlReescrito);
       if (/sqlite_master/i.test(query)) {
@@ -138,6 +200,7 @@ export function crearDbInquilino(rawDb: D1Database, prefijo: string): D1Database
       return rawDb.batch(statements);
     },
     exec(query: string) {
+      verificarAislamientoPrefijo(query);
       return typeof r.exec === "function" ? r.exec(reescribirSqlInquilino(query, prefijo)) : Promise.resolve({ count: 0, duration: 0 });
     },
     dump() {
@@ -527,6 +590,19 @@ export async function asegurarTablasMultiTenant(rawDb: D1Database, env: Record<s
     await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN cobro_auto_dia1 INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
     await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN motivo_suspension TEXT DEFAULT ''`).run().catch(() => {});
     await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_asumida INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
+    // Auto-sanación única v6.0.3: si la base principal fue reiniciada e instalada y quedó atrapada en modo PRACTICA sin documentos de práctica emitidos,
+    // pasarla automáticamente a modo REAL (el modo Práctica fue reemplazado por el Entorno Demo aislado DB_DEMO).
+    await rawDb
+      .prepare(
+        `UPDATE ajustes
+         SET valor = 'REAL'
+         WHERE clave = 'modo'
+           AND valor = 'PRACTICA'
+           AND EXISTS (SELECT 1 FROM perfil_emisor WHERE id = 1 AND instalado = 1)
+           AND NOT EXISTS (SELECT 1 FROM documentos WHERE modo = 'PRACTICA' AND estado <> 'BORRADOR')`
+      )
+      .run()
+      .catch(() => {});
     await rawDb
       .prepare(
         `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES ('mt_esquema_version', ?, datetime('now'))
@@ -837,9 +913,9 @@ export async function generarWranglerTomlBindings(rawDb: D1Database, envObj?: Re
     `EMAIL_REMITENTE = "facturas@mail.facturayave.com"`,
     `EMAIL_NOMBRE_PLATAFORMA = "FacturaYa Venezuela"`,
     ``,
-    `# Ventana de Mantenimiento Nocturno (2:00 AM VET = "0 6 * * *") + Tasa BCV liviana diurna (8 AM, 1 PM, 6 PM VET = "0 12,17,22 * * *")`,
+    `# Ventana de Mantenimiento Nocturno (2:00 AM VET = "0 6 * * *" + turnos cada 2 min 2:00..3:58 AM VET = "*/2 6-7 * * *") + Tasa BCV liviana diurna (8 AM, 1 PM, 6 PM VET = "0 12,17,22 * * *")`,
     `[triggers]`,
-    `crons = ["0 6 * * *", "0 12,17,22 * * *"]`,
+    `crons = ["0 6 * * *", "*/2 6-7 * * *", "0 12,17,22 * * *"]`,
     ``,
     `# Base de datos principal (Directorio Maestro + Negocio Principal)`,
     `[[d1_databases]]`,
@@ -891,5 +967,360 @@ export async function generarWranglerTomlBindings(rawDb: D1Database, envObj?: Re
     bindings_con_uuid: bindingsConUuid,
     sin_uuid: sinUuid,
   };
+}
+
+// ============================================================================
+// DIAGNÓSTICO DEL PLAN CLOUDFLARE Y MIGRACIÓN PREFIJO -> D1 DEDICADA (v6.0.3)
+// ============================================================================
+export const TABLAS_DATOS_INQUILINO = [
+  "perfil_emisor",
+  "emisor_logos",
+  "usuarios",
+  "sesiones",
+  "intentos_login",
+  "auditoria",
+  "clientes",
+  "catalogo",
+  "ajustes",
+  "contadores",
+  "parametros_fiscales",
+  "metodos_cobro",
+  "verificaciones",
+  "proveedores",
+  "medio_historial",
+  "integraciones",
+  "correo_envios",
+  "imprenta_plan_recargas",
+  "documentos",
+  "documento_renglones",
+  "documento_impuestos",
+  "pagos",
+  "compras",
+  "compra_impuestos",
+  "retenciones_compras",
+  "movimientos_stock",
+  "imprenta_envios",
+] as const;
+
+export type DiagnosticoPlanCloudflare = {
+  modo_plan_free: boolean;
+  plan_d1: "GRATIS" | "PRO_5USD";
+  limite_d1: number;
+  d1_dedicadas_usadas: number;
+  d1_dedicadas_libres: number;
+  total_empresas: number;
+  empresas_binding: number;
+  empresas_prefijo: number;
+  tiene_db_demo: boolean;
+  db_principal_bytes: number;
+  db_principal_mb: number;
+  limite_db_mb: number;
+  porcentaje_db_principal: number;
+  alerta_espacio: boolean;
+  alerta_limite_d1: boolean;
+  alertas: string[];
+  recomendacion: string;
+};
+
+export async function obtenerDiagnosticoPlanCloudflare(
+  rawDb: D1Database,
+  envObj: Record<string, unknown> = {}
+): Promise<DiagnosticoPlanCloudflare> {
+  await asegurarTablasMultiTenant(rawDb, envObj);
+  const [filasRes, cfgCf, pageCountRow, pageSizeRow] = await Promise.all([
+    rawDb
+      .prepare(`SELECT codigo, tipo_db, d1_uuid FROM _mt_inquilinos`)
+      .all<{ codigo: string; tipo_db: string; d1_uuid?: string | null }>()
+      .catch(() => ({ results: [] as { codigo: string; tipo_db: string; d1_uuid?: string | null }[] })),
+    leerConfigCloudflare(rawDb, envObj).catch(() => ({ configurado: false, plan_d1: "GRATIS" as const })),
+    rawDb.prepare(`PRAGMA page_count`).first<Record<string, unknown>>().catch(() => null),
+    rawDb.prepare(`PRAGMA page_size`).first<Record<string, unknown>>().catch(() => null),
+  ]);
+
+  const filas = filasRes.results || [];
+  const totalEmpresas = Math.max(1, filas.length);
+  let empresasBinding = 0;
+  let empresasPrefijo = 0;
+  for (const r of filas) {
+    if (r.codigo === "principal") continue;
+    const tipo = String(r.tipo_db || "").toUpperCase();
+    const tieneDedicada = Boolean(r.d1_uuid) || tieneBindingDedicado(envObj, r.codigo) || tipo === "BINDING" || tipo === "CLOUDFLARE_API";
+    if (tipo === "PREFIJO" && !tieneDedicada) {
+      empresasPrefijo++;
+    } else if (tieneDedicada) {
+      empresasBinding++;
+    } else {
+      empresasPrefijo++;
+    }
+  }
+
+  const modoFree = esModoPlanFree(envObj);
+  const esPlanPaid = cfgCf.plan_d1 === "PRO_5USD" || !modoFree;
+  const limiteD1 = esPlanPaid ? 50_000 : 10;
+  const tieneDbDemo = tieneBindingDedicado(envObj, "DB_DEMO");
+  const d1DedicadasUsadas = 1 + (tieneDbDemo ? 1 : 0) + empresasBinding;
+  const d1DedicadasLibres = Math.max(0, limiteD1 - d1DedicadasUsadas);
+
+  const pageCount = Number(pageCountRow?.page_count ?? Object.values(pageCountRow || {})[0] ?? 0);
+  const pageSize = Number(pageSizeRow?.page_size ?? Object.values(pageSizeRow || {})[0] ?? 4096);
+  const dbPrincipalBytes = Number.isFinite(pageCount * pageSize) && pageCount > 0 ? Math.trunc(pageCount * pageSize) : 0;
+  const limiteDbMb = esPlanPaid ? 10_240 : 500;
+  const limiteBytes = limiteDbMb * 1024 * 1024;
+  const dbPrincipalMb = Math.round((dbPrincipalBytes * 100) / (1024 * 1024)) / 100;
+  const porcentajeDbPrincipal = limiteBytes > 0 ? Math.round((dbPrincipalBytes * 1000) / limiteBytes) / 10 : 0;
+
+  const alertaEspacio = porcentajeDbPrincipal >= 70;
+  const alertaLimiteD1 = !esPlanPaid && d1DedicadasUsadas >= 8;
+  const alertas: string[] = [];
+  if (alertaLimiteD1) {
+    alertas.push(
+      d1DedicadasUsadas >= limiteD1
+        ? `Cupo de ${limiteD1} bases D1 del Plan Gratis completo (${d1DedicadasUsadas}/${limiteD1}). Las nuevas empresas operarán automáticamente en modo PREFIJO aislado dentro de DB.`
+        : `Uso alto de bases D1 en Plan Gratis (${d1DedicadasUsadas}/${limiteD1}). Quedan ${d1DedicadasLibres} ranura(s) D1 dedicada(s) antes de pasar nuevas altas a modo PREFIJO.`
+    );
+  }
+  if (alertaEspacio) {
+    alertas.push(
+      `La base principal ocupa ${dbPrincipalMb.toFixed(2)} MB (${porcentajeDbPrincipal}% del límite de ${limiteDbMb} MB). Considera migrar empresas PREFIJO a D1 dedicada o activar Cloudflare Workers Paid ($5/mes).`
+    );
+  }
+
+  const recomendacion = alertas.length
+    ? "Activa Workers Paid ($5/mes) cuando superes 10 bases D1 o 70% de almacenamiento, y migra las empresas PREFIJO a bases D1 dedicadas desde «Empresas»."
+    : empresasPrefijo > 0
+      ? `Operación saludable. Tienes ${empresasPrefijo} empresa(s) en modo PREFIJO listas para migrar a D1 dedicada cuando lo decidas.`
+      : "Operación saludable dentro del presupuesto actual de Cloudflare.";
+
+  return {
+    modo_plan_free: modoFree,
+    plan_d1: esPlanPaid ? "PRO_5USD" : "GRATIS",
+    limite_d1: limiteD1,
+    d1_dedicadas_usadas: d1DedicadasUsadas,
+    d1_dedicadas_libres: d1DedicadasLibres,
+    total_empresas: totalEmpresas,
+    empresas_binding: empresasBinding,
+    empresas_prefijo: empresasPrefijo,
+    tiene_db_demo: tieneDbDemo,
+    db_principal_bytes: dbPrincipalBytes,
+    db_principal_mb: dbPrincipalMb,
+    limite_db_mb: limiteDbMb,
+    porcentaje_db_principal: porcentajeDbPrincipal,
+    alerta_espacio: alertaEspacio,
+    alerta_limite_d1: alertaLimiteD1,
+    alertas,
+    recomendacion,
+  };
+}
+
+export type ResultadoMigracionPrefijoD1 = {
+  ok: true;
+  codigo: string;
+  d1_uuid: string | null;
+  d1_nombre: string;
+  tablas_copiadas: number;
+  filas_totales: number;
+  conteos_por_tabla: Record<string, number>;
+  verificacion_centavos_ok: true;
+};
+
+// Migra de forma atómica y verificada un inquilino que opera en modo PREFIJO (dentro de DB) hacia su propia D1 dedicada.
+// Respeta los 18 triggers de inmutabilidad (inserta documentos emitidos/anulados como BORRADOR, copia renglones/impuestos y restaura estado),
+// valida conteos de las 27 tablas + sumas exactas en centavos y revierte automáticamente si detecta cualquier discrepancia.
+export async function migrarInquilinoPrefijoADedicada(
+  rawDb: D1Database,
+  envObj: Record<string, unknown>,
+  codigo: string,
+  opts?: {
+    dbDestino?: D1Database;
+    d1Uuid?: string | null;
+    d1Nombre?: string | null;
+    limpiarPrefijoOrigen?: boolean;
+  }
+): Promise<ResultadoMigracionPrefijoD1> {
+  const cod = String(codigo || "").trim();
+  if (!cod || cod === "principal" || cod === "DB_DEMO") {
+    throw new Error("Solo se pueden migrar inquilinos cliente que operen en modo PREFIJO.");
+  }
+  await asegurarTablasMultiTenant(rawDb, envObj);
+
+  const info = await rawDb
+    .prepare(`SELECT codigo, tipo_db, d1_uuid, d1_nombre FROM _mt_inquilinos WHERE codigo = ?`)
+    .bind(cod)
+    .first<{ codigo: string; tipo_db: string; d1_uuid?: string | null; d1_nombre?: string | null }>();
+  if (!info) throw new Error(`Inquilino ${cod} no encontrado.`);
+  if (String(info.tipo_db || "").toUpperCase() !== "PREFIJO") {
+    throw new Error(`El inquilino ${cod} ya opera en modo ${info.tipo_db} (no está en modo PREFIJO).`);
+  }
+
+  const prefijo = prefijoTablaDeCodigo(cod);
+  if (!prefijo) throw new Error(`No se pudo determinar el prefijo de tablas para ${cod}.`);
+  const dbOrigen = crearDbInquilino(rawDb, prefijo);
+
+  let dbDestino = opts?.dbDestino || (tieneBindingDedicado(envObj, cod) ? (envObj[cod] as D1Database) : null);
+  let d1Uuid: string | null = opts?.d1Uuid ?? null;
+  let d1Nombre = String(opts?.d1Nombre || info.d1_nombre || `facturaya_${cod.toLowerCase()}`);
+  let creoD1Remota = false;
+
+  if (!dbDestino) {
+    const cfgCf = await leerConfigCloudflare(rawDb, envObj);
+    if (!cfgCf.configurado) {
+      throw new Error("Conecta la API de Cloudflare (o enlaza un binding D1 dedicado) antes de migrar este inquilino.");
+    }
+    const creada = await crearBaseD1EnCloudflare(rawDb, envObj, d1Nombre);
+    if (!creada.ok || !creada.uuid) {
+      throw new Error(!creada.ok ? creada.error : "Cloudflare no devolvió un UUID para la nueva base D1.");
+    }
+    d1Uuid = creada.uuid;
+    d1Nombre = creada.name || d1Nombre;
+    creoD1Remota = !creada.ya_existia;
+    dbDestino = crearDbCloudflareHttp(cfgCf.account_id, cfgCf.api_token, d1Uuid);
+  }
+
+  const rollbackDestino = async () => {
+    try {
+      await dbDestino!.batch(TRIGGERS_CONOCIDOS_INQUILINO.map((t) => dbDestino!.prepare(`DROP TRIGGER IF EXISTS ${t}`))).catch(() => {});
+      const revTablas = [...TABLAS_DATOS_INQUILINO].reverse();
+      await dbDestino!.batch([...revTablas, "_migraciones"].map((t) => dbDestino!.prepare(`DROP TABLE IF EXISTS ${t}`))).catch(() => {});
+      invalidarCacheMigraciones(dbDestino!);
+    } catch {
+      // ignorar
+    }
+    if (creoD1Remota && d1Uuid) {
+      await eliminarBaseD1EnCloudflare(rawDb, envObj, d1Uuid).catch(() => {});
+    }
+  };
+
+  try {
+    await migrar(dbOrigen);
+    await migrar(dbDestino);
+
+    // Limpiar semillas iniciales en destino para que el conteo sea 100% idéntico al origen
+    const tablasSemilla = ["metodos_cobro", "parametros_fiscales", "contadores", "ajustes", "perfil_emisor"];
+    await dbDestino.batch(tablasSemilla.map((t) => dbDestino!.prepare(`DELETE FROM ${t}`)));
+
+    const estadosDocsOriginales: Array<{ id: number; estado: string }> = [];
+    const conteosOrigen: Record<string, number> = {};
+    let filasTotales = 0;
+
+    for (const tabla of TABLAS_DATOS_INQUILINO) {
+      const { results: filas } = await dbOrigen
+        .prepare(`SELECT * FROM ${tabla}`)
+        .all<Record<string, unknown>>();
+      const lista = filas || [];
+      conteosOrigen[tabla] = lista.length;
+
+      if (lista.length > 0) {
+        const cols = Object.keys(lista[0]);
+        const colsSql = cols.map((c) => `"${c}"`).join(", ");
+        const marks = cols.map(() => "?").join(", ");
+        const insertSql = `INSERT INTO ${tabla} (${colsSql}) VALUES (${marks})`;
+
+        for (let i = 0; i < lista.length; i += 40) {
+          const chunk = lista.slice(i, i + 40);
+          const stmts = chunk.map((row) => {
+            const vals = cols.map((col) => {
+              if (tabla === "documentos" && col === "estado") {
+                const est = String(row.estado ?? "BORRADOR");
+                if (est !== "BORRADOR") {
+                  estadosDocsOriginales.push({ id: Number(row.id), estado: est });
+                  return "BORRADOR";
+                }
+              }
+              return row[col] === undefined ? null : row[col];
+            });
+            return dbDestino!.prepare(insertSql).bind(...vals);
+          });
+          await dbDestino.batch(stmts);
+          filasTotales += chunk.length;
+        }
+      }
+
+      // Justo después de copiar documento_impuestos (incluso si está vacía en Contribuyentes Formales),
+      // restaurar el estado final (EMITIDO / ANULADO) de los documentos antes de insertar pagos/movimientos.
+      if (tabla === "documento_impuestos" && estadosDocsOriginales.length > 0) {
+        for (let i = 0; i < estadosDocsOriginales.length; i += 40) {
+          const chunk = estadosDocsOriginales.slice(i, i + 40);
+          await dbDestino.batch(
+            chunk.map((d) => dbDestino!.prepare(`UPDATE documentos SET estado = ? WHERE id = ?`).bind(d.estado, d.id))
+          );
+        }
+      }
+    }
+
+    // Verificación exhaustiva: conteos exactos de las 27 tablas
+    const conteosDestino: Record<string, number> = {};
+    const resConteos = await dbDestino.batch(
+      TABLAS_DATOS_INQUILINO.map((t) => dbDestino!.prepare(`SELECT COUNT(*) AS n FROM ${t}`))
+    );
+    for (let i = 0; i < TABLAS_DATOS_INQUILINO.length; i++) {
+      const tabla = TABLAS_DATOS_INQUILINO[i];
+      const nDest = Number(((resConteos[i]?.results?.[0] as { n?: number } | undefined)?.n) ?? 0);
+      conteosDestino[tabla] = nDest;
+      if (nDest !== conteosOrigen[tabla]) {
+        throw new Error(`Discrepancia de conteo en ${tabla}: origen=${conteosOrigen[tabla]}, destino=${nDest}.`);
+      }
+    }
+
+    // Verificación financiera centavo a centavo (documentos, pagos y compras)
+    const leerSumas = async (dbCheck: D1Database) => {
+      const res = await dbCheck.batch([
+        dbCheck.prepare(
+          `SELECT COALESCE(SUM(total_usd), 0) AS doc_usd, COALESCE(SUM(total_bs), 0) AS doc_bs,
+                  COALESCE(SUM(subtotal_usd), 0) AS sub_usd, COALESCE(SUM(iva_usd), 0) AS iva_usd,
+                  COALESCE(SUM(igtf_usd), 0) AS igtf_usd FROM documentos`
+        ),
+        dbCheck.prepare(`SELECT COALESCE(SUM(monto_usd), 0) AS pag_usd, COALESCE(SUM(monto_recibido), 0) AS pag_rec FROM pagos`),
+        dbCheck.prepare(`SELECT COALESCE(SUM(total_bs), 0) AS cmp_bs FROM compras`),
+      ]);
+      const d = (res[0]?.results?.[0] || {}) as Record<string, number>;
+      const p = (res[1]?.results?.[0] || {}) as Record<string, number>;
+      const c = (res[2]?.results?.[0] || {}) as Record<string, number>;
+      return {
+        doc_usd: Number(d.doc_usd || 0),
+        doc_bs: Number(d.doc_bs || 0),
+        sub_usd: Number(d.sub_usd || 0),
+        iva_usd: Number(d.iva_usd || 0),
+        igtf_usd: Number(d.igtf_usd || 0),
+        pag_usd: Number(p.pag_usd || 0),
+        pag_rec: Number(p.pag_rec || 0),
+        cmp_bs: Number(c.cmp_bs || 0),
+      };
+    };
+
+    const [sumOrig, sumDest] = await Promise.all([leerSumas(dbOrigen), leerSumas(dbDestino)]);
+    for (const k of Object.keys(sumOrig) as Array<keyof typeof sumOrig>) {
+      if (sumOrig[k] !== sumDest[k]) {
+        throw new Error(`Discrepancia monetaria en ${k}: origen=${sumOrig[k]}, destino=${sumDest[k]}.`);
+      }
+    }
+
+    // Conmutación atómica del puntero del inquilino en _mt_inquilinos
+    await rawDb
+      .prepare(`UPDATE _mt_inquilinos SET tipo_db = 'BINDING', d1_uuid = COALESCE(?, d1_uuid), d1_nombre = ? WHERE codigo = ?`)
+      .bind(d1Uuid, d1Nombre, cod)
+      .run();
+    envObj[cod] = dbDestino;
+    invalidarCacheInquilinos(rawDb);
+
+    if (opts?.limpiarPrefijoOrigen) {
+      await dbOrigen.batch(TRIGGERS_CONOCIDOS_INQUILINO.map((t) => dbOrigen.prepare(`DROP TRIGGER IF EXISTS ${t}`))).catch(() => {});
+      const revTablas = [...TABLAS_DATOS_INQUILINO].reverse();
+      await dbOrigen.batch([...revTablas, "compras_vieja", "_migraciones"].map((t) => dbOrigen.prepare(`DROP TABLE IF EXISTS ${t}`))).catch(() => {});
+    }
+
+    return {
+      ok: true,
+      codigo: cod,
+      d1_uuid: d1Uuid,
+      d1_nombre: d1Nombre,
+      tablas_copiadas: TABLAS_DATOS_INQUILINO.length,
+      filas_totales: filasTotales,
+      conteos_por_tabla: conteosDestino,
+      verificacion_centavos_ok: true,
+    };
+  } catch (err) {
+    await rollbackDestino();
+    throw err;
+  }
 }
 

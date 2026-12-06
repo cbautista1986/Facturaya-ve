@@ -6,6 +6,7 @@ import { PAGADO, auditar, falla, fechaCaracas, leerJson, modoActual, requiereSes
 import { enviarCierreMensualInquilino } from "../tasa-bcv";
 import { leerTipoContribuyente } from "../regimen";
 import { veCostos } from "../permisos";
+import { esModoPlanFree } from "../seguridad";
 import {
   aplicarProrrataCreditoBs,
   calcularProrrataIva,
@@ -14,7 +15,10 @@ import {
   generarXmlRetencionIslrSeniat,
   sumarBasesUnicasPorFactura,
 } from "../reglas-fiscales";
-import { clasificarRenglonesCompra } from "./compras";
+
+export const MAX_DIAS_INFORME_FREE = 62;
+export const MAX_FILAS_INFORME_FREE = 400;
+export const MAX_FILAS_POR_COBRAR_FREE = 300;
 
 const informes = new Hono<Env>();
 informes.use("*", requiereSesion);
@@ -22,12 +26,17 @@ type Fila = Record<string, any>;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const fechaValida = (f: string) => FECHA.test(f) && new Date(`${f}T12:00:00Z`).toISOString().slice(0, 10) === f;
 
-function rango(c: Ctx): { desde: string; hasta: string } | string {
+function rango(c: Ctx, opts?: { permitirAnioEnFree?: boolean }): { desde: string; hasta: string } | string {
   const hoy = fechaCaracas();
   const desde = c.req.query("desde") ?? `${hoy.slice(0, 8)}01`, hasta = c.req.query("hasta") ?? hoy;
   if (!fechaValida(desde) || !fechaValida(hasta)) return "Las fechas deben tener la forma AAAA-MM-DD.";
   if (desde > hasta) return "La fecha «desde» no puede ser posterior a «hasta».";
-  if (Date.parse(hasta) - Date.parse(desde) > 366 * 86400000) return "El periodo no puede pasar de un año.";
+  const dias = Math.round((Date.parse(hasta) - Date.parse(desde)) / 86400000);
+  if (dias > 366) return "El periodo no puede pasar de un año.";
+  const envObj = c.env as unknown as Record<string, unknown>;
+  if (!opts?.permitirAnioEnFree && esModoPlanFree(envObj) && dias > MAX_DIAS_INFORME_FREE) {
+    return `En Plan Free el periodo máximo para este informe es de ${MAX_DIAS_INFORME_FREE} días (2 meses). Acorta el rango de fechas o consulta mes a mes.`;
+  }
   return { desde, hasta };
 }
 const suma = (xs: Fila[], k: string) => xs.reduce((s, x) => s + (x[k] ?? 0), 0);
@@ -35,15 +44,19 @@ const suma = (xs: Fila[], k: string) => xs.reduce((s, x) => s + (x[k] ?? 0), 0);
 // ---------------------------------------------------------------- libro de ventas (facturas, notas de crédito y retenciones de IVA, montos legales en Bs)
 informes.get("/ventas", async (c) => {
   const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const enFree = esModoPlanFree(envObj);
+  const limiteSql = enFree ? ` LIMIT ${MAX_FILAS_INFORME_FREE + 1}` : "";
   const modo = await modoActual(c.env.DB), db = c.env.DB;
   const [docs, imp, rets] = await Promise.all([
     db.prepare(`SELECT d.id, d.es_nota_credito, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.factura_afectada_id,
           (SELECT fa.numero FROM documentos fa WHERE fa.id = d.factura_afectada_id) AS factura_afectada_numero,
           (SELECT fa.tasa_e8 FROM documentos fa WHERE fa.id = d.factura_afectada_id) AS factura_afectada_tasa_e8,
           d.numero, d.control_interno, d.control_fiscal, d.medio, d.fecha_emision,
-          d.cliente_rif, d.cliente_nombre, d.estado, d.tasa_e8, d.parametros_json,
+          d.cliente_rif, d.cliente_nombre, d.estado, d.tasa_e8,
+          CASE WHEN d.es_nota_credito = 1 AND json_valid(d.parametros_json) AND json_extract(d.parametros_json, '$.usar_tasa_factura') IN (1, 'true') THEN 1 ELSE 0 END AS usar_tasa_factura,
           d.aplica_igtf, d.igtf_base_usd, d.igtf_base_bs, d.igtf_usd, d.igtf_bs, d.total_usd, d.total_bs
-        FROM documentos d WHERE d.tipo = 'FACTURA' AND d.modo = ? AND d.estado IN ('EMITIDO', 'ANULADO') AND d.fecha_emision BETWEEN ? AND ? ORDER BY d.fecha_emision, d.id`)
+        FROM documentos d WHERE d.tipo = 'FACTURA' AND d.modo = ? AND d.estado IN ('EMITIDO', 'ANULADO') AND d.fecha_emision BETWEEN ? AND ? ORDER BY d.fecha_emision, d.id${limiteSql}`)
       .bind(modo, r.desde, r.hasta).all<Fila>(),
     db.prepare(`SELECT i.documento_id, i.alicuota_cent, i.base_bs, i.iva_bs, COALESCE(i.exonerada_bs, 0) AS exonerada_bs, COALESCE(i.no_sujeta_bs, 0) AS no_sujeta_bs FROM documento_impuestos i JOIN documentos d ON d.id = i.documento_id
         WHERE d.tipo = 'FACTURA' AND d.modo = ? AND d.estado IN ('EMITIDO', 'ANULADO') AND d.fecha_emision BETWEEN ? AND ?`)
@@ -57,6 +70,9 @@ informes.get("/ventas", async (c) => {
         ORDER BY p.fecha_pago, p.id`)
       .bind(modo, r.desde, r.hasta).all<Fila>(),
   ]);
+  if (enFree && docs.results.length > MAX_FILAS_INFORME_FREE) {
+    return falla(c, 400, `Este periodo supera el límite de ${MAX_FILAS_INFORME_FREE} documentos en Plan Free. Acorta el rango de fechas (por ejemplo, por quincena o semana).`);
+  }
   const porDoc = new Map<number, Fila[]>();
   for (const i of imp.results) porDoc.set(i.documento_id, [...(porDoc.get(i.documento_id) ?? []), i]);
   const retPorDoc = new Map<number, { comprobante_retencion: string; iva_retenido_bs: number }>();
@@ -91,16 +107,9 @@ informes.get("/ventas", async (c) => {
       };
     });
     const imp0 = imps.find((x) => x.alicuota_cent === 0);
-    let usarTasaFactura = false;
-    if (d.parametros_json) {
-      try {
-        usarTasaFactura = Boolean(JSON.parse(String(d.parametros_json)).usar_tasa_factura);
-      } catch {}
-    }
-    const { parametros_json: _pj, ...dLimpio } = d;
     return {
-      ...dLimpio,
-      usar_tasa_factura: d.es_nota_credito ? usarTasaFactura : false,
+      ...d,
+      usar_tasa_factura: Boolean(d.es_nota_credito && Number(d.usar_tasa_factura ?? 0) === 1),
       comprobante_retencion: d.estado === "EMITIDO" ? (rt?.comprobante_retencion ?? "") : "",
       iva_retenido_bs: d.estado === "EMITIDO" ? (rt?.iva_retenido_bs ?? 0) : 0,
       exenta_bs: imp0?.exenta_bs ?? 0,
@@ -151,14 +160,29 @@ informes.get("/ventas", async (c) => {
 // ---------------------------------------------------------------- libro de compras (4.4 + 4.3 completo: NC/ND, crédito fiscal, DUA y retenciones practicadas)
 informes.get("/compras", async (c) => {
   const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const enFree = esModoPlanFree(envObj);
+  const limiteSql = enFree ? ` LIMIT ${MAX_FILAS_INFORME_FREE + 1}` : "";
   const modo = await modoActual(c.env.DB), db = c.env.DB;
   const [docs, imp, rets] = await Promise.all([
     db.prepare(`SELECT c.id, c.fecha, c.proveedor_rif, c.proveedor_nombre, c.factura_numero, c.control_numero, c.estado, c.tasa_e8,
         COALESCE(c.tipo_documento, 'FACTURA') AS tipo_documento, c.compra_afectada_id,
         (SELECT ca.factura_numero FROM compras ca WHERE ca.id = c.compra_afectada_id) AS compra_afectada_factura,
         COALESCE(c.tipo_credito_fiscal, 'TOTAL') AS tipo_credito_fiscal, c.planilla_importacion, c.expediente_importacion,
-        c.subtotal_usd, c.iva_usd, c.total_usd, c.subtotal_bs, c.iva_bs, c.total_bs, c.renglones_json
-        FROM compras c WHERE c.modo = ? AND c.fecha BETWEEN ? AND ? ORDER BY c.fecha, c.id`).bind(modo, r.desde, r.hasta).all<Fila>(),
+        c.subtotal_usd, c.iva_usd, c.total_usd, c.subtotal_bs, c.iva_bs, c.total_bs,
+        CASE
+          WHEN json_valid(c.renglones_json) AND json_type(c.renglones_json) = 'array' AND json_array_length(c.renglones_json) > 0 THEN
+            CASE
+              WHEN EXISTS (SELECT 1 FROM json_each(c.renglones_json) je WHERE json_extract(je.value, '$.tipo') = 'GASTO' OR json_extract(je.value, '$.producto_id') IS NULL)
+               AND EXISTS (SELECT 1 FROM json_each(c.renglones_json) je WHERE COALESCE(json_extract(je.value, '$.tipo'), '') <> 'GASTO' AND json_extract(je.value, '$.producto_id') IS NOT NULL)
+              THEN 'MIXTA'
+              WHEN EXISTS (SELECT 1 FROM json_each(c.renglones_json) je WHERE json_extract(je.value, '$.tipo') = 'GASTO' OR json_extract(je.value, '$.producto_id') IS NULL)
+              THEN 'GASTO'
+              ELSE 'PRODUCTO'
+            END
+          ELSE 'PRODUCTO'
+        END AS tipo_compra
+        FROM compras c WHERE c.modo = ? AND c.fecha BETWEEN ? AND ? ORDER BY c.fecha, c.id${limiteSql}`).bind(modo, r.desde, r.hasta).all<Fila>(),
     db.prepare(`SELECT i.compra_id, i.alicuota_cent, i.base_bs, i.iva_bs, COALESCE(i.exonerada_bs, 0) AS exonerada_bs, COALESCE(i.no_sujeta_bs, 0) AS no_sujeta_bs FROM compra_impuestos i JOIN compras c ON c.id = i.compra_id
         WHERE c.modo = ? AND c.fecha BETWEEN ? AND ?`).bind(modo, r.desde, r.hasta).all<Fila>(),
     db.prepare(`SELECT rc.compra_id, rc.tipo_impuesto, rc.numero_comprobante, rc.monto_retenido_bs, rc.porcentaje_cent, rc.fecha_retencion,
@@ -168,6 +192,9 @@ informes.get("/compras", async (c) => {
         ORDER BY rc.fecha_retencion ASC, rc.id ASC`)
       .bind(modo, r.desde, r.hasta).all<Fila>().catch(() => ({ results: [] as Fila[] })),
   ]);
+  if (enFree && docs.results.length > MAX_FILAS_INFORME_FREE) {
+    return falla(c, 400, `Este periodo supera el límite de ${MAX_FILAS_INFORME_FREE} compras en Plan Free. Acorta el rango de fechas (por ejemplo, por quincena o semana).`);
+  }
   const idsComprasMes = new Set(docs.results.map((d) => Number(d.id)));
   const porCompra = new Map<number, Fila[]>();
   for (const i of imp.results) porCompra.set(i.compra_id, [...(porCompra.get(i.compra_id) ?? []), i]);
@@ -206,7 +233,7 @@ informes.get("/compras", async (c) => {
       else if (rt.tipo_impuesto === "ISLR") islrRetOtrosPeriodosBs += montoBs;
     }
   }
-  const filas: Fila[] = docs.results.map(({ renglones_json, ...d }) => {
+  const filas: Fila[] = docs.results.map((d) => {
     const signo = d.tipo_documento === "NOTA_CREDITO" ? -1 : 1;
     const rt = retPorCompra.get(d.id);
     const imps = (porCompra.get(d.id) ?? []).map((i) => {
@@ -225,7 +252,7 @@ informes.get("/compras", async (c) => {
     const ivaBsSigned = d.iva_bs == null ? null : (Number(d.iva_bs) || 0) * signo;
     return {
       ...d,
-      tipo_compra: clasificarRenglonesCompra(renglones_json),
+      tipo_compra: d.tipo_compra || "PRODUCTO",
       subtotal_usd: (Number(d.subtotal_usd ?? 0) || 0) * signo,
       iva_usd: (Number(d.iva_usd ?? 0) || 0) * signo,
       total_usd: (Number(d.total_usd ?? 0) || 0) * signo,
@@ -285,7 +312,7 @@ informes.get("/compras", async (c) => {
 
 // ---------------------------------------------------------------- resumen mensual de IVA + Prorrata (Art. 34 LIVA) + Ingresos Brutos Municipales (Alcaldía)
 informes.get("/resumen-iva", async (c) => {
-  const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
+  const r = rango(c, { permitirAnioEnFree: true }); if (typeof r === "string") return falla(c, 400, r);
   const modo = await modoActual(c.env.DB), db = c.env.DB;
   const signo = `(CASE WHEN d.es_nota_credito = 1 THEN -1 ELSE 1 END)`;
   const signoCompra = `(CASE WHEN COALESCE(c.tipo_documento, 'FACTURA') = 'NOTA_CREDITO' THEN -1 ELSE 1 END)`;
@@ -419,6 +446,9 @@ informes.get("/resumen-iva", async (c) => {
 // ---------------------------------------------------------------- declaración de IGTF (3% SNAT/2022/000013 — soporta base parcial en divisas)
 informes.get("/igtf", async (c) => {
   const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const enFree = esModoPlanFree(envObj);
+  const limiteSql = enFree ? ` LIMIT ${MAX_FILAS_INFORME_FREE + 1}` : "";
   const modo = await modoActual(c.env.DB), db = c.env.DB;
   const { results } = await db.prepare(
     `SELECT d.id, d.es_nota_credito, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.factura_afectada_id,
@@ -430,8 +460,11 @@ informes.get("/igtf", async (c) => {
      FROM documentos d
      WHERE d.tipo = 'FACTURA' AND d.modo = ? AND d.aplica_igtf = 1 AND d.igtf_bs > 0
        AND d.estado IN ('EMITIDO', 'ANULADO') AND d.fecha_emision BETWEEN ? AND ?
-     ORDER BY d.fecha_emision, d.id`
+     ORDER BY d.fecha_emision, d.id${limiteSql}`
   ).bind(modo, r.desde, r.hasta).all<Fila>();
+  if (enFree && results.length > MAX_FILAS_INFORME_FREE) {
+    return falla(c, 400, `Este periodo supera el límite de ${MAX_FILAS_INFORME_FREE} documentos en Plan Free. Acorta el rango de fechas.`);
+  }
   const filas: Fila[] = results.map((d) => {
     const signo = d.es_nota_credito ? -1 : 1;
     const totalConIvaUsd = (d.subtotal_usd ?? 0) + (d.iva_usd ?? 0);
@@ -636,14 +669,19 @@ informes.get("/ganancias", async (c) => {
 const TRAMOS = [["SIN_VENCER", "Al día"], ["D1_30", "1 a 30 días"], ["D31_60", "31 a 60 días"], ["D61_90", "61 a 90 días"], ["D91_MAS", "Más de 90 días"]] as const;
 const tramo = (atraso: number) => (atraso <= 0 ? "SIN_VENCER" : atraso <= 30 ? "D1_30" : atraso <= 60 ? "D31_60" : atraso <= 90 ? "D61_90" : "D91_MAS");
 informes.get("/por-cobrar", async (c) => {
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const enFree = esModoPlanFree(envObj);
+  const limiteSql = enFree ? ` LIMIT ${MAX_FILAS_POR_COBRAR_FREE + 1}` : "";
   const modo = await modoActual(c.env.DB), hoy = fechaCaracas();
   const { results } = await c.env.DB.prepare(
     `SELECT * FROM (SELECT d.id, d.numero, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.cliente_rif, d.cliente_nombre, d.fecha_emision, d.vence_el, d.condicion, d.total_usd, ${PAGADO} AS pagado_usd
-       FROM documentos d WHERE d.tipo = 'FACTURA' AND d.es_nota_credito = 0 AND d.estado = 'EMITIDO' AND d.modo = ?) WHERE total_usd - pagado_usd > 0 ORDER BY cliente_nombre COLLATE NOCASE, fecha_emision, id`
+       FROM documentos d WHERE d.tipo = 'FACTURA' AND d.es_nota_credito = 0 AND d.estado = 'EMITIDO' AND d.modo = ?) WHERE total_usd - pagado_usd > 0 ORDER BY cliente_nombre COLLATE NOCASE, fecha_emision, id${limiteSql}`
   ).bind(modo).all<Fila>();
+  const recortado = enFree && results.length > MAX_FILAS_POR_COBRAR_FREE;
+  const filasVisibles = recortado ? results.slice(0, MAX_FILAS_POR_COBRAR_FREE) : results;
   const vacios = () => Object.fromEntries(TRAMOS.map(([k]) => [k, 0])) as Record<string, number>;
   const clientes = new Map<string, Fila>(), tramos = vacios();
-  for (const f of results) {
+  for (const f of filasVisibles) {
     const atraso = f.vence_el && f.vence_el < hoy ? Math.round((Date.parse(hoy) - Date.parse(f.vence_el)) / 86400000) : 0, saldo = f.total_usd - f.pagado_usd, t = tramo(atraso);
     const k = f.cliente_rif ?? "", cli = clientes.get(k) ?? { rif: k, nombre: f.cliente_nombre, saldo_usd: 0, tramos: vacios(), facturas: [] };
     cli.saldo_usd += saldo; cli.tramos[t] += saldo; tramos[t] += saldo;
@@ -652,7 +690,8 @@ informes.get("/por-cobrar", async (c) => {
   }
   const lista = [...clientes.values()].sort((a, b) => b.saldo_usd - a.saldo_usd);
   return c.json({ ok: true, modo, hoy, tramos: TRAMOS.map(([clave, etiqueta]) => ({ clave, etiqueta, saldo_usd: tramos[clave] })),
-    total_usd: lista.reduce((s, x) => s + x.saldo_usd, 0), n_facturas: results.length, clientes: lista });
+    total_usd: lista.reduce((s, x) => s + x.saldo_usd, 0), n_facturas: filasVisibles.length, clientes: lista,
+    recortado, limite_filas: enFree ? MAX_FILAS_POR_COBRAR_FREE : null });
 });
 
 // ---------------------------------------------------------------- inventario valorizado y movimientos del periodo
@@ -693,6 +732,9 @@ informes.get("/inventario", async (c) => {
 // ---------------------------------------------------------------- retenciones de ISLR recibidas (Decreto 1.808 / Relación ARC)
 informes.get("/islr", async (c) => {
   const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const enFree = esModoPlanFree(envObj);
+  const limiteSql = enFree ? ` LIMIT ${MAX_FILAS_INFORME_FREE + 1}` : "";
   const modo = await modoActual(c.env.DB), db = c.env.DB;
   const { results } = await db.prepare(
     `SELECT p.id, p.numero AS recibo_numero, p.fecha_pago, p.comprobante_retencion, p.referencia,
@@ -702,8 +744,11 @@ informes.get("/islr", async (c) => {
             d.subtotal_bs AS base_imponible_bs, d.subtotal_usd AS base_imponible_usd
      FROM pagos p JOIN documentos d ON d.id = p.documento_id
      WHERE p.modo = ? AND COALESCE(p.es_retencion_islr, 0) = 1 AND p.fecha_pago BETWEEN ? AND ?
-     ORDER BY p.fecha_pago ASC, p.id ASC`
+     ORDER BY p.fecha_pago ASC, p.id ASC${limiteSql}`
   ).bind(modo, r.desde, r.hasta).all<Fila>();
+  if (enFree && results.length > MAX_FILAS_INFORME_FREE) {
+    return falla(c, 400, `Este periodo supera el límite de ${MAX_FILAS_INFORME_FREE} comprobantes en Plan Free. Acorta el rango de fechas.`);
+  }
 
   const vigentes = results.filter((x) => x.estado === "VIGENTE");
   const totalRetBs = suma(vigentes, "retenido_bs");
@@ -730,6 +775,9 @@ informes.get("/islr", async (c) => {
 // ---------------------------------------------------------------- 4.3 Retenciones practicadas a proveedores (Agente de Retención IVA SPE / ISLR Decreto 1.808)
 informes.get("/retenciones-compras", async (c) => {
   const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const enFree = esModoPlanFree(envObj);
+  const limiteSql = enFree ? ` LIMIT ${MAX_FILAS_INFORME_FREE + 1}` : "";
   const modo = await modoActual(c.env.DB), db = c.env.DB;
   const tipo = texto(c.req.query("tipo"), 10).toUpperCase();
   const condTipo = tipo === "IVA" || tipo === "ISLR" ? ` AND rc.tipo_impuesto = ?` : "";
@@ -746,10 +794,13 @@ informes.get("/retenciones-compras", async (c) => {
               (SELECT ca.factura_numero FROM compras ca WHERE ca.id = co.compra_afectada_id) AS documento_afectado
        FROM retenciones_compras rc JOIN compras co ON co.id = rc.compra_id
        WHERE rc.modo = ? AND rc.fecha_retencion BETWEEN ? AND ?${condTipo}
-       ORDER BY rc.fecha_retencion ASC, rc.id ASC`
+       ORDER BY rc.fecha_retencion ASC, rc.id ASC${limiteSql}`
     )
     .bind(...binds)
     .all<Fila>();
+  if (enFree && results.length > MAX_FILAS_INFORME_FREE) {
+    return falla(c, 400, `Este periodo supera el límite de ${MAX_FILAS_INFORME_FREE} retenciones en Plan Free. Acorta el rango de fechas.`);
+  }
 
   const vigentes = results.filter((x) => x.estado === "VIGENTE");
   const vigIva = vigentes.filter((x) => x.tipo_impuesto === "IVA");

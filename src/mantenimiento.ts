@@ -16,22 +16,38 @@ import {
 import { migrar } from "./migraciones";
 import { emailSuperAdminConfig } from "./permisos";
 import { recifrarSecretosHeredados } from "./recifrado";
-import { archivarRetencionR2, ejecutarRespaldoR2, intentarArchivoMensualR2, intentarRespaldoDiarioR2, obtenerBucketR2 } from "./respaldos-r2";
+import {
+  archivarRetencionR2,
+  ejecutarRespaldoR2,
+  intentarArchivoMensualR2,
+  intentarRespaldoDiarioR2,
+  MAX_PROMOCION_MENSUAL_R2_LOTE,
+  mesMensualYaArchivado,
+  obtenerBucketR2,
+  podarRespaldosDiariosR2,
+  promoverArchivoMensualR2Lote,
+} from "./respaldos-r2";
 import { diagnosticarInquilino, repararInquilino } from "./salud-bd";
-import { ejecutarCobroAutomaticoDia1 } from "./suscripciones";
+import { ejecutarCobroAutomaticoDia1, MAX_COBROS_SAAS_POR_TURNO_FREE } from "./suscripciones";
 import { intentarCierreMensualAutomatico, mesAnteriorCaracas, obtenerTasaBcvGlobal } from "./tasa-bcv";
 
 export const HORA_INICIO_DIURNO_VET = 6;  // 6:00 AM Caracas
 export const HORA_FIN_DIURNO_VET = 21;    // 9:00 PM Caracas (exclusive -> 06:00..20:59 es horario diurno protegido)
 export const CRON_MANTENIMIENTO_NOCTURNO = "0 6 * * *"; // 2:00 AM hora Venezuela (UTC-4)
-export const CRON_MANTENIMIENTO_NOCTURNO_LOTES = "5,10,15,20,25,30,35,40,45,50,55 6 * * *"; // Continuación cada 5 min 2:05..2:55 AM VET (12 turnos/noche)
+export const CRON_MANTENIMIENTO_NOCTURNO_LOTES = "*/2 6-7 * * *"; // Continuación cada 2 min 2:00..3:58 AM VET (~60 turnos/noche)
+const CRON_MANTENIMIENTO_NOCTURNO_LOTES_V602 = "5,10,15,20,25,30,35,40,45,50,55 6 * * *";
 const CRON_MANTENIMIENTO_NOCTURNO_LOTES_LEGADO = "15,30,45 6 * * *";
 export const MAX_EMPRESAS_LOTE_NOCTURNO = 25;
 export const MAX_LOTES_NOCTURNO_DIA = 4; // En Workers Paid: 4+ ticks × 25 = 100+ empresas/noche
 export const MAX_EMPRESAS_LOTE_NOCTURNO_FREE = 1; // En Plan Free: 1 empresa por turno para respetar 10ms CPU / 50 consultas D1
-export const MAX_LOTES_NOCTURNO_DIA_FREE = 12; // 12 turnos cada 5 min (2:00..2:55 AM VET) = hasta 12 empresas/noche 1 a 1
+export const MAX_LOTES_NOCTURNO_DIA_FREE = 12; // Mínimo base en Plan Free (escalable vía calcularMaxLotesDiaFree)
 const CLAVE_CURSOR_NOCTURNO = "mant_nocturno_cursor";
 const CLAVE_ROTACION_NOCTURNA = "mant_nocturno_rotacion";
+
+export function calcularMaxLotesDiaFree(totalEmpresas: number): number {
+  const n = Number.isFinite(totalEmpresas) ? Math.max(1, Math.trunc(totalEmpresas)) : 1;
+  return Math.max(MAX_LOTES_NOCTURNO_DIA_FREE, n + 2);
+}
 
 export function esModoPlanFree(envObj?: Record<string, unknown>): boolean {
   const v = String(envObj?.MODO_PLAN_FREE ?? "").trim().toLowerCase();
@@ -94,12 +110,13 @@ export function esHorarioDiurnoCaracas(fecha: Date = new Date()): boolean {
   return h >= HORA_INICIO_DIURNO_VET && h < HORA_FIN_DIURNO_VET;
 }
 
-// Determina si una invocación de Cron corresponde a la ventana de mantenimiento nocturno (2:00..2:55 AM VET)
+// Determina si una invocación de Cron corresponde a la ventana de mantenimiento nocturno (2:00..3:58 AM VET)
 export function esCronMantenimientoNocturno(cronExpr?: string, fecha: Date = new Date()): boolean {
   const c = String(cronExpr || "").trim();
   if (
     c === CRON_MANTENIMIENTO_NOCTURNO ||
     c === CRON_MANTENIMIENTO_NOCTURNO_LOTES ||
+    c === CRON_MANTENIMIENTO_NOCTURNO_LOTES_V602 ||
     c === CRON_MANTENIMIENTO_NOCTURNO_LOTES_LEGADO
   ) {
     return true;
@@ -478,7 +495,10 @@ export type ResultadoMantenimientoNocturno = {
   pendientes_codigos?: string[];
   omitido_ya_completado?: boolean;
   retencion_archivados?: number;
+  fase?: FaseMantenimientoNocturno;
 };
+
+export type FaseMantenimientoNocturno = "EMPRESAS" | "COBRO_SAAS" | "PROMOCION_MENSUAL" | "CIERRE";
 
 export type EstadoChecklistEmpresa = "OK" | "ALERTA" | "ERROR" | "PENDIENTE";
 
@@ -505,6 +525,9 @@ type CursorMantenimientoNocturno = {
   fecha: string;
   offset: number;
   completado: boolean;
+  fase?: FaseMantenimientoNocturno;
+  promocion_mensual_offset?: number;
+  respaldo_mensual_ok?: boolean;
   lotes_ejecutados?: number;
   procesadas_hoy?: string[];
   checklist?: Record<string, RegistroChecklistEmpresa>;
@@ -514,6 +537,7 @@ type CursorMantenimientoNocturno = {
   respaldos_diarios_ok: number;
   sesiones_purgadas: number;
   borradores_notas_purgados?: number;
+  retencion_archivados?: number;
   tasa_bcv_actualizada: number | null;
   tasa_bcv_actualizado_en: string | null;
   estado_despliegue_cf: string;
@@ -780,8 +804,30 @@ export async function limpiarBorradoresNotasHuerfanos(
     const chunk = ids.slice(i, i + 50);
     const marks = chunk.map(() => "?").join(",");
     const res = await dbInq.batch([
-      dbInq.prepare(`DELETE FROM documento_impuestos WHERE documento_id IN (${marks})`).bind(...chunk),
-      dbInq.prepare(`DELETE FROM documento_renglones WHERE documento_id IN (${marks})`).bind(...chunk),
+      dbInq
+        .prepare(
+          `DELETE FROM documento_impuestos
+           WHERE documento_id IN (
+             SELECT id FROM documentos
+             WHERE id IN (${marks})
+               AND estado = 'BORRADOR'
+               AND numero IS NULL
+               AND (es_nota_credito = 1 OR COALESCE(es_nota_debito, 0) = 1)
+           )`
+        )
+        .bind(...chunk),
+      dbInq
+        .prepare(
+          `DELETE FROM documento_renglones
+           WHERE documento_id IN (
+             SELECT id FROM documentos
+             WHERE id IN (${marks})
+               AND estado = 'BORRADOR'
+               AND numero IS NULL
+               AND (es_nota_credito = 1 OR COALESCE(es_nota_debito, 0) = 1)
+           )`
+        )
+        .bind(...chunk),
       dbInq
         .prepare(
           `DELETE FROM documentos
@@ -851,11 +897,18 @@ export async function ejecutarMantenimientoNocturno(
   }
 
   const modoFree = esModoPlanFree(envObj);
+  const modoFreeAuto = modoFree && tipo === "NOCTURNO_AUTO";
+  const continuarLote =
+    tipo === "NOCTURNO_AUTO" &&
+    cursorPrev?.fecha === hoyIso &&
+    cursorPrev.completado === false &&
+    Number.isInteger(cursorPrev.offset);
+
   const rotandoLlave = typeof envObj.MASTER_KEY_ANTERIOR === "string" && envObj.MASTER_KEY_ANTERIOR.trim().length > 0;
   if (!modoFree || rotandoLlave) {
     await recifrarSecretosHeredados(rawDb, envObj, rawDb).catch(() => {});
   }
-  await hidratarBindingsCloudflare(rawDb, envObj, true);
+  await hidratarBindingsCloudflare(rawDb, envObj, !continuarLote);
 
   const { results: filasInq } = await rawDb
     .prepare(
@@ -874,11 +927,8 @@ export async function ejecutarMantenimientoNocturno(
 
   const totalOp = listaOperativa.length;
   const rotacion = await leerRotacionNocturna(rawDb);
-  const continuarLote =
-    tipo === "NOCTURNO_AUTO" &&
-    cursorPrev?.fecha === hoyIso &&
-    cursorPrev.completado === false &&
-    Number.isInteger(cursorPrev.offset);
+  const faseActual: FaseMantenimientoNocturno =
+    modoFreeAuto && continuarLote && cursorPrev?.fase ? cursorPrev.fase : "EMPRESAS";
 
   const lotesEjecutadosAntes = continuarLote ? Number(cursorPrev!.lotes_ejecutados || 1) : 0;
   const lotesEjecutadosAhora = lotesEjecutadosAntes + 1;
@@ -886,7 +936,7 @@ export async function ejecutarMantenimientoNocturno(
     opts?.maxLotesDia && opts.maxLotesDia > 0
       ? Math.trunc(opts.maxLotesDia)
       : modoFree
-        ? MAX_LOTES_NOCTURNO_DIA_FREE
+        ? calcularMaxLotesDiaFree(totalOp)
         : MAX_LOTES_NOCTURNO_DIA;
 
   const procesadasSet = new Set<string>(continuarLote && Array.isArray(cursorPrev!.procesadas_hoy) ? cursorPrev!.procesadas_hoy : []);
@@ -907,26 +957,6 @@ export async function ejecutarMantenimientoNocturno(
         ? (modoFree ? MAX_EMPRESAS_LOTE_NOCTURNO_FREE : MAX_EMPRESAS_LOTE_NOCTURNO)
         : Math.max(1, totalOp);
 
-  // Selección circular multi-día (Opción B · Sección 4): nunca repite empresas ya procesadas hoy y retoma mañana donde quedó
-  const sliceEmpresas: typeof listaOperativa = [];
-  let cursorCircular = offsetInicial;
-  let pasosExplorados = 0;
-  while (sliceEmpresas.length < tamLote && pasosExplorados < totalOp && procesadasSet.size + sliceEmpresas.length < totalOp) {
-    const cand = listaOperativa[cursorCircular];
-    cursorCircular = (cursorCircular + 1) % totalOp;
-    pasosExplorados++;
-    if (procesadasSet.has(cand.codigo)) continue;
-    sliceEmpresas.push(cand);
-  }
-  for (const e of sliceEmpresas) procesadasSet.add(e.codigo);
-
-  const siguienteOffsetCircular = cursorCircular % totalOp;
-  const todasProcesadasHoy = procesadasSet.size >= totalOp;
-  const alcanzoTopeDiario = tipo === "NOCTURNO_AUTO" && lotesEjecutadosAhora >= maxLotesDia;
-  const esUltimoLote = todasProcesadasHoy || alcanzoTopeDiario;
-  const modoLotes = totalOp > tamLote || continuarLote;
-  const pendientesCodigos = listaOperativa.filter((e) => !procesadasSet.has(e.codigo)).map((e) => e.codigo);
-
   const alertas: string[] = continuarLote ? [...(cursorPrev!.alertas || [])] : [];
   const accionesSanacion: string[] = continuarLote ? [...(cursorPrev!.acciones_sanacion || [])] : [];
   let bindingsSanados = continuarLote ? Number(cursorPrev!.bindings_sanados || 0) : 0;
@@ -935,246 +965,402 @@ export async function ejecutarMantenimientoNocturno(
   let empresasRevisadas = continuarLote ? Number(cursorPrev!.empresas_revisadas || 0) : 0;
   let empresasSanas = continuarLote ? Number(cursorPrev!.empresas_sanas || 0) : 0;
   let respaldosDiariosOk = continuarLote ? Number(cursorPrev!.respaldos_diarios_ok || 0) : 0;
-  let retencionArchivados = 0;
-  let respaldoMensualOk = false;
+  let retencionArchivados = continuarLote ? Number(cursorPrev!.retencion_archivados || 0) : 0;
+  let respaldoMensualOk = continuarLote ? Boolean(cursorPrev!.respaldo_mensual_ok) : false;
   let demoLimpiada = false;
   let tasaBcvActualizada: number | null = continuarLote ? (cursorPrev!.tasa_bcv_actualizada ?? null) : null;
   let tasaBcvActualizadoEn: string | null = continuarLote ? (cursorPrev!.tasa_bcv_actualizado_en ?? null) : null;
   let estadoDespliegueCf = continuarLote ? (cursorPrev!.estado_despliegue_cf || "SIN_CONECTAR") : "SIN_CONECTAR";
+  let promocionMensualOffset = continuarLote ? Number(cursorPrev!.promocion_mensual_offset || 0) : 0;
 
-  // 1) Sincronizar Bindings Nativos D1 y revisar builds en Cloudflare (solo en el primer lote de la noche)
-  if (!continuarLote) {
-    const cfgCf = await leerConfigCloudflare(rawDb, envObj);
-    if (cfgCf.configurado) {
-      const syncRes = await sincronizarBindingsD1Cloudflare(rawDb, envObj, undefined, fetchFn).catch((e) => ({
-        ok: false as const,
-        cambios: 0,
-        enlazados: [] as string[],
-        error: (e as Error).message,
-      }));
-      if (syncRes.ok) {
-        bindingsSanados = syncRes.cambios;
-        if (syncRes.cambios > 0) {
-          accionesSanacion.push(`Auto-enlace Nativo D1 conectado en Cloudflare: ${syncRes.enlazados.join(", ")}`);
-        }
-      } else if (syncRes.error) {
-        alertas.push(`Bindings Cloudflare: ${syncRes.error}`);
-      }
-
-      // Revisar salud del último build/despliegue en Cloudflare
-      const buildsRes = await consultarDesplieguesYBuilds(rawDb, envObj, fetchFn).catch(() => null);
-      if (buildsRes?.configurado) {
-        estadoDespliegueCf = buildsRes.estado_general || "SIN_BUILDS";
-        if (buildsRes.estado_general === "ERROR_BUILD") {
-          const ultimo = buildsRes.builds?.[0];
-          if (ultimo && (ultimo.branch || "main") === "main") {
-            alertas.push(`Última compilación de producción (main) falló: ${ultimo.commit_message || ultimo.build_uuid}`);
-          }
-        }
-      }
-    }
-
-    // 2) Tasa BCV oficial global (1 consulta externa al inicio de la ventana)
-    const bcvGlobal = await obtenerTasaBcvGlobal(rawDb, { forzar: true, permitirRed: true }).catch(() => null);
-    if (bcvGlobal?.tasa_bcv) {
-      const nTasa = Number(bcvGlobal.tasa_bcv);
-      tasaBcvActualizada = Number.isFinite(nTasa) && nTasa > 0 ? nTasa : null;
-      tasaBcvActualizadoEn =
-        bcvGlobal.fecha_valor_asumida === 0 && bcvGlobal.fecha_valor
-          ? bcvGlobal.fecha_valor
-          : bcvGlobal.actualizado_en || new Date().toISOString();
-    }
-  }
-
-  // 3) Diagnóstico, auto-sanación NO DESTRUCTIVA, purga de sesiones y PRAGMA optimize en cada BD del lote
-  for (const emp of sliceEmpresas) {
-    empresasRevisadas++;
-    let estadoEmp: "OK" | "ALERTA" | "ERROR" = "OK";
-    let resumenEmp = "BD sana · limpieza aplicada";
-    try {
-      const dbInq = emp.codigo === "principal" ? rawDb : obtenerDbInquilino({ ...envObj, DB: rawDb }, emp.codigo);
-      await migrar(dbInq).catch(() => {});
-      if (!modoFree || rotandoLlave) {
-        await recifrarSecretosHeredados(dbInq, envObj, rawDb).catch(() => {});
-      }
-
-      // Purga de sesiones expiradas, intentos viejos y tasa BCV en 1 solo db.batch() (ahorra consultas en Plan Free)
-      const loteLimpieza: D1PreparedStatement[] = [
-        dbInq.prepare(`DELETE FROM sesiones WHERE expira_en < ?`).bind(tAhora),
-        dbInq.prepare(`DELETE FROM intentos_login WHERE bloqueado_hasta > 0 AND bloqueado_hasta < ?`).bind(tAhora - 86400),
-      ];
-      if (tasaBcvActualizada && emp.activo === 1) {
-        loteLimpieza.push(
-          dbInq
-            .prepare(`UPDATE perfil_emisor SET tasa_bcv = ?, tasa_bcv_fecha = ? WHERE id = 1 AND COALESCE(tasa_bcv_modo, 'AUTOMATICO') = 'AUTOMATICO'`)
-            .bind(tasaBcvActualizada, tasaBcvActualizadoEn || new Date().toISOString())
-        );
-      }
-      const resLimp = await dbInq.batch(loteLimpieza).catch(() => null);
-      sesionesPurgadas += Number(resLimp?.[0]?.meta?.changes || 0);
-
-      // Purga de borradores huérfanos de Notas de Crédito/Débito > 24h (v5.7 · 3.1)
-      const limpNotas = await limpiarBorradoresNotasHuerfanos(dbInq).catch(() => ({ eliminados: 0, ids: [] as number[] }));
-      if (limpNotas.eliminados > 0) {
-        borradoresNotasPurgados += limpNotas.eliminados;
-        accionesSanacion.push(`${emp.codigo}: ${limpNotas.eliminados} borrador(es) huérfano(s) de NC/ND (>24h) eliminado(s).`);
-      }
-
-      // Diagnóstico completo de salud SENIAT
-      let diag = await diagnosticarInquilino(rawDb, envObj, emp);
-      if (diag.reparables > 0) {
-        const rep = await repararInquilino(rawDb, envObj, emp.codigo);
-        if (rep.acciones.length) {
-          accionesSanacion.push(`${emp.codigo}: ${rep.acciones.join("; ")}`);
-        }
-        diag = rep.diagnostico;
-      }
-
-      if (diag.sano) {
-        empresasSanas++;
-      } else {
-        estadoEmp = "ERROR";
-        const criticos = diag.problemas.filter((p) => p.nivel === "CRITICO").map((p) => p.mensaje);
-        resumenEmp = criticos.join(" | ") || "Alerta de salud BD";
-        alertas.push(`${emp.codigo} (${emp.nombre_negocio}): ${criticos.join(" | ")}`);
-      }
-
-      // Optimizar índices SQLite/D1 de madrugada para máxima velocidad diurna
-      await dbInq.prepare(`PRAGMA optimize`).run().catch(() => {});
-
-      // Retención > 12 meses: archivar auditoria y correo_envios en R2 antes de purgar en D1 (Sección 9.4)
-      retencionArchivados += await archivarRetencionEmpresa(dbInq, envObj, emp.codigo, hoyIso);
-
-      // Cierre mensual automático (solo días 1–5 en empresas activas, exclusivamente de madrugada)
-      if (emp.activo === 1 && diaMes >= 1 && diaMes <= 5) {
-        await intentarCierreMensualAutomatico(
-          dbInq,
-          { ...envObj, __rawDb: rawDb, __inquilinoCodigo: emp.codigo } as unknown as Record<string, string>,
-          mesAnt
-        ).catch(() => false);
-      }
-    } catch (e) {
-      estadoEmp = "ERROR";
-      resumenEmp = `Error: ${(e as Error).message}`;
-      alertas.push(`${emp.codigo} (${emp.nombre_negocio}): Error de mantenimiento — ${(e as Error).message}`);
-    }
-    checklistHoy[emp.codigo] = {
-      nombre: emp.nombre_negocio || emp.codigo,
-      estado: estadoEmp,
-      hora_vet: horaCaracasTexto(),
-      respaldo_r2_ok: false,
-      resumen: resumenEmp,
+  const guardarEstadoParcial = async (
+    faseSiguiente: FaseMantenimientoNocturno,
+    offsetSiguiente: number,
+    resumenParcial: string,
+    pendCodigos: string[],
+    faseReportada: FaseMantenimientoNocturno
+  ): Promise<ResultadoMantenimientoNocturno> => {
+    await guardarCursorNocturno(rawDb, {
+      fecha: hoyIso,
+      offset: offsetSiguiente,
+      completado: false,
+      fase: faseSiguiente,
+      promocion_mensual_offset: promocionMensualOffset,
+      respaldo_mensual_ok: respaldoMensualOk,
+      lotes_ejecutados: lotesEjecutadosAhora,
+      procesadas_hoy: [...procesadasSet],
+      checklist: checklistHoy,
+      empresas_revisadas: empresasRevisadas,
+      empresas_sanas: empresasSanas,
+      bindings_sanados: bindingsSanados,
+      respaldos_diarios_ok: respaldosDiariosOk,
+      sesiones_purgadas: sesionesPurgadas,
+      borradores_notas_purgados: borradoresNotasPurgados,
+      retencion_archivados: retencionArchivados,
+      tasa_bcv_actualizada: tasaBcvActualizada,
+      tasa_bcv_actualizado_en: tasaBcvActualizadoEn,
+      estado_despliegue_cf: estadoDespliegueCf,
+      alertas,
+      acciones_sanacion: accionesSanacion,
+    });
+    const finalizadoEn = new Date().toISOString();
+    return {
+      ok: true,
+      estado: alertas.length > 0 ? "ADVERTENCIA" : "OK",
+      tipo,
+      fase: faseReportada,
+      iniciado_en: iniciadoEn,
+      finalizado_en: finalizadoEn,
+      duracion_ms: Date.now() - t0,
+      empresas_revisadas: empresasRevisadas,
+      empresas_sanas: empresasSanas,
+      bindings_sanados: bindingsSanados,
+      respaldos_diarios_ok: respaldosDiariosOk,
+      respaldo_mensual_ok: respaldoMensualOk,
+      sesiones_purgadas: sesionesPurgadas,
+      borradores_notas_purgados: borradoresNotasPurgados,
+      demo_limpiada: false,
+      tasa_bcv_actualizada: tasaBcvActualizada,
+      estado_despliegue_cf: estadoDespliegueCf,
+      alertas,
+      acciones_sanacion: accionesSanacion,
+      correo_resumen_enviado: false,
+      lote_parcial: true,
+      pendientes_lote: pendCodigos.length,
+      pendientes_codigos: pendCodigos,
+      retencion_archivados: retencionArchivados,
+      resumen: resumenParcial,
     };
-  }
+  };
 
-  // En modo por lotes (>25 empresas), respaldamos en R2 únicamente el lote actual para mantener CPU/subrequests acotados
-  if (modoLotes) {
-    const bucketR2 = obtenerBucketR2(envObj);
-    if (bucketR2) {
+  // ==========================================================================
+  // FASE DEDICADA PLAN FREE: COBRO_SAAS (días 1–3, máx. 2 empresas por turno)
+  // ==========================================================================
+  if (modoFreeAuto && faseActual === "COBRO_SAAS") {
+    let quedanCobros = false;
+    if (diaMes >= 1 && diaMes <= 3) {
       try {
-        const codigosLote = sliceEmpresas.map((e) => e.codigo);
-        const rSlice = await ejecutarRespaldoR2(rawDb, envObj, {
-          tipo: "diario",
-          hoyIso,
-          codigos: codigosLote,
-          omitirPoda: !esUltimoLote,
+        const resCobro = await ejecutarCobroAutomaticoDia1(rawDb, envObj, hoyIso, {
+          limite: MAX_COBROS_SAAS_POR_TURNO_FREE,
         });
-        respaldosDiariosOk += rSlice.claves.length;
-        // Registrar fecha de respaldo exitoso por empresa (excluyendo las que reportaron error)
-        const fallidasSet = new Set((rSlice.errores_empresas || []).map((err) => err.split(":")[0].trim()));
-        for (const codOk of codigosLote) {
-          if (!fallidasSet.has(codOk)) {
-            rotacion.ultimo_respaldo_por_empresa[codOk] = hoyIso;
-            if (checklistHoy[codOk]) checklistHoy[codOk].respaldo_r2_ok = true;
-          } else if (checklistHoy[codOk] && checklistHoy[codOk].estado === "OK") {
-            checklistHoy[codOk].estado = "ALERTA";
-            checklistHoy[codOk].resumen = "BD sana · error parcial en respaldo R2";
-          }
+        quedanCobros = resCobro.pendientes;
+        if (resCobro.ejecutados > 0) {
+          accionesSanacion.push(`Cobro automático SaaS (días 1–3): ${resCobro.ejecutados} factura(s) emitida(s) en este turno.`);
         }
-        if (rSlice.errores_empresas?.length) {
-          alertas.push(`Respaldo diario R2 parcial en lote: ${rSlice.errores_empresas.join(" | ")}`);
-        }
-        if (esUltimoLote) {
-          const ahoraIso = new Date().toISOString();
-          await rawDb
-            .prepare(
-              `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES ('ultimo_respaldo_r2_fecha', ?, ?)
-               ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
-            )
-            .bind(hoyIso, ahoraIso)
-            .run()
-            .catch(() => {});
-          accionesSanacion.push(
-            `Respaldo diario R2 por lotes completado: ${respaldosDiariosOk} archivo(s)${rSlice.podados ? ` · ${rSlice.podados} vencido(s) podado(s)` : ""}.`
-          );
+        if (resCobro.errores > 0) {
+          alertas.push(`Cobro SaaS automático: ${resCobro.errores} empresa(s) con error en este turno.`);
         }
       } catch (e) {
-        alertas.push(`Error en respaldo diario R2 (lote ${lotesEjecutadosAhora}): ${(e as Error).message}`);
+        alertas.push(`Cobro SaaS días 1–3: ${(e as Error).message}`);
       }
-    } else if (!continuarLote) {
-      alertas.push("Respaldo R2 omitido: el bucket RESPALDOS_R2 no está vinculado.");
     }
+    const pendCodigos = listaOperativa.filter((e) => !procesadasSet.has(e.codigo)).map((e) => e.codigo);
+    const nextFase: FaseMantenimientoNocturno = quedanCobros
+      ? "COBRO_SAAS"
+      : obtenerBucketR2(envObj)
+        ? "PROMOCION_MENSUAL"
+        : "CIERRE";
+    return guardarEstadoParcial(
+      nextFase,
+      offsetInicial,
+      quedanCobros
+        ? `Turno de cobro SaaS completado; quedan empresas pendientes para el siguiente turno.`
+        : `Fase de cobro SaaS completada; continuando hacia ${nextFase}.`,
+      pendCodigos,
+      "COBRO_SAAS"
+    );
+  }
 
-    // Persistir avance circular para evitar pérdida de progreso entre ticks
-    rotacion.proximo_offset = siguienteOffsetCircular;
-    await guardarRotacionNocturna(rawDb, rotacion);
-
-    // Si aún quedan empresas pendientes Y no llegamos al tope diario de ticks, continuar en el siguiente tick de hoy
-    if (!esUltimoLote) {
-      await guardarCursorNocturno(rawDb, {
-        fecha: hoyIso,
-        offset: siguienteOffsetCircular,
-        completado: false,
-        lotes_ejecutados: lotesEjecutadosAhora,
-        procesadas_hoy: [...procesadasSet],
-        checklist: checklistHoy,
-        empresas_revisadas: empresasRevisadas,
-        empresas_sanas: empresasSanas,
-        bindings_sanados: bindingsSanados,
-        respaldos_diarios_ok: respaldosDiariosOk,
-        sesiones_purgadas: sesionesPurgadas,
-        borradores_notas_purgados: borradoresNotasPurgados,
-        tasa_bcv_actualizada: tasaBcvActualizada,
-        tasa_bcv_actualizado_en: tasaBcvActualizadoEn,
-        estado_despliegue_cf: estadoDespliegueCf,
-        alertas,
-        acciones_sanacion: accionesSanacion,
-      });
-      const pendientes = pendientesCodigos.length;
-      const finalizadoEn = new Date().toISOString();
-      return {
-        ok: true,
-        estado: alertas.length > 0 ? "ADVERTENCIA" : "OK",
-        tipo,
-        iniciado_en: iniciadoEn,
-        finalizado_en: finalizadoEn,
-        duracion_ms: Date.now() - t0,
-        empresas_revisadas: empresasRevisadas,
-        empresas_sanas: empresasSanas,
-        bindings_sanados: bindingsSanados,
-        respaldos_diarios_ok: respaldosDiariosOk,
-        respaldo_mensual_ok: false,
-        sesiones_purgadas: sesionesPurgadas,
-        borradores_notas_purgados: borradoresNotasPurgados,
-        demo_limpiada: false,
-        tasa_bcv_actualizada: tasaBcvActualizada,
-        estado_despliegue_cf: estadoDespliegueCf,
-        alertas,
-        acciones_sanacion: accionesSanacion,
-        correo_resumen_enviado: false,
-        lote_parcial: true,
-        pendientes_lote: pendientes,
-        pendientes_codigos: pendientesCodigos,
-        retencion_archivados: retencionArchivados,
-        resumen: `Lote nocturno parcial (${empresasRevisadas}/${totalOp} empresas procesadas; ${pendientes} pendiente(s) para el siguiente tick).`,
-      };
+  // ==========================================================================
+  // FASE DEDICADA PLAN FREE: PROMOCION_MENSUAL (lotes de 8 empresas en R2, 0 D1)
+  // ==========================================================================
+  let saltoACierreDesdePromocion = false;
+  if (modoFreeAuto && faseActual === "PROMOCION_MENSUAL") {
+    const bucketR2 = obtenerBucketR2(envObj);
+    const yaArchivado = bucketR2 ? await mesMensualYaArchivado(rawDb, mesAnt) : true;
+    if (!bucketR2 || yaArchivado) {
+      saltoACierreDesdePromocion = true;
+    } else {
+      const codigosTodos = listaOperativa.map((e) => e.codigo);
+      const sliceProm = codigosTodos.slice(promocionMensualOffset, promocionMensualOffset + MAX_PROMOCION_MENSUAL_R2_LOTE);
+      const nuevoOffset = promocionMensualOffset + sliceProm.length;
+      const esUltimoLoteProm = nuevoOffset >= codigosTodos.length;
+      try {
+        const resProm = await promoverArchivoMensualR2Lote(rawDb, envObj, {
+          hoyIso,
+          mesIso: mesAnt,
+          codigos: sliceProm,
+          totalEmpresas: codigosTodos.length,
+          finalizarMes: esUltimoLoteProm,
+        });
+        promocionMensualOffset = nuevoOffset;
+        if (esUltimoLoteProm) {
+          respaldoMensualOk = resProm.finalizado;
+          if (resProm.promovidas.length > 0 || resProm.finalizado) {
+            accionesSanacion.push(`Archivo fiscal mensual R2 (${mesAnt}) promovido en lotes para conservación de 10 años.`);
+          }
+        }
+      } catch (e) {
+        alertas.push(`Error en promoción mensual R2 (${mesAnt}): ${(e as Error).message}`);
+      }
+      const pendCodigos = listaOperativa.filter((e) => !procesadasSet.has(e.codigo)).map((e) => e.codigo);
+      const nextFase: FaseMantenimientoNocturno = esUltimoLoteProm ? "CIERRE" : "PROMOCION_MENSUAL";
+      return guardarEstadoParcial(
+        nextFase,
+        offsetInicial,
+        esUltimoLoteProm
+          ? `Promoción mensual R2 (${mesAnt}) lista; cierre final en el próximo turno.`
+          : `Promoción mensual R2 (${mesAnt}): ${promocionMensualOffset}/${codigosTodos.length} empresas procesadas.`,
+        pendCodigos,
+        "PROMOCION_MENSUAL"
+      );
     }
   }
 
-  // 4) Cobro automático SaaS (SOLO día 1 hora Caracas y SOLO empresas con cobro_auto_dia1 = 1; NUNCA suspende)
-  if (diaMes === 1) {
+  // ==========================================================================
+  // FASE EMPRESAS (1 por turno en Plan Free; hasta 25/lote en Paid; todas en Manual)
+  // ==========================================================================
+  const ejecutarFaseEmpresas = !modoFreeAuto || (faseActual === "EMPRESAS" && !saltoACierreDesdePromocion);
+  const sliceEmpresas: typeof listaOperativa = [];
+  let siguienteOffsetCircular = offsetInicial;
+  if (ejecutarFaseEmpresas) {
+    // Selección circular multi-día (Opción B · Sección 4): nunca repite empresas ya procesadas hoy y retoma mañana donde quedó
+    let cursorCircular = offsetInicial;
+    let pasosExplorados = 0;
+    while (sliceEmpresas.length < tamLote && pasosExplorados < totalOp && procesadasSet.size + sliceEmpresas.length < totalOp) {
+      const cand = listaOperativa[cursorCircular];
+      cursorCircular = (cursorCircular + 1) % totalOp;
+      pasosExplorados++;
+      if (procesadasSet.has(cand.codigo)) continue;
+      sliceEmpresas.push(cand);
+    }
+    for (const e of sliceEmpresas) procesadasSet.add(e.codigo);
+    siguienteOffsetCircular = cursorCircular % totalOp;
+  }
+
+  const todasProcesadasHoy = procesadasSet.size >= totalOp;
+  const alcanzoTopeDiario = tipo === "NOCTURNO_AUTO" && lotesEjecutadosAhora >= maxLotesDia;
+  const esUltimoLote = todasProcesadasHoy || alcanzoTopeDiario;
+  const modoLotes = modoFreeAuto || totalOp > tamLote || continuarLote;
+  const pendientesCodigos = listaOperativa.filter((e) => !procesadasSet.has(e.codigo)).map((e) => e.codigo);
+
+  if (ejecutarFaseEmpresas) {
+    // 1) Sincronizar Bindings Nativos D1 y revisar builds en Cloudflare (solo en el primer lote de la noche)
+    if (!continuarLote) {
+      const cfgCf = await leerConfigCloudflare(rawDb, envObj);
+      if (cfgCf.configurado) {
+        const syncRes = await sincronizarBindingsD1Cloudflare(rawDb, envObj, undefined, fetchFn).catch((e) => ({
+          ok: false as const,
+          cambios: 0,
+          enlazados: [] as string[],
+          error: (e as Error).message,
+        }));
+        if (syncRes.ok) {
+          bindingsSanados = syncRes.cambios;
+          if (syncRes.cambios > 0) {
+            accionesSanacion.push(`Auto-enlace Nativo D1 conectado en Cloudflare: ${syncRes.enlazados.join(", ")}`);
+          }
+        } else if (syncRes.error) {
+          alertas.push(`Bindings Cloudflare: ${syncRes.error}`);
+        }
+
+        // Revisar salud del último build/despliegue en Cloudflare
+        const buildsRes = await consultarDesplieguesYBuilds(rawDb, envObj, fetchFn).catch(() => null);
+        if (buildsRes?.configurado) {
+          estadoDespliegueCf = buildsRes.estado_general || "SIN_BUILDS";
+          if (buildsRes.estado_general === "ERROR_BUILD") {
+            const ultimo = buildsRes.builds?.[0];
+            if (ultimo && (ultimo.branch || "main") === "main") {
+              alertas.push(`Última compilación de producción (main) falló: ${ultimo.commit_message || ultimo.build_uuid}`);
+            }
+          }
+        }
+      }
+
+      // 2) Tasa BCV oficial global (1 consulta externa al inicio de la ventana)
+      const bcvGlobal = await obtenerTasaBcvGlobal(rawDb, { forzar: true, permitirRed: true }).catch(() => null);
+      if (bcvGlobal?.tasa_bcv) {
+        const nTasa = Number(bcvGlobal.tasa_bcv);
+        tasaBcvActualizada = Number.isFinite(nTasa) && nTasa > 0 ? nTasa : null;
+        tasaBcvActualizadoEn =
+          bcvGlobal.fecha_valor_asumida === 0 && bcvGlobal.fecha_valor
+            ? bcvGlobal.fecha_valor
+            : bcvGlobal.actualizado_en || new Date().toISOString();
+      }
+    }
+
+    // 3) Diagnóstico, auto-sanación NO DESTRUCTIVA, purga de sesiones y PRAGMA optimize en cada BD del lote
+    for (const emp of sliceEmpresas) {
+      empresasRevisadas++;
+      let estadoEmp: "OK" | "ALERTA" | "ERROR" = "OK";
+      let resumenEmp = "BD sana · limpieza aplicada";
+      try {
+        const dbInq = emp.codigo === "principal" ? rawDb : obtenerDbInquilino({ ...envObj, DB: rawDb }, emp.codigo);
+        await migrar(dbInq).catch(() => {});
+        if (!modoFree || rotandoLlave) {
+          await recifrarSecretosHeredados(dbInq, envObj, rawDb).catch(() => {});
+        }
+
+        // Purga de sesiones expiradas, intentos viejos y tasa BCV en 1 solo db.batch() (ahorra consultas en Plan Free)
+        const loteLimpieza: D1PreparedStatement[] = [
+          dbInq.prepare(`DELETE FROM sesiones WHERE expira_en < ?`).bind(tAhora),
+          dbInq.prepare(`DELETE FROM intentos_login WHERE bloqueado_hasta > 0 AND bloqueado_hasta < ?`).bind(tAhora - 86400),
+        ];
+        if (tasaBcvActualizada && emp.activo === 1) {
+          loteLimpieza.push(
+            dbInq
+              .prepare(`UPDATE perfil_emisor SET tasa_bcv = ?, tasa_bcv_fecha = ? WHERE id = 1 AND COALESCE(tasa_bcv_modo, 'AUTOMATICO') = 'AUTOMATICO'`)
+              .bind(tasaBcvActualizada, tasaBcvActualizadoEn || new Date().toISOString())
+          );
+        }
+        const resLimp = await dbInq.batch(loteLimpieza).catch(() => null);
+        sesionesPurgadas += Number(resLimp?.[0]?.meta?.changes || 0);
+
+        // Purga de borradores huérfanos de Notas de Crédito/Débito > 24h (v5.7 · 3.1)
+        const limpNotas = await limpiarBorradoresNotasHuerfanos(dbInq).catch(() => ({ eliminados: 0, ids: [] as number[] }));
+        if (limpNotas.eliminados > 0) {
+          borradoresNotasPurgados += limpNotas.eliminados;
+          accionesSanacion.push(`${emp.codigo}: ${limpNotas.eliminados} borrador(es) huérfano(s) de NC/ND (>24h) eliminado(s).`);
+        }
+
+        // Diagnóstico completo de salud SENIAT
+        let diag = await diagnosticarInquilino(rawDb, envObj, emp);
+        if (diag.reparables > 0) {
+          const rep = await repararInquilino(rawDb, envObj, emp.codigo);
+          if (rep.acciones.length) {
+            accionesSanacion.push(`${emp.codigo}: ${rep.acciones.join("; ")}`);
+          }
+          diag = rep.diagnostico;
+        }
+
+        if (diag.sano) {
+          empresasSanas++;
+        } else {
+          estadoEmp = "ERROR";
+          const criticos = diag.problemas.filter((p) => p.nivel === "CRITICO").map((p) => p.mensaje);
+          resumenEmp = criticos.join(" | ") || "Alerta de salud BD";
+          alertas.push(`${emp.codigo} (${emp.nombre_negocio}): ${criticos.join(" | ")}`);
+        }
+
+        // Optimizar índices SQLite/D1 de madrugada para máxima velocidad diurna
+        await dbInq.prepare(`PRAGMA optimize`).run().catch(() => {});
+
+        // Retención > 12 meses: archivar auditoria y correo_envios en R2 antes de purgar en D1 (Sección 9.4)
+        retencionArchivados += await archivarRetencionEmpresa(dbInq, envObj, emp.codigo, hoyIso);
+
+        // Cierre mensual automático (solo días 1–5 en empresas activas, exclusivamente de madrugada)
+        if (emp.activo === 1 && diaMes >= 1 && diaMes <= 5) {
+          await intentarCierreMensualAutomatico(
+            dbInq,
+            { ...envObj, __rawDb: rawDb, __inquilinoCodigo: emp.codigo } as unknown as Record<string, string>,
+            mesAnt
+          ).catch(() => false);
+        }
+      } catch (e) {
+        estadoEmp = "ERROR";
+        resumenEmp = `Error: ${(e as Error).message}`;
+        alertas.push(`${emp.codigo} (${emp.nombre_negocio}): Error de mantenimiento — ${(e as Error).message}`);
+      }
+      checklistHoy[emp.codigo] = {
+        nombre: emp.nombre_negocio || emp.codigo,
+        estado: estadoEmp,
+        hora_vet: horaCaracasTexto(),
+        respaldo_r2_ok: false,
+        resumen: resumenEmp,
+      };
+    }
+
+    // En modo por lotes (Plan Free 1 a 1 o >25 empresas en Paid), respaldamos en R2 únicamente el lote actual
+    if (modoLotes) {
+      const bucketR2 = obtenerBucketR2(envObj);
+      if (bucketR2) {
+        try {
+          const codigosLote = sliceEmpresas.map((e) => e.codigo);
+          const rSlice = await ejecutarRespaldoR2(rawDb, envObj, {
+            tipo: "diario",
+            hoyIso,
+            codigos: codigosLote,
+            omitirPoda: modoFreeAuto ? true : !esUltimoLote,
+          });
+          respaldosDiariosOk += rSlice.claves.length;
+          // Registrar fecha de respaldo exitoso por empresa (excluyendo las que reportaron error)
+          const fallidasSet = new Set((rSlice.errores_empresas || []).map((err) => err.split(":")[0].trim()));
+          for (const codOk of codigosLote) {
+            if (!fallidasSet.has(codOk)) {
+              rotacion.ultimo_respaldo_por_empresa[codOk] = hoyIso;
+              if (checklistHoy[codOk]) checklistHoy[codOk].respaldo_r2_ok = true;
+            } else if (checklistHoy[codOk] && checklistHoy[codOk].estado === "OK") {
+              checklistHoy[codOk].estado = "ALERTA";
+              checklistHoy[codOk].resumen = "BD sana · error parcial en respaldo R2";
+            }
+          }
+          if (rSlice.errores_empresas?.length) {
+            alertas.push(`Respaldo diario R2 parcial en lote: ${rSlice.errores_empresas.join(" | ")}`);
+          }
+          if (!modoFreeAuto && esUltimoLote) {
+            const ahoraIso = new Date().toISOString();
+            await rawDb
+              .prepare(
+                `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES ('ultimo_respaldo_r2_fecha', ?, ?)
+                 ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+              )
+              .bind(hoyIso, ahoraIso)
+              .run()
+              .catch(() => {});
+            accionesSanacion.push(
+              `Respaldo diario R2 por lotes completado: ${respaldosDiariosOk} archivo(s)${rSlice.podados ? ` · ${rSlice.podados} vencido(s) podado(s)` : ""}.`
+            );
+          }
+        } catch (e) {
+          alertas.push(`Error en respaldo diario R2 (lote ${lotesEjecutadosAhora}): ${(e as Error).message}`);
+        }
+      } else if (!continuarLote) {
+        alertas.push("Respaldo R2 omitido: el bucket RESPALDOS_R2 no está vinculado.");
+      }
+
+      // Persistir avance circular para evitar pérdida de progreso entre ticks
+      rotacion.proximo_offset = todasProcesadasHoy ? 0 : siguienteOffsetCircular;
+      await guardarRotacionNocturna(rawDb, rotacion);
+
+      // Si aún quedan empresas pendientes Y no llegamos al tope diario, continuar en el siguiente tick
+      if (!esUltimoLote) {
+        return guardarEstadoParcial(
+          "EMPRESAS",
+          siguienteOffsetCircular,
+          `Lote nocturno parcial (${empresasRevisadas}/${totalOp} empresas procesadas; ${pendientesCodigos.length} pendiente(s) para el siguiente tick).`,
+          pendientesCodigos,
+          "EMPRESAS"
+        );
+      }
+
+      // En Plan Free, el cierre nocturno (cobros SaaS, promoción mensual R2 y poda/logs/correo) SIEMPRE corre en turnos propios
+      // para nunca acumular > 50 consultas D1 en el último turno de empresas.
+      if (modoFreeAuto) {
+        const nextFase: FaseMantenimientoNocturno =
+          diaMes >= 1 && diaMes <= 3
+            ? "COBRO_SAAS"
+            : obtenerBucketR2(envObj)
+              ? "PROMOCION_MENSUAL"
+              : "CIERRE";
+        return guardarEstadoParcial(
+          nextFase,
+          rotacion.proximo_offset,
+          `Empresas procesadas (${empresasRevisadas}/${totalOp}); continuando con fase ${nextFase} en el próximo turno.`,
+          pendientesCodigos,
+          "EMPRESAS"
+        );
+      }
+    }
+  }
+
+  // ==========================================================================
+  // FASE CIERRE (En Plan Free corre en turno dedicado; en Paid/Manual corre al final)
+  // ==========================================================================
+  // 4) Cobro automático SaaS (días 1–3 hora Caracas y SOLO empresas con cobro_auto_dia1 = 1; NUNCA suspende)
+  // En Plan Free ya se ejecutó en su fase dedicada COBRO_SAAS.
+  if (!modoFreeAuto && diaMes >= 1 && diaMes <= 3) {
     await ejecutarCobroAutomaticoDia1(rawDb, envObj, hoyIso).catch((e) => {
-      alertas.push(`Cobro SaaS día 1: ${(e as Error).message}`);
+      alertas.push(`Cobro SaaS días 1–3: ${(e as Error).message}`);
     });
   }
 
@@ -1185,8 +1371,26 @@ export async function ejecutarMantenimientoNocturno(
     accionesSanacion.push("Entorno Demo expirado limpiado automáticamente.");
   }
 
-  // 6) Respaldos automáticos en Cloudflare R2 (flujo estándar en 1 pasada para <=25 empresas + archivo mensual 10 años)
-  if (!modoLotes) {
+  // 6) Respaldos automáticos en Cloudflare R2
+  if (modoFreeAuto) {
+    // Turno dedicado de cierre en Plan Free: poda de respaldos diarios > 30 días + marca de fecha
+    const bucketR2 = obtenerBucketR2(envObj);
+    if (bucketR2) {
+      const resPoda = await podarRespaldosDiariosR2(envObj, hoyIso).catch(() => ({ ok: false, podados: 0 }));
+      const ahoraIso = new Date().toISOString();
+      await rawDb
+        .prepare(
+          `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES ('ultimo_respaldo_r2_fecha', ?, ?)
+           ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+        )
+        .bind(hoyIso, ahoraIso)
+        .run()
+        .catch(() => {});
+      accionesSanacion.push(
+        `Respaldo diario R2 completado: ${respaldosDiariosOk} archivo(s)${resPoda.podados ? ` · ${resPoda.podados} vencido(s) podado(s)` : ""}.`
+      );
+    }
+  } else if (!modoLotes) {
     try {
       const rDiario = await intentarRespaldoDiarioR2(rawDb, envObj, hoyIso);
       if (rDiario.ejecutado && rDiario.resultado) {
@@ -1254,14 +1458,16 @@ export async function ejecutarMantenimientoNocturno(
     );
   }
 
-  try {
-    const rMensual = await intentarArchivoMensualR2(rawDb, envObj, hoyIso, mesAnt);
-    if (rMensual.ejecutado) {
-      respaldoMensualOk = true;
-      accionesSanacion.push(`Archivo fiscal mensual R2 (${mesAnt}) respaldado para conservación de 10 años.`);
+  if (!modoFreeAuto) {
+    try {
+      const rMensual = await intentarArchivoMensualR2(rawDb, envObj, hoyIso, mesAnt);
+      if (rMensual.ejecutado) {
+        respaldoMensualOk = true;
+        accionesSanacion.push(`Archivo fiscal mensual R2 (${mesAnt}) respaldado para conservación de 10 años.`);
+      }
+    } catch (e) {
+      alertas.push(`Error en archivo fiscal mensual R2: ${(e as Error).message}`);
     }
-  } catch (e) {
-    alertas.push(`Error en archivo fiscal mensual R2: ${(e as Error).message}`);
   }
 
   // 7) Limpieza de registros de rate-limit vencidos en base principal (_mt_rate_limit)
@@ -1276,6 +1482,9 @@ export async function ejecutarMantenimientoNocturno(
     fecha: hoyIso,
     offset: rotacion.proximo_offset,
     completado: tipo === "NOCTURNO_AUTO" ? true : todasProcesadasHoy,
+    fase: "CIERRE",
+    promocion_mensual_offset: promocionMensualOffset,
+    respaldo_mensual_ok: respaldoMensualOk,
     lotes_ejecutados: lotesEjecutadosAhora,
     procesadas_hoy: [...procesadasSet],
     checklist: checklistHoy,
@@ -1285,6 +1494,7 @@ export async function ejecutarMantenimientoNocturno(
     respaldos_diarios_ok: respaldosDiariosOk,
     sesiones_purgadas: sesionesPurgadas,
     borradores_notas_purgados: borradoresNotasPurgados,
+    retencion_archivados: retencionArchivados,
     tasa_bcv_actualizada: tasaBcvActualizada,
     tasa_bcv_actualizado_en: tasaBcvActualizadoEn,
     estado_despliegue_cf: estadoDespliegueCf,
@@ -1375,6 +1585,7 @@ export async function ejecutarMantenimientoNocturno(
     ok: estadoFinal !== "ERROR",
     estado: estadoFinal,
     tipo,
+    fase: "CIERRE",
     iniciado_en: iniciadoEn,
     finalizado_en: finalizadoEn,
     duracion_ms: duracionMs,

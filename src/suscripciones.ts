@@ -11,11 +11,13 @@ import { enviarCorreo } from "./correo";
 import { asegurarTablasMultiTenant } from "./inquilinos";
 import { normalizarTipoContribuyente, reglasRegimen } from "./regimen";
 import { solicitarControlImprentaDigital } from "./rutas/sistema";
-import { sha256 } from "./seguridad";
+import { esModoPlanFree, sha256 } from "./seguridad";
 
 export const PRECIO_PROMO_DEFECTO_CENT = 500; // USD 5,00
 export const MESES_PROMO_DEFECTO = 3;
 export const PRECIO_REGULAR_DEFECTO_CENT = 1000; // USD 10,00
+export const MAX_COBROS_SAAS_POR_TURNO_FREE = 2; // En Plan Free: máx. 2 empresas/turno para mantener <= 45 consultas D1
+export const DIAS_COBRO_SAAS_AUTO = [1, 2, 3] as const;
 
 export type EntradaCalculoSuscripcion = {
   fecha_alta: string; // YYYY-MM-DD
@@ -869,22 +871,33 @@ export async function registrarPagoCobroSaas(
   return { ok: true, recibo_numero: reciboNum, cobro: actualizado || cobro };
 }
 
-// Cron opcional día 1: SOLO procesa empresas activas con cobro_auto_dia1 = 1 que aún no hayan sido facturadas ese mes.
+// Cron automático días 1–3: SOLO procesa empresas activas con cobro_auto_dia1 = 1 que aún no hayan sido facturadas ese mes.
+// En Plan Free limita a MAX_COBROS_SAAS_POR_TURNO_FREE (2) por turno para mantener <= 45 consultas D1.
 // NUNCA suspende cuentas automáticamente.
 export async function ejecutarCobroAutomaticoDia1(
   rawDb: D1Database,
   envObj: Record<string, unknown>,
-  hoyIso = fechaCaracas()
-): Promise<{ ejecutados: number; errores: number }> {
+  hoyIso = fechaCaracas(),
+  opts?: { limite?: number }
+): Promise<{ ejecutados: number; errores: number; pendientes: boolean }> {
   const diaMes = Number(hoyIso.slice(8, 10));
-  if (diaMes !== 1) return { ejecutados: 0, errores: 0 };
+  if (diaMes < 1 || diaMes > 3) return { ejecutados: 0, errores: 0, pendientes: false };
   const periodoYm = hoyIso.slice(0, 7);
   await asegurarTablasMultiTenant(rawDb, envObj);
 
   const superUsr = await rawDb
     .prepare(`SELECT id FROM usuarios WHERE rol IN ('SUPER_ADMIN', 'ADMIN') AND activo = 1 ORDER BY CASE WHEN rol = 'SUPER_ADMIN' THEN 0 ELSE 1 END, id ASC LIMIT 1`)
     .first<{ id: number }>();
-  if (!superUsr?.id) return { ejecutados: 0, errores: 0 };
+  if (!superUsr?.id) return { ejecutados: 0, errores: 0, pendientes: false };
+
+  const modoFree = esModoPlanFree(envObj);
+  const limiteBase =
+    opts?.limite && opts.limite > 0
+      ? Math.trunc(opts.limite)
+      : modoFree
+        ? MAX_COBROS_SAAS_POR_TURNO_FREE
+        : 10;
+  const limite = modoFree ? Math.min(MAX_COBROS_SAAS_POR_TURNO_FREE, limiteBase) : Math.min(25, limiteBase);
 
   const { results } = await rawDb
     .prepare(
@@ -898,14 +911,18 @@ export async function ejecutarCobroAutomaticoDia1(
            WHERE c.inquilino_codigo = i.codigo AND c.periodo_ym = ?
          )
        ORDER BY i.creado_en ASC
-       LIMIT 10`
+       LIMIT ?`
     )
-    .bind(periodoYm)
+    .bind(periodoYm, limite + 1)
     .all<{ codigo: string }>()
     .catch(() => ({ results: [] as { codigo: string }[] }));
 
+  const filas = results || [];
+  const pendientes = filas.length > limite;
+  const lote = filas.slice(0, limite);
+
   let ejecutados = 0, errores = 0;
-  for (const r of results || []) {
+  for (const r of lote) {
     try {
       const res = await emitirYEnviarCobroSaas(rawDb, envObj, {
         codigo: r.codigo,
@@ -918,5 +935,5 @@ export async function ejecutarCobroAutomaticoDia1(
       console.error(`[cobro-saas-cron] ${r.codigo}:`, e);
     }
   }
-  return { ejecutados, errores };
+  return { ejecutados, errores, pendientes };
 }

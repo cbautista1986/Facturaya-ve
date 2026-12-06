@@ -1,7 +1,7 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261204v602";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261204v602";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261205v603";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261205v603";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -39,6 +39,15 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
 
   // 1) Menú Principal de Mis Inquilinos con Botones Cuadrados + Selector Rápido Buscable (100+ BD)
   if (!subvista) {
+    const diagPlan = data.diagnostico_plan || null;
+    const alertaPlan = Boolean(diagPlan && (diagPlan.alerta_limite_d1 || diagPlan.alerta_espacio));
+    const badgeDiag = diagPlan
+      ? diagPlan.alerta_espacio || diagPlan.d1_dedicadas_usadas >= diagPlan.limite_d1
+        ? `<span class="insignia ambar">⚠️ Atención recomendada</span>`
+        : diagPlan.alerta_limite_d1
+          ? `<span class="insignia ambar">📊 Cupo D1 ≥ 80%</span>`
+          : `<span class="insignia verde">✅ Saludable</span>`
+      : "";
     raiz.innerHTML = `
       <header class="encabezado"><button class="icono" id="atras" aria-label="Volver">←</button><h1>🏢 Mis Inquilinos</h1></header>
       <section class="tarjeta">
@@ -52,6 +61,17 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           </div>
         </details>` : ""}
       </section>
+      ${diagPlan ? `<section class="tarjeta" id="card-diagnostico-plan" style="${alertaPlan ? "border-left:4px solid #f59e0b" : ""}">
+        <div class="reng-cab"><span class="etiqueta">📊 DIAGNÓSTICO DEL PLAN CLOUDFLARE</span>${badgeDiag}</div>
+        <p class="suave" style="margin-bottom:6px">
+          Plan: <b>${diagPlan.plan_d1 === "PRO_5USD" ? "Workers Paid ($5/mes)" : "Plan Gratis"}</b> ·
+          Bases D1 dedicadas: <b>${diagPlan.d1_dedicadas_usadas}/${Number(diagPlan.limite_d1 || 10).toLocaleString("es-VE")}</b> (${diagPlan.d1_dedicadas_libres} libres) ·
+          Empresas: <b>${diagPlan.empresas_binding} dedicada(s)</b> · <b>${diagPlan.empresas_prefijo} en modo PREFIJO</b><br>
+          Tamaño BD principal: <b>${Number(diagPlan.db_principal_mb || 0).toFixed(2)} MB</b> de ${diagPlan.limite_db_mb} MB (<b>${Number(diagPlan.porcentaje_db_principal || 0).toFixed(1)}%</b>)
+        </p>
+        ${(diagPlan.alertas || []).length ? `<div class="aviso-anulado" style="margin:6px 0">${diagPlan.alertas.map((a) => `<div>⚠️ ${esc(a)}</div>`).join("")}</div>` : ""}
+        <small class="suave">${esc(diagPlan.recomendacion || "")}</small>
+      </section>` : ""}
       <div class="rejilla">
         <button class="accion verde" data-destino="#/inquilinos/alta" data-nombre="Dar de Alta Cliente">
           <span>➕</span><b>Dar de Alta Cliente</b><small>Próxima: ${esc(proximaRanura)} · RIF y Contacto</small>
@@ -594,13 +614,17 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
             : `Regular USD ${regUsd} (Mes ${proy.indice_mes})`
           : `Promo USD ${promoUsd} (${mesesPromo}m) → Regular USD ${regUsd}`;
 
+        const esPrefijo = !esPrincipal && String(inq.tipo_db || "").toUpperCase() === "PREFIJO";
         return `<div class="reng${esActual ? " activo" : ""}">
           <div class="reng-cab">
             <strong>${esPrincipal ? "👑 " : "🏢 "}${esc(inq.nombre_negocio || inq.nombre_razon_social || "Empresa")} <small class="suave">(${esc(inq.rif)})</small></strong>
-            <span class="insignia ${susp ? "rojo" : esActual ? "azul" : "verde"}">${susp ? (inq.motivo_suspension === "FALTA_PAGO" ? "SUSPENDIDO · FALTA DE PAGO" : "SUSPENDIDO") : esActual ? "ACTIVO (ACTUAL)" : "ACTIVO"}</span>
+            <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+              ${esPrefijo ? `<span class="insignia ambar">PREFIJO</span>` : ""}
+              <span class="insignia ${susp ? "rojo" : esActual ? "azul" : "verde"}">${susp ? (inq.motivo_suspension === "FALTA_PAGO" ? "SUSPENDIDO · FALTA DE PAGO" : "SUSPENDIDO") : esActual ? "ACTIVO (ACTUAL)" : "ACTIVO"}</span>
+            </div>
           </div>
           <small class="suave">
-            ${esPrincipal ? "<b>Tu negocio principal</b> · " : ""}Ranura: <b>${esc(inq.codigo)}</b> · Régimen: <b>${esc(regInq.etiqueta)}</b> · Base D1: <b>${esc(bdTxt)}</b><br>
+            ${esPrincipal ? "<b>Tu negocio principal</b> · " : ""}Ranura: <b>${esc(inq.codigo)}</b> · Régimen: <b>${esc(regInq.etiqueta)}</b> · Base D1: <b>${esc(bdTxt)}</b>${esPrefijo ? " <b>(PREFIJO en DB)</b>" : ""}<br>
             Administrador: <b>${esc(inq.nombre_dueno || "—")}</b> ${inq.cedula_dueno ? `(${esc(inq.cedula_dueno)})` : ""} · Correo: <b>${esc(inq.email_dueno || "—")}</b><br>
             Domicilio: ${esc(inq.direccion || "—")}${inq.zona_postal ? ` · Z.P. ${esc(inq.zona_postal)}` : ""}
           </small>
@@ -695,6 +719,20 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
                   <button type="button" class="boton chico contorno" data-cancelar-susp="${esc(inq.codigo)}">Cancelar</button>
                 </div>
               </form>
+              ${esPrefijo
+                ? `<div style="margin-top:6px">
+                    <button type="button" class="boton chico contorno-azul" data-abrir-migrar-d1="${esc(inq.codigo)}">☁️ Migrar a D1 dedicada</button>
+                    <form class="tarjeta" id="form-migrar-d1-${esc(inq.codigo)}" data-migrar-d1-form="${esc(inq.codigo)}" hidden style="margin-top:6px;border:1px solid #1A73E8">
+                      <span class="etiqueta">☁️ MIGRAR ${esc(inq.codigo)} DE PREFIJO A D1 DEDICADA</span>
+                      <p class="suave">Copia las 27 tablas respetando los 18 candados fiscales, valida conteos y sumas centavo a centavo y cambia el puntero de forma atómica.</p>
+                      <input type="password" name="clave" placeholder="🔒 Tu contraseña de Súper Admin (obligatoria)" required autocomplete="current-password" style="margin-top:6px">
+                      <div class="dos-botones" style="margin-top:6px">
+                        <button type="submit" class="boton chico azul">☁️ Confirmar migración a D1</button>
+                        <button type="button" class="boton chico contorno" data-cancelar-migrar-d1="${esc(inq.codigo)}">Cancelar</button>
+                      </div>
+                    </form>
+                  </div>`
+                : ""}
               <div class="dos-botones">
                 <button type="button" class="boton chico contorno-azul" data-respaldo-inq="${esc(inq.codigo)}" data-nombre-inq="${esc(inq.nombre_negocio || inq.codigo)}">📦 Descargar BD Cliente</button>
                 <button type="button" class="boton chico contorno" data-abrir-baja="${esc(inq.codigo)}">🗑️ Dar de Baja y Liberar ${esc(inq.codigo)}</button>
@@ -729,6 +767,36 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       $("#emp-next")?.addEventListener("click", () => { paginaEmp++; pintarEmpresas(); window.scrollTo(0, 0); });
 
       cont.querySelectorAll("[data-ir-ajustes]").forEach((b) => b.addEventListener("click", () => (location.hash = "#/ajustes")));
+      cont.querySelectorAll("[data-abrir-migrar-d1]").forEach((b) =>
+        b.addEventListener("click", () => {
+          const f = document.getElementById(`form-migrar-d1-${b.dataset.abrirMigrarD1}`);
+          if (f) f.hidden = !f.hidden;
+        })
+      );
+      cont.querySelectorAll("[data-cancelar-migrar-d1]").forEach((b) =>
+        b.addEventListener("click", () => {
+          const f = document.getElementById(`form-migrar-d1-${b.dataset.cancelarMigrarD1}`);
+          if (f) f.hidden = true;
+        })
+      );
+      cont.querySelectorAll("[data-migrar-d1-form]").forEach((f) => {
+        f.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const cod = f.dataset.migrarD1Form;
+          const btn = f.querySelector('button[type="submit"]');
+          const clave = String(new FormData(f).get("clave") || "");
+          if (!clave) return aviso("Escribe tu contraseña de Súper Admin.");
+          if (btn) btn.disabled = true;
+          try {
+            const r = await api(`inquilinos/${encodeURIComponent(cod)}/migrar-d1`, "POST", { clave });
+            aviso(`${cod} migrado a D1 dedicada (${r.tablas_copiadas} tablas · ${r.filas_totales} filas verificadas) ✅`);
+            await vistaInquilinos("empresas", ctx);
+          } catch (e) {
+            aviso(e.message);
+            if (btn) btn.disabled = false;
+          }
+        });
+      });
       cont.querySelectorAll("[data-cambiar-inq]").forEach((b) => b.addEventListener("click", async () => {
         const codigo = b.dataset.cambiarInq;
         await api("inquilinos/cambiar", "POST", { codigo });
@@ -1704,10 +1772,10 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       ${barraVolverInq("🌙 Mantenimiento Nocturno")}
       <section class="tarjeta" id="mant-nocturno-card">
         <div class="reng-cab">
-          <h2>🌙 Mantenimiento Automático Nocturno (2:00–2:55 AM VET)</h2>
+          <h2>🌙 Mantenimiento Automático Nocturno (2:00–3:58 AM VET)</h2>
           <span class="insignia gris" id="mn-horario-badge">Consultando…</span>
         </div>
-        <p class="suave">Protección operativa garantizada: entre <b>6:00 AM y 9:00 PM (hora Venezuela)</b> el sistema mantiene <b>silencio total</b> (cero respaldos R2, cero escaneos PRAGMA ni cierres pesados) para no afectar a ningún cajero. En la madrugada procesa <b>empresa por empresa cada 5 minutos</b> (en Plan Free) sin saturar la CPU ni las consultas D1.</p>
+        <p class="suave">Protección operativa garantizada: entre <b>6:00 AM y 9:00 PM (hora Venezuela)</b> el sistema mantiene <b>silencio total</b> (cero respaldos R2, cero escaneos PRAGMA ni cierres pesados) para no afectar a ningún cajero. En la madrugada procesa <b>empresa por empresa cada 2 min (<code>*/2 6-7 * * *</code>)</b> en Plan Free sin saturar la CPU ni las consultas D1.</p>
         <div id="mn-resumen"><p class="suave">Cargando estado y bitácora…</p></div>
         <div class="dos-botones" style="margin-top:10px">
           <button type="button" class="boton chico verde" id="mn-ejecutar-ahora">▶️ Ejecutar mantenimiento ahora</button>
@@ -1756,7 +1824,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         const todoOk = chk.total > 0 && chk.pendientes === 0 && chk.con_alerta === 0;
         checkBadge.textContent = `${chk.completadas}/${chk.total} listas`;
         checkBadge.className = `insignia ${todoOk ? "verde" : chk.con_alerta > 0 ? "ambar" : "azul"}`;
-        checkMeta.innerHTML = `Fecha Caracas: <b>${esc(chk.fecha)}</b> · Modalidad: <b>${chk.modo_plan_free ? "Plan Free (1 empresa por turno cada 5 min)" : `Plan Paid (${chk.lote_por_turno} empresas por turno)`}</b>${chk.pendientes > 0 ? ` · <b>${chk.pendientes} pendiente(s)</b>` : " · <b>Jornada completada ✅</b>"}`;
+        checkMeta.innerHTML = `Fecha Caracas: <b>${esc(chk.fecha)}</b> · Modalidad: <b>${chk.modo_plan_free ? "Plan Free (1 empresa por turno cada 2 min · */2 6-7 * * *)" : `Plan Paid (${chk.lote_por_turno} empresas por turno)`}</b>${chk.pendientes > 0 ? ` · <b>${chk.pendientes} pendiente(s)</b>` : " · <b>Jornada completada ✅</b>"}`;
         checkLista.innerHTML = (chk.empresas || []).length
           ? chk.empresas.map((emp) => {
               const estColor = emp.estado === "OK" ? "verde" : emp.estado === "PENDIENTE" ? "gris" : emp.estado === "ALERTA" ? "ambar" : "rojo";

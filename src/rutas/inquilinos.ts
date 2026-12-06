@@ -59,7 +59,9 @@ import {
   generarWranglerTomlBindings,
   hidratarBindingsCloudflare,
   invalidarCacheInquilinos,
+  migrarInquilinoPrefijoADedicada,
   obtenerDbInquilino,
+  obtenerDiagnosticoPlanCloudflare,
   obtenerSuperAdminPrincipal,
   registrarCorreoDirectorio,
   siguienteRanuraD1Libre,
@@ -71,7 +73,7 @@ import { NOMBRE_ROL, esSuperAdmin } from "../permisos";
 import { reglasRegimen, validarTipoContribuyenteEstricto } from "../regimen";
 import { claveR2Valida, ejecutarRespaldoR2, listarRespaldosR2, obtenerBucketR2 } from "../respaldos-r2";
 import { diagnosticarTodoElSistema, generarRespaldoMaestro, generarRespaldoNegocio, obtenerFirmaCoberturaReal, repararInquilino } from "../salud-bd";
-import { claveFalsaPara, claveTemporal, codigoRecuperacion, hashClave, normalizarCodigo, sha256, verificarClave } from "../seguridad";
+import { claveFalsaPara, claveTemporal, codigoRecuperacion, esModoPlanFree, hashClave, normalizarCodigo, sha256, verificarClave } from "../seguridad";
 
 const inquilinos = new Hono<Env>();
 inquilinos.use("*", requiereSesion);
@@ -227,6 +229,8 @@ inquilinos.get("/", async (c) => {
     };
   });
 
+  const diagnostico_plan = await obtenerDiagnosticoPlanCloudflare(rawDb, envObj);
+
   return c.json({
     ok: true,
     inquilino_actual: vista?.inquilino_codigo || "principal",
@@ -240,6 +244,7 @@ inquilinos.get("/", async (c) => {
     limite_d1: limiteD1,
     usadas_d1: usadasD1,
     libres_d1: libresD1,
+    diagnostico_plan,
     periodo_actual: periodoActual,
     tasa_bcv_principal: Number(perfilPrin?.tasa_bcv || 0),
     medio_principal: perfilPrin?.medio_facturacion === "IMPRENTA_DIGITAL" ? "IMPRENTA_DIGITAL" : "APP_SENIAT",
@@ -508,9 +513,18 @@ inquilinos.post("/", async (c) => {
   let d1Nombre: string | null = `facturaya_${codigo.toLowerCase()}`;
   const cfgCf = await leerConfigCloudflare(rawDb, envObj);
   let yaExistiaD1EnCf = false;
+  let nota_modo_prefijo: string | undefined;
 
-  // Si la API de Cloudflare está configurada y la ranura aún no tiene binding físico nativo, crear o enlazar la base D1 real en Cloudflare
-  if (!tieneBindingDedicado(envObj, codigo) && cfgCf.configurado) {
+  // En Plan Free (MODO_PLAN_FREE=1 y plan_d1 != PRO_5USD), si ya alcanzamos el cupo de 10 bases D1 físicas,
+  // caemos automáticamente a modo PREFIJO aislado dentro de DB para seguir dando de alta clientes sin error.
+  const diagPlan = await obtenerDiagnosticoPlanCloudflare(rawDb, envObj);
+  const topeD1FreeAlcanzado =
+    esModoPlanFree(envObj) &&
+    cfgCf.plan_d1 !== "PRO_5USD" &&
+    diagPlan.d1_dedicadas_usadas >= diagPlan.limite_d1;
+
+  // Si la API de Cloudflare está configurada, la ranura no tiene binding físico nativo y aún hay cupo D1, crear o enlazar la base D1 real en Cloudflare
+  if (!tieneBindingDedicado(envObj, codigo) && cfgCf.configurado && !topeD1FreeAlcanzado) {
     const creacionD1 = await crearBaseD1EnCloudflare(rawDb, envObj, d1Nombre);
     if (!creacionD1.ok) {
       return falla(c, 502, creacionD1.error);
@@ -521,6 +535,8 @@ inquilinos.post("/", async (c) => {
       yaExistiaD1EnCf = !!creacionD1.ya_existia;
       envObj[codigo] = crearDbCloudflareHttp(cfgCf.account_id, cfgCf.api_token, d1Uuid);
     }
+  } else if (!tieneBindingDedicado(envObj, codigo) && topeD1FreeAlcanzado) {
+    nota_modo_prefijo = `Cupo de ${diagPlan.limite_d1} bases D1 del Plan Gratis alcanzado: empresa creada automáticamente en modo PREFIJO aislado dentro de la base principal. Podrás migrarla a una D1 dedicada con un clic al activar Workers Paid.`;
   }
 
   const tipo_db: "BINDING" | "PREFIJO" = tieneBindingDedicado(envObj, codigo) ? "BINDING" : "PREFIJO";
@@ -774,10 +790,12 @@ inquilinos.post("/", async (c) => {
     }
   }
 
-  await auditarPlataforma(c, "INQUILINO_CREAR", `${codigo} (${d1Nombre}${d1Uuid ? " · D1:" + d1Uuid : ""}) ${nombre_negocio} (${rif}) -> ${email_dueno}`);
+  await auditarPlataforma(c, "INQUILINO_CREAR", `${codigo} [${tipo_db}] (${d1Nombre}${d1Uuid ? " · D1:" + d1Uuid : ""}) ${nombre_negocio} (${rif}) -> ${email_dueno}`);
   return c.json({
     ok: true,
     codigo,
+    tipo_db,
+    ...(nota_modo_prefijo ? { nota_modo_prefijo } : {}),
     d1_uuid: d1Uuid,
     d1_nombre: d1Nombre,
     binding_nativo_enlazado,
@@ -807,6 +825,36 @@ inquilinos.post("/", async (c) => {
       primer_recibo,
     },
   });
+});
+
+// Migra un inquilino que opera en modo PREFIJO (dentro de DB) hacia su propia base D1 dedicada, con verificación de las 27 tablas y sumas en centavos (v6.0.3)
+inquilinos.post("/:codigo/migrar-d1", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const codigo = texto(c.req.param("codigo"), 24);
+  if (!codigo || codigo === "principal" || codigo === "DB_DEMO") {
+    return falla(c, 400, "Solo se pueden migrar inquilinos cliente que operen en modo PREFIJO.");
+  }
+  const b = await leerJson(c);
+  const clave = String(b.clave ?? "");
+  if (!clave) return falla(c, 400, "Escribe tu contraseña de Súper Administrador para autorizar la migración a D1 dedicada.");
+  if (!(await verificarClaveSuperAdmin(rawDb, clave, envObj))) {
+    return falla(c, 401, "Contraseña de Súper Administrador incorrecta.");
+  }
+
+  try {
+    const res = await migrarInquilinoPrefijoADedicada(rawDb, envObj, codigo, {
+      limpiarPrefijoOrigen: b.limpiar_prefijo_origen === true || b.limpiar_prefijo_origen === "1",
+    });
+    await auditarPlataforma(
+      c,
+      "INQUILINO_MIGRAR_D1",
+      `${codigo} migrado de PREFIJO a D1 dedicada (${res.d1_nombre}${res.d1_uuid ? " · " + res.d1_uuid : ""}) · ${res.tablas_copiadas} tablas · ${res.filas_totales} filas verificadas.`
+    );
+    return c.json(res);
+  } catch (e) {
+    return falla(c, 400, (e as Error).message || "No se pudo migrar el inquilino a una base D1 dedicada.");
+  }
 });
 
 // Cambiar el negocio activo que el Súper Administrador está viendo / configurando en este momento

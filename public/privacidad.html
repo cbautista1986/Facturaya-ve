@@ -21,6 +21,9 @@
       --muted: #4b5d67;
       --border: #d9e3e8;
       --accent: #006874;
+      --warn-bg: #fff8e6;
+      --warn-border: #e6c675;
+      --warn-ink: #5f4200;
     }
     * { box-sizing: border-box; }
     body {
@@ -92,6 +95,25 @@
       font-size: 0.9rem;
       color: var(--muted);
     }
+    .aviso-borrador {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-ink);
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 0.92rem;
+      margin-bottom: 24px;
+    }
+    .pendiente-legal {
+      display: inline-block;
+      background: #fff3cd;
+      border: 1px dashed #c89400;
+      color: #5f4200;
+      border-radius: 6px;
+      padding: 1px 6px;
+      font-weight: 600;
+      font-size: 0.9em;
+    }
     h2 {
       font-family: "Plus Jakarta Sans", sans-serif;
       font-size: 1.15rem;
@@ -133,6 +155,10 @@
       <h1>Política de Privacidad y Protección de Datos</h1>
       <p class="meta">Última actualización: diciembre de 2026 · Plataforma: <strong>facturayave.com</strong> (FacturaYa Venezuela / EXENET)</p>
 
+      <div class="aviso-borrador" role="note">
+        <strong>Aviso jurídico y campos pendientes de revisión legal:</strong> Los campos resaltados como <span class="pendiente-legal">[COMPLETAR]</span> identifican datos formales del responsable del tratamiento que deben ser completados y revisados con asesoría legal antes de su publicación definitiva.
+      </div>
+
       <p>En <strong>FacturaYa Venezuela</strong> valoramos la confidencialidad de la información fiscal, contable y comercial de cada contribuyente. Esta Política describe qué datos recopilamos, cómo los protegemos y cuáles son sus derechos sobre la información almacenada en la plataforma.</p>
 
       <h2>1. Datos que recopilamos</h2>
@@ -154,7 +180,7 @@
 
       <h2>3. Arquitectura de aislamiento, alojamiento en la nube y seguridad</h2>
       <ul>
-        <li><strong>Aislamiento físico por empresa (Database-per-Tenant):</strong> cada contribuyente dispone de su propia base de datos Cloudflare D1 independiente, evitando mezcla de datos entre empresas.</li>
+        <li><strong>Aislamiento físico por empresa (Database-per-Tenant):</strong> cada contribuyente dispone de su propia base de datos Cloudflare D1 independiente (o bóveda aislada dedicada), evitando mezcla de datos entre empresas.</li>
         <li><strong>Alojamiento internacional en la nube:</strong> los datos se alojan y procesan en infraestructura de <strong>Cloudflare</strong> (Workers, Cloudflare D1 con preferencia regional en Norteamérica <code>enam</code> para reducir latencia hacia Venezuela y respaldos comprimidos y firmados en Cloudflare R2).</li>
         <li><strong>Acceso técnico auditado para soporte:</strong> el personal técnico autorizado de <strong>EXENET / FacturaYa Venezuela</strong> únicamente puede acceder temporalmente a un entorno de cliente para atender solicitudes de soporte, diagnósticos de integridad o mantenimiento programado, dejando constancia en bitácora de auditoría sin exponer datos a terceros ni alterar documentos emitidos en Modo Real.</li>
         <li><strong>Cifrado en tránsito y en reposo:</strong> todas las comunicaciones operan exclusivamente bajo HTTPS/TLS (HSTS). Las credenciales sensibles (tokens de Imprenta Digital, llaves de correo SMTP/API y secretos 2FA) se almacenan cifradas con <strong>AES-256-GCM</strong>.</li>
@@ -165,8 +191,17 @@
       <h2>4. Conservación de datos y respaldos</h2>
       <p>De conformidad con las obligaciones tributarias en Venezuela (Código Orgánico Tributario), los contribuyentes deben conservar sus registros y respaldos fiscales por el período legal aplicable. La plataforma permite al administrador descargar en cualquier momento sus libros contables, PDFs y respaldos íntegros (JSON/ZIP) para resguardo propio.</p>
 
-      <h2>5. Derechos del titular y contacto</h2>
-      <p>Responsable del tratamiento: <strong>EXENET / FacturaYa Venezuela</strong> (República Bolivariana de Venezuela). El titular de la cuenta puede solicitar en cualquier momento la exportación completa de su información, la rectificación de datos de perfil o la baja definitiva de su entorno en la nube escribiendo a <a href="mailto:soporte@facturayave.com">soporte@facturayave.com</a> (horario de atención: lunes a sábado, 8:00 AM a 8:00 PM VET). La eliminación de una cuenta no altera la obligación legal del contribuyente de conservar localmente los respaldos fiscales ya emitidos.</p>
+      <h2>5. Derechos del titular, responsable y contacto</h2>
+      <div class="aviso-borrador" role="note">
+        <strong>Identificación del responsable del tratamiento (pendiente de completar):</strong>
+        <ul style="margin-top:8px;margin-bottom:0">
+          <li>Titular / Razón social: <span class="pendiente-legal">[COMPLETAR: Nombre completo del titular / Razón social]</span> (<strong>EXENET / FacturaYa Venezuela</strong>).</li>
+          <li>RIF: <span class="pendiente-legal">[COMPLETAR: RIF del operador]</span>.</li>
+          <li>Domicilio fiscal: <span class="pendiente-legal">[COMPLETAR: Domicilio fiscal completo]</span>.</li>
+          <li>Jurisdicción: <span class="pendiente-legal">[COMPLETAR / REVISIÓN LEGAL: Tribunales competentes de la circunscripción judicial de …]</span>.</li>
+        </ul>
+      </div>
+      <p>El titular de la cuenta puede solicitar en cualquier momento la exportación completa de su información, la rectificación de datos de perfil o la baja definitiva de su entorno en la nube escribiendo a <a href="mailto:soporte@facturayave.com">soporte@facturayave.com</a> (horario de atención: <strong>todos los días, de 8:00 AM a 8:00 PM (hora de Venezuela, VET)</strong>). La eliminación de una cuenta no altera la obligación legal del contribuyente de conservar localmente los respaldos fiscales ya emitidos.</p>
 
       <h2>6. Cambios en esta Política</h2>
       <p>Cualquier modificación relevante a esta Política de Privacidad será publicada en esta página con indicación de la fecha de actualización.</p>

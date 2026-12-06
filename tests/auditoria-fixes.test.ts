@@ -578,6 +578,8 @@ test("4. Auditoría v2: enviar-correo en REAL sin violar doc_inmutable, cifrado 
   });
   assert.equal(prod.status, 200);
 
+  // Este bloque prueba la transición histórica PRACTICA -> REAL y su limpieza de borradores/facturas de práctica
+  await (env.DB as D1Database).prepare(`UPDATE ajustes SET valor = 'PRACTICA' WHERE clave = 'modo'`).run();
   const facPractica = await reqJson(env, jar, "/api/documentos", "POST", {
     tipo: "FACTURA",
     cliente_id: cliSinGuion.data.id,

@@ -222,6 +222,7 @@ test("v4.2.1-7. Libro de Ventas: las retenciones de IVA recibidas este mes por f
   const db = env.DB as D1Database;
   const jar: Record<string, string> = {};
   assert.equal((await instalarConEmail(env, jar, "superadmin@ejemplo.test")).status, 200);
+  await db.prepare(`UPDATE ajustes SET valor = 'PRACTICA' WHERE clave = 'modo'`).run();
   await reqJson(env, jar, "/api/config", "PUT", { tasa_bcv_modo: "MANUAL", tasa_bcv: "100,00" });
   const cli = await reqJson(env, jar, "/api/clientes", "POST", { rif_cedula: "J-40123987-0", nombre_apellido: "Cliente Retenedor C.A.", direccion: "Caracas, Venezuela" });
   const fac = await reqJson(env, jar, "/api/documentos", "POST", {

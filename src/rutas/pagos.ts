@@ -9,6 +9,8 @@ import { leerTipoContribuyente } from "../regimen";
 import { tiene } from "../permisos";
 import { evaluarAnulacionPago } from "../reglas-fiscales";
 import { validarTasaFiscalVigente } from "../tasa-bcv";
+import { esModoPlanFree } from "../seguridad";
+import { MAX_FILAS_POR_COBRAR_FREE } from "./informes";
 
 const pagos = new Hono<Env>();
 pagos.use("*", requiereSesion);
@@ -27,26 +29,75 @@ const METODOS: Record<string, string[]> = {
 };
 const dolares = (c: number) => `$ ${(c / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-async function porCobrar(db: D1Database) {
+async function porCobrar(
+  db: D1Database,
+  opts?: { pagina?: number; limite?: number; enFree?: boolean }
+): Promise<{ facturas: Fila[]; pagina?: number; limite?: number; hay_mas?: boolean; recortado?: boolean }> {
   const hoy = fechaCaracas(), modo = await modoActual(db);
-  const { results } = await db.prepare(
-    `SELECT * FROM (SELECT d.id, d.numero, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.cliente_nombre, d.fecha_emision, d.vence_el, d.condicion, d.dias_credito, d.subtotal_usd, d.subtotal_bs, d.iva_bs, d.tasa_e8, d.total_usd, ${PAGADO} AS pagado_usd
-       FROM documentos d WHERE d.tipo = 'FACTURA' AND d.es_nota_credito = 0 AND d.estado = 'EMITIDO' AND d.modo = ?) WHERE total_usd - pagado_usd > 0 ORDER BY vence_el, id`
-  ).bind(modo).all<Fila>();
-  return results.map((r) => {
+  const paginado = typeof opts?.pagina === "number" && opts.pagina >= 1;
+  const limite = paginado
+    ? Math.max(1, Math.min(200, Math.floor(opts?.limite || 50)))
+    : opts?.enFree
+      ? MAX_FILAS_POR_COBRAR_FREE
+      : 0;
+  const offset = paginado ? (opts!.pagina! - 1) * limite : 0;
+  const sqlBase = `SELECT * FROM (SELECT d.id, d.numero, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.cliente_nombre, d.fecha_emision, d.vence_el, d.condicion, d.dias_credito, d.subtotal_usd, d.subtotal_bs, d.iva_bs, d.tasa_e8, d.total_usd, ${PAGADO} AS pagado_usd
+       FROM documentos d WHERE d.tipo = 'FACTURA' AND d.es_nota_credito = 0 AND d.estado = 'EMITIDO' AND d.modo = ?) WHERE total_usd - pagado_usd > 0 ORDER BY vence_el, id`;
+  const { results } = limite > 0
+    ? await db.prepare(`${sqlBase} LIMIT ? OFFSET ?`).bind(modo, limite + 1, offset).all<Fila>()
+    : await db.prepare(sqlBase).bind(modo).all<Fila>();
+
+  const hayMas = limite > 0 && results.length > limite;
+  const visibles = hayMas ? results.slice(0, limite) : results;
+  const facturas = visibles.map((r) => {
     const vencida = !!r.vence_el && r.vence_el < hoy;
     return { ...r, saldo_usd: r.total_usd - r.pagado_usd, vencida, dias_atraso: vencida ? Math.round((Date.parse(hoy) - Date.parse(r.vence_el)) / 86400000) : 0 };
   });
+  if (paginado) {
+    return { facturas, pagina: opts!.pagina!, limite, hay_mas: hayMas };
+  }
+  return { facturas, ...(opts?.enFree ? { recortado: hayMas } : {}) };
 }
 
-pagos.get("/por-cobrar", async (c) => c.json({ ok: true, facturas: await porCobrar(c.env.DB) }));
+pagos.get("/por-cobrar", async (c) => {
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const pagRaw = c.req.query("pagina");
+  const limRaw = c.req.query("limite");
+  const pagina = pagRaw !== undefined && pagRaw !== "" ? Math.max(1, Math.floor(Number(pagRaw) || 1)) : undefined;
+  const limite = limRaw !== undefined && limRaw !== "" ? Math.max(1, Math.min(200, Math.floor(Number(limRaw) || 50))) : undefined;
+  const res = await porCobrar(c.env.DB, { pagina, limite, enFree: esModoPlanFree(envObj) });
+  return c.json({ ok: true, ...res });
+});
 
 pagos.get("/resumen", async (c) => {
-  const lista = await porCobrar(c.env.DB), mes = fechaCaracas().slice(0, 7), modo = await modoActual(c.env.DB);
-  const venc = lista.filter((x) => x.vencida);
-  const cobrado = await c.env.DB.prepare(`SELECT COALESCE(SUM(monto_usd), 0) AS t FROM pagos WHERE estado = 'VIGENTE' AND modo = ? AND substr(fecha_pago, 1, 7) = ?`).bind(modo, mes).first<{ t: number }>();
-  return c.json({ ok: true, por_cobrar_usd: lista.reduce((s, x) => s + x.saldo_usd, 0), por_cobrar_n: lista.length,
-    vencidas_n: venc.length, vencidas_usd: venc.reduce((s, x) => s + x.saldo_usd, 0), cobrado_mes_usd: cobrado?.t ?? 0 });
+  const hoy = fechaCaracas(), mes = hoy.slice(0, 7), modo = await modoActual(c.env.DB);
+  const [resPorCobrar, resCobrado] = await c.env.DB.batch<Fila>([
+    c.env.DB.prepare(
+      `SELECT COUNT(*) AS por_cobrar_n,
+              COALESCE(SUM(saldo_usd), 0) AS por_cobrar_usd,
+              COALESCE(SUM(CASE WHEN vence_el IS NOT NULL AND vence_el <> '' AND vence_el < ? THEN 1 ELSE 0 END), 0) AS vencidas_n,
+              COALESCE(SUM(CASE WHEN vence_el IS NOT NULL AND vence_el <> '' AND vence_el < ? THEN saldo_usd ELSE 0 END), 0) AS vencidas_usd
+       FROM (
+         SELECT d.vence_el, (d.total_usd - (${PAGADO})) AS saldo_usd
+         FROM documentos d
+         WHERE d.tipo = 'FACTURA' AND d.es_nota_credito = 0 AND d.estado = 'EMITIDO' AND d.modo = ?
+       )
+       WHERE saldo_usd > 0`
+    ).bind(hoy, hoy, modo),
+    c.env.DB.prepare(
+      `SELECT COALESCE(SUM(monto_usd), 0) AS t FROM pagos WHERE estado = 'VIGENTE' AND modo = ? AND substr(fecha_pago, 1, 7) = ?`
+    ).bind(modo, mes),
+  ]);
+  const pc = resPorCobrar?.results?.[0] ?? {};
+  const cob = resCobrado?.results?.[0] ?? {};
+  return c.json({
+    ok: true,
+    por_cobrar_usd: Number(pc.por_cobrar_usd ?? 0) || 0,
+    por_cobrar_n: Number(pc.por_cobrar_n ?? 0) || 0,
+    vencidas_n: Number(pc.vencidas_n ?? 0) || 0,
+    vencidas_usd: Number(pc.vencidas_usd ?? 0) || 0,
+    cobrado_mes_usd: Number(cob.t ?? 0) || 0,
+  });
 });
 
 // ---------------------------------------------------------------- datos de cobro (campos fijos por método)

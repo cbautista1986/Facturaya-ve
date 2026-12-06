@@ -60,7 +60,13 @@ sistema.post("/salir-en-vivo", async (c) => {
   const f = entero(b.primer_factura), k = entero(b.primer_control), p = entero(b.primer_presupuesto), rec = entero(b.primer_recibo ?? 1), nc = entero(b.primer_nota_credito ?? 1), nd = entero(b.primer_nota_debito ?? 1);
   if (!f || !k || !p || !rec || !nc || !nd) return falla(c, 400, "Escribe los números iniciales (mínimo 1).");
   if (b.confirmo !== true) return falla(c, 400, "Marca la casilla para confirmar.");
-  if ((await modoActual(db)) !== "PRACTICA") return falla(c, 409, "El sistema ya está en vivo.");
+  const modo = await modoActual(db);
+  if (modo !== "PRACTICA") {
+    const yaEmitidos = await db
+      .prepare(`SELECT 1 AS x FROM documentos WHERE modo = 'REAL' AND estado <> 'BORRADOR' LIMIT 1`)
+      .first();
+    if (yaEmitidos) return falla(c, 409, "El sistema ya está en vivo.");
+  }
   await db.batch([
     db.prepare(`DELETE FROM pagos WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM movimientos_stock WHERE modo = 'PRACTICA'`),
@@ -1077,6 +1083,7 @@ sistema.post("/reiniciar-fabrica", async (c) => {
   invalidarCacheMigraciones(db);
   if (inqCod === "principal") {
     await migrar(db);
+    await db.prepare(`INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('modo', 'REAL')`).run().catch(() => {});
     await rawDb.prepare(`DELETE FROM _mt_inquilinos WHERE codigo = 'principal'`).run().catch(() => {});
     await rawDb.prepare(`DELETE FROM _mt_directorio WHERE inquilino_codigo = 'principal'`).run().catch(() => {});
     await rawDb.prepare(`DELETE FROM _mt_super_vista`).run().catch(() => {});

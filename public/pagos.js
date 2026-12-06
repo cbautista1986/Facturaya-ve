@@ -1,8 +1,8 @@
 // Módulo PAGOS (pantallas): por cobrar, cobros, datos de cobro, registrar un pago y recibos.
 // El saldo siempre lo calcula el servidor (total - pagos vigentes); aquí solo se muestra. Los Bs se convierten con la tasa del día del pago.
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20261204v602";
-import { aTasaE8, aCentavos, bsAUsd, usdABs } from "./dinero.js?v=20261204v602";
-import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20261204v602";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20261205v603";
+import { aTasaE8, aCentavos, bsAUsd, usdABs } from "./dinero.js?v=20261205v603";
+import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20261205v603";
 
 const fechaDoc = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
 const hoyCaracas = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(new Date());
@@ -72,7 +72,7 @@ function hub(estado) {
   pintar();
 }
 
-let cobrosFiltroQ = "", cobrosFiltroMes = "", cobrosPagina = 0;
+let cobrosFiltroQ = "", cobrosFiltroMes = "", cobrosPagina = 0, porCobrarPagina = 1;
 
 async function pintar() {
   const mio = ++pedido;
@@ -83,12 +83,21 @@ async function pintar() {
     if (mio !== pedido || !$("#cuerpo")) return; // llegó tarde: ya cambiaste de pestaña o de pantalla
     $("#cuerpo").innerHTML = html;
     $("#cuerpo").querySelectorAll("[data-ir]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.ir)));
+    if (tab === "COBRAR") enlazarPaginacionPorCobrar();
     if (tab === "COBROS") enlazarFiltrosCobros();
   } catch (e) { if (mio === pedido && $("#cuerpo")) $("#cuerpo").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
 }
 
+let porCobrarHayMas = false;
+function enlazarPaginacionPorCobrar() {
+  $("#pc-ant")?.addEventListener("click", () => { if (porCobrarPagina > 1) { porCobrarPagina--; pintar(); } });
+  $("#pc-sig")?.addEventListener("click", () => { if (porCobrarHayMas) { porCobrarPagina++; pintar(); } });
+}
+
 async function htmlPorCobrar() {
-  const [{ facturas }, r] = await Promise.all([api("pagos/por-cobrar"), api("pagos/resumen")]), hoy = hoyCaracas();
+  const [pc, r] = await Promise.all([api(`pagos/por-cobrar?pagina=${porCobrarPagina}&limite=50`), api("pagos/resumen")]), hoy = hoyCaracas();
+  const facturas = pc.facturas || [];
+  porCobrarHayMas = Boolean(pc.hay_mas);
   const resumen = `<section class="tarjeta"><div class="tot"><span>Por cobrar</span><b>${usd(r.por_cobrar_usd)} · ${r.por_cobrar_n} factura(s)</b></div>
     <div class="tot"><span>Vencidas</span><b class="${r.vencidas_n ? "rojo-txt" : ""}">${usd(r.vencidas_usd)} · ${r.vencidas_n}</b></div>
     <div class="tot"><span>Cobrado este mes</span><b>${usd(r.cobrado_mes_usd)}</b></div></section>`;
@@ -98,7 +107,13 @@ async function htmlPorCobrar() {
     return `<article class="fila" data-ir="#/pagos/nuevo/${x.id}"><div class="dato"><strong>${esc(etDoc)} · ${esc(x.cliente_nombre)}</strong>
       <small class="suave">${x.vence_el ? "Vence " + fechaDoc(x.vence_el) + " · " : ""}Saldo ${usd(x.saldo_usd)} de ${usd(x.total_usd)}</small></div><span class="insignia ${color}">${txt}</span></article>`;
   }).join("");
-  return resumen + (filas ? `<div class="lista">${filas}</div><p class="pista">Toca una factura para registrar un pago.</p>` : `<p class="suave">No hay nada por cobrar. ✅</p>`);
+  const pagHtml = (porCobrarPagina > 1 || porCobrarHayMas)
+    ? `<div class="dos-botones" id="pc-paginacion" style="margin-top:10px;align-items:center">
+        <button type="button" class="boton chico" id="pc-ant" ${porCobrarPagina <= 1 ? "disabled" : ""}>← Anterior</button>
+        <span class="suave" style="align-self:center;text-align:center;font-size:13px">Pág. ${porCobrarPagina}</span>
+        <button type="button" class="boton chico" id="pc-sig" ${!porCobrarHayMas ? "disabled" : ""}>Siguiente →</button>
+      </div>` : "";
+  return resumen + (filas ? `<div class="lista">${filas}</div>${pagHtml}<p class="pista">Toca una factura para registrar un pago.</p>` : `<p class="suave">No hay nada por cobrar. ✅</p>`);
 }
 
 async function cargarCobrosLista() {

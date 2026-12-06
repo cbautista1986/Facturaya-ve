@@ -1,19 +1,19 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261204v602";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261204v602";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261204v602";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261204v602";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261204v602";
-import { vistaClientes } from "./clientes.js?v=20261204v602";
-import { vistaCatalogo } from "./catalogo.js?v=20261204v602";
-import { vistaFactura } from "./factura.js?v=20261204v602";
-import { vistaPagos } from "./pagos.js?v=20261204v602";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261204v602";
-import { vistaInformes } from "./informes.js?v=20261204v602";
-import { generarQrSvg } from "./qr.js?v=20261204v602";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261204v602";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261204v602";
-import { vistaInquilinos } from "./inquilinos.js?v=20261204v602";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261205v603";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261205v603";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261205v603";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261205v603";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261205v603";
+import { vistaClientes } from "./clientes.js?v=20261205v603";
+import { vistaCatalogo } from "./catalogo.js?v=20261205v603";
+import { vistaFactura } from "./factura.js?v=20261205v603";
+import { vistaPagos } from "./pagos.js?v=20261205v603";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261205v603";
+import { vistaInformes } from "./informes.js?v=20261205v603";
+import { generarQrSvg } from "./qr.js?v=20261205v603";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261205v603";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261205v603";
+import { vistaInquilinos } from "./inquilinos.js?v=20261205v603";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -66,9 +66,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v6.0.2)</span>
-  <p class="suave">Descarga el paquete completo <b>v6.0.2 — Optimización Plan Free Cloudflare (arranque rápido en 1 consulta, /api/estado con batch, mantenimiento nocturno 1 a 1 cada 5 min con checklist visual, PBKDF2/BCV optimizados), dirección opcional en clientes, legales actualizados y providencia dinámica (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v6.0.2)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v6.0.3)</span>
+  <p class="suave">Descarga el paquete completo <b>v6.0.3 — Plan Free Cloudflare end-to-end (informes/pagos acotados y paginados, mantenimiento por fases cada 2 min con cierre dedicado, PBKDF2 auto-rehash hacia arriba, modo PREFIJO aislado + migración 1-clic a D1 dedicada, diagnóstico de plan, cobros SaaS días 1–3, legales revisables diarios y corrección definitiva del modo REAL tras reinicio) (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v6.0.3)</button>
   <div class="dos-botones">
     <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
     <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>
@@ -888,6 +888,11 @@ function vistaAjustes() {
         : "El envío de correos no fue habilitado en esta sesión demo. Puedes descargar y revisar cualquier factura, nota o recibo PDF directamente desde la pantalla."}</p>
       <p class="pista">🛡️ Las funciones administrativas críticas (Imprenta Digital, API de correo, 2FA, respaldos y restauración) están reservadas para cuentas de empresas activas.</p>
     </section>`}
+    ${superAdmin && estado.modo === "PRACTICA" && codActivo !== "DB_DEMO" ? `<section class="tarjeta" id="card-salir-practica-emergencia">
+      <div class="reng-cab"><h2>🚀 Activar Modo Real (Producción)</h2><span class="insignia ambar">Recuperación Súper Admin</span></div>
+      <p class="suave">Esta empresa se encuentra marcada en <b>MODO PRÁCTICA</b>. Pulsa el botón inferior para pasarla inmediatamente a <b>MODO REAL</b> (numeración oficial SENIAT) y limpiar cualquier borrador de prueba.</p>
+      <button type="button" class="boton verde" id="btn-activar-real-emergencia">✅ Activar Modo Real ahora</button>
+    </section>` : ""}
     ${superAdmin && codActivo !== "DB_DEMO" ? `<section class="tarjeta">
       <div class="reng-cab"><h2>🗑️ ${codActivo === "principal" ? "Reiniciar base de datos de fábrica" : "Eliminar empresa y sus datos"}</h2><span class="insignia rojo">Exclusivo Súper Admin</span></div>
       <p class="suave">${codActivo === "principal"
@@ -1200,6 +1205,28 @@ function vistaAjustes() {
     await api("config", "PUT", d);
     aviso("Datos fiscales y logo guardados ✅");
     location.hash = "#/inicio";
+  });
+  $("#btn-activar-real-emergencia")?.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    btn.textContent = "⏳ Activando Modo Real…";
+    try {
+      await api("sistema/salir-en-vivo", "POST", {
+        primer_factura: 1,
+        primer_control: 1,
+        primer_presupuesto: 1,
+        primer_recibo: 1,
+        primer_nota_credito: 1,
+        primer_nota_debito: 1,
+        confirmo: true,
+      });
+      aviso("Modo Real activado correctamente ✅");
+      await ruta();
+    } catch (e) {
+      aviso(e.message);
+      btn.disabled = false;
+      btn.textContent = "✅ Activar Modo Real ahora";
+    }
   });
   if ($("#reiniciar-form")) enviar($("#reiniciar-form"), async (d) => {
     if (!confirm("⚠️ ¿Seguro que deseas BORRAR TODA LA BASE DE DATOS de este negocio y reinstalar desde cero?")) return;

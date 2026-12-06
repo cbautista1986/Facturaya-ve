@@ -7,6 +7,11 @@ const ITERACIONES_PLAN_FREE = 50_000;
 const ITERACIONES_MIN_SEGURAS = 30_000;
 const enc = new TextEncoder();
 
+export function esModoPlanFree(env?: Record<string, unknown>): boolean {
+  const modoFree = String(env?.MODO_PLAN_FREE ?? "").trim().toLowerCase();
+  return modoFree === "1" || modoFree === "true" || modoFree === "si";
+}
+
 export function resolverIteracionesPbkdf2(env?: Record<string, unknown>): number {
   const raw = env?.PBKDF2_ITERACIONES;
   if (raw !== undefined && raw !== null && String(raw).trim() !== "") {
@@ -15,8 +20,7 @@ export function resolverIteracionesPbkdf2(env?: Record<string, unknown>): number
       return n;
     }
   }
-  const modoFree = String(env?.MODO_PLAN_FREE ?? "").trim().toLowerCase();
-  if (modoFree === "1" || modoFree === "true" || modoFree === "si") {
+  if (esModoPlanFree(env)) {
     return ITERACIONES_PLAN_FREE;
   }
   return ITERACIONES;
@@ -111,11 +115,21 @@ export async function verificarClave(clave: string, guardado: string, env?: Reco
   return false;
 }
 
-// Indica si una cuenta con hash legado (pbkdf2$) debe actualizarse transparentemente a pbkdf2p$ tras un login exitoso.
+// Indica si una cuenta debe actualizar transparentemente su hash tras un login exitoso:
+// 1) Hash legado sin pepper (pbkdf2$) cuando MASTER_KEY está configurada.
+// 2) Hash con pepper (pbkdf2p$) cuyas iteraciones sean MENORES al objetivo actual (ej. 50.000 -> 100.000 al pasar de Plan Free a Paid).
+// REGLA DE SEGURIDAD: Jamás degrada iteraciones hacia abajo (100.000 -> 50.000).
 export function necesitaRehashClave(guardado: string, env?: Record<string, unknown>): boolean {
+  const texto = String(guardado || "");
+  const [alg, iterStr] = texto.split("$");
   const { actual } = leerPepperEnv(env);
-  if (!actual) return false;
-  return String(guardado || "").startsWith("pbkdf2$");
+  if (alg === "pbkdf2") return Boolean(actual);
+  if (alg === "pbkdf2p") {
+    const iterActual = Number(iterStr);
+    const objetivo = resolverIteracionesPbkdf2(env);
+    return Number.isFinite(iterActual) && iterActual > 0 && iterActual < objetivo;
+  }
+  return false;
 }
 
 export async function sha256(texto: string) {

@@ -391,18 +391,17 @@ test("v6.0.2 (3): Mantenimiento nocturno en Plan Free procesa 1 empresa por turn
     const procesadasEnOrden: string[] = [];
     const consultasPorTurno: number[] = [];
 
-    // 4 turnos nocturnos (2:00 AM, 2:05 AM, 2:10 AM, 2:15 AM VET): 1 empresa por turno
+    // 4 turnos nocturnos de empresas (1 empresa por turno en Plan Free) + fases de cierre (< 50 consultas D1 en CADA turno)
     for (let turno = 1; turno <= 4; turno++) {
       statsGlobal.reiniciar();
       const res = await ejecutarMantenimientoNocturno(rawDb, env, {
-        origen: "CRON",
-        forzar: false,
+        tipo: "NOCTURNO_AUTO",
       });
 
       consultasPorTurno.push(statsGlobal.consultas);
       assert.ok(!res.omitido_ya_completado, `Turno ${turno} no debía omitirse`);
       assert.equal(res.empresas_revisadas, turno, `Acumulado de empresas revisadas tras turno ${turno} debe ser ${turno} (1 nueva por turno)`);
-      assert.equal(Boolean(res.lote_parcial), turno < 4, `Turno ${turno} lote_parcial esperado=${turno < 4}`);
+      assert.equal(Boolean(res.lote_parcial), true, `Turno ${turno} debe dejar pendiente el siguiente paso o el turno dedicado de cierre`);
       assert.equal(res.pendientes_lote ?? 0, 4 - turno);
 
       // Presupuesto Cloudflare D1 Free: < 50 consultas D1 por turno
@@ -431,15 +430,33 @@ test("v6.0.2 (3): Mantenimiento nocturno en Plan Free procesa 1 empresa por turn
     // Confirmar respaldos en R2 para todas las empresas
     assert.ok(r2.objetos.size >= 4, `Esperado >= 4 respaldos R2, actual: ${r2.objetos.size}`);
 
-    // Turno 5 el mismo día: debe salir de inmediato sin repetir trabajo
+    // Turnos restantes de cierre (promoción mensual R2 / cobro SaaS días 1-3 + turno dedicado de cierre):
+    // cada turno debe mantenerse por debajo de 50 consultas D1 hasta cerrar la jornada.
+    let cierreCompleto = false;
+    for (let extra = 1; extra <= 6; extra++) {
+      statsGlobal.reiniciar();
+      const resExtra = await ejecutarMantenimientoNocturno(rawDb, env, {
+        tipo: "NOCTURNO_AUTO",
+      });
+      assert.ok(
+        statsGlobal.consultas < 50,
+        `Turno cierre ${extra} excedió presupuesto Plan Free (< 50 consultas D1): ${statsGlobal.consultas}`
+      );
+      if (!resExtra.lote_parcial) {
+        cierreCompleto = true;
+        break;
+      }
+    }
+    assert.equal(cierreCompleto, true, "La jornada nocturna Plan Free debe cerrarse limpiamente");
+
+    // Turno siguiente el mismo día: debe salir de inmediato sin repetir trabajo
     statsGlobal.reiniciar();
-    const res5 = await ejecutarMantenimientoNocturno(rawDb, env, {
-      origen: "CRON",
-      forzar: false,
+    const resOmitido = await ejecutarMantenimientoNocturno(rawDb, env, {
+      tipo: "NOCTURNO_AUTO",
     });
-    assert.equal(res5.omitido_ya_completado, true);
-    assert.equal(res5.empresas_revisadas, 0);
-    assert.ok(statsGlobal.consultas <= 6, `Turno 5 omitido debe costar <= 6 consultas D1, actual: ${statsGlobal.consultas}`);
+    assert.equal(resOmitido.omitido_ya_completado, true);
+    assert.equal(resOmitido.empresas_revisadas, 0);
+    assert.ok(statsGlobal.consultas <= 6, `Turno omitido debe costar <= 6 consultas D1, actual: ${statsGlobal.consultas}`);
 
     // Verificar endpoint GET /api/inquilinos/mantenimiento/estado devuelve el checklist completo al panel Súper Admin
     const estMant = await reqApi(env, "/api/inquilinos/mantenimiento/estado", { cookie: cookieSuper });
@@ -523,7 +540,7 @@ test("v6.0.2 (7): Configuración Plan Free en wrangler.toml, legales actualizado
 
   // Cláusulas legales solicitadas (sin <script> para respetar CSP)
   assert.match(terminos, /EXENET/);
-  assert.match(terminos, /lunes a s[aá]bado/i);
+  assert.match(terminos, /todos los d[ií]as/i);
   assert.match(terminos, /8:00 AM/);
   assert.match(terminos, /8:00 PM/);
   assert.match(terminos, /Acceso t[eé]cnico auditado para soporte/i);
@@ -533,7 +550,7 @@ test("v6.0.2 (7): Configuración Plan Free en wrangler.toml, legales actualizado
   assert.match(privacidad, /EXENET/);
   assert.match(privacidad, /enam/i);
   assert.match(privacidad, /Acceso t[eé]cnico auditado para soporte/i);
-  assert.match(privacidad, /lunes a s[aá]bado/i);
+  assert.match(privacidad, /todos los d[ií]as/i);
   assert.equal(/<script/i.test(privacidad), false);
 
   // Panel de mantenimiento incluye checklist empresa por empresa

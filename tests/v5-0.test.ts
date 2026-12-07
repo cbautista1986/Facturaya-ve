@@ -127,9 +127,9 @@ test("2. Reloj Caracas (UTC-4), Silencio Diurno (6 AM–9 PM VET) y Cron Nocturn
   assert.equal(esCronMantenimientoNocturno(CRON_MANTENIMIENTO_NOCTURNO), true);
   assert.equal(esCronMantenimientoNocturno("0 12,17,22 * * *"), false);
 
-  // wrangler.toml debe declarar el doble cron (nocturno + diurno ultraligero)
+  // wrangler.toml debe declarar el doble cron sin solapamiento (nocturno + diurno ultraligero)
   const wrangler = readFileSync(resolve("wrangler.toml"), "utf8");
-  assert.ok(wrangler.includes('"0 6 * * *"'));
+  assert.ok(wrangler.includes(`"${CRON_MANTENIMIENTO_NOCTURNO}"`));
   assert.ok(wrangler.includes('"0 12,17,22 * * *"'));
 });
 

@@ -1,14 +1,13 @@
 {
   "name": "sistema-facturacion-ve",
-  "version": "6.0.3",
+  "version": "6.0.4",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
-    "build": "tsc --noEmit",
-    "lint": "tsc --noEmit",
-    "start": "tsx server.ts",
-    "tipos": "tsc --noEmit"
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "tipos": "tsc --noEmit",
+    "test": "npx tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.8",

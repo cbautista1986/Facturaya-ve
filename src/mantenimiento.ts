@@ -28,13 +28,14 @@ import {
   promoverArchivoMensualR2Lote,
 } from "./respaldos-r2";
 import { diagnosticarInquilino, repararInquilino } from "./salud-bd";
-import { ejecutarCobroAutomaticoDia1, MAX_COBROS_SAAS_POR_TURNO_FREE } from "./suscripciones";
+import { ejecutarCobroAutomaticoDia1, MAX_COBROS_SAAS_POR_TURNO_FREE, MAX_COBROS_SAAS_POR_TURNO_PAID } from "./suscripciones";
 import { intentarCierreMensualAutomatico, mesAnteriorCaracas, obtenerTasaBcvGlobal } from "./tasa-bcv";
 
 export const HORA_INICIO_DIURNO_VET = 6;  // 6:00 AM Caracas
 export const HORA_FIN_DIURNO_VET = 21;    // 9:00 PM Caracas (exclusive -> 06:00..20:59 es horario diurno protegido)
-export const CRON_MANTENIMIENTO_NOCTURNO = "0 6 * * *"; // 2:00 AM hora Venezuela (UTC-4)
-export const CRON_MANTENIMIENTO_NOCTURNO_LOTES = "*/2 6-7 * * *"; // Continuación cada 2 min 2:00..3:58 AM VET (~60 turnos/noche)
+export const CRON_MANTENIMIENTO_NOCTURNO = "*/2 6-7 * * *"; // Ventana única sin solapamiento: cada 2 min 2:00..3:58 AM VET (60 turnos/noche)
+export const CRON_MANTENIMIENTO_NOCTURNO_LOTES = "*/2 6-7 * * *";
+const CRON_MANTENIMIENTO_NOCTURNO_LEGADO_06 = "0 6 * * *";
 const CRON_MANTENIMIENTO_NOCTURNO_LOTES_V602 = "5,10,15,20,25,30,35,40,45,50,55 6 * * *";
 const CRON_MANTENIMIENTO_NOCTURNO_LOTES_LEGADO = "15,30,45 6 * * *";
 export const MAX_EMPRESAS_LOTE_NOCTURNO = 25;
@@ -43,6 +44,8 @@ export const MAX_EMPRESAS_LOTE_NOCTURNO_FREE = 1; // En Plan Free: 1 empresa por
 export const MAX_LOTES_NOCTURNO_DIA_FREE = 12; // Mínimo base en Plan Free (escalable vía calcularMaxLotesDiaFree)
 const CLAVE_CURSOR_NOCTURNO = "mant_nocturno_cursor";
 const CLAVE_ROTACION_NOCTURNA = "mant_nocturno_rotacion";
+const CLAVE_CANDADO_NOCTURNO = "mant_nocturno_candado";
+export const TTL_CANDADO_NOCTURNO_MS = 90_000; // 90s: previene turnos solapados y se auto-libera si un Worker expira
 
 export function calcularMaxLotesDiaFree(totalEmpresas: number): number {
   const n = Number.isFinite(totalEmpresas) ? Math.max(1, Math.trunc(totalEmpresas)) : 1;
@@ -116,6 +119,7 @@ export function esCronMantenimientoNocturno(cronExpr?: string, fecha: Date = new
   if (
     c === CRON_MANTENIMIENTO_NOCTURNO ||
     c === CRON_MANTENIMIENTO_NOCTURNO_LOTES ||
+    c === CRON_MANTENIMIENTO_NOCTURNO_LEGADO_06 ||
     c === CRON_MANTENIMIENTO_NOCTURNO_LOTES_V602 ||
     c === CRON_MANTENIMIENTO_NOCTURNO_LOTES_LEGADO
   ) {
@@ -494,6 +498,7 @@ export type ResultadoMantenimientoNocturno = {
   pendientes_lote?: number;
   pendientes_codigos?: string[];
   omitido_ya_completado?: boolean;
+  omitido_en_curso?: boolean;
   retencion_archivados?: number;
   fase?: FaseMantenimientoNocturno;
 };
@@ -610,6 +615,42 @@ async function guardarRotacionNocturna(rawDb: D1Database, rot: RotacionNocturna)
        ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
     )
     .bind(CLAVE_ROTACION_NOCTURNA, JSON.stringify(rot), ahoraIso)
+    .run()
+    .catch(() => {});
+}
+
+// Candado exclusivo atómico por turno nocturno (evita invocaciones simultáneas y escrituras R2 duplicadas)
+export async function adquirirCandadoNocturno(
+  rawDb: D1Database,
+  token: string,
+  ahoraMs = Date.now(),
+  ttlMs = TTL_CANDADO_NOCTURNO_MS
+): Promise<boolean> {
+  const expiraEn = ahoraMs + Math.max(1_000, Math.trunc(ttlMs));
+  const payload = JSON.stringify({ token, expira_en: expiraEn });
+  const ahoraIso = new Date(ahoraMs).toISOString();
+  const res = await rawDb
+    .prepare(
+      `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, ?)
+       ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en
+       WHERE COALESCE(CAST(json_extract(integraciones.valor, '$.expira_en') AS INTEGER), 0) <= ?`
+    )
+    .bind(CLAVE_CANDADO_NOCTURNO, payload, ahoraIso, ahoraMs)
+    .run()
+    .catch(() => null);
+  return Number(res?.meta?.changes || 0) > 0;
+}
+
+export async function liberarCandadoNocturno(rawDb: D1Database, token: string): Promise<void> {
+  const ahoraIso = new Date().toISOString();
+  await rawDb
+    .prepare(
+      `UPDATE integraciones
+       SET valor = ?, actualizado_en = ?
+       WHERE clave = ?
+         AND json_extract(valor, '$.token') = ?`
+    )
+    .bind(JSON.stringify({ token: "", expira_en: 0 }), ahoraIso, CLAVE_CANDADO_NOCTURNO, token)
     .run()
     .catch(() => {});
 }
@@ -896,6 +937,37 @@ export async function ejecutarMantenimientoNocturno(
     };
   }
 
+  // Reserva exclusiva del turno: evita ejecuciones paralelas (solapamientos de cron o manual + cron) y evita R2 duplicados.
+  const tokenCandado = `${tipo}:${t0}:${Math.random().toString(36).slice(2, 10)}`;
+  const candadoObtenido = await adquirirCandadoNocturno(rawDb, tokenCandado, t0);
+  if (!candadoObtenido) {
+    const finalizadoEn = new Date().toISOString();
+    return {
+      ok: true,
+      estado: "OK",
+      tipo,
+      iniciado_en: iniciadoEn,
+      finalizado_en: finalizadoEn,
+      duracion_ms: Date.now() - t0,
+      empresas_revisadas: 0,
+      empresas_sanas: 0,
+      bindings_sanados: 0,
+      respaldos_diarios_ok: 0,
+      respaldo_mensual_ok: false,
+      sesiones_purgadas: 0,
+      borradores_notas_purgados: 0,
+      demo_limpiada: false,
+      tasa_bcv_actualizada: cursorPrev?.tasa_bcv_actualizada ?? null,
+      estado_despliegue_cf: cursorPrev?.estado_despliegue_cf || "SIN_CONECTAR",
+      alertas: [],
+      acciones_sanacion: [],
+      correo_resumen_enviado: false,
+      omitido_en_curso: true,
+      resumen: "Otro turno de mantenimiento nocturno ya está en curso; invocación solapada omitida de forma segura.",
+    };
+  }
+
+  try {
   const modoFree = esModoPlanFree(envObj);
   const modoFreeAuto = modoFree && tipo === "NOCTURNO_AUTO";
   const continuarLote =
@@ -928,7 +1000,7 @@ export async function ejecutarMantenimientoNocturno(
   const totalOp = listaOperativa.length;
   const rotacion = await leerRotacionNocturna(rawDb);
   const faseActual: FaseMantenimientoNocturno =
-    modoFreeAuto && continuarLote && cursorPrev?.fase ? cursorPrev.fase : "EMPRESAS";
+    tipo === "NOCTURNO_AUTO" && continuarLote && cursorPrev?.fase ? cursorPrev.fase : "EMPRESAS";
 
   const lotesEjecutadosAntes = continuarLote ? Number(cursorPrev!.lotes_ejecutados || 1) : 0;
   const lotesEjecutadosAhora = lotesEjecutadosAntes + 1;
@@ -1034,14 +1106,14 @@ export async function ejecutarMantenimientoNocturno(
   };
 
   // ==========================================================================
-  // FASE DEDICADA PLAN FREE: COBRO_SAAS (días 1–3, máx. 2 empresas por turno)
+  // FASE DEDICADA: COBRO_SAAS (días 1–3 · máx. 2/turno en Plan Free · máx. 40/turno en Workers Paid)
   // ==========================================================================
-  if (modoFreeAuto && faseActual === "COBRO_SAAS") {
+  if (tipo === "NOCTURNO_AUTO" && faseActual === "COBRO_SAAS") {
     let quedanCobros = false;
     if (diaMes >= 1 && diaMes <= 3) {
       try {
         const resCobro = await ejecutarCobroAutomaticoDia1(rawDb, envObj, hoyIso, {
-          limite: MAX_COBROS_SAAS_POR_TURNO_FREE,
+          limite: modoFree ? MAX_COBROS_SAAS_POR_TURNO_FREE : MAX_COBROS_SAAS_POR_TURNO_PAID,
         });
         quedanCobros = resCobro.pendientes;
         if (resCobro.ejecutados > 0) {
@@ -1057,7 +1129,7 @@ export async function ejecutarMantenimientoNocturno(
     const pendCodigos = listaOperativa.filter((e) => !procesadasSet.has(e.codigo)).map((e) => e.codigo);
     const nextFase: FaseMantenimientoNocturno = quedanCobros
       ? "COBRO_SAAS"
-      : obtenerBucketR2(envObj)
+      : modoFreeAuto && obtenerBucketR2(envObj)
         ? "PROMOCION_MENSUAL"
         : "CIERRE";
     return guardarEstadoParcial(
@@ -1120,7 +1192,7 @@ export async function ejecutarMantenimientoNocturno(
   // ==========================================================================
   // FASE EMPRESAS (1 por turno en Plan Free; hasta 25/lote en Paid; todas en Manual)
   // ==========================================================================
-  const ejecutarFaseEmpresas = !modoFreeAuto || (faseActual === "EMPRESAS" && !saltoACierreDesdePromocion);
+  const ejecutarFaseEmpresas = tipo === "NOCTURNO_MANUAL" || (faseActual === "EMPRESAS" && !saltoACierreDesdePromocion);
   const sliceEmpresas: typeof listaOperativa = [];
   let siguienteOffsetCircular = offsetInicial;
   if (ejecutarFaseEmpresas) {
@@ -1358,10 +1430,29 @@ export async function ejecutarMantenimientoNocturno(
   // ==========================================================================
   // 4) Cobro automático SaaS (días 1–3 hora Caracas y SOLO empresas con cobro_auto_dia1 = 1; NUNCA suspende)
   // En Plan Free ya se ejecutó en su fase dedicada COBRO_SAAS.
+  // En Workers Paid procesa hasta 40/turno y, si quedan empresas pendientes (>40), encadena la fase COBRO_SAAS en el próximo turno (100+ empresas al 100%).
   if (!modoFreeAuto && diaMes >= 1 && diaMes <= 3) {
-    await ejecutarCobroAutomaticoDia1(rawDb, envObj, hoyIso).catch((e) => {
+    const resCobroPaid = await ejecutarCobroAutomaticoDia1(rawDb, envObj, hoyIso).catch((e) => {
       alertas.push(`Cobro SaaS días 1–3: ${(e as Error).message}`);
+      return null;
     });
+    if (resCobroPaid) {
+      if (resCobroPaid.ejecutados > 0) {
+        accionesSanacion.push(`Cobro automático SaaS (días 1–3): ${resCobroPaid.ejecutados} factura(s) emitida(s).`);
+      }
+      if (resCobroPaid.errores > 0) {
+        alertas.push(`Cobro SaaS automático: ${resCobroPaid.errores} empresa(s) con error.`);
+      }
+      if (tipo === "NOCTURNO_AUTO" && resCobroPaid.pendientes) {
+        return guardarEstadoParcial(
+          "COBRO_SAAS",
+          rotacion.proximo_offset,
+          `Cobro SaaS parcial (${resCobroPaid.ejecutados} emitida(s)); continuando pendientes en el próximo turno.`,
+          pendientesCodigos,
+          "COBRO_SAAS"
+        );
+      }
+    }
   }
 
   // 5) Limpieza automática de Entorno Demo expirado
@@ -1606,4 +1697,7 @@ export async function ejecutarMantenimientoNocturno(
     retencion_archivados: retencionArchivados,
     resumen,
   };
+  } finally {
+    await liberarCandadoNocturno(rawDb, tokenCandado);
+  }
 }

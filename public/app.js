@@ -1,19 +1,19 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261205v603";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261205v603";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261205v603";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261205v603";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261205v603";
-import { vistaClientes } from "./clientes.js?v=20261205v603";
-import { vistaCatalogo } from "./catalogo.js?v=20261205v603";
-import { vistaFactura } from "./factura.js?v=20261205v603";
-import { vistaPagos } from "./pagos.js?v=20261205v603";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261205v603";
-import { vistaInformes } from "./informes.js?v=20261205v603";
-import { generarQrSvg } from "./qr.js?v=20261205v603";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261205v603";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261205v603";
-import { vistaInquilinos } from "./inquilinos.js?v=20261205v603";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261207v604";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261207v604";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261207v604";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261207v604";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261207v604";
+import { vistaClientes } from "./clientes.js?v=20261207v604";
+import { vistaCatalogo } from "./catalogo.js?v=20261207v604";
+import { vistaFactura } from "./factura.js?v=20261207v604";
+import { vistaPagos } from "./pagos.js?v=20261207v604";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261207v604";
+import { vistaInformes } from "./informes.js?v=20261207v604";
+import { generarQrSvg } from "./qr.js?v=20261207v604";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261207v604";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261207v604";
+import { vistaInquilinos } from "./inquilinos.js?v=20261207v604";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -66,9 +66,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v6.0.3)</span>
-  <p class="suave">Descarga el paquete completo <b>v6.0.3 — Plan Free Cloudflare end-to-end (informes/pagos acotados y paginados, mantenimiento por fases cada 2 min con cierre dedicado, PBKDF2 auto-rehash hacia arriba, modo PREFIJO aislado + migración 1-clic a D1 dedicada, diagnóstico de plan, cobros SaaS días 1–3, legales revisables diarios y corrección definitiva del modo REAL tras reinicio) (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v6.0.3)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v6.0.4)</span>
+  <p class="suave">Descarga el paquete completo <b>v6.0.4 — Cron nocturno sin solapamiento + candado atómico por turno, cobros SaaS escalables 100+ en Workers Paid (40/turno encadenados), higiene .env.example/.gitignore y blindaje Plan Free end-to-end (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v6.0.4)</button>
   <div class="dos-botones">
     <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
     <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>

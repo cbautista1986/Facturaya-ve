@@ -1,4 +1,4 @@
-// Régimen Fiscal del Contribuyente en Venezuela (Ley del IVA Arts. 5 y 8, Providencias SENIAT SNAT/2011/0071, SNAT/2022/000013 y SNAT/2026/00099).
+// Régimen Fiscal del Contribuyente en Venezuela (Ley del IVA Arts. 5 y 8, Providencias SENIAT SNAT/2011/0071, SNAT/2022/000013 y régimen vigente de Sujetos Pasivos Especiales).
 // Centraliza las reglas de negocio para FORMAL, ORDINARIO y ESPECIAL (SPE) usadas por el servidor y pruebas unitarias.
 
 export const TIPOS_CONTRIBUYENTE = ["FORMAL", "ORDINARIO", "ESPECIAL"] as const;
@@ -56,7 +56,7 @@ const INFO_REGIMEN: Record<TipoContribuyente, ReglasRegimen> = {
     etiqueta: "Contribuyente Especial / SPE (SENIAT)",
     etiquetaCorta: "Especial (SPE)",
     icono: "🏢",
-    descripcion: "Sujeto Pasivo Especial notificado formalmente por el SENIAT (SNAT/2026/00099). Cobra IVA, percibe IGTF (3%) y actúa como Agente de Retención de IVA e ISLR en compras.",
+    descripcion: "Sujeto Pasivo Especial notificado formalmente por el SENIAT. Cobra IVA, percibe IGTF (3%) y actúa como Agente de Retención de IVA e ISLR en compras.",
     cobraIva: true,
     cobraIgtf: true,
     recibeRetencionIva: true,

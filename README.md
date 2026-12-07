@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.3`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.4`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -50,18 +50,17 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
-- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v603`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v604`) que jamás cachea rutas `/api/*`.
 
 ---
 
 ## 4. Automatización Nocturna, Modo Plan Free y Silencio Diurno
 
-`wrangler.toml` separa la operación comercial diurna del mantenimiento nocturno y soporta **`MODO_PLAN_FREE = "1"`** (1 empresa por turno cada 2 minutos por fases con checklist visible en panel) para operar holgadamente dentro de los límites de Cloudflare Workers Free (10 ms CPU / 50 consultas D1 por invocación) antes de migrar a Workers Paid (`MODO_PLAN_FREE = "0"`, lotes de 25 empresas):
+`wrangler.toml` separa la operación comercial diurna del mantenimiento nocturno y soporta **`MODO_PLAN_FREE = "1"`** (1 empresa por turno cada 2 minutos por fases con candado exclusivo y checklist visible en panel) para operar holgadamente dentro de los límites de Cloudflare Workers Free (10 ms CPU / 50 consultas D1 por invocación) antes de migrar a Workers Paid (`MODO_PLAN_FREE = "0"`, lotes de 25 empresas y cobros SaaS de hasta 40/turno encadenados):
 
 | Cron (UTC) | Hora Venezuela (VET) | Proceso ejecutado |
 | :--- | :--- | :--- |
-| `0 6 * * *` | **2:00 AM** | Inicio de mantenimiento nocturno: tasa BCV global, bindings D1 y primera empresa del turno (salud, limpieza en `db.batch()`, respaldo R2 `.json.gz`, archivado >12 meses y cierre mensual días 1–5). |
-| `*/2 6-7 * * *` | **2:00 – 3:58 AM (cada 2 min)** | Continuación escalonada por fases (**~60 turnos/noche**, 1 empresa/turno en Plan Free: `EMPRESAS` → `COBRO_SAAS` días 1–3 hasta 2/turno sin suspensión automática → `PROMOCION_MENSUAL` R2 hasta 8/turno con 0 lecturas D1 → `CIERRE` dedicado con poda R2 y resumen). Al completar el día, los turnos restantes salen en <5 ms. |
+| `*/2 6-7 * * *` | **2:00 – 3:58 AM (cada 2 min)** | Ventana nocturna única sin solapamiento (**60 turnos/noche**, protegida por candado exclusivo atómico con TTL 90 s): tasa BCV global, bindings D1 y ejecución escalonada por fases (`EMPRESAS` → `COBRO_SAAS` días 1–3 hasta 2/turno en Free o 40/turno encadenados en Paid sin suspensión automática → `PROMOCION_MENSUAL` R2 hasta 8/turno con 0 lecturas D1 → `CIERRE` dedicado con poda R2 y resumen). Al completar el día, los turnos restantes salen en <5 ms. |
 | `0 12,17,22 * * *` | **8:00 AM / 1:00 PM / 6:00 PM** | **Silencio diurno (6:00 AM – 9:00 PM VET):** consulta únicamente la tasa BCV oficial global y limpia entornos `DB_DEMO` expirados. |
 
 ---
@@ -89,7 +88,7 @@ Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni alter
 
 ## 7. Pruebas Automatizadas e Integración Continua (CI)
 
-El repositorio cuenta con **142 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
+El repositorio cuenta con **146 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
 
 ```bash
 npm ci
@@ -111,6 +110,11 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.4` (2026-12-07) — Candado Exclusivo de Cron Nocturno, Escala Cobro SaaS 100+ en Paid e Higiene de Repositorio
+- **Eliminación de solapamiento de cron a las 2:00 AM VET + Candado atómico por turno (`wrangler.toml`, `src/mantenimiento.ts`):** Se unifica el disparador nocturno en `*/2 6-7 * * *` (eliminando la colisión con `0 6 * * *` a las 6:00 UTC) y se incorpora un candado exclusivo atómico en SQLite/D1 con TTL de 90 s (`adquirirCandadoNocturno`/`liberarCandadoNocturno`) que evita turnos simultáneos y escrituras R2 duplicadas manteniendo compatibilidad retroactiva con `0 6 * * *`.
+- **Cobro SaaS automático escalable a 100+ empresas en Workers Paid (`src/suscripciones.ts`, `src/mantenimiento.ts`):** El tope por turno en Workers Paid sube de 10 a **40 empresas** (`MAX_COBROS_SAAS_POR_TURNO_PAID`) y encadena automáticamente la fase `COBRO_SAAS` si quedan inquilinos pendientes, asegurando facturación completa desde el día 1 (con días 2–3 como red de seguridad y sin suspensión automática).
+- **Higiene de configuración y citas normativas (`.env.example`, `.gitignore`, `src/regimen.ts`):** Se restauran las variables oficiales de FacturaYa en `.env.example`, las exclusiones `.wrangler/` y `.dev.vars` en `.gitignore`, y se depura la cita normativa no verificada en `src/regimen.ts`.
 
 ### `v6.0.3` (2026-12-05) — Blindaje End-to-End Plan Free Cloudflare, Modo PREFIJO + Migración a D1 Dedicada y Corrección Definitiva Modo REAL
 - **Informes y Pagos optimizados para Plan Free (`src/rutas/informes.ts`, `src/rutas/pagos.ts`, `public/informes.js`, `public/informe-tabla.js`, `public/pagos.js`):** Límite de rango a 62 días y tope de 400 filas en informes pesados bajo `MODO_PLAN_FREE=1` (manteniendo `/resumen-iva` anual íntegro), cálculos `usar_tasa_factura` y `tipo_compra` movidos a SQL, paginación y tope de 300 filas en `/por-cobrar` y consolidación en un solo `db.batch()` para `/pagos/resumen`.

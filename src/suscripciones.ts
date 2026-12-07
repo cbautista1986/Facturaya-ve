@@ -871,8 +871,12 @@ export async function registrarPagoCobroSaas(
   return { ok: true, recibo_numero: reciboNum, cobro: actualizado || cobro };
 }
 
+// Límite por turno en Workers Paid (40 empresas × ~14 consultas D1 ≈ 560 < 1.000 subrequests/invocación)
+export const MAX_COBROS_SAAS_POR_TURNO_PAID = 40;
+
 // Cron automático días 1–3: SOLO procesa empresas activas con cobro_auto_dia1 = 1 que aún no hayan sido facturadas ese mes.
 // En Plan Free limita a MAX_COBROS_SAAS_POR_TURNO_FREE (2) por turno para mantener <= 45 consultas D1.
+// En Workers Paid procesa hasta MAX_COBROS_SAAS_POR_TURNO_PAID (40) por turno y encadena turnos si quedan pendientes (100+ empresas sin brechas).
 // NUNCA suspende cuentas automáticamente.
 export async function ejecutarCobroAutomaticoDia1(
   rawDb: D1Database,
@@ -896,8 +900,8 @@ export async function ejecutarCobroAutomaticoDia1(
       ? Math.trunc(opts.limite)
       : modoFree
         ? MAX_COBROS_SAAS_POR_TURNO_FREE
-        : 10;
-  const limite = modoFree ? Math.min(MAX_COBROS_SAAS_POR_TURNO_FREE, limiteBase) : Math.min(25, limiteBase);
+        : MAX_COBROS_SAAS_POR_TURNO_PAID;
+  const limite = modoFree ? Math.min(MAX_COBROS_SAAS_POR_TURNO_FREE, limiteBase) : Math.min(50, limiteBase);
 
   const { results } = await rawDb
     .prepare(

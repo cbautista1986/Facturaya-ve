@@ -66,10 +66,14 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGA PARA GITHUB DESKTOP / CLOUDFLARE (v6.0.4)</span>
-  <p class="suave">Descarga el paquete completo <b>v6.0.4 — Cron nocturno sin solapamiento + candado atómico por turno, cobros SaaS escalables 100+ en Workers Paid (40/turno encadenados), higiene .env.example/.gitignore y blindaje Plan Free end-to-end (.zip listo para GitHub y Cloudflare Workers)</b>:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar todo: facturaya-ve-github.zip (v6.0.4)</button>
-  <div class="dos-botones">
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.4 + EXENET)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (FacturaYa v6.0.4 con identidad armonizada EXENET, lista para GitHub/Workers) y <b>exenetve-pages.zip</b> (web independiente EXENET lista para arrastrar a Cloudflare Pages en <code>exenetve.facturayave.com</code>):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.4)</button>
+  <div class="dos-botones" style="margin-top:10px">
+    <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip)</button>
+    <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
+  </div>
+  <div class="dos-botones" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:12px">
     <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
     <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>
     <button type="button" class="boton chico contorno-azul" data-dl-cf="respaldos-r2.ts">⬇️ src/respaldos-r2.ts</button>
@@ -387,7 +391,7 @@ function vistaLogin() {
 
       <section class="portada-hero" aria-labelledby="hero-titulo">
         <div class="portada-hero-texto">
-          <p class="portada-kicker">FACTURAYAVE.COM · PLATAFORMA EMPRESARIAL PARA VENEZUELA</p>
+          <p class="portada-kicker">FACTURAYAVE.COM · PLATAFORMA EMPRESARIAL DE EXENET PARA VENEZUELA</p>
           <h1 id="hero-titulo">Factura en segundos, vende en dos monedas y cumple con el SENIAT sin dolores de cabeza.</h1>
           <p class="portada-lead">Tu negocio merece verse como una gran empresa. Emite facturas, presupuestos y recibos con tu logo en Bolívares y Dólares a la tasa oficial del BCV desde el celular, tablet o computadora — con integración lista para <b>The Factory HKA</b>, <b>CG La Imprenta Digital</b> y el <b>Sistema Digital SENIAT</b> — y entrega los libros listos a tu contador con un clic.</p>
           <div class="portada-hero-ctas">
@@ -620,8 +624,9 @@ function vistaLogin() {
       </section>
 
       <footer class="portada-pie">
-        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · facturayave.com · Facturación Digital y Libros Contables</span>
+        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
         <div class="portada-pie-enlaces">
+          <a href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">EXENET · Infraestructura TI</a>
           <a href="/terminos.html">Términos de Uso</a>
           <a href="/privacidad.html">Privacidad</a>
           ${wa ? `<a href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">WhatsApp comercial</a>` : ""}

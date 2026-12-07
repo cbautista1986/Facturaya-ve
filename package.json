@@ -1,21 +1,38 @@
 {
-  "name": "sistema-facturacion-ve",
-  "version": "6.0.4",
+  "name": "facturaya-ve",
   "private": true,
+  "version": "6.0.4",
   "type": "module",
   "scripts": {
-    "dev": "npx wrangler dev",
-    "deploy": "npx wrangler deploy",
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
+    "build": "tsc --noEmit",
     "tipos": "tsc --noEmit",
-    "test": "npx tsx --test tests/*.test.ts"
+    "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.8",
-    "@types/node": "^26.6.6",
-    "hono": "^4.13.13",
-    "tsx": "^4.23.15"
+    "@google/genai": "^2.4.0",
+    "@hono/node-server": "^2.1.11",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "hono": "^4.13.23",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0"
   },
   "devDependencies": {
-    "typescript": "^7.0.2"
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "@types/express": "^4.17.21"
   }
 }

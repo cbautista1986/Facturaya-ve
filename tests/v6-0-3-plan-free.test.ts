@@ -464,13 +464,15 @@ test("v6.0.3 (5): TAREA 4 — Modo PREFIJO seguro (literales, anti-_mt_*), Diagn
   assert.equal(filaMt?.d1_uuid, "uuid-d1-test-10");
 });
 
-test("v6.0.3 (6): TAREA 5 y TAREA 6 — Legales diarios con marcadores [COMPLETAR] y cobros SaaS días 1–3 con tope 2/turno sin suspender", async () => {
+test("v6.0.3 (6): TAREA 5 y TAREA 6 — Legales diarios con identificación completa del titular y cobros SaaS días 1–3 con tope 2/turno sin suspender", async () => {
   // TAREA 5: Legales
   const terminos = fs.readFileSync(path.resolve("public/terminos.html"), "utf8");
   const privacidad = fs.readFileSync(path.resolve("public/privacidad.html"), "utf8");
   for (const html of [terminos, privacidad]) {
     assert.match(html, /todos los d[ií]as,\s*de 8:00 AM a 8:00 PM/i);
-    assert.match(html, /\[COMPLETAR:/);
+    assert.match(html, /Cristian Augusto Bautista Meier/);
+    assert.match(html, /V-\d{8}-\d/);
+    assert.equal(/\[COMPLETAR/i.test(html), false, "No deben quedar marcadores [COMPLETAR] en las páginas legales");
     assert.equal(/<script/i.test(html), false);
   }
 

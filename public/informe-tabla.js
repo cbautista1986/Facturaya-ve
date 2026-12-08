@@ -2,7 +2,7 @@
 // la vista del celular, el CSV y el PDF (los tres salen del MISMO modelo, así nunca dicen cosas distintas).
 // Modelo: { clave, titulo, periodo, resumen: [[etiqueta, valor]], notas: [texto], secciones: [{ titulo, columnas: [{ t, der }], filas: [[texto]], totales: [[texto]] }] }
 // Solo muestra números que ya calculó el servidor; aquí no se hace ninguna cuenta de dinero salvo sumas de la propia pantalla.
-import { cantidadTexto } from "./dinero.js?v=20261207v604";
+import { cantidadTexto } from "./dinero.js?v=20261208v605";
 
 export const num = (c) => (c == null ? "" : (c / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const fecha = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
@@ -15,6 +15,33 @@ const izq = (t) => ({ t }), der = (t) => ({ t, der: true });
 const periodo = (r) => `Del ${fecha(r.desde)} al ${fecha(r.hasta)}`;
 
 export const hoyCaracas = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+
+export function esErrorRangoExcedidoInforme(err) {
+  const msg = String(err?.message ?? err ?? "");
+  const status = err?.status;
+  if (status != null && Number(status) !== 400) return false;
+  return /supera el límite|límite de \d+|periodo máximo|acorta el rango|quincena/i.test(msg);
+}
+
+export function quincenasDePeriodo(desde, hasta, hoy = hoyCaracas()) {
+  const ref = /^\d{4}-\d{2}/.test(String(hasta || ""))
+    ? String(hasta).slice(0, 7)
+    : /^\d{4}-\d{2}/.test(String(desde || ""))
+      ? String(desde).slice(0, 7)
+      : String(hoy).slice(0, 7);
+  const y = Number(ref.slice(0, 4)), m = Number(ref.slice(5, 7));
+  const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const finQ1 = `${ref}-15`;
+  const iniQ2 = `${ref}-16`;
+  const finQ2 = `${ref}-${String(ultimo).padStart(2, "0")}`;
+  const tope = /^\d{4}-\d{2}-\d{2}$/.test(String(hoy || "")) ? String(hoy) : finQ2;
+  return {
+    mes: ref,
+    q1: { desde: `${ref}-01`, hasta: finQ1 <= tope ? finQ1 : tope },
+    q2: { desde: iniQ2, hasta: finQ2 <= tope ? finQ2 : tope },
+    segundaDisponible: iniQ2 <= tope,
+  };
+}
 
 export const INFORMES = [
   { clave: "cierre-caja", icono: "🧾", nombre: "Corte X y Cierre Z de Caja", ayuda: "Arqueo diario por forma de pago, numeración y facturación", periodo: true },

@@ -1,7 +1,7 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261207v604";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261207v604";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261208v605";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261208v605";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -67,7 +67,8 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           Plan: <b>${diagPlan.plan_d1 === "PRO_5USD" ? "Workers Paid ($5/mes)" : "Plan Gratis"}</b> ·
           Bases D1 dedicadas: <b>${diagPlan.d1_dedicadas_usadas}/${Number(diagPlan.limite_d1 || 10).toLocaleString("es-VE")}</b> (${diagPlan.d1_dedicadas_libres} libres) ·
           Empresas: <b>${diagPlan.empresas_binding} dedicada(s)</b> · <b>${diagPlan.empresas_prefijo} en modo PREFIJO</b><br>
-          Tamaño BD principal: <b>${Number(diagPlan.db_principal_mb || 0).toFixed(2)} MB</b> de ${diagPlan.limite_db_mb} MB (<b>${Number(diagPlan.porcentaje_db_principal || 0).toFixed(1)}%</b>)
+          Tamaño BD principal: <b>${Number(diagPlan.db_principal_mb || 0).toFixed(2)} MB</b> de ${diagPlan.limite_db_mb} MB (<b>${Number(diagPlan.porcentaje_db_principal || 0).toFixed(1)}%</b>)<br>
+          Iteraciones PBKDF2 vigentes: <b id="diag-pbkdf2-iter">${Number(diagPlan.pbkdf2_iteraciones || (diagPlan.modo_plan_free ? 50000 : 100000)).toLocaleString("es-VE")}</b> (${esc(diagPlan.pbkdf2_plan || (diagPlan.modo_plan_free ? "Plan Free" : "Plan Paid"))})
         </p>
         ${(diagPlan.alertas || []).length ? `<div class="aviso-anulado" style="margin:6px 0">${diagPlan.alertas.map((a) => `<div>⚠️ ${esc(a)}</div>`).join("")}</div>` : ""}
         <small class="suave">${esc(diagPlan.recomendacion || "")}</small>

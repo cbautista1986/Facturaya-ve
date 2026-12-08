@@ -4,7 +4,7 @@
 import { crearBaseD1EnCloudflare, crearDbCloudflareHttp, eliminarBaseD1EnCloudflare, leerConfigCloudflare, obtenerUuidBdPrincipal } from "./cloudflare-api";
 import { invalidarCacheMigraciones, migrar } from "./migraciones";
 import { emailSuperAdminConfig } from "./permisos";
-import { esModoPlanFree } from "./seguridad";
+import { esModoPlanFree, resolverIteracionesPbkdf2 } from "./seguridad";
 import { marcarTablaLimitesRedAsegurada } from "./seguridad-red";
 import { marcarTablaTasaBcvGlobalAsegurada } from "./tasa-bcv";
 
@@ -1018,6 +1018,8 @@ export type DiagnosticoPlanCloudflare = {
   porcentaje_db_principal: number;
   alerta_espacio: boolean;
   alerta_limite_d1: boolean;
+  pbkdf2_iteraciones: number;
+  pbkdf2_plan: "Plan Free" | "Plan Paid";
   alertas: string[];
   recomendacion: string;
 };
@@ -1091,6 +1093,9 @@ export async function obtenerDiagnosticoPlanCloudflare(
       ? `Operación saludable. Tienes ${empresasPrefijo} empresa(s) en modo PREFIJO listas para migrar a D1 dedicada cuando lo decidas.`
       : "Operación saludable dentro del presupuesto actual de Cloudflare.";
 
+  const pbkdf2Iteraciones = resolverIteracionesPbkdf2(envObj);
+  const pbkdf2Plan = modoFree ? "Plan Free" : "Plan Paid";
+
   return {
     modo_plan_free: modoFree,
     plan_d1: esPlanPaid ? "PRO_5USD" : "GRATIS",
@@ -1107,6 +1112,8 @@ export async function obtenerDiagnosticoPlanCloudflare(
     porcentaje_db_principal: porcentajeDbPrincipal,
     alerta_espacio: alertaEspacio,
     alerta_limite_d1: alertaLimiteD1,
+    pbkdf2_iteraciones: pbkdf2Iteraciones,
+    pbkdf2_plan: pbkdf2Plan,
     alertas,
     recomendacion,
   };

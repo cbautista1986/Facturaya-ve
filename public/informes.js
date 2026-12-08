@@ -1,7 +1,7 @@
 // Pantallas de INFORMES (Fase 6): menú de informes y cada informe con selector de periodo, vista compacta y exportación CSV / PDF.
 // Todo el contenido sale de informe-tabla.js (mismo modelo para pantalla, CSV y PDF); aquí solo se dibuja y se descarga.
-import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261207v604";
-import { informesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas } from "./informe-tabla.js?v=20261207v604";
+import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261208v605";
+import { informesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas, esErrorRangoExcedidoInforme, quincenasDePeriodo } from "./informe-tabla.js?v=20261208v605";
 
 let periodo = null; // { preset, desde, hasta }: se recuerda al pasar de un informe a otro
 let pedido = 0;     // contador para ignorar respuestas tardías
@@ -134,7 +134,32 @@ export async function vistaInformes(estado, clave) {
       $("#exportar").hidden = false;
     } catch (e) {
       if (mio !== pedido || !$("#resultado")) return;
-      $("#resultado").innerHTML = `<p class="error" role="alert">${esc(e.message)}</p>`;
+      if (inf.periodo && esErrorRangoExcedidoInforme(e)) {
+        const qs = quincenasDePeriodo(periodo.desde, periodo.hasta, hoy);
+        $("#resultado").innerHTML = `
+          <section class="tarjeta" id="informe-rango-excedido">
+            <p class="error" role="alert" style="margin-top:0">${esc(e.message)}</p>
+            <p class="suave">Divide la consulta por quincena (${esc(qs.mes)}) para obtener el reporte rápido:</p>
+            <div class="dos-botones">
+              <button type="button" class="boton chico" id="btn-q1" data-quincena="1">📅 Primera quincena</button>
+              <button type="button" class="boton chico contorno-azul" id="btn-q2" data-quincena="2"${qs.segundaDisponible ? "" : ` disabled title="La segunda quincena aún no comienza"`}>📅 Segunda quincena</button>
+            </div>
+          </section>`;
+        const repetirQuincena = (rangoQ) => {
+          periodo = { preset: "otro", desde: rangoQ.desde, hasta: rangoQ.hasta };
+          if ($("#desde")) $("#desde").value = rangoQ.desde;
+          if ($("#hasta")) $("#hasta").value = rangoQ.hasta;
+          if ($("#rango")) $("#rango").hidden = false;
+          raiz.querySelectorAll("[data-preset]").forEach((x) => x.classList.toggle("activo", x.dataset.preset === "otro"));
+          cargar();
+        };
+        $("#btn-q1")?.addEventListener("click", () => repetirQuincena(qs.q1));
+        if (qs.segundaDisponible) {
+          $("#btn-q2")?.addEventListener("click", () => repetirQuincena(qs.q2));
+        }
+      } else {
+        $("#resultado").innerHTML = `<p class="error" role="alert">${esc(e.message)}</p>`;
+      }
     }
   }
 

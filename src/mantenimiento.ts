@@ -45,7 +45,7 @@ export const MAX_LOTES_NOCTURNO_DIA_FREE = 12; // Mínimo base en Plan Free (esc
 const CLAVE_CURSOR_NOCTURNO = "mant_nocturno_cursor";
 const CLAVE_ROTACION_NOCTURNA = "mant_nocturno_rotacion";
 const CLAVE_CANDADO_NOCTURNO = "mant_nocturno_candado";
-export const TTL_CANDADO_NOCTURNO_MS = 90_000; // 90s: previene turnos solapados y se auto-libera si un Worker expira
+export const TTL_CANDADO_NOCTURNO_MS = 150_000; // 150s: cubre turnos Paid largos y se renueva por lote/empresa
 
 export function calcularMaxLotesDiaFree(totalEmpresas: number): number {
   const n = Number.isFinite(totalEmpresas) ? Math.max(1, Math.trunc(totalEmpresas)) : 1;
@@ -636,6 +636,28 @@ export async function adquirirCandadoNocturno(
        WHERE COALESCE(CAST(json_extract(integraciones.valor, '$.expira_en') AS INTEGER), 0) <= ?`
     )
     .bind(CLAVE_CANDADO_NOCTURNO, payload, ahoraIso, ahoraMs)
+    .run()
+    .catch(() => null);
+  return Number(res?.meta?.changes || 0) > 0;
+}
+
+export async function renovarCandadoNocturno(
+  rawDb: D1Database,
+  token: string,
+  ahoraMs = Date.now(),
+  ttlMs = TTL_CANDADO_NOCTURNO_MS
+): Promise<boolean> {
+  const expiraEn = ahoraMs + Math.max(1_000, Math.trunc(ttlMs));
+  const payload = JSON.stringify({ token, expira_en: expiraEn });
+  const ahoraIso = new Date(ahoraMs).toISOString();
+  const res = await rawDb
+    .prepare(
+      `UPDATE integraciones
+       SET valor = ?, actualizado_en = ?
+       WHERE clave = ?
+         AND json_extract(valor, '$.token') = ?`
+    )
+    .bind(payload, ahoraIso, CLAVE_CANDADO_NOCTURNO, token)
     .run()
     .catch(() => null);
   return Number(res?.meta?.changes || 0) > 0;
@@ -1340,6 +1362,9 @@ export async function ejecutarMantenimientoNocturno(
         respaldo_r2_ok: false,
         resumen: resumenEmp,
       };
+      if (!modoFreeAuto && sliceEmpresas.length > 1) {
+        await renovarCandadoNocturno(rawDb, tokenCandado);
+      }
     }
 
     // En modo por lotes (Plan Free 1 a 1 o >25 empresas en Paid), respaldamos en R2 únicamente el lote actual

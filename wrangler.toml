@@ -34,7 +34,7 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAGBXwZFePzf-zu4f"
 TURNSTILE_HOSTNAMES = "facturayave.com,www.facturayave.com"
 EMAIL_REMITENTE = "facturas@mail.facturayave.com"
 EMAIL_NOMBRE_PLATAFORMA = "FacturaYa Venezuela"
-# Modo Plan Free (v6.0.4): procesa 1 empresa por turno nocturno cada 2 min y reduce iteraciones PBKDF2 en nuevos hashes (cambiar a "0" en Workers Paid)
+# Modo Plan Free (v6.0.5): procesa 1 empresa por turno nocturno cada 2 min y reduce iteraciones PBKDF2 en nuevos hashes (cambiar a "0" en Workers Paid)
 MODO_PLAN_FREE = "1"
 # WHATSAPP_CONTACTO -> configurar SOLO como Secreto en Cloudflare (nunca en este archivo)
 # SUPER_ADMIN_EMAIL -> configurar SOLO como Secreto en Cloudflare (nunca en este archivo)

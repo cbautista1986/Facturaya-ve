@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.4`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.5`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -50,7 +50,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
-- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v604`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v605`) que jamás cachea rutas `/api/*`.
 
 ---
 
@@ -60,7 +60,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
 
 | Cron (UTC) | Hora Venezuela (VET) | Proceso ejecutado |
 | :--- | :--- | :--- |
-| `*/2 6-7 * * *` | **2:00 – 3:58 AM (cada 2 min)** | Ventana nocturna única sin solapamiento (**60 turnos/noche**, protegida por candado exclusivo atómico con TTL 90 s): tasa BCV global, bindings D1 y ejecución escalonada por fases (`EMPRESAS` → `COBRO_SAAS` días 1–3 hasta 2/turno en Free o 40/turno encadenados en Paid sin suspensión automática → `PROMOCION_MENSUAL` R2 hasta 8/turno con 0 lecturas D1 → `CIERRE` dedicado con poda R2 y resumen). Al completar el día, los turnos restantes salen en <5 ms. |
+| `*/2 6-7 * * *` | **2:00 – 3:58 AM (cada 2 min)** | Ventana nocturna única sin solapamiento (**60 turnos/noche**, protegida por candado exclusivo atómico con **TTL de 150 s y renovación automática por empresa en lotes Workers Paid**): tasa BCV global, bindings D1 y ejecución escalonada por fases (`EMPRESAS` → `COBRO_SAAS` días 1–3 hasta 2/turno en Free o 40/turno encadenados en Paid sin suspensión automática → `PROMOCION_MENSUAL` R2 hasta 8/turno con 0 lecturas D1 → `CIERRE` dedicado con poda R2 y resumen). Al completar el día, los turnos restantes salen en <5 ms. |
 | `0 12,17,22 * * *` | **8:00 AM / 1:00 PM / 6:00 PM** | **Silencio diurno (6:00 AM – 9:00 PM VET):** consulta únicamente la tasa BCV oficial global y limpia entornos `DB_DEMO` expirados. |
 
 ---
@@ -72,7 +72,24 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
 Consulta `.env.example` para ver el listado de variables de entorno admitidas (sin valores reales):
 - Requeridos en producción: `MASTER_KEY` y `SUPER_ADMIN_EMAIL`.
 - Rotación sin pérdida de acceso: `MASTER_KEY_ANTERIOR` (opcional, permite descifrar credenciales previas y validar firmas de respaldos antiguos mientras se recifran).
-- Opcionales según integraciones activas: claves de proveedores de correo y sus secretos de webhook, `TURNSTILE_SECRET_KEY` y `WHATSAPP_CONTACTO`.
+- Opcionales según integraciones activas: claves de proveedores de correo y sus secretos de webhook, `TURNSTILE_SECRET_KEY`, `PBKDF2_ITERACIONES` y `WHATSAPP_CONTACTO`.
+
+### Medición real de CPU en Cloudflare (`wrangler tail`) y ajuste de `PBKDF2_ITERACIONES`
+- Con `MODO_PLAN_FREE = "1"` el sistema usa **50.000 iteraciones PBKDF2** (medido en pruebas: **8,6 ms de mediana y 12,7 ms de p95** en `POST /api/login` frente al límite de 10 ms del plan gratuito; el panel de Súper Admin muestra las iteraciones vigentes).
+- Para auditar el consumo real de CPU en producción ejecuta:
+  ```bash
+  npx wrangler tail --format json
+  ```
+  Inspecciona el campo `cpuTime` de `POST /api/login`, `/api/informes/*` y ejecuciones `scheduled`. Si registras errores `1102` (CPU exceeded) en `POST /api/login` bajo Plan Free, configura `PBKDF2_ITERACIONES` hacia `30000` (mínimo permitido: **nunca por debajo de `30000`**), o activa **Workers Paid ($5/mes)** y cambia `MODO_PLAN_FREE = "0"` para operar con 100.000 iteraciones.
+
+### Lista de comprobación previa al primer cliente (Lanzamiento formal)
+1. Completar todos los marcadores `[COMPLETAR]` (titular/razón social, RIF, domicilio fiscal y jurisdicción competente) en `public/terminos.html` y `public/privacidad.html`, y validarlos con un abogado mercantil/tributario en Venezuela.
+2. Verificar el cumplimiento legal en frío ejecutando:
+   ```bash
+   RELEASE_LEGAL=1 npx tsx --test tests/v6-0-5-ajustes.test.ts
+   ```
+   *(En CI normal solo emite advertencia; con `RELEASE_LEGAL=1` falla si queda algún `[COMPLETAR`).*
+3. Confirmar con tu contador el catálogo ISLR (16 conceptos Decreto 1.808), la descarga TXT/XML en el validador del SENIAT y activar **Workers Paid** apenas incorpores clientes pagos.
 
 ---
 
@@ -88,7 +105,7 @@ Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni alter
 
 ## 7. Pruebas Automatizadas e Integración Continua (CI)
 
-El repositorio cuenta con **146 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
+El repositorio cuenta con **151 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
 
 ```bash
 npm ci
@@ -110,6 +127,11 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.5` (2026-12-08) — Licencia Explícita, Candado Renovable en Paid, Diagnóstico PBKDF2 y Quincenas en Informes
+- **Licencia restrictiva (`LICENSE`) y guardia legal `RELEASE_LEGAL=1` (`tests/v6-0-5-ajustes.test.ts`):** Se añade `LICENSE` explícito para el repositorio público (solo visualización/evaluación; prohibida copia, modificación o redistribución sin autorización escrita) y verificación automatizada sobre `[COMPLETAR]` en `public/terminos.html` y `public/privacidad.html` (advertencia en CI normal; fallo estricto con `RELEASE_LEGAL=1`).
+- **Candado nocturno renovable y TTL 150 s (`src/mantenimiento.ts`):** Eleva `TTL_CANDADO_NOCTURNO_MS` a `150_000` (150 s) y añade `renovarCandadoNocturno()`, renovando `expira_en` tras cada empresa en lotes multi-empresa de Workers Paid para evitar solapamientos ante latencias reales de D1.
+- **Visibilidad de iteraciones PBKDF2 y división por quincena en Informes (`src/inquilinos.ts`, `public/inquilinos.js`, `public/informe-tabla.js`, `public/informes.js`):** El diagnóstico del Súper Admin muestra «Iteraciones PBKDF2 vigentes» (`Plan Free` / `Plan Paid`), y cuando un informe en Plan Free recibe HTTP 400 por rango/límite excedido (>400 docs), ofrece botones **«Primera quincena»** y **«Segunda quincena»** para repetir la consulta sin digitar fechas.
 
 ### `v6.0.4` (2026-12-07) — Candado Exclusivo de Cron Nocturno, Escala Cobro SaaS 100+ en Paid e Higiene de Repositorio
 - **Eliminación de solapamiento de cron a las 2:00 AM VET + Candado atómico por turno (`wrangler.toml`, `src/mantenimiento.ts`):** Se unifica el disparador nocturno en `*/2 6-7 * * *` (eliminando la colisión con `0 6 * * *` a las 6:00 UTC) y se incorpora un candado exclusivo atómico en SQLite/D1 con TTL de 90 s (`adquirirCandadoNocturno`/`liberarCandadoNocturno`) que evita turnos simultáneos y escrituras R2 duplicadas manteniendo compatibilidad retroactiva con `0 6 * * *`.

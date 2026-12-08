@@ -596,6 +596,46 @@ function vistaLogin() {
         </div>
       </section>
 
+      <section class="portada-exenet" id="ecosistema-exenet" aria-labelledby="tit-exenet">
+        <div class="portada-exenet-cab">
+          <div>
+            <p class="portada-kicker">RESPALDADO POR EXENET · SOLUCIONES DE INFRAESTRUCTURA E INGENIERÍA TI</p>
+            <h2 id="tit-exenet">¿También necesitas blindar las redes, servidores o equipos de tu empresa?</h2>
+            <p class="portada-sec-sub">FacturaYa Venezuela forma parte del ecosistema tecnológico de <b>EXENET</b>. Además de tu facturación digital SENIAT, nuestro equipo de ingeniería certificada acompaña la operación tecnológica completa de comercios, consultorios y PYMEs bajo estándares <b>ITIL / ISO</b>.</p>
+          </div>
+          <a class="portada-exenet-cta" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Conocer servicios de EXENET →</a>
+        </div>
+        <div class="portada-exenet-grid">
+          <article class="exenet-card">
+            <span class="bento-num">01 · Redes y conectividad comercial</span>
+            <h3>Arquitectura Wi-Fi, VLANs y blindaje POS</h3>
+            <p>Aislamos tus puntos de venta, equipos administrativos y red de invitados con segmentación VLAN, AP Isolation y QoS para eliminar caídas en caja.</p>
+          </article>
+          <article class="exenet-card">
+            <span class="bento-num">02 · Soporte especializado</span>
+            <h3>Optimización de equipos Windows y macOS</h3>
+            <p>Diagnóstico avanzado, despliegue y migración limpia de sistemas operativos, mantenimiento preventivo y soporte presencial o remoto.</p>
+          </article>
+          <article class="exenet-card">
+            <span class="bento-num">03 · Ciberseguridad y continuidad</span>
+            <h3>Servidores, backups y accesos VPN / Azure AD</h3>
+            <p>Administración de servidores Windows y Linux, políticas automatizadas de respaldo y conexiones remotas seguras entre sedes.</p>
+          </article>
+          <article class="exenet-card">
+            <span class="bento-num">04 · Seguridad electrónica IP</span>
+            <h3>Videovigilancia CCTV con monitoreo 24h</h3>
+            <p>Instalación profesional e integración segura en tu red empresarial para supervisar tus instalaciones desde el teléfono o la oficina.</p>
+          </article>
+        </div>
+        <div class="portada-exenet-pie">
+          <div class="portada-exenet-sello">
+            <img src="/logo-oficial.png?v=20261123v501" alt="EXENET Venezuela" width="32" height="32">
+            <span><b>EXENET Venezuela</b> · 10+ años de experiencia · Certificación CompTIA A+ · &gt;90% cumplimiento de SLA</span>
+          </div>
+          <a class="portada-exenet-link" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Explorar exenetve.facturayave.com ↗</a>
+        </div>
+      </section>
+
       <section class="portada-acceso" id="acceso-empresa" aria-labelledby="tit-acceso">
         <div class="portada-acceso-info">
           <p class="portada-kicker">ACCESO PARA EMPRESAS ACTIVAS</p>

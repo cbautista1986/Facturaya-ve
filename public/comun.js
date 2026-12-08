@@ -126,8 +126,27 @@ document.addEventListener("pointerdown", (e) => {
 });
 for (const ev of ["pointerup", "pointercancel", "pointerleave", "scroll"]) document.addEventListener(ev, () => clearTimeout(pulso), true);
 
-export const campo = (id, etiqueta, valor = "", tipo = "text", extra = "") =>
-  `<label for="${id}">${etiqueta}</label><input id="${id}" name="${id}" type="${tipo}" value="${esc(valor)}" ${extra}>`;
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-ver-clave]");
+  if (!btn) return;
+  const id = btn.dataset.verClave;
+  const inp = (id && document.getElementById(id)) || btn.closest(".campo-clave")?.querySelector("input");
+  if (!inp) return;
+  const mostrar = inp.type === "password";
+  inp.type = mostrar ? "text" : "password";
+  btn.textContent = mostrar ? "🙈" : "👁️";
+  btn.setAttribute("aria-pressed", String(mostrar));
+  btn.setAttribute("aria-label", mostrar ? "Ocultar contraseña" : "Mostrar contraseña");
+  inp.focus({ preventScroll: true });
+});
+
+export const campo = (id, etiqueta, valor = "", tipo = "text", extra = "") => {
+  const inputHtml = `<input id="${id}" name="${id}" type="${tipo}" value="${esc(valor)}" ${extra}>`;
+  if (tipo === "password") {
+    return `<label for="${id}">${etiqueta}</label><div class="campo-clave">${inputHtml}<button type="button" class="btn-ver-clave" data-ver-clave="${id}" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar u ocultar contraseña">👁️</button></div>`;
+  }
+  return `<label for="${id}">${etiqueta}</label>${inputHtml}`;
+};
 
 export function enviar(form, accion) {
   form.addEventListener("submit", async (e) => {

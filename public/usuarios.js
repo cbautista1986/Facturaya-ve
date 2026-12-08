@@ -95,16 +95,24 @@ export function vistaRecuperar(alVolver, turnstileKey = null) {
 
 // Cambio de clave: obligatorio con una clave temporal (forzado = true) o voluntario desde Ajustes
 export function vistaCambiarClave(estado, { forzado, alTerminar }) {
+  const extraActual = forzado
+    ? 'required autocomplete="one-time-code" autocapitalize="characters" placeholder="Ej: XXXX-XXXX-XXXX"'
+    : 'required autocomplete="current-password"';
   raiz.innerHTML = `<section class="tarjeta"><h1>🔑 ${forzado ? "Elige tu contraseña" : "Cambiar mi contraseña"}</h1>
-    ${forzado ? `<p class="suave">Entraste con una clave temporal. Antes de seguir, elige una contraseña tuya (mínimo 10 caracteres).</p>` : ""}
+    ${forzado ? `<p class="suave">Entraste con una clave temporal (formato <b>XXXX-XXXX-XXXX</b>). Pégala arriba, elige tu contraseña nueva abajo (mínimo 10 caracteres) y toca 👁️ si deseas verificar lo que escribiste.</p>` : ""}
     <form id="f">
-      ${campo("actual", forzado ? "🔒 Clave temporal" : "🔒 Contraseña actual", "", "password", 'required autocomplete="current-password"')}
+      ${campo("actual", forzado ? "🔒 Clave temporal (del correo)" : "🔒 Contraseña actual", "", "password", extraActual)}
       ${campo("nueva", "🆕 Contraseña nueva (mínimo 10 caracteres)", "", "password", 'required minlength="10" autocomplete="new-password"')}
       ${ERROR}<button class="boton" type="submit">GUARDAR MI CONTRASEÑA ➔</button>
     </form>${forzado ? `<button class="boton contorno" id="salir" type="button">Cerrar sesión</button>` : `<button class="boton contorno" id="volver" type="button">← Volver</button>`}</section>`;
   if (forzado) $("#salir").addEventListener("click", async () => { await api("logout", "POST"); alTerminar(); });
   else $("#volver").addEventListener("click", alTerminar);
-  enviar($("#f"), async (d) => { await api("cuenta/clave", "POST", d); aviso("Contraseña cambiada ✅"); alTerminar(); });
+  enviar($("#f"), async (d) => {
+    const payload = forzado ? { actual: String(d.actual ?? "").trim(), nueva: String(d.nueva ?? "") } : d;
+    await api("cuenta/clave", "POST", payload);
+    aviso("Contraseña cambiada ✅");
+    alTerminar();
+  });
 }
 
 // Código de recuperación para cuentas anteriores a esta versión (o para reemplazar el que se perdió)
@@ -138,7 +146,10 @@ export async function vistaUsuarios(estado) {
         <button class="boton chico ${u.activo ? "rojo" : "verde"}" data-activo="${u.activo ? 0 : 1}">${u.activo ? "Desactivar" : "Reactivar"}</button></div>
       <form class="tarjeta" data-form-clave hidden style="margin-top:8px">
         <label>🔒 Nueva contraseña para ${esc(u.nombre)} (mínimo 10 caracteres)</label>
-        <input type="password" name="clave_nueva" minlength="10" required placeholder="Escribe la nueva contraseña del empleado" autocomplete="new-password">
+        <div class="campo-clave">
+          <input type="password" name="clave_nueva" minlength="10" required placeholder="Escribe la nueva contraseña del empleado" autocomplete="new-password">
+          <button type="button" class="btn-ver-clave" data-ver-clave="" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar u ocultar contraseña">👁️</button>
+        </div>
         <div class="dos-botones">
           <button type="submit" class="boton chico verde">Guardar nueva clave</button>
           <button type="button" class="boton chico contorno" data-cerrar-clave>Cancelar</button>

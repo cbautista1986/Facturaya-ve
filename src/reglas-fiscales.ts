@@ -21,13 +21,15 @@ export function resolverProvidenciaFacturacionVigente(
   fechaEntradaVigor = FECHA_VIGENCIA_SNAT_2026_00093
 ): ProvidenciaFacturacionResuelta {
   const fecha = String(fechaIso ?? "").trim().slice(0, 10) || new Date().toISOString().slice(0, 10);
+  const corteRaw = String(fechaEntradaVigor ?? "").trim().slice(0, 10);
+  const corte = /^\d{4}-\d{2}-\d{2}$/.test(corteRaw) ? corteRaw : FECHA_VIGENCIA_SNAT_2026_00093;
   const param = String(valorParametro ?? "").trim();
   const objetivo = param || NORMATIVA_FACTURACION_ACTUAL;
-  if (objetivo === NORMATIVA_FACTURACION_ACTUAL && fecha < fechaEntradaVigor) {
+  if (objetivo === NORMATIVA_FACTURACION_ACTUAL && fecha < corte) {
     return {
       codigo: NORMATIVA_FACTURACION_TRANSICION,
       proxima: NORMATIVA_FACTURACION_ACTUAL,
-      fecha_entrada_vigor: fechaEntradaVigor,
+      fecha_entrada_vigor: corte,
       en_transicion: true,
       etiqueta_corta: `${NORMATIVA_FACTURACION_TRANSICION} (adecuación ${NORMATIVA_FACTURACION_ACTUAL})`,
       etiqueta_pdf: `Providencia SENIAT ${NORMATIVA_FACTURACION_TRANSICION} (en adecuación a ${NORMATIVA_FACTURACION_ACTUAL})`,
@@ -36,7 +38,7 @@ export function resolverProvidenciaFacturacionVigente(
   return {
     codigo: objetivo,
     proxima: null,
-    fecha_entrada_vigor: fechaEntradaVigor,
+    fecha_entrada_vigor: corte,
     en_transicion: false,
     etiqueta_corta: objetivo,
     etiqueta_pdf: `Providencia SENIAT ${objetivo}`,

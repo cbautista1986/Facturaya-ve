@@ -4,9 +4,10 @@
 import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261208v605";
 
 const etiquetaExencionPdf = (t) => (t === "EXONERADA" ? "Exon." : t === "NO_SUJETA" ? "No Suj." : "Exento");
-const etiquetaProvidenciaPdf = (fechaIso) => {
+const etiquetaProvidenciaPdf = (fechaIso, corte = "2027-04-19") => {
   const f = String(fechaIso ?? "").trim().slice(0, 10) || new Date().toISOString().slice(0, 10);
-  return f < "2027-04-19" ? "Providencia SENIAT SNAT/2024/000102 (en adecuación a SNAT/2026/00093)" : "Providencia SENIAT SNAT/2026/00093";
+  const fechaCorte = /^\d{4}-\d{2}-\d{2}$/.test(String(corte ?? "").trim()) ? String(corte).trim() : "2027-04-19";
+  return f < fechaCorte ? "Providencia SENIAT SNAT/2024/000102 (en adecuación a SNAT/2026/00093)" : "Providencia SENIAT SNAT/2026/00093";
 };
 
 const ANCHO = 595.28, ALTO = 841.89, M = 40;
@@ -137,8 +138,10 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
     y += hDemo + 8;
   }
 
+  const fechaCortePdf = /^\d{4}-\d{2}-\d{2}$/.test(String(reglas?.providencia_entrada_vigor ?? "").trim()) ? String(reglas.providencia_entrada_vigor).trim() : "2027-04-19";
+  const provDocPdf = (String(D.fecha_emision ?? "").trim().slice(0, 10) || new Date().toISOString().slice(0, 10)) < fechaCortePdf ? "Providencia SENIAT SNAT/2011/0071" : "Providencia SENIAT SNAT/2026/00093";
   if (esFormal && esFactura) {
-    const lsFormal = envolver("CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL (Providencia SENIAT SNAT/2011/0071)", ANCHO - 2 * M - 16, 9, true);
+    const lsFormal = envolver(`CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL (${provDocPdf})`, ANCHO - 2 * M - 16, 9, true);
     const hFormal = lsFormal.length * 12 + 10;
     caja(y, hFormal, [0.95, 0.97, 0.99], [0.16, 0.34, 0.66]);
     lsFormal.forEach((l, i) => T(l, M + 8, y + 6 + i * 12, { s: 9, b: true, c: [0.12, 0.28, 0.54] }));
@@ -156,7 +159,7 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
       if (!s) return "";
       return s.includes("-") ? s : /^\d+$/.test(s) ? `00-${s.padStart(8, "0")}` : s;
     };
-    const refTxt = `FACTURA AFECTADA (SENIAT Providencia SNAT/2011/0071): Factura N.º ${String(numAf ?? "").padStart(8, "0")}  ·  Fecha: ${fecha(fecAf)}${ctlAf ? `  ·  Control: ${fmtCtlAf(ctlAf)}` : ""}`;
+    const refTxt = `FACTURA AFECTADA (${provDocPdf}): Factura N.º ${String(numAf ?? "").padStart(8, "0")}  ·  Fecha: ${fecha(fecAf)}${ctlAf ? `  ·  Control: ${fmtCtlAf(ctlAf)}` : ""}`;
     const motTxt = `Motivo de ${esNd ? "la nota de débito / recargo" : "la devolución / ajuste"}: ${D.motivo_nc || D.nota || ""}`;
     const ls = [...envolver(refTxt, ANCHO - 2 * M - 16, 9, true), ...envolver(motTxt, ANCHO - 2 * M - 16, 9)], h = ls.length * 12 + 10;
     caja(y, h, [0.94, 0.96, 1], [0.16, 0.34, 0.66]);
@@ -235,7 +238,7 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
   cambio.forEach((l) => { T(l, M, y, { s: 8, c: [0.4, 0.4, 0.4] }); y += 11; });
   y += 4; notaLineas.forEach((l) => { T(l, M, y, { s: 9 }); y += 12; });
 
-  const etqProvPdf = etiquetaProvidenciaPdf(D.fecha_emision);
+  const etqProvPdf = etiquetaProvidenciaPdf(D.fecha_emision, fechaCortePdf);
   paginas.forEach((p, i) => { // pie de cada página
     if (esImprentaSellada) {
       const razonImp = impEnv?.imprenta_razon_social || impEnv?.proveedor || "Imprenta Digital Autorizada";
@@ -265,7 +268,7 @@ export async function construirRecibo(L, { pago: P, documento: D, esDemo = false
   const f = await pdf.embedFont(StandardFonts.Helvetica), fb = await pdf.embedFont(StandardFonts.HelveticaBold);
   const permitido = new Set(f.getCharacterSet());
   const limpio = (t) => [...String(t ?? "").replace(/\s+/g, " ").trim()].map((ch) => (permitido.has(ch.codePointAt(0)) ? ch : "?")).join("");
-  const emisor = JSON.parse(D.emisor_json || "{}"), reglas = JSON.parse(P.reglas_json || "{}");
+  const emisor = JSON.parse(D.emisor_json || "{}"), reglas = JSON.parse(P.reglas_json || "{}"), docReglas = JSON.parse(D.parametros_json || "{}");
   const esDemoPdf = Boolean(esDemo || emisor.es_demo || reglas.es_demo || P?.es_demo || D?.es_demo);
   const logoImg = await incrustarLogo(pdf, emisor.logo_base64);
   const pag = pdf.addPage([ANCHO, ALTO]), R = ANCHO - M;
@@ -341,7 +344,10 @@ export async function construirRecibo(L, { pago: P, documento: D, esDemo = false
   y += alto + 14;
   if (P.nota) { for (const l of envolver(`Nota: ${P.nota}`, ANCHO - 2 * M, 9)) { T(l, M, y, { s: 9 }); y += 12; } y += 4; }
   for (const l of envolver("Comprobante de cobro vinculado a documento emitido conforme a normativa SENIAT.", ANCHO - 2 * M, 8)) { T(l, M, y, { s: 8, c: [0.45, 0.45, 0.45] }); y += 11; }
-  T(`FacturaYa Venezuela (facturayave.com) · Providencia SENIAT SNAT/2011/0071`, ANCHO / 2 + 90, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true });
+  const corteReciboRaw = String(reglas?.providencia_entrada_vigor ?? docReglas?.providencia_entrada_vigor ?? "").trim();
+  const corteRecibo = /^\d{4}-\d{2}-\d{2}$/.test(corteReciboRaw) ? corteReciboRaw : "2027-04-19";
+  const pieReciboProv = (String(P.fecha_pago ?? P.fecha ?? D.fecha_emision ?? "").trim().slice(0, 10) || new Date().toISOString().slice(0, 10)) < corteRecibo ? "Providencia SENIAT SNAT/2011/0071" : "Providencia SENIAT SNAT/2026/00093";
+  T(`FacturaYa Venezuela (facturayave.com) · ${pieReciboProv}`, ANCHO / 2 + 90, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true });
   return pdf.save();
 }
 

@@ -1,14 +1,16 @@
 // Tarjeta MODALIDAD DE FACTURACIÓN DIGITAL + CG La Imprenta Digital (SNAT/INTI/012) + Visor de Plan y Consumo.
-import { $, esc, api, aviso, campo, enviar, puede, ERROR } from "./comun.js?v=20261208v605";
+import { $, esc, api, aviso, campo, enviar, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261208v605";
 
 const dia = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(d);
 const fechaDoc = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
 
 export const NOMBRE_MEDIO = {
-  APP_SENIAT: "Sistema Digital SENIAT (SNAT/2024/000102)",
+  APP_SENIAT: "Sistema Digital SENIAT",
   IMPRENTA_DIGITAL: "Imprenta Digital Autorizada (API)",
   SIN_DEFINIR: "Sin definir",
 };
+const nombreMedioDinamico = (codigo, provObj) =>
+  codigo === "APP_SENIAT" ? `Sistema Digital SENIAT (${etiquetaProvidencia(null, provObj)})` : (NOMBRE_MEDIO[codigo] ?? codigo);
 
 const HOST_CG_CALIDAD = "https://calidad.cgimprenta.digital/";
 const HOST_TFHKA_DEMO = "https://demoemisionv2.thefactoryhka.com.ve/";
@@ -175,25 +177,30 @@ export function renderVisorImprentaHtml(estadoImp, opts = {}) {
   </div>`;
 }
 
-export const tarjetaMedio = () => `<section class="tarjeta" id="medio-zona"><h2>🧾 Modalidad Digital (SNAT/2024/000102)</h2><p class="suave">Cargando…</p></section>`;
+export const tarjetaMedio = () => `<section class="tarjeta" id="medio-zona"><h2>🧾 Modalidad Digital</h2><p class="suave">Cargando…</p></section>`;
 
 export async function enlazarMedio(alCambiar) {
   const zona = $("#medio-zona"); if (!zona) return;
-  const { medio, historial, imprenta, imprenta_estado } = await api("sistema/medio");
+  const { medio, historial, imprenta, imprenta_estado, providencia_vigente: provVig } = await api("sistema/medio");
   if (!$("#medio-zona")) return;
   const otro = medio === "APP_SENIAT" ? "IMPRENTA_DIGITAL" : medio === "IMPRENTA_DIGITAL" ? "APP_SENIAT" : null;
   const provTipoActual = imprenta.proveedor_tipo || "CG_IMPRENTA";
   const esCg = provTipoActual === "CG_IMPRENTA";
   const esTfhka = provTipoActual === "THE_FACTORY_HKA";
   const esOficial = esCg || esTfhka;
+  const etqProv = etiquetaProvidencia(null, provVig);
+  const textoLeyBase = provVig?.en_transicion
+    ? "Emisión digital conforme a las Providencias <b>SNAT/2011/0071</b> y <b>SNAT/2024/000102</b> (en adecuación a <b>SNAT/2026/00093</b>)"
+    : "Emisión digital conforme a la Providencia <b>SNAT/2026/00093</b>";
 
-  zona.innerHTML = `<h2>🧾 Modalidad Digital (SNAT/2024/000102)</h2>
-    <p><span class="etiqueta">MODALIDAD ACTIVA</span><br><strong id="medio-actual">${esc(NOMBRE_MEDIO[medio] ?? medio)}</strong></p>
+  zona.innerHTML = `<h2>🧾 Modalidad Digital (${esc(etqProv)})</h2>
+    <p><span class="etiqueta">MODALIDAD ACTIVA</span><br><strong id="medio-actual">${esc(nombreMedioDinamico(medio, provVig))}</strong></p>
     ${medio === "SIN_DEFINIR" ? `<p class="error">⚠️ Define la modalidad digital antes de activar la numeración en vivo.</p>` : ""}
-    <p class="suave">Emisión digital conforme a las Providencias <b>SNAT/2011/0071</b> y <b>SNAT/2024/000102</b> (correlativo <b>00000001</b> y N.º de Control <b>00-00000001</b>).</p>
+    <p class="suave">${textoLeyBase} (correlativo <b>00000001</b> y N.º de Control <b>00-00000001</b>).</p>
+    <p class="pista" style="margin:6px 0 10px">ℹ️ <b>Aviso SENAT:</b> Si cambias de modalidad o medio de facturación, debes informarlo a la <b>Gerencia Regional de Tributos Internos</b> de tu domicilio fiscal. Mantén además talonarios físicos de contingencia elaborados por imprenta autorizada en tu establecimiento.</p>
     <form id="medio-form">
       <label for="medio">${medio === "SIN_DEFINIR" ? "Seleccionar modalidad" : "Cambiar a"}</label>
-      <select id="medio" name="medio">${(otro ? [otro] : ["APP_SENIAT", "IMPRENTA_DIGITAL"]).map((m) => `<option value="${m}">${NOMBRE_MEDIO[m]}</option>`).join("")}</select>
+      <select id="medio" name="medio">${(otro ? [otro] : ["APP_SENIAT", "IMPRENTA_DIGITAL"]).map((m) => `<option value="${m}">${esc(nombreMedioDinamico(m, provVig))}</option>`).join("")}</select>
       ${campo("motivo", "📝 Motivo del cambio", "", "text", 'required minlength="5" maxlength="300" autocomplete="off"')}
       ${campo("medio_clave", "🔒 Tu contraseña", "", "password", 'required autocomplete="current-password"')}
       <label class="opcion"><input type="checkbox" id="medio-confirmo"> ☑️ Estoy seguro de cambiar la modalidad de facturación digital (define si los números de control fiscal se asignan vía Sistema Digital SENIAT o vía Imprenta Digital Autorizada).</label>
@@ -201,7 +208,8 @@ export async function enlazarMedio(alCambiar) {
     ${medio === "IMPRENTA_DIGITAL" ? `<hr>
       ${renderVisorImprentaHtml(imprenta_estado)}
       <hr><h3>🌐 Configuración API y Plan · Imprenta Digital Autorizada</h3>
-      <p class="suave"><b>Conectores oficiales:</b> <b>CG La Imprenta Digital (SNAT/INTI/012)</b> y <b>The Factory HKA Venezuela (Emisión v2)</b>, además de proveedores compatibles. La contraseña y el token JWT se guardan cifrados con AES-256-GCM. En modalidad Imprenta Digital los números de control se obtienen exclusivamente desde la API (sin edición manual, conforme a SNAT/2024/000102).</p>
+      <p class="suave"><b>Conectores oficiales:</b> <b>CG La Imprenta Digital (SNAT/INTI/012)</b> y <b>The Factory HKA Venezuela (Emisión v2)</b>, además de proveedores compatibles. La contraseña y el token JWT se guardan cifrados con AES-256-GCM. En modalidad Imprenta Digital los números de control se obtienen exclusivamente desde la API (sin edición manual, conforme a ${esc(provVig?.codigo || "SNAT/2024/000102")}).</p>
+      <div id="imp-prod-guia" class="pista" style="margin:6px 0 10px" ${imprenta.ambiente === "PRODUCCION" ? "" : "hidden"}>🟢 <b>Checklist de Producción (${esTfhka ? "The Factory HKA" : esCg ? "CG La Imprenta Digital" : "Imprenta"}):</b> 1) Verifica que la URL y tus credenciales API sean las de <b>Producción</b> · 2) Pulsa <b>«🔌 Probar conexión»</b> · 3) Asegúrate de emitir en <b>Modo Real</b>.</div>
       <form id="imp-form">
         <label for="imp_proveedor_tipo">Empresa de Imprenta Digital</label>
         <select id="imp_proveedor_tipo" name="imp_proveedor_tipo">
@@ -274,7 +282,7 @@ export async function enlazarMedio(alCambiar) {
     ${historial.length ? `<small class="suave">Historial: ${historial.map((h) => `${esc(String(h.cambiado_en).slice(0, 10))}: ${esc(NOMBRE_MEDIO[h.medio_anterior] ?? h.medio_anterior)} → ${esc(NOMBRE_MEDIO[h.medio_nuevo] ?? h.medio_nuevo)}${h.por ? ` (${esc(h.por)})` : ""}`).join(" · ")}</small>` : ""}`;
 
   $("#medio-confirmo").addEventListener("change", () => { $("#medio-ir").disabled = !$("#medio-confirmo").checked; });
-  $("#imp-confirmo")?.addEventListener("change", () => { $("#imp-ir").disabled = !$("#imp-confirmo").checked; });
+  $("#imp-confirmo")?.addEventListener("change", () => { actualizarBotonImp(); });
   $("#rec-confirmo")?.addEventListener("change", () => { $("#rec-ir").disabled = !$("#rec-confirmo").checked; });
   $("#imp_cert_confirmo")?.addEventListener("change", () => { $("#imp-cert-ir").disabled = !$("#imp_cert_confirmo").checked; });
 
@@ -286,19 +294,31 @@ export async function enlazarMedio(alCambiar) {
   const inpSerie = $("#imp_serie");
   const boxTfhka = $("#imp-tfhka-extra");
   const urlAviso = $("#imp-url-aviso");
+  const prodGuia = $("#imp-prod-guia");
+  let urlConErrorAmbiente = false;
+  const actualizarBotonImp = () => {
+    const btnImp = $("#imp-ir");
+    const chkImp = $("#imp-confirmo");
+    if (btnImp) btnImp.disabled = !chkImp?.checked || urlConErrorAmbiente;
+  };
   const validarAvisoUrlAmbiente = () => {
     if (!urlAviso || !selTipo || !selAmb || !inpUrl) return;
+    if (prodGuia) prodGuia.hidden = selAmb.value !== "PRODUCCION";
     const u = inpUrl.value.trim().toLowerCase();
+    let msg = "";
     if (selTipo.value === "CG_IMPRENTA" && selAmb.value === "PRODUCCION" && u.includes("calidad.cgimprenta.digital")) {
-      urlAviso.textContent = "⚠️ Seleccionaste Producción, pero la URL todavía apunta a Calidad (Pruebas). Pega la URL de Producción entregada por CG para este cliente.";
-      urlAviso.hidden = false;
+      msg = "⚠️ Seleccionaste Producción, pero la URL todavía apunta a Calidad (Pruebas). Pega la URL de Producción entregada por CG para este cliente.";
+    } else if (selTipo.value === "CG_IMPRENTA" && selAmb.value === "PRUEBAS" && u.includes("produccion.cgimprenta.digital")) {
+      msg = "🛑 Bloqueado: seleccionaste Calidad/Pruebas pero la URL apunta a Producción de CG.";
     } else if (selTipo.value === "THE_FACTORY_HKA" && selAmb.value === "PRODUCCION" && u.includes("demoemisionv2.thefactoryhka.com.ve")) {
-      urlAviso.textContent = "⚠️ Seleccionaste Producción, pero la URL todavía apunta a Demo. Usa https://emisionv2.thefactoryhka.com.ve/ cuando pases a Producción.";
-      urlAviso.hidden = false;
-    } else {
-      urlAviso.textContent = "";
-      urlAviso.hidden = true;
+      msg = "⚠️ Seleccionaste Producción, pero la URL todavía apunta a Demo. Usa https://emisionv2.thefactoryhka.com.ve/ cuando pases a Producción.";
+    } else if (selTipo.value === "THE_FACTORY_HKA" && selAmb.value === "PRUEBAS" && u.includes("emisionv2.thefactoryhka.com.ve") && !u.includes("demoemisionv2")) {
+      msg = "🛑 Bloqueado: seleccionaste Pruebas/Demo pero la URL apunta a Producción de The Factory HKA.";
     }
+    urlConErrorAmbiente = Boolean(msg);
+    urlAviso.textContent = msg;
+    urlAviso.hidden = !msg;
+    actualizarBotonImp();
   };
   const aplicarPresetImprenta = (cambioTipo = false) => {
     if (!selTipo) return;

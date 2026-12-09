@@ -316,7 +316,7 @@ app.get("/api/estado", async (c) => {
   const tieneSid = Boolean(getCookie(c, "sid"));
   let mantEstado = await leerEstadoMantenimiento(rawDb);
   let hayAdmin: Record<string, unknown> | null = tieneSid ? { x: 1 } : await rawDb.prepare(`SELECT 1 AS x FROM usuarios LIMIT 1`).first();
-  if (!hayAdmin) return c.json({ instalado: false, turnstile_site_key: turnstileKey, ...(whatsappContacto ? { whatsapp_contacto: whatsappContacto } : {}) });
+  if (!hayAdmin) return c.json({ instalado: false, turnstile_site_key: turnstileKey, providencia_vigente: resolverProvidenciaFacturacionVigente(fechaCaracas()), ...(whatsappContacto ? { whatsapp_contacto: whatsappContacto } : {}) });
   let tenantRoto = false;
   let usuario = tieneSid
     ? await usuarioActual(c).catch(() => {
@@ -327,7 +327,7 @@ app.get("/api/estado", async (c) => {
   let inqCod = c.get("inquilinoCodigo") || "principal";
   if (!usuario && tieneSid) {
     hayAdmin = await rawDb.prepare(`SELECT 1 AS x FROM usuarios LIMIT 1`).first();
-    if (!hayAdmin) return c.json({ instalado: false, turnstile_site_key: turnstileKey, ...(whatsappContacto ? { whatsapp_contacto: whatsappContacto } : {}) });
+    if (!hayAdmin) return c.json({ instalado: false, turnstile_site_key: turnstileKey, providencia_vigente: resolverProvidenciaFacturacionVigente(fechaCaracas()), ...(whatsappContacto ? { whatsapp_contacto: whatsappContacto } : {}) });
   }
   if (!usuario && tenantRoto && inqCod !== "principal") {
     const tok = getCookie(c, "sid");
@@ -505,7 +505,7 @@ app.get("/api/estado", async (c) => {
   const stmtsDb: D1PreparedStatement[] = [
     c.env.DB.prepare(`SELECT 1 AS x FROM documentos WHERE tipo = 'FACTURA' AND aplica_igtf = 1 AND igtf_bs > 0 LIMIT 1`),
     c.env.DB.prepare(`SELECT valor FROM ajustes WHERE clave = 'modo' LIMIT 1`),
-    c.env.DB.prepare(`SELECT valor FROM parametros_fiscales WHERE clave = 'providencia_facturacion_vigente' ORDER BY vigente_desde DESC LIMIT 1`),
+    c.env.DB.prepare(`SELECT clave, valor FROM parametros_fiscales WHERE clave IN ('providencia_facturacion_vigente', 'providencia_facturacion_entrada_vigor') ORDER BY vigente_desde DESC`),
   ];
   const idxFacturasReales = esSuper ? stmtsDb.length : -1;
   if (esSuper) {
@@ -576,8 +576,10 @@ app.get("/api/estado", async (c) => {
   const tieneIgtfRow = batchDbRes?.[0]?.results?.[0] ?? null;
   const modoRaw = String((batchDbRes?.[1]?.results?.[0] as { valor?: string } | undefined)?.valor ?? "");
   const modoAhora = modoRaw === "REAL" ? "REAL" : "PRACTICA";
-  const provParamVal = String((batchDbRes?.[2]?.results?.[0] as { valor?: string } | undefined)?.valor ?? "").trim() || null;
-  const providenciaVigente = resolverProvidenciaFacturacionVigente(fechaCaracas(), provParamVal);
+  const filasProv = (batchDbRes?.[2]?.results ?? []) as Array<{ clave?: string; valor?: string }>;
+  const provParamVal = String(filasProv.find((r) => r.clave === "providencia_facturacion_vigente")?.valor ?? "").trim() || null;
+  const provEntradaVigor = String(filasProv.find((r) => r.clave === "providencia_facturacion_entrada_vigor")?.valor ?? "").trim() || undefined;
+  const providenciaVigente = resolverProvidenciaFacturacionVigente(fechaCaracas(), provParamVal, provEntradaVigor);
   const facturasRealesN =
     idxFacturasReales >= 0 ? Number((batchDbRes?.[idxFacturasReales]?.results?.[0] as { n?: number } | undefined)?.n ?? 0) : 0;
   const filaTotpAdmin =

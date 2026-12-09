@@ -9,6 +9,7 @@ import { fijarVistaSuperAdmin, hidratarBindingsCloudflare, obtenerSuperAdminPrin
 import { invalidarCacheMigraciones, migrar } from "../migraciones";
 import { emailSuperAdminConfig, esSuperAdmin } from "../permisos";
 import { sha256, verificarClave } from "../seguridad";
+import { resolverProvidenciaFacturacionVigente } from "../reglas-fiscales";
 import { generarRespaldoNegocio, obtenerFirmaCoberturaReal } from "../salud-bd";
 import {
   PROVEEDOR_CG,
@@ -106,15 +107,73 @@ sistema.get("/medio", async (c) => {
     ...rest,
     por: !esSuper && esSuperAdmin(String(por_rol ?? ""), String(por_email ?? ""), envObj) ? "Soporte Plataforma" : rest.por,
   }));
-  const estadoImp = await obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true });
+  const [estadoImp, provRes] = await Promise.all([
+    obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true }),
+    db
+      .prepare(
+        `SELECT clave, valor FROM parametros_fiscales
+         WHERE clave IN ('providencia_facturacion_vigente', 'providencia_facturacion_entrada_vigor')
+         ORDER BY vigente_desde DESC`
+      )
+      .all<{ clave: string; valor: string }>()
+      .catch(() => ({ results: [] as { clave: string; valor: string }[] })),
+  ]);
+  const provParamVal = String(provRes.results.find((r) => r.clave === "providencia_facturacion_vigente")?.valor ?? "").trim() || null;
+  const provEntradaVigor = String(provRes.results.find((r) => r.clave === "providencia_facturacion_entrada_vigor")?.valor ?? "").trim() || undefined;
   return c.json({
     ok: true,
     medio: p?.medio ?? "APP_SENIAT",
     historial,
     imprenta: await leerImprenta(db, envObj),
     imprenta_estado: estadoImp,
+    providencia_vigente: resolverProvidenciaFacturacionVigente(fechaCaracas(), provParamVal, provEntradaVigor),
   });
 });
+
+export function validarCoherenciaAmbienteUrlImprenta(
+  provTipo: TipoProveedorImprenta,
+  ambiente: string,
+  urlFinal: string
+): { ok: true } | { ok: false; error: string } {
+  let host = "";
+  try {
+    host = new URL(urlFinal).hostname.toLowerCase();
+  } catch {
+    return { ok: true };
+  }
+  if (provTipo === PROVEEDOR_TFHKA) {
+    if (ambiente === "PRODUCCION" && host.includes("demoemisionv2.thefactoryhka.com.ve")) {
+      return {
+        ok: false,
+        error:
+          "Seleccionaste ambiente Producción, pero la URL todavía apunta al servidor Demo de The Factory HKA. Cambia a https://emisionv2.thefactoryhka.com.ve/.",
+      };
+    }
+    if (ambiente === "PRUEBAS" && host.includes("emisionv2.thefactoryhka.com.ve") && !host.startsWith("demo")) {
+      return {
+        ok: false,
+        error:
+          "Bloqueado por seguridad fiscal: seleccionaste ambiente Pruebas/Demo, pero la URL apunta al servidor de Producción de The Factory HKA (emisionv2.thefactoryhka.com.ve).",
+      };
+    }
+  } else if (provTipo === PROVEEDOR_CG) {
+    if (ambiente === "PRODUCCION" && host.includes("calidad.cgimprenta.digital")) {
+      return {
+        ok: false,
+        error:
+          "Seleccionaste ambiente Producción, pero la URL todavía apunta a Calidad (Pruebas) de CG La Imprenta Digital. Coloca la URL productiva entregada por CG.",
+      };
+    }
+    if (ambiente === "PRUEBAS" && host.includes("produccion.cgimprenta.digital")) {
+      return {
+        ok: false,
+        error:
+          "Bloqueado por seguridad fiscal: seleccionaste ambiente Calidad/Pruebas, pero la URL apunta a Producción de CG La Imprenta Digital.",
+      };
+    }
+  }
+  return { ok: true };
+}
 
 // IMPRENTA DIGITAL: datos de conexión (proveedor_tipo, proveedor, dirección de su API, usuario, clave, ambiente, serie)
 // y plan contratado (nombre, cupo total, fecha pagada, vigencia, consumo previo). La clave y el JWT se guardan cifrados (AES-256-GCM),
@@ -529,6 +588,8 @@ sistema.post("/imprenta", async (c) => {
 
   const ambiente = texto(b.ambiente, 12).toUpperCase();
   if (!["PRUEBAS", "PRODUCCION"].includes(ambiente)) return falla(c, 400, "Elige el ambiente: pruebas o producción.");
+  const coh = validarCoherenciaAmbienteUrlImprenta(provTipo, ambiente, urlFinal);
+  if (!coh.ok) return falla(c, 400, coh.error);
 
   const cfgPrevia = await leerConfigImprentaCompleta(db, envObj).catch(() => null);
   const usuarioRaw = texto(b.usuario, 100);

@@ -1,5 +1,5 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, ERROR } from "./comun.js?v=20261208v605";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261208v605";
 import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261208v605";
 import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261208v605";
 import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261208v605";
@@ -268,7 +268,7 @@ function vistaInstalar() {
       <img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="52" height="52">
       <div>
         <h1 style="margin:0">Bienvenido a FacturaYa Venezuela</h1>
-        <p class="suave" style="margin:4px 0 0">Configuración inicial del contribuyente conforme a las Providencias SENIAT SNAT/2011/0071 y SNAT/2024/000102.</p>
+        <p class="suave" style="margin:4px 0 0">Configuración inicial del contribuyente conforme a la normativa SENIAT (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))}).</p>
       </div>
     </div>
     <form id="f">
@@ -282,9 +282,9 @@ function vistaInstalar() {
         ${opcionesRegimenHtml("ORDINARIO")}
       </select>
       <p class="pista" id="inst-regimen-pista">${esc(infoRegimen("ORDINARIO").ayuda)}</p>
-      <label for="medio_facturacion">🧾 Modalidad digital (SNAT/2024/000102)</label>
+      <label for="medio_facturacion">🧾 Modalidad digital (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))})</label>
       <select id="medio_facturacion" name="medio_facturacion">
-        <option value="APP_SENIAT" selected>📱 Sistema Digital SENIAT (SNAT/2024/000102)</option>
+        <option value="APP_SENIAT" selected>📱 Sistema Digital SENIAT (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))})</option>
         <option value="IMPRENTA_DIGITAL">🌐 Imprenta Digital Autorizada (API)</option>
       </select>
       ${campo("clave", "🔒 Contraseña (mínimo 10 caracteres)", "", "password", 'required minlength="10" autocomplete="new-password"')}
@@ -727,7 +727,7 @@ function vistaInicio() {
     ${estado.seguridad && !estado.seguridad.master_key ? `<section class="aviso-control">🔐 <b>Falta MASTER_KEY.</b> Sin ella no se pueden guardar claves de API ni firmar respaldos. Configúrala en Cloudflare: <code>wrangler secret put MASTER_KEY</code>.</section>` : ""}
     ${estado.seguridad && !estado.seguridad.turnstile_secreto ? `<section class="aviso-control">🛡️ <b>Falta TURNSTILE_SECRET_KEY.</b> Con la clave pública activa, el acceso y la recuperación exigen el secreto: <code>wrangler secret put TURNSTILE_SECRET_KEY</code>.</section>` : ""}
     ${estado.seguridad?.ultimo_error_r2 ? `<section class="aviso-anulado" data-destino="#/inquilinos/salud">☁️ <b>Alerta de respaldo R2 (${esc(estado.seguridad.ultimo_error_r2.tipo || "cron")}):</b> ${esc(estado.seguridad.ultimo_error_r2.mensaje || "Error en la última ejecución.")} <small>(${esc(estado.seguridad.ultimo_error_r2.fecha || "")})</small></section>` : ""}
-    ${n.medio_facturacion === "SIN_DEFINIR" && puede("super") ? `<section class="aviso-control" data-destino="#/ajustes">⚠️ Define la <b>modalidad de facturación digital (SNAT/2024/000102)</b> en Ajustes.</section>` : ""}
+    ${n.medio_facturacion === "SIN_DEFINIR" && puede("super") ? `<section class="aviso-control" data-destino="#/ajustes">⚠️ Define la <b>modalidad de facturación digital (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))})</b> en Ajustes.</section>` : ""}
     <div class="inicio-resumen">
       <section class="tarjeta tasa ${semTasa.clase}" id="inicio-tasa-card" data-tasa-estado="${semTasa.estado}">
         <div id="tasa-vista">

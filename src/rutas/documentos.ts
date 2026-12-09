@@ -18,6 +18,7 @@ import {
   normalizarTipoExencion,
   puedeInvocarImprentaDigital,
   resolverBaseIgtfFacturaUsd,
+  resolverProvidenciaFacturacionVigente,
   validarIgtfNotaCredito,
   type TipoExencion,
 } from "../reglas-fiscales";
@@ -27,6 +28,20 @@ import { validarTasaFiscalVigente } from "../tasa-bcv";
 
 const documentos = new Hono<Env>();
 documentos.use("*", requiereSesion);
+
+async function codigoProvidenciaVigente(db: D1Database, fechaIso?: string | null): Promise<string> {
+  const { results } = await db
+    .prepare(
+      `SELECT clave, valor FROM parametros_fiscales
+       WHERE clave IN ('providencia_facturacion_vigente', 'providencia_facturacion_entrada_vigor')
+       ORDER BY vigente_desde DESC`
+    )
+    .all<{ clave: string; valor: string }>()
+    .catch(() => ({ results: [] as { clave: string; valor: string }[] }));
+  const paramVal = String(results.find((r) => r.clave === "providencia_facturacion_vigente")?.valor ?? "").trim() || null;
+  const entradaVigor = String(results.find((r) => r.clave === "providencia_facturacion_entrada_vigor")?.valor ?? "").trim() || undefined;
+  return resolverProvidenciaFacturacionVigente(fechaIso || fechaCaracas(), paramVal, entradaVigor).codigo;
+}
 
 async function prepararEmisorDeduplicado(db: D1Database, perfil: Record<string, any>) {
   const logoRaw = typeof perfil?.logo_base64 === "string" && perfil.logo_base64.trim() ? perfil.logo_base64.trim() : null;
@@ -1273,10 +1288,11 @@ documentos.post("/:id/fiscal", async (c) => {
   // Candado legal estricto SNAT/2024/000102: en Imprenta Digital + REAL JAMÁS se admite ingreso o edición manual del N.º de Control.
   // En APP_SENIAT y en modo PRACTICA el ingreso manual sigue funcionando exactamente igual.
   if (esImprentaReal && numeroManual && b.reintentar_imprenta !== true) {
+    const codProv = await codigoProvidenciaVigente(db, d.fecha_emision);
     return falla(
       c,
       403,
-      "Por normativa SNAT/2024/000102, en modalidad Imprenta Digital el N.º de Control solo puede ser asignado automáticamente por la API de tu Imprenta Digital (no se admite carga manual). Usa «Reintentar con Imprenta» o «Conciliar»."
+      `Por normativa ${codProv}, en modalidad Imprenta Digital el N.º de Control solo puede ser asignado automáticamente por la API de tu Imprenta Digital (no se admite carga manual). Usa «Reintentar con Imprenta» o «Conciliar».`
     );
   }
 
@@ -1502,10 +1518,11 @@ documentos.post("/:id/enviar-correo", async (c) => {
   // Candado legal SNAT/2024/000102: en Imprenta Digital + REAL no se entrega documento fiscal al cliente hasta tener control_fiscal oficial.
   // APP_SENIAT, PRESUPUESTO y PRACTICA siguen intactos.
   if (doc.tipo === "FACTURA" && doc.medio === "IMPRENTA_DIGITAL" && doc.modo === "REAL" && !doc.control_fiscal) {
+    const codProv = await codigoProvidenciaVigente(db, doc.fecha_emision);
     return falla(
       c,
       409,
-      "No puedes enviar este documento fiscal al cliente todavía: en modalidad Imprenta Digital (SNAT/2024/000102) requiere primero el N.º de Control oficial asignado por tu Imprenta Digital."
+      `No puedes enviar este documento fiscal al cliente todavía: en modalidad Imprenta Digital (${codProv}) requiere primero el N.º de Control oficial asignado por tu Imprenta Digital.`
     );
   }
   const destino = texto(b.email || doc.cliente_email, 120).toLowerCase();
@@ -1578,9 +1595,10 @@ documentos.post("/:id/enviar-correo", async (c) => {
     pdfBase64 = typeof b.pdf_base64 === "string" && b.pdf_base64.length > 50 && b.pdf_base64.length < 4_000_000 ? b.pdf_base64 : null;
   }
 
+  const codProvSello = impLegal ? await codigoProvidenciaVigente(db, doc.fecha_emision) : "";
   const pieLegalHtml = impLegal
     ? `<div style="margin-top:16px;padding:10px 12px;border-top:1px dashed #cbd5e1;font-size:12px;color:#475569;line-height:1.5">
-         <b>Sello Digital Autorizado (SNAT/2024/000102):</b> ${escHtml(impLegal.imprenta_razon_social || "Imprenta Digital Autorizada")}<br>
+         <b>Sello Digital Autorizado (${escHtml(codProvSello)}):</b> ${escHtml(impLegal.imprenta_razon_social || "Imprenta Digital Autorizada")}<br>
          N.º de Control Fiscal: <b>${escHtml(doc.control_fiscal)}</b>${impLegal.fecha_asignacion ? ` · Asignado: ${escHtml(impLegal.fecha_asignacion)} ${escHtml(impLegal.hora_asignacion || "")}` : ""}<br>
          ${impLegal.imprenta_autorizacion ? `${escHtml(impLegal.imprenta_autorizacion)}<br>` : ""}
          Se adjunta el <b>PDF Fiscal Oficial</b> con código QR verificable emitido por la Imprenta Digital Autorizada.

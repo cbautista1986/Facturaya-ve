@@ -314,6 +314,31 @@ export async function hmacTextoPlataforma(
   return aHex(sig);
 }
 
+// HMAC-SHA256 sensible a mayúsculas/minúsculas y símbolos (ej. contraseñas/claves API únicas por empresa) usando MASTER_KEY.
+export async function hmacSecretoExactoPlataforma(
+  proposito: string,
+  textoExacto: string,
+  env?: Record<string, unknown>,
+  rawDb?: D1Database | null
+): Promise<string> {
+  const limpio = String(textoExacto ?? "").trim();
+  if (!limpio) return "";
+  exigirLlaveMaestra(env);
+  if (!llaveMaestraConfigurada(env) && (rawDb || env?.DB)) {
+    await asegurarLlavePlataforma((rawDb || env?.DB) as D1Database, env);
+  }
+  const { semilla } = obtenerSemillaActiva(env);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(`hmac-${proposito}:${semilla}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(limpio));
+  return aHex(sig);
+}
+
 // Comparación en tiempo constante para validar secretos y firmas de webhooks.
 export function comparacionConstante(a: string, b: string): boolean {
   const ab = enc.encode(String(a ?? ""));

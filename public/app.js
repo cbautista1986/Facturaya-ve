@@ -1,19 +1,19 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261208v605";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261208v605";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261208v605";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261208v605";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261208v605";
-import { vistaClientes } from "./clientes.js?v=20261208v605";
-import { vistaCatalogo } from "./catalogo.js?v=20261208v605";
-import { vistaFactura } from "./factura.js?v=20261208v605";
-import { vistaPagos } from "./pagos.js?v=20261208v605";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261208v605";
-import { vistaInformes } from "./informes.js?v=20261208v605";
-import { generarQrSvg } from "./qr.js?v=20261208v605";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261208v605";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261208v605";
-import { vistaInquilinos } from "./inquilinos.js?v=20261208v605";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261209v607";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261209v607";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261209v607";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261209v607";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261209v607";
+import { vistaClientes } from "./clientes.js?v=20261209v607";
+import { vistaCatalogo } from "./catalogo.js?v=20261209v607";
+import { vistaFactura } from "./factura.js?v=20261209v607";
+import { vistaPagos } from "./pagos.js?v=20261209v607";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261209v607";
+import { vistaInformes } from "./informes.js?v=20261209v607";
+import { generarQrSvg } from "./qr.js?v=20261209v607";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261209v607";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261209v607";
+import { vistaInquilinos } from "./inquilinos.js?v=20261209v607";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -728,6 +728,7 @@ function vistaInicio() {
     ${estado.seguridad && !estado.seguridad.turnstile_secreto ? `<section class="aviso-control">🛡️ <b>Falta TURNSTILE_SECRET_KEY.</b> Con la clave pública activa, el acceso y la recuperación exigen el secreto: <code>wrangler secret put TURNSTILE_SECRET_KEY</code>.</section>` : ""}
     ${estado.seguridad?.ultimo_error_r2 ? `<section class="aviso-anulado" data-destino="#/inquilinos/salud">☁️ <b>Alerta de respaldo R2 (${esc(estado.seguridad.ultimo_error_r2.tipo || "cron")}):</b> ${esc(estado.seguridad.ultimo_error_r2.mensaje || "Error en la última ejecución.")} <small>(${esc(estado.seguridad.ultimo_error_r2.fecha || "")})</small></section>` : ""}
     ${n.medio_facturacion === "SIN_DEFINIR" && puede("super") ? `<section class="aviso-control" data-destino="#/ajustes">⚠️ Define la <b>modalidad de facturación digital (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))})</b> en Ajustes.</section>` : ""}
+    ${n.imprenta_en_pruebas && estado.modo !== "PRACTICA" ? `<section class="aviso-anulado" id="inicio-aviso-imprenta-pruebas" data-destino="#/ajustes">⚠️ <b>IMPRENTA DIGITAL EN AMBIENTE PRUEBAS:</b> Tu empresa opera en Modo Real, pero la Imprenta Digital apunta a Pruebas/Calidad. La emisión real está bloqueada hasta configurarla en <b>Producción</b> y verificar conexión en Ajustes.</section>` : ""}
     <div class="inicio-resumen">
       <section class="tarjeta tasa ${semTasa.clase}" id="inicio-tasa-card" data-tasa-estado="${semTasa.estado}">
         <div id="tasa-vista">
@@ -963,7 +964,7 @@ function vistaAjustes() {
   raiz.querySelectorAll(".barra-super [data-destino], .barra-mant-super [data-destino]").forEach((b) => b.addEventListener("click", () => (location.hash = b.dataset.destino)));
   enlazarBotonesPwa(raiz, aviso);
   $("#cambiar-clave")?.addEventListener("click", () => vistaCambiarClave(estado, { forzado: false, alTerminar: () => { if (location.hash !== "#/ajustes") location.hash = "#/ajustes"; return ruta(); } }));
-  $("#salir").addEventListener("click", async () => { await api("logout", "POST"); history.replaceState(null, "", "/"); await ruta(); });
+  $("#salir").addEventListener("click", async () => { fijarInquilinoTab(""); await api("logout", "POST"); history.replaceState(null, "", "/"); await ruta(); });
 
   if (admin && !esDemoCliente) {
     const pintar2fa = (info, pasoSetup = null, codigosNuevos = null) => {
@@ -1243,11 +1244,13 @@ function vistaAjustes() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }
-    await api("sistema/reiniciar-fabrica", "POST", {
+    const rRein = await api("sistema/reiniciar-fabrica", "POST", {
       clave: d.clave_reinicio,
       confirmo: d.confirmo_reinicio === "on",
       frase_confirmacion: d.frase_confirmacion || "",
     });
+    if (rRein?.regreso_a_principal) fijarInquilinoTab("principal");
+    else fijarInquilinoTab("");
     aviso("Respaldo descargado y base de datos reiniciada de fábrica ✅");
     history.replaceState(null, "", "/");
     await ruta();

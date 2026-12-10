@@ -1,7 +1,7 @@
 // PDF de presupuestos y facturas. Se genera en el navegador con pdf-lib (incluida en /vendor, sin internet).
 // construirPdf(PDFLib, { doc, lineas, impuestos }) -> Uint8Array. Los datos son los que devuelve GET /api/documentos/:id.
 // Solo depende de dinero.js, para poder probarlo fuera del navegador.
-import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261208v605";
+import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261209v607";
 
 const etiquetaExencionPdf = (t) => (t === "EXONERADA" ? "Exon." : t === "NO_SUJETA" ? "No Suj." : "Exento");
 const etiquetaProvidenciaPdf = (fechaIso, corte = "2027-04-19") => {
@@ -68,6 +68,7 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
 
   const esImprentaPendiente = esFactura && D.medio === "IMPRENTA_DIGITAL" && D.modo === "REAL" && !D.control_fiscal;
   const esImprentaSellada = esFactura && D.medio === "IMPRENTA_DIGITAL" && D.modo === "REAL" && Boolean(D.control_fiscal);
+  const esImprentaPruebas = D.modo === "REAL" && (reglas.imprenta_en_pruebas === true || String(D.fiscal_serial || "").includes(":PRUEBAS"));
 
   const paginas = []; let pag, y;
   const diagonal = (p, txt, size, grados, color, opacity, dy = 0) => {
@@ -78,6 +79,7 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
   const marcas = (p) => {
     if (esDemoPdf) diagonal(p, "DEMO - SIN VALIDEZ FISCAL", 34, 35, [0.82, 0.42, 0.08], 0.28, 120);
     else if (D.modo === "PRACTICA") diagonal(p, "PRÁCTICA - SIN VALOR", 40, 35, [0.6, 0.6, 0.6], 0.4, 150);
+    else if (esImprentaPruebas) diagonal(p, "DOCUMENTO DE PRUEBA SIN VALIDEZ FISCAL", 22, 35, [0.82, 0.16, 0.14], 0.28, 110);
     else if (esImprentaPendiente) diagonal(p, "PENDIENTE IMPRENTA - SIN VALIDEZ FISCAL", 24, 35, [0.78, 0.35, 0.08], 0.26, 100);
     if (D.estado === "ANULADO") diagonal(p, "ANULADA", 100, 35, [0.85, 0.15, 0.15], 0.22, -40);
   };
@@ -136,6 +138,12 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
     caja(y, hDemo, [1, 0.96, 0.88], [0.86, 0.46, 0.08]);
     lsDemo.forEach((l, i) => T(l, M + 8, y + 6 + i * 12, { s: 9, b: true, c: [0.68, 0.3, 0.04] }));
     y += hDemo + 8;
+  } else if (esImprentaPruebas) {
+    const lsPruebas = envolver("DOCUMENTO DE PRUEBA SIN VALIDEZ FISCAL — Emitido con Imprenta Digital en ambiente Pruebas/Calidad.", ANCHO - 2 * M - 16, 9, true);
+    const hPruebas = lsPruebas.length * 12 + 10;
+    caja(y, hPruebas, [0.99, 0.92, 0.92], [0.82, 0.16, 0.14]);
+    lsPruebas.forEach((l, i) => T(l, M + 8, y + 6 + i * 12, { s: 9, b: true, c: [0.72, 0.12, 0.12] }));
+    y += hPruebas + 8;
   }
 
   const fechaCortePdf = /^\d{4}-\d{2}-\d{2}$/.test(String(reglas?.providencia_entrada_vigor ?? "").trim()) ? String(reglas.providencia_entrada_vigor).trim() : "2027-04-19";

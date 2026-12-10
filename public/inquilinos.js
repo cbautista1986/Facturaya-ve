@@ -1,7 +1,7 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261208v605";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261208v605";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261209v607";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261209v607";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -386,14 +386,14 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
               <option value="GENERICO">🌐 Otro proveedor autorizado (API genérica)</option>
             </select>
             ${campo("imprenta_proveedor", "Nombre del proveedor", "CG La Imprenta Digital, C.A.", "text", 'placeholder="Ej: The Factory HKA Venezuela, C.A."')}
-            ${campo("imprenta_url", "URL base única de la API (https://…)", "", "url", 'placeholder="https://demoemisionv2.thefactoryhka.com.ve/"')}
+            ${campo("imprenta_url", "URL base única de la API (https://…)", "", "url", 'placeholder="https://produccion.cgimprenta.digital/"')}
             <div class="dos-botones">
               <div>${campo("imprenta_usuario", "Usuario API del cliente", "", "text", 'autocomplete="off" placeholder="Usuario API propio del cliente"')}</div>
               <div>
                 <label for="imprenta_ambiente">Ambiente</label>
                 <select id="imprenta_ambiente" name="imprenta_ambiente">
+                  <option value="PRODUCCION" selected>🟢 Producción</option>
                   <option value="PRUEBAS">🧪 Calidad / Pruebas</option>
-                  <option value="PRODUCCION">🟢 Producción</option>
                 </select>
               </div>
             </div>
@@ -409,6 +409,10 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
             <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
               <input id="imprenta_clave" name="imprenta_clave" type="password" value="" style="flex:1;margin:0" maxlength="200" autocomplete="new-password" placeholder="Dejar en blanco si se configurará después">
               <button type="button" class="boton chico contorno" id="alta-ver-imp-clave" style="width:auto;white-space:nowrap;margin:0" aria-label="Mostrar u ocultar clave API">👁️ Ver</button>
+            </div>
+            <div style="margin-top:8px">
+              <button type="button" class="boton chico verde" id="alta-imprenta-probar-btn">🟢 Probar API de Producción (sin crear factura)</button>
+              <div id="alta-imprenta-test-res" class="tarjeta" hidden style="margin-top:8px"></div>
             </div>
           </div>
 
@@ -444,21 +448,132 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
     $("#medio_facturacion").addEventListener("change", (e) => {
       $("#caja-alta-imprenta").hidden = e.target.value !== "IMPRENTA_DIGITAL";
     });
-    const actualizarAltaImprenta = () => {
-      const t = $("#imprenta_proveedor_tipo")?.value || "CG_IMPRENTA";
-      const amb = $("#imprenta_ambiente")?.value || "PRUEBAS";
-      if (t === "THE_FACTORY_HKA") {
-        $("#imprenta_proveedor").value = "The Factory HKA Venezuela, C.A.";
-        $("#imprenta_url").value = amb === "PRODUCCION" ? "https://emisionv2.thefactoryhka.com.ve/" : "https://demoemisionv2.thefactoryhka.com.ve/";
-        if ($("#imprenta_serie").value.trim() === "A") $("#imprenta_serie").value = "";
-      } else if (t === "CG_IMPRENTA") {
-        $("#imprenta_proveedor").value = "CG La Imprenta Digital, C.A.";
-        if (amb === "PRUEBAS") $("#imprenta_url").value = "https://calidad.cgimprenta.digital/";
-        if (!$("#imprenta_serie").value.trim()) $("#imprenta_serie").value = "A";
+    const limpiarTestAlta = () => {
+      const b = $("#alta-imprenta-test-res");
+      if (b) {
+        b.hidden = true;
+        b.innerHTML = "";
       }
     };
-    $("#imprenta_proveedor_tipo")?.addEventListener("change", actualizarAltaImprenta);
-    $("#imprenta_ambiente")?.addEventListener("change", actualizarAltaImprenta);
+    const actualizarAltaImprenta = (cambioTipo = false) => {
+      const t = $("#imprenta_proveedor_tipo")?.value || "CG_IMPRENTA";
+      const amb = $("#imprenta_ambiente")?.value || "PRODUCCION";
+      const esProd = amb === "PRODUCCION";
+      const urlInp = $("#imprenta_url");
+      const provInp = $("#imprenta_proveedor");
+      const btnProbarAlta = $("#alta-imprenta-probar-btn");
+      if (cambioTipo) {
+        if ($("#imprenta_clave")) $("#imprenta_clave").value = "";
+        if ($("#imprenta_usuario")) $("#imprenta_usuario").value = "";
+      }
+      if (btnProbarAlta) {
+        btnProbarAlta.textContent = esProd
+          ? "🟢 Probar API de Producción (sin crear factura)"
+          : "🧪 Probar API de Pruebas (sin crear factura)";
+        btnProbarAlta.className = `boton chico ${esProd ? "verde" : "contorno-azul"}`;
+      }
+      if (t === "THE_FACTORY_HKA") {
+        if (provInp) provInp.value = "The Factory HKA Venezuela, C.A.";
+        if (urlInp) {
+          urlInp.value = esProd ? "https://emisionv2.thefactoryhka.com.ve/" : "https://demoemisionv2.thefactoryhka.com.ve/";
+          urlInp.placeholder = esProd ? "https://emisionv2.thefactoryhka.com.ve/" : "https://demoemisionv2.thefactoryhka.com.ve/";
+        }
+        if ($("#imprenta_serie").value.trim() === "A") $("#imprenta_serie").value = "";
+      } else if (t === "CG_IMPRENTA") {
+        if (provInp) provInp.value = "CG La Imprenta Digital, C.A.";
+        if (urlInp) {
+          if (!esProd && (!urlInp.value.trim() || /thefactoryhka|miimprenta/i.test(urlInp.value))) {
+            urlInp.value = "https://calidad.cgimprenta.digital/";
+          } else if (esProd && /thefactoryhka|calidad\.cgimprenta/i.test(urlInp.value)) {
+            urlInp.value = "";
+          }
+          urlInp.placeholder = esProd ? "https://produccion.cgimprenta.digital/" : "https://calidad.cgimprenta.digital/";
+        }
+        if (!$("#imprenta_serie").value.trim()) $("#imprenta_serie").value = "A";
+      } else {
+        if (cambioTipo && provInp && /cg\s*(la\s*)?imprenta|the\s*factory/i.test(provInp.value)) provInp.value = "";
+        if (urlInp) {
+          if (cambioTipo && /cgimprenta\.digital|thefactoryhka\.com\.ve/i.test(urlInp.value)) urlInp.value = "";
+          urlInp.placeholder = "https://api.imprenta.ejemplo/";
+        }
+      }
+    };
+    $("#imprenta_proveedor_tipo")?.addEventListener("change", () => { limpiarTestAlta(); actualizarAltaImprenta(true); });
+    $("#imprenta_ambiente")?.addEventListener("change", () => { limpiarTestAlta(); actualizarAltaImprenta(false); });
+    $("#imprenta_url")?.addEventListener("input", limpiarTestAlta);
+    $("#imprenta_usuario")?.addEventListener("input", limpiarTestAlta);
+    $("#imprenta_clave")?.addEventListener("input", limpiarTestAlta);
+    actualizarAltaImprenta(false);
+    $("#alta-imprenta-probar-btn")?.addEventListener("click", async () => {
+      const btn = $("#alta-imprenta-probar-btn");
+      const box = $("#alta-imprenta-test-res");
+      const provTipo = $("#imprenta_proveedor_tipo")?.value || "CG_IMPRENTA";
+      const amb = $("#imprenta_ambiente")?.value || "PRODUCCION";
+      const urlVal = $("#imprenta_url")?.value?.trim() || "";
+      const usuVal = $("#imprenta_usuario")?.value?.trim() || "";
+      const claveVal = $("#imprenta_clave")?.value || "";
+      if (!urlVal) {
+        if (box) {
+          box.hidden = false;
+          box.innerHTML = `<p class="error">⚠️ Ingresa la URL base HTTPS de la Imprenta Digital antes de probar.</p>`;
+        }
+        aviso("Ingresa la URL base de la API primero.");
+        return;
+      }
+      if ((provTipo === "CG_IMPRENTA" || provTipo === "THE_FACTORY_HKA") && !usuVal) {
+        if (box) {
+          box.hidden = false;
+          box.innerHTML = `<p class="error">⚠️ Ingresa el usuario API del cliente antes de probar la conexión.</p>`;
+        }
+        aviso("Ingresa el usuario API primero.");
+        return;
+      }
+      if (!claveVal) {
+        if (box) {
+          box.hidden = false;
+          box.innerHTML = `<p class="error">⚠️ Escribe la contraseña o clave API del nuevo cliente para probar la conexión.</p>`;
+        }
+        aviso("Escribe la contraseña o clave API primero.");
+        return;
+      }
+      const txtOrig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "⏳ Verificando conexión de solo lectura…";
+      if (box) {
+        box.hidden = false;
+        box.innerHTML = `<p class="suave">⏳ Autenticando contra ${esc(urlVal)} sin emitir facturas…</p>`;
+      }
+      try {
+        const r = await api("sistema/imprenta/probar", "POST", {
+          proveedor_tipo: provTipo,
+          proveedor: $("#imprenta_proveedor")?.value?.trim() || "",
+          url: urlVal,
+          usuario: usuVal,
+          clave: claveVal,
+          usar_clave_guardada: false,
+          ambiente: amb,
+          serie: $("#imprenta_serie")?.value?.trim() || "",
+          sucursal: $("#imprenta_sucursal")?.value?.trim() || "",
+        });
+        const enVivo = r.verificacion_en_vivo !== false;
+        if (box) {
+          box.hidden = false;
+          box.innerHTML = `<div class="reng-cab"><span class="etiqueta">${enVivo ? "✅ CONEXIÓN VERIFICADA" : "ℹ️ PARÁMETROS VÁLIDOS (SIN PRUEBA EN VIVO)"}</span><span class="insignia ${enVivo ? "verde" : "gris"}">0 facturas emitidas · Solo lectura</span></div>
+            <p class="suave" style="margin:6px 0 4px"><b>${esc(r.mensaje || "Conexión verificada correctamente.")}</b></p>
+            <small class="suave">Proveedor: <b>${esc(r.proveedor_tipo || provTipo)}</b> · Ambiente: <b>${esc(r.ambiente || amb)}</b> · URL: <code>${esc(r.url || urlVal)}</code>${r.endpoint_verificado ? `<br>Endpoint verificado: <code>${esc(r.endpoint_verificado)}</code>` : ""}<br>🛡️ Garantía fiscal: <b>0 facturas emitidas · 0 correlativos consumidos</b>.</small>`;
+        }
+        aviso(enVivo ? "Conexión API verificada sin crear facturas ✅" : "Parámetros validados (proveedor genérico)");
+      } catch (e) {
+        if (box) {
+          box.hidden = false;
+          box.innerHTML = `<p class="error">⚠️ ${esc(e.message)}</p>`;
+        }
+        aviso(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = txtOrig;
+      }
+    });
     $("#alta-ver-imp-clave")?.addEventListener("click", () => {
       const inp = $("#imprenta_clave");
       const btn = $("#alta-ver-imp-clave");
@@ -534,6 +649,9 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         location.hash = "#/ajustes";
       });
       $("#form-nuevo-inq").reset();
+      $("#caja-alta-imprenta").hidden = $("#medio_facturacion")?.value !== "IMPRENTA_DIGITAL";
+      limpiarTestAlta();
+      actualizarAltaImprenta(false);
       logoAlta = null;
       $("#alta-logo-vista").innerHTML = `<span class="suave">Sin logo</span>`;
       $("#alta-logo-quitar").hidden = true;

@@ -18,6 +18,7 @@ import {
 import { cifrarSecreto, exigirLlaveMaestra } from "../cifrado";
 import { normalizarHostCg, PROVEEDOR_CG, PROVEEDOR_GENERICO, PROVEEDOR_TFHKA, validarUrlImprentaSegura, type TipoProveedorImprenta } from "../imprenta-cg";
 import { normalizarHostTfhka } from "../imprenta-tfhka";
+import { validarCoherenciaAmbienteUrlImprenta } from "./sistema";
 import {
   consultarDesplieguesYBuilds,
   consultarEstadoCloudflare,
@@ -59,6 +60,7 @@ import {
   generarWranglerTomlBindings,
   hidratarBindingsCloudflare,
   invalidarCacheInquilinos,
+  liberarUnicidadImprenta,
   migrarInquilinoPrefijoADedicada,
   obtenerDbInquilino,
   obtenerDiagnosticoPlanCloudflare,
@@ -66,6 +68,7 @@ import {
   registrarCorreoDirectorio,
   siguienteRanuraD1Libre,
   tieneBindingDedicado,
+  verificarYReservarUnicidadImprenta,
   type InquilinoInfo,
 } from "../inquilinos";
 import { migrar } from "../migraciones";
@@ -437,13 +440,15 @@ inquilinos.post("/", async (c) => {
       ? imprenta_usuario_raw.replace(/[\s\u200B-\u200D\uFEFF]+/g, "")
       : imprenta_usuario_raw;
   const imprenta_clave = String(b.imprenta_clave ?? "").replace(/[\r\n\u200B-\u200D\uFEFF]+/g, "").trim().slice(0, 200);
-  const imprenta_ambiente = texto(b.imprenta_ambiente, 12).toUpperCase() === "PRODUCCION" ? "PRODUCCION" : "PRUEBAS";
+  const imprentaAmbRaw = texto(b.imprenta_ambiente, 12).toUpperCase();
+  const imprenta_ambiente = imprentaAmbRaw === "PRUEBAS" ? "PRUEBAS" : "PRODUCCION";
   const imprenta_serie =
     imprenta_proveedor_tipo === PROVEEDOR_TFHKA
       ? texto(b.imprenta_serie, 10).toUpperCase().replace(/[^A-Z0-9_-]/g, "")
       : (texto(b.imprenta_serie, 5) || "A").toUpperCase().replace(/[^A-Z0-9]/g, "") || "A";
   const imprenta_sucursal = texto(b.imprenta_sucursal, 10).replace(/[^A-Za-z0-9_-]/g, "");
   const imprenta_reservar_previo =
+    b.reservar_previo === true || b.reservar_previo === 1 || b.reservar_previo === "1" || b.reservar_previo === "on" ||
     b.imprenta_reservar_previo === true || b.imprenta_reservar_previo === 1 || b.imprenta_reservar_previo === "1" || b.imprenta_reservar_previo === "on"
       ? "1"
       : "0";
@@ -461,6 +466,8 @@ inquilinos.post("/", async (c) => {
         : imprenta_proveedor_tipo === PROVEEDOR_TFHKA
           ? normalizarHostTfhka(valImpUrl.url)
           : valImpUrl.url;
+    const cohImp = validarCoherenciaAmbienteUrlImprenta(imprenta_proveedor_tipo, imprenta_ambiente, imprenta_url);
+    if (!cohImp.ok) return falla(c, 400, cohImp.error);
   }
   if (!Number.isFinite(imprenta_plan_cupo) || imprenta_plan_cupo < 0 || imprenta_plan_cupo > 10_000_000) {
     return falla(c, 400, "El cupo inicial de números de control debe ser un entero mayor o igual a 0.");
@@ -509,6 +516,22 @@ inquilinos.post("/", async (c) => {
     codigo = await siguienteRanuraD1Libre(rawDb);
   }
 
+  const requiereReservaImprenta = Boolean(
+    medio_facturacion === "IMPRENTA_DIGITAL" || (imprenta_clave && imprenta_url && imprenta_proveedor)
+  );
+  if (requiereReservaImprenta && (imprenta_clave || (imprenta_url && imprenta_usuario))) {
+    const resUnic = await verificarYReservarUnicidadImprenta(rawDb, envObj, {
+      inquilinoCodigo: codigo,
+      proveedorTipo: imprenta_proveedor_tipo,
+      url: imprenta_url,
+      usuario: imprenta_usuario,
+      claveClara: imprenta_clave,
+    });
+    if (!resUnic.ok) {
+      return falla(c, 409, resUnic.error);
+    }
+  }
+
   let d1Uuid: string | null = null;
   let d1Nombre: string | null = `facturaya_${codigo.toLowerCase()}`;
   const cfgCf = await leerConfigCloudflare(rawDb, envObj);
@@ -527,6 +550,7 @@ inquilinos.post("/", async (c) => {
   if (!tieneBindingDedicado(envObj, codigo) && cfgCf.configurado && !topeD1FreeAlcanzado) {
     const creacionD1 = await crearBaseD1EnCloudflare(rawDb, envObj, d1Nombre);
     if (!creacionD1.ok) {
+      if (requiereReservaImprenta) await liberarUnicidadImprenta(rawDb, codigo);
       return falla(c, 502, creacionD1.error);
     }
     if (creacionD1.uuid) {
@@ -544,6 +568,7 @@ inquilinos.post("/", async (c) => {
 
   const uuidPrincipal = obtenerUuidBdPrincipal(envObj);
   const rollbackD1Nueva = async () => {
+    if (requiereReservaImprenta) await liberarUnicidadImprenta(rawDb, codigo);
     if (!yaExistiaD1EnCf && d1Uuid && (!uuidPrincipal || d1Uuid !== uuidPrincipal) && cfgCf.configurado) {
       await eliminarBaseD1EnCloudflare(rawDb, envObj, d1Uuid).catch(() => {});
       delete envObj[codigo];
@@ -655,20 +680,23 @@ inquilinos.post("/", async (c) => {
     }
   }
 
-  // Si se incluyó la API de Imprenta Digital en el Alta, guardarla cifrada de inmediato (compatible con cualquier cuenta CG o genérica)
-  if (imprenta_clave && imprenta_url && imprenta_proveedor) {
-    const claveImpCifrada = await cifrarSecreto(imprenta_clave, envObj);
+  // Guardar configuración de Imprenta Digital en el Alta (si ya trae clave se cifra en AES-256-GCM;
+  // si aún no trae clave, se preservan proveedor, ambiente PRODUCCION, URL, usuario y plan seleccionados).
+  if (medio_facturacion === "IMPRENTA_DIGITAL" || (imprenta_clave && imprenta_url && imprenta_proveedor)) {
     const paresImp: [string, string][] = [
       ["imprenta_proveedor_tipo", imprenta_proveedor_tipo],
       ["imprenta_proveedor", imprenta_proveedor],
       ["imprenta_url", imprenta_url],
       ["imprenta_usuario", imprenta_usuario],
-      ["imprenta_clave", claveImpCifrada],
       ["imprenta_ambiente", imprenta_ambiente],
       ["imprenta_serie", imprenta_serie],
       ["imprenta_sucursal", imprenta_sucursal],
       ["imprenta_reservar_previo", imprenta_reservar_previo],
     ];
+    if (imprenta_clave) {
+      const claveImpCifrada = await cifrarSecreto(imprenta_clave, envObj);
+      paresImp.push(["imprenta_clave", claveImpCifrada]);
+    }
     if (imprenta_plan_cupo > 0) {
       paresImp.push(
         ["imprenta_plan_nombre", imprenta_plan_nombre || `Lote ${imprenta_plan_cupo} números`],

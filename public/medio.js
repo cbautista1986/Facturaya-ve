@@ -1,5 +1,5 @@
 // Tarjeta MODALIDAD DE FACTURACIÓN DIGITAL + CG La Imprenta Digital (SNAT/INTI/012) + Visor de Plan y Consumo.
-import { $, esc, api, aviso, campo, enviar, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261208v605";
+import { $, esc, api, aviso, campo, enviar, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261209v607";
 
 const dia = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(d);
 const fechaDoc = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
@@ -13,6 +13,7 @@ const nombreMedioDinamico = (codigo, provObj) =>
   codigo === "APP_SENIAT" ? `Sistema Digital SENIAT (${etiquetaProvidencia(null, provObj)})` : (NOMBRE_MEDIO[codigo] ?? codigo);
 
 const HOST_CG_CALIDAD = "https://calidad.cgimprenta.digital/";
+const HOST_CG_PROD_EJEMPLO = "https://produccion.cgimprenta.digital/";
 const HOST_TFHKA_DEMO = "https://demoemisionv2.thefactoryhka.com.ve/";
 const HOST_TFHKA_PROD = "https://emisionv2.thefactoryhka.com.ve/";
 const PLANES_RAPIDOS = [
@@ -184,10 +185,13 @@ export async function enlazarMedio(alCambiar) {
   const { medio, historial, imprenta, imprenta_estado, providencia_vigente: provVig } = await api("sistema/medio");
   if (!$("#medio-zona")) return;
   const otro = medio === "APP_SENIAT" ? "IMPRENTA_DIGITAL" : medio === "IMPRENTA_DIGITAL" ? "APP_SENIAT" : null;
-  const provTipoActual = imprenta.proveedor_tipo || "CG_IMPRENTA";
+  const provInicial = imprenta.proveedor_tipo || "";
+  const provTipoActual = provInicial || "CG_IMPRENTA";
+  const ambInicial = imprenta.ambiente === "PRUEBAS" ? "PRUEBAS" : "PRODUCCION";
   const esCg = provTipoActual === "CG_IMPRENTA";
   const esTfhka = provTipoActual === "THE_FACTORY_HKA";
   const esOficial = esCg || esTfhka;
+  const esProdInicial = ambInicial === "PRODUCCION";
   const etqProv = etiquetaProvidencia(null, provVig);
   const textoLeyBase = provVig?.en_transicion
     ? "Emisión digital conforme a las Providencias <b>SNAT/2011/0071</b> y <b>SNAT/2024/000102</b> (en adecuación a <b>SNAT/2026/00093</b>)"
@@ -207,9 +211,10 @@ export async function enlazarMedio(alCambiar) {
       ${ERROR}<button class="boton chico" type="submit" id="medio-ir" disabled>${medio === "SIN_DEFINIR" ? "Guardar modalidad" : "Cambiar modalidad"}</button></form>
     ${medio === "IMPRENTA_DIGITAL" ? `<hr>
       ${renderVisorImprentaHtml(imprenta_estado)}
+      ${imprenta.clave_configurada && !esProdInicial ? `<section class="aviso-anulado" id="imp-aviso-pruebas" style="margin:10px 0">⚠️ <b>IMPRENTA EN AMBIENTE PRUEBAS:</b> Tu empresa opera en <b>Modo Real</b>, pero la Imprenta Digital está configurada en <b>Calidad / Pruebas</b>. La emisión real está bloqueada hasta cambiar a <b>Producción</b> y verificar la conexión abajo.</section>` : ""}
       <hr><h3>🌐 Configuración API y Plan · Imprenta Digital Autorizada</h3>
       <p class="suave"><b>Conectores oficiales:</b> <b>CG La Imprenta Digital (SNAT/INTI/012)</b> y <b>The Factory HKA Venezuela (Emisión v2)</b>, además de proveedores compatibles. La contraseña y el token JWT se guardan cifrados con AES-256-GCM. En modalidad Imprenta Digital los números de control se obtienen exclusivamente desde la API (sin edición manual, conforme a ${esc(provVig?.codigo || "SNAT/2024/000102")}).</p>
-      <div id="imp-prod-guia" class="pista" style="margin:6px 0 10px" ${imprenta.ambiente === "PRODUCCION" ? "" : "hidden"}>🟢 <b>Checklist de Producción (${esTfhka ? "The Factory HKA" : esCg ? "CG La Imprenta Digital" : "Imprenta"}):</b> 1) Verifica que la URL y tus credenciales API sean las de <b>Producción</b> · 2) Pulsa <b>«🔌 Probar conexión»</b> · 3) Asegúrate de emitir en <b>Modo Real</b>.</div>
+      <div id="imp-prod-guia" class="pista" style="margin:6px 0 10px" ${esProdInicial ? "" : "hidden"}>🟢 <b>Checklist de Producción (${esTfhka ? "The Factory HKA" : esCg ? "CG La Imprenta Digital" : "Imprenta"}):</b> 1) Selecciona proveedor e ingresa tu URL y credenciales de <b>Producción</b> · 2) Pulsa <b>«🟢 Probar API de Producción (sin crear factura)»</b> para verificar conexión sin consumir correlativos · 3) Guarda la configuración.</div>
       <form id="imp-form">
         <label for="imp_proveedor_tipo">Empresa de Imprenta Digital</label>
         <select id="imp_proveedor_tipo" name="imp_proveedor_tipo">
@@ -219,11 +224,11 @@ export async function enlazarMedio(alCambiar) {
         </select>
         <label for="imp_ambiente">Ambiente</label>
         <select id="imp_ambiente" name="imp_ambiente">
-          <option value="PRUEBAS" ${imprenta.ambiente === "PRUEBAS" ? "selected" : ""}>🧪 Calidad / Pruebas (Sandbox / Demo)</option>
-          <option value="PRODUCCION" ${imprenta.ambiente === "PRODUCCION" ? "selected" : ""}>🟢 Producción (Fiscal en vivo)</option>
+          <option value="PRODUCCION" ${esProdInicial ? "selected" : ""}>🟢 Producción (Fiscal en vivo)</option>
+          <option value="PRUEBAS" ${!esProdInicial ? "selected" : ""}>🧪 Calidad / Pruebas (Sandbox / Demo)</option>
         </select>
         ${campo("imp_proveedor", "Nombre del proveedor", imprenta.proveedor || (esCg ? "CG La Imprenta Digital, C.A." : esTfhka ? "The Factory HKA Venezuela, C.A." : ""), "text", 'required maxlength="60" autocomplete="off" placeholder="Ej: The Factory HKA Venezuela, C.A."')}
-        ${campo("imp_url", "URL base única de la API (https://…)", imprenta.url || (esCg && imprenta.ambiente !== "PRODUCCION" ? HOST_CG_CALIDAD : esTfhka ? (imprenta.ambiente === "PRODUCCION" ? HOST_TFHKA_PROD : HOST_TFHKA_DEMO) : ""), "url", 'required maxlength="200" autocomplete="off" placeholder="https://demoemisionv2.thefactoryhka.com.ve/"')}
+        ${campo("imp_url", "URL base única de la API (https://…)", imprenta.url || (esCg && !esProdInicial ? HOST_CG_CALIDAD : esTfhka ? (esProdInicial ? HOST_TFHKA_PROD : HOST_TFHKA_DEMO) : ""), "url", `required maxlength="200" autocomplete="off" placeholder="${esTfhka ? (esProdInicial ? HOST_TFHKA_PROD : HOST_TFHKA_DEMO) : esCg ? (esProdInicial ? HOST_CG_PROD_EJEMPLO : HOST_CG_CALIDAD) : "https://api.imprenta.ejemplo/"}"`)}
         <small class="error" id="imp-url-aviso" hidden style="display:block;margin:-4px 0 8px"></small>
         <label for="imp_usuario" id="lbl-imp-usuario">${esTfhka ? "Usuario API (The Factory HKA)" : esCg ? "Correo / Usuario API (CG)" : "Usuario o RIF"}</label>
         <input id="imp_usuario" name="imp_usuario" type="text" value="${esc(imprenta.usuario || "")}" ${esOficial ? "required " : ""}maxlength="100" autocomplete="off" placeholder="${esTfhka ? "Ej: usuario_tfhka" : "usuario@empresa.com"}">
@@ -241,6 +246,11 @@ export async function enlazarMedio(alCambiar) {
             <label class="opcion"><input type="checkbox" id="imp_reservar_previo" ${imprenta.reservar_previo ? "checked" : ""}> <span>📋 Reservar numeración previa (<code>AsignarNumeraciones</code>) — solo si HKA te lo exige; normalmente dejar desmarcado</span></label>
           </div>
         </details>
+
+        <div style="margin:10px 0 12px">
+          <button type="button" class="boton chico ${esProdInicial ? "verde" : "contorno-azul"}" id="imp-probar-prod-btn">${esProdInicial ? "🟢 Probar API de Producción (sin crear factura)" : "🧪 Probar API de Pruebas (sin crear factura)"}</button>
+          <div id="imp-prod-test-res" class="tarjeta" hidden style="margin-top:8px"></div>
+        </div>
 
         <hr><span class="etiqueta">📦 PLAN CONTRATADO Y FECHA PAGADA (VISOR DEL CLIENTE)</span>
         <div class="chips chips-wrap" style="margin:6px 0 8px">
@@ -320,14 +330,37 @@ export async function enlazarMedio(alCambiar) {
     urlAviso.hidden = !msg;
     actualizarBotonImp();
   };
+  const btnProbarProd = $("#imp-probar-prod-btn");
+  const boxProdRes = $("#imp-prod-test-res");
+  const actualizarTextoBtnProbarProd = () => {
+    if (!btnProbarProd || !selAmb) return;
+    const esProd = selAmb.value === "PRODUCCION";
+    btnProbarProd.textContent = esProd
+      ? "🟢 Probar API de Producción (sin crear factura)"
+      : "🧪 Probar API de Pruebas (sin crear factura)";
+    btnProbarProd.className = `boton chico ${esProd ? "verde" : "contorno-azul"}`;
+  };
+  const limpiarResultadoProbe = () => {
+    if (boxProdRes) {
+      boxProdRes.hidden = true;
+      boxProdRes.innerHTML = "";
+    }
+  };
   const aplicarPresetImprenta = (cambioTipo = false) => {
     if (!selTipo) return;
     const tipo = selTipo.value;
+    const esProd = (selAmb?.value || "PRODUCCION") === "PRODUCCION";
     if (boxTfhka) boxTfhka.hidden = tipo !== "THE_FACTORY_HKA";
+    if (prodGuia) {
+      const nombreGuia = tipo === "THE_FACTORY_HKA" ? "The Factory HKA" : tipo === "CG_IMPRENTA" ? "CG La Imprenta Digital" : "Imprenta";
+      prodGuia.innerHTML = `🟢 <b>Checklist de Producción (${esc(nombreGuia)}):</b> 1) Selecciona proveedor e ingresa tu URL y credenciales de <b>Producción</b> · 2) Pulsa <b>«🟢 Probar API de Producción (sin crear factura)»</b> para verificar conexión sin consumir correlativos · 3) Guarda la configuración.`;
+    }
     if (tipo === "CG_IMPRENTA") {
       if (cambioTipo || !inpProv.value.trim() || /the\s*factory/i.test(inpProv.value)) inpProv.value = "CG La Imprenta Digital, C.A.";
-      if (selAmb?.value === "PRUEBAS" && (!inpUrl.value.trim() || /thefactoryhka|miimprenta/i.test(inpUrl.value))) {
+      if (!esProd && (!inpUrl.value.trim() || /thefactoryhka|miimprenta/i.test(inpUrl.value))) {
         inpUrl.value = HOST_CG_CALIDAD;
+      } else if (esProd && (!inpUrl.value.trim() || /thefactoryhka|calidad\.cgimprenta/i.test(inpUrl.value))) {
+        inpUrl.value = imprenta.url && !/thefactoryhka|calidad\.cgimprenta/i.test(imprenta.url) ? imprenta.url : "";
       }
       if (cambioTipo && !inpSerie.value.trim()) inpSerie.value = "A";
     } else if (tipo === "THE_FACTORY_HKA") {
@@ -335,15 +368,34 @@ export async function enlazarMedio(alCambiar) {
       const urlAct = inpUrl.value.trim();
       const esUrlConocida = !urlAct || /cgimprenta|thefactoryhka|miimprenta/i.test(urlAct);
       if (esUrlConocida) {
-        inpUrl.value = selAmb?.value === "PRODUCCION" ? HOST_TFHKA_PROD : HOST_TFHKA_DEMO;
+        inpUrl.value = esProd ? HOST_TFHKA_PROD : HOST_TFHKA_DEMO;
       }
       if (cambioTipo && inpSerie.value.trim().toUpperCase() === "A") inpSerie.value = "";
+    } else if (cambioTipo) {
+      if (/cg\s*(la\s*)?imprenta|the\s*factory/i.test(inpProv.value)) inpProv.value = "";
+      if (/cgimprenta\.digital|thefactoryhka\.com\.ve/i.test(inpUrl.value)) inpUrl.value = "";
     }
     const lblUsu = $("#lbl-imp-usuario");
     const inpUsu = $("#imp_usuario");
     const lblClave = $("#lbl-imp-clave");
     const inpClave = $("#imp_clave");
     const lblSerie = $("#lbl-imp-serie");
+    const mismaClaveGuardadaDisponible = Boolean(imprenta.clave_configurada && provInicial && tipo === provInicial);
+    if (cambioTipo) {
+      if (inpClave) {
+        inpClave.value = "";
+      }
+      if (inpUsu) {
+        if (tipo !== provInicial) {
+          inpUsu.value = "";
+        } else if (!inpUsu.value.trim() && imprenta.usuario) {
+          inpUsu.value = imprenta.usuario;
+        }
+      }
+      if (tipo === provInicial && inpUrl && !inpUrl.value.trim() && imprenta.url) {
+        inpUrl.value = imprenta.url;
+      }
+    }
     if (lblUsu) {
       lblUsu.textContent =
         tipo === "THE_FACTORY_HKA"
@@ -356,15 +408,25 @@ export async function enlazarMedio(alCambiar) {
       inpUsu.placeholder = tipo === "THE_FACTORY_HKA" ? "Ej: usuario_tfhka" : "usuario@empresa.com";
       inpUsu.required = tipo === "THE_FACTORY_HKA" || tipo === "CG_IMPRENTA";
     }
-    if (lblClave && !imprenta.clave_configurada) {
-      lblClave.textContent =
+    if (inpUrl) {
+      inpUrl.placeholder =
         tipo === "THE_FACTORY_HKA"
-          ? "Clave API (The Factory HKA)"
+          ? (esProd ? HOST_TFHKA_PROD : HOST_TFHKA_DEMO)
           : tipo === "CG_IMPRENTA"
-            ? "Contraseña API (CG)"
-            : "Token / API Key";
+            ? (esProd ? HOST_CG_PROD_EJEMPLO : HOST_CG_CALIDAD)
+            : "https://api.imprenta.ejemplo/";
+    }
+    if (lblClave) {
+      lblClave.textContent = mismaClaveGuardadaDisponible
+        ? `Contraseña API / Token (••••${imprenta.clave_final}; vacío para conservar)`
+        : tipo === "THE_FACTORY_HKA"
+          ? "Clave API única (The Factory HKA)"
+          : tipo === "CG_IMPRENTA"
+            ? "Contraseña API única (CG)"
+            : "Token / API Key único";
     }
     if (inpClave) {
+      inpClave.required = !mismaClaveGuardadaDisponible;
       inpClave.placeholder = "Contraseña o clave API";
     }
     if (lblSerie) {
@@ -376,11 +438,90 @@ export async function enlazarMedio(alCambiar) {
     if (inpSerie) {
       inpSerie.placeholder = tipo === "THE_FACTORY_HKA" ? "(vacío)" : "A";
     }
+    actualizarTextoBtnProbarProd();
     validarAvisoUrlAmbiente();
   };
-  selTipo?.addEventListener("change", () => aplicarPresetImprenta(true));
-  selAmb?.addEventListener("change", () => aplicarPresetImprenta(false));
-  inpUrl?.addEventListener("input", validarAvisoUrlAmbiente);
+  selTipo?.addEventListener("change", () => { limpiarResultadoProbe(); aplicarPresetImprenta(true); });
+  selAmb?.addEventListener("change", () => { limpiarResultadoProbe(); aplicarPresetImprenta(false); });
+  inpUrl?.addEventListener("input", () => { limpiarResultadoProbe(); validarAvisoUrlAmbiente(); });
+  $("#imp_usuario")?.addEventListener("input", limpiarResultadoProbe);
+  $("#imp_clave")?.addEventListener("input", limpiarResultadoProbe);
+  btnProbarProd?.addEventListener("click", async () => {
+    const provTipo = selTipo?.value || "CG_IMPRENTA";
+    const amb = selAmb?.value || "PRODUCCION";
+    const urlVal = inpUrl?.value?.trim() || "";
+    const usuVal = $("#imp_usuario")?.value?.trim() || "";
+    const claveVal = $("#imp_clave")?.value || "";
+    if (!urlVal) {
+      if (boxProdRes) {
+        boxProdRes.hidden = false;
+        boxProdRes.innerHTML = `<p class="error">⚠️ Ingresa la URL base HTTPS de tu Imprenta Digital antes de probar la conexión.</p>`;
+      }
+      aviso("Ingresa la URL base de la API primero.");
+      return;
+    }
+    if ((provTipo === "CG_IMPRENTA" || provTipo === "THE_FACTORY_HKA") && !usuVal) {
+      if (boxProdRes) {
+        boxProdRes.hidden = false;
+        boxProdRes.innerHTML = `<p class="error">⚠️ Escribe el usuario de tu cuenta API antes de probar la conexión.</p>`;
+      }
+      aviso("Ingresa el usuario de la API primero.");
+      return;
+    }
+    if (urlConErrorAmbiente) {
+      if (boxProdRes) {
+        boxProdRes.hidden = false;
+        boxProdRes.innerHTML = `<p class="error">${esc(urlAviso?.textContent || "Corrige el cruce entre ambiente y URL antes de probar.")}</p>`;
+      }
+      return;
+    }
+    const mismaClaveGuardadaDisponible = Boolean(imprenta.clave_configurada && provInicial && provTipo === provInicial);
+    if (!claveVal && !mismaClaveGuardadaDisponible) {
+      if (boxProdRes) {
+        boxProdRes.hidden = false;
+        boxProdRes.innerHTML = `<p class="error">⚠️ Escribe la contraseña o clave API única de este proveedor para probar la conexión.</p>`;
+      }
+      aviso("Ingresa la contraseña o clave API primero.");
+      return;
+    }
+    const labelOriginal = btnProbarProd.textContent;
+    btnProbarProd.disabled = true;
+    btnProbarProd.textContent = "⏳ Verificando conexión de solo lectura…";
+    if (boxProdRes) {
+      boxProdRes.hidden = false;
+      boxProdRes.innerHTML = `<p class="suave">⏳ Autenticando contra ${esc(urlVal)} en modo de solo lectura (sin emitir facturas)…</p>`;
+    }
+    try {
+      const r = await api("sistema/imprenta/probar", "POST", {
+        proveedor_tipo: provTipo,
+        proveedor: inpProv?.value?.trim() || "",
+        url: urlVal,
+        usuario: usuVal,
+        clave: claveVal,
+        usar_clave_guardada: mismaClaveGuardadaDisponible,
+        ambiente: amb,
+        serie: inpSerie?.value?.trim() || "",
+        sucursal: $("#imp_sucursal")?.value?.trim() || "",
+      });
+      const enVivo = r.verificacion_en_vivo !== false;
+      if (boxProdRes) {
+        boxProdRes.hidden = false;
+        boxProdRes.innerHTML = `<div class="reng-cab"><span class="etiqueta">${enVivo ? "✅ CONEXIÓN VERIFICADA" : "ℹ️ PARÁMETROS VÁLIDOS (SIN PRUEBA EN VIVO)"}</span><span class="insignia ${enVivo ? "verde" : "gris"}">0 facturas emitidas · Solo lectura</span></div>
+          <p class="suave" style="margin:6px 0 4px"><b>${esc(r.mensaje || "Conexión verificada correctamente.")}</b></p>
+          <small class="suave">Proveedor: <b>${esc(r.proveedor_tipo || provTipo)}</b> · Ambiente: <b>${esc(r.ambiente || amb)}</b> · URL: <code>${esc(r.url || urlVal)}</code>${r.endpoint_verificado ? `<br>Endpoint verificado: <code>${esc(r.endpoint_verificado)}</code>` : ""}<br>🛡️ Garantía fiscal: <b>0 facturas emitidas · 0 correlativos consumidos</b>.</small>`;
+      }
+      aviso(enVivo ? "Conexión API verificada sin crear facturas ✅" : "Formato validado (proveedor genérico sin endpoint de prueba)");
+    } catch (e) {
+      if (boxProdRes) {
+        boxProdRes.hidden = false;
+        boxProdRes.innerHTML = `<p class="error">⚠️ ${esc(e.message)}</p>`;
+      }
+      aviso(e.message);
+    } finally {
+      btnProbarProd.disabled = false;
+      btnProbarProd.textContent = labelOriginal;
+    }
+  });
   $("#imp-ver-clave")?.addEventListener("click", () => {
     const inp = $("#imp_clave");
     const btn = $("#imp-ver-clave");
@@ -431,20 +572,22 @@ export async function enlazarMedio(alCambiar) {
   $("#imp-probar-btn")?.addEventListener("click", async () => {
     const b = $("#imp-probar-btn");
     b.disabled = true;
-    mostrarMsg("Conectando con tu Imprenta Digital…");
+    mostrarMsg("Conectando con tu Imprenta Digital (solo lectura, sin emitir facturas)…");
     try {
       const r = await api("sistema/imprenta/probar", "POST", {});
-      aviso("Conexión con Imprenta Digital OK ✅");
+      const enVivo = r.verificacion_en_vivo !== false;
+      aviso(enVivo ? "Conexión con Imprenta Digital OK (0 facturas emitidas) ✅" : "Parámetros validados (proveedor genérico sin prueba en vivo)");
+      const prefMsg = enVivo ? "✅" : "ℹ️";
       if (r.imprenta_estado) {
         await enlazarMedio(alCambiar);
         const msgPost = $("#imp-acc-msg");
         if (msgPost) {
           msgPost.hidden = false;
           msgPost.className = "suave";
-          msgPost.textContent = `✅ ${r.mensaje || "Conexión verificada correctamente."}`;
+          msgPost.textContent = `${prefMsg} ${r.mensaje || "Conexión verificada correctamente."} (0 facturas emitidas · 0 correlativos consumidos).`;
         }
       } else {
-        mostrarMsg(`✅ ${r.mensaje || "Conexión verificada correctamente."}`);
+        mostrarMsg(`${prefMsg} ${r.mensaje || "Conexión verificada correctamente."} (0 facturas emitidas · 0 correlativos consumidos).`);
         b.disabled = false;
       }
     } catch (e) {

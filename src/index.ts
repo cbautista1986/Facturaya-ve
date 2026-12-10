@@ -128,6 +128,7 @@ app.use("/api/*", async (c, next) => {
     ? (inqHeader.toLowerCase() === "principal" ? "principal" : inqHeader.toUpperCase() === CODIGO_DEMO ? CODIGO_DEMO : inqHeader.toUpperCase().startsWith("DB_") ? inqHeader.toUpperCase() : inqHeader.toLowerCase())
     : "";
   let inqCookie = inqDeTab || getCookie(c, "inq") || "principal";
+  c.env = { ...c.env, __rawDb: rawDb } as Env["Bindings"];
   const envObj = c.env as unknown as Record<string, unknown>;
   const rutaApi = c.req.path;
   const requiereHidratacionCf =
@@ -448,7 +449,8 @@ app.get("/api/estado", async (c) => {
     await fijarVistaSuperAdmin(rawDb, "principal", usuario.email, envObj).catch(() => {});
     fijarCookieInquilino(c, "principal");
     inqCod = "principal";
-    c.env = { ...c.env, DB: rawDb };
+    c.env = { ...c.env, DB: rawDb, __rawDb: rawDb, __inquilinoCodigo: "principal" } as Env["Bindings"];
+    c.set("inquilinoCodigo", "principal");
     negocio = await rawDb.prepare(`SELECT ${COLUMNAS_NEGOCIO} FROM perfil_emisor WHERE id = 1`).first<Record<string, unknown>>().catch(() => null);
   }
   if (negocio && typeof negocio.rif === "string") {
@@ -506,6 +508,7 @@ app.get("/api/estado", async (c) => {
     c.env.DB.prepare(`SELECT 1 AS x FROM documentos WHERE tipo = 'FACTURA' AND aplica_igtf = 1 AND igtf_bs > 0 LIMIT 1`),
     c.env.DB.prepare(`SELECT valor FROM ajustes WHERE clave = 'modo' LIMIT 1`),
     c.env.DB.prepare(`SELECT clave, valor FROM parametros_fiscales WHERE clave IN ('providencia_facturacion_vigente', 'providencia_facturacion_entrada_vigor') ORDER BY vigente_desde DESC`),
+    c.env.DB.prepare(`SELECT clave, valor FROM integraciones WHERE clave IN ('imprenta_ambiente', 'imprenta_url', 'imprenta_clave', 'imprenta_proveedor_tipo')`),
   ];
   const idxFacturasReales = esSuper ? stmtsDb.length : -1;
   if (esSuper) {
@@ -580,6 +583,21 @@ app.get("/api/estado", async (c) => {
   const provParamVal = String(filasProv.find((r) => r.clave === "providencia_facturacion_vigente")?.valor ?? "").trim() || null;
   const provEntradaVigor = String(filasProv.find((r) => r.clave === "providencia_facturacion_entrada_vigor")?.valor ?? "").trim() || undefined;
   const providenciaVigente = resolverProvidenciaFacturacionVigente(fechaCaracas(), provParamVal, provEntradaVigor);
+  const filasImp = (batchDbRes?.[3]?.results ?? []) as Array<{ clave?: string; valor?: string }>;
+  const mapImp = new Map(filasImp.map((r) => [String(r.clave || ""), String(r.valor || "").trim()]));
+  const impConfigurada = Boolean(mapImp.get("imprenta_url") && mapImp.get("imprenta_clave"));
+  const impAmbRaw = (mapImp.get("imprenta_ambiente") || "").toUpperCase();
+  const impAmbiente = impAmbRaw === "PRODUCCION" ? "PRODUCCION" : impConfigurada || impAmbRaw === "PRUEBAS" ? "PRUEBAS" : "PRODUCCION";
+  if (negocio) {
+    negocio.imprenta_configurada = impConfigurada;
+    negocio.imprenta_ambiente = impAmbiente;
+    negocio.imprenta_en_pruebas = Boolean(
+      negocio.medio_facturacion === "IMPRENTA_DIGITAL" &&
+        modoAhora === "REAL" &&
+        impConfigurada &&
+        impAmbiente !== "PRODUCCION"
+    );
+  }
   const facturasRealesN =
     idxFacturasReales >= 0 ? Number((batchDbRes?.[idxFacturasReales]?.results?.[0] as { n?: number } | undefined)?.n ?? 0) : 0;
   const filaTotpAdmin =

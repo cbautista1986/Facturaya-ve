@@ -2,6 +2,7 @@
 // Estandariza que cada cliente nuevo ocupe su propia ranura dedicada (DB_1, DB_2... aprovechando las 9 bases D1 gratis restantes de Cloudflare y 50.000 en Plan Pro),
 // operando ya sea por API directa de Cloudflare D1 (d1_uuid), por Binding nativo (env.DB_1) o por bóveda aislada local (db1_).
 import { crearBaseD1EnCloudflare, crearDbCloudflareHttp, eliminarBaseD1EnCloudflare, leerConfigCloudflare, obtenerUuidBdPrincipal } from "./cloudflare-api";
+import { descifrarSecreto, hmacSecretoExactoPlataforma, hmacTextoPlataforma, llaveMaestraConfigurada } from "./cifrado";
 import { invalidarCacheMigraciones, migrar } from "./migraciones";
 import { emailSuperAdminConfig } from "./permisos";
 import { esModoPlanFree, resolverIteracionesPbkdf2 } from "./seguridad";
@@ -229,6 +230,11 @@ const cachePorRawDb = new WeakMap<D1Database, CacheHidratacion>();
 const cacheEstadoInqPorRawDb = new WeakMap<D1Database, Map<string, { ts: number; activo: boolean; motivo_suspension: string }>>();
 const ddlMtAsegurado = new WeakSet<D1Database>();
 const principalSincronizado = new WeakSet<D1Database>();
+const ddlImprentaUnicidadAsegurado = new WeakSet<D1Database>();
+
+export function esCodigoRanuraSecundaria(codigo: string): boolean {
+  return /^(DB_\d+|t\d+)$/i.test(String(codigo || "").trim());
+}
 
 export function invalidarCacheInquilinos(rawDb?: D1Database) {
   if (rawDb) {
@@ -286,7 +292,7 @@ export async function hidratarBindingsCloudflare(rawDb: D1Database, envObj: Reco
     const enCache = !forzar ? cachePorRawDb.get(rawDb) : undefined;
     if (enCache && ahora - enCache.ts < CACHE_TTL_MS) {
       for (const [cod, dbHttp] of enCache.adaptadores.entries()) {
-        if (!tieneBindingDedicado(envObj, cod)) {
+        if (esCodigoRanuraSecundaria(cod) && !tieneBindingDedicado(envObj, cod)) {
           envObj[cod] = dbHttp;
         }
       }
@@ -305,7 +311,7 @@ export async function hidratarBindingsCloudflare(rawDb: D1Database, envObj: Reco
     for (const r of results) {
       if (!r.codigo) continue;
       activos.set(r.codigo, r.activo === 1);
-      if (cfg.configurado && r.codigo !== "principal" && r.d1_uuid) {
+      if (cfg.configurado && esCodigoRanuraSecundaria(r.codigo) && r.d1_uuid) {
         const dbHttp = crearDbCloudflareHttp(cfg.account_id, cfg.api_token, r.d1_uuid);
         adaptadores.set(r.codigo, dbHttp);
         if (!tieneBindingDedicado(envObj, r.codigo)) {
@@ -759,15 +765,182 @@ export async function eliminarInquilinoDefinitivo(
     }
   }
 
-  // 3) Limpiar directorio de correos, registro del inquilino y vista del Súper Admin
+  // 3) Limpiar directorio de correos, registro de unicidad imprenta, inquilino y vista del Súper Admin
   await rawDb.batch([
     rawDb.prepare(`DELETE FROM _mt_directorio WHERE inquilino_codigo = ?`).bind(codigo),
     rawDb.prepare(`DELETE FROM _mt_inquilinos WHERE codigo = ?`).bind(codigo),
     rawDb.prepare(`UPDATE _mt_super_vista SET inquilino_codigo = 'principal', actualizado_en = datetime('now') WHERE inquilino_codigo = ?`).bind(codigo),
   ]);
+  await liberarUnicidadImprenta(rawDb, codigo);
   invalidarCacheInquilinos(rawDb);
 
   return { ok: true, d1_remota_eliminada: d1RemotaEliminada, advertencia_d1: advertenciaD1 };
+}
+
+function hostCanonicoImprenta(urlRaw: string): string {
+  const s = String(urlRaw || "").trim();
+  if (!s) return "";
+  try {
+    return new URL(s).hostname.toLowerCase();
+  } catch {
+    return s.toLowerCase();
+  }
+}
+
+async function calcularHuellaCuentaImprenta(
+  prov: string,
+  host: string,
+  usuario: string,
+  envObj: Record<string, unknown>,
+  rawDb: D1Database
+): Promise<string | null> {
+  if (!host || !usuario) return null;
+  const canonica = `${prov}|${host}|${usuario}`;
+  if (llaveMaestraConfigurada(envObj) || String(envObj.PERMITIR_LLAVE_EN_BD ?? "") === "1") {
+    return hmacTextoPlataforma("imprenta-cuenta-v1", canonica, envObj, rawDb);
+  }
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`imprenta-cuenta:${canonica}`));
+  const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `sha256:${hex}`;
+}
+
+async function asegurarTablaImprentaUnicidad(rawDb: D1Database, envObj: Record<string, unknown>): Promise<void> {
+  if (ddlImprentaUnicidadAsegurado.has(rawDb)) return;
+  await rawDb.batch([
+    rawDb.prepare(`CREATE TABLE IF NOT EXISTS _mt_imprenta_unicidad (
+      inquilino_codigo TEXT PRIMARY KEY,
+      proveedor_tipo TEXT NOT NULL,
+      cuenta_hmac TEXT DEFAULT NULL,
+      clave_hmac TEXT DEFAULT NULL,
+      actualizado_en TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    rawDb.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_mt_imp_unic_cuenta ON _mt_imprenta_unicidad(cuenta_hmac) WHERE cuenta_hmac IS NOT NULL`),
+    rawDb.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_mt_imp_unic_clave ON _mt_imprenta_unicidad(clave_hmac) WHERE clave_hmac IS NOT NULL`),
+  ]);
+
+  // Sembrar de forma perezosa la configuración previa de 'principal' si ya tenía credenciales guardadas antes de v6.0.8
+  try {
+    const ya = await rawDb.prepare(`SELECT 1 AS x FROM _mt_imprenta_unicidad WHERE inquilino_codigo = 'principal' LIMIT 1`).first();
+    if (!ya) {
+      const { results } = await rawDb
+        .prepare(`SELECT clave, valor FROM integraciones WHERE clave IN ('imprenta_proveedor_tipo', 'imprenta_url', 'imprenta_usuario', 'imprenta_clave')`)
+        .all<{ clave: string; valor: string }>();
+      if (results?.length) {
+        const m = Object.fromEntries(results.map((r) => [r.clave, r.valor]));
+        const prov = String(m.imprenta_proveedor_tipo || "GENERICO").trim().toUpperCase() || "GENERICO";
+        const host = hostCanonicoImprenta(String(m.imprenta_url || ""));
+        const user = String(m.imprenta_usuario || "").trim().toLowerCase();
+        const claveClara = m.imprenta_clave ? await descifrarSecreto(m.imprenta_clave, envObj).catch(() => "") : "";
+        const cuentaHmac = await calcularHuellaCuentaImprenta(prov, host, user, envObj, rawDb);
+        const claveHmac = claveClara ? await hmacSecretoExactoPlataforma("imprenta-clave-v1", claveClara, envObj, rawDb).catch(() => null) : null;
+        if (cuentaHmac || claveHmac) {
+          await rawDb
+            .prepare(
+              `INSERT OR IGNORE INTO _mt_imprenta_unicidad (inquilino_codigo, proveedor_tipo, cuenta_hmac, clave_hmac, actualizado_en)
+               VALUES ('principal', ?, ?, ?, datetime('now'))`
+            )
+            .bind(prov, cuentaHmac, claveHmac)
+            .run();
+        }
+      }
+    }
+  } catch {
+    // Si integraciones aún no existe o falta MASTER_KEY al leer valores legados, continuar sin bloquear
+  }
+  ddlImprentaUnicidadAsegurado.add(rawDb);
+}
+
+export async function liberarUnicidadImprenta(rawDb: D1Database, inquilinoCodigo: string): Promise<void> {
+  const cod = String(inquilinoCodigo || "").trim();
+  if (!cod) return;
+  await rawDb.prepare(`DELETE FROM _mt_imprenta_unicidad WHERE inquilino_codigo = ?`).bind(cod).run().catch(() => {});
+}
+
+export async function verificarYReservarUnicidadImprenta(
+  rawDb: D1Database,
+  envObj: Record<string, unknown>,
+  datos: {
+    inquilinoCodigo: string;
+    proveedorTipo: string;
+    url: string;
+    usuario: string;
+    claveClara: string;
+  }
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const cod = String(datos.inquilinoCodigo || "principal").trim() || "principal";
+  if (cod === "DB_DEMO") return { ok: true };
+  const prov = String(datos.proveedorTipo || "GENERICO").trim().toUpperCase() || "GENERICO";
+  const host = hostCanonicoImprenta(datos.url);
+  const user = String(datos.usuario || "").trim().toLowerCase();
+  const claveClara = String(datos.claveClara || "").trim();
+  if (!claveClara && (!host || !user)) return { ok: true };
+
+  await asegurarTablaImprentaUnicidad(rawDb, envObj);
+
+  const cuentaHmac = await calcularHuellaCuentaImprenta(prov, host, user, envObj, rawDb);
+  const claveHmac = claveClara
+    ? await hmacSecretoExactoPlataforma("imprenta-clave-v1", claveClara, envObj, rawDb)
+    : null;
+
+  const colisiones = await rawDb
+    .prepare(
+      `SELECT u.inquilino_codigo, u.clave_hmac, u.cuenta_hmac,
+              i.codigo AS inq_existe,
+              COALESCE(i.nombre_negocio, CASE WHEN u.inquilino_codigo = 'principal' THEN 'Negocio Principal' ELSE u.inquilino_codigo END) AS nombre_negocio
+       FROM _mt_imprenta_unicidad u
+       LEFT JOIN _mt_inquilinos i ON i.codigo = u.inquilino_codigo
+       WHERE u.inquilino_codigo <> ?
+         AND ((? IS NOT NULL AND u.clave_hmac = ?) OR (? IS NOT NULL AND u.cuenta_hmac = ?))`
+    )
+    .bind(cod, claveHmac, claveHmac, cuentaHmac, cuentaHmac)
+    .all<{
+      inquilino_codigo: string;
+      clave_hmac: string | null;
+      cuenta_hmac: string | null;
+      inq_existe: string | null;
+      nombre_negocio: string;
+    }>();
+
+  for (const col of colisiones.results || []) {
+    if (!col.inq_existe && col.inquilino_codigo !== "principal") {
+      await rawDb.prepare(`DELETE FROM _mt_imprenta_unicidad WHERE inquilino_codigo = ?`).bind(col.inquilino_codigo).run().catch(() => {});
+      continue;
+    }
+    if (claveHmac && col.clave_hmac === claveHmac) {
+      return {
+        ok: false,
+        error: `La clave o contraseña API de Imprenta Digital ya está asignada exclusivamente a «${col.nombre_negocio}» (${col.inquilino_codigo}). Cada empresa debe usar una clave única y exclusiva de CG o The Factory HKA; no pueden mezclarse.`,
+      };
+    }
+    return {
+      ok: false,
+      error: `La cuenta API (${prov} · ${user} @ ${host}) ya está asignada exclusivamente a «${col.nombre_negocio}» (${col.inquilino_codigo}). Cada empresa debe usar credenciales únicas y exclusivas.`,
+    };
+  }
+
+  try {
+    await rawDb
+      .prepare(
+        `INSERT INTO _mt_imprenta_unicidad (inquilino_codigo, proveedor_tipo, cuenta_hmac, clave_hmac, actualizado_en)
+         VALUES (?, ?, ?, ?, datetime('now'))
+         ON CONFLICT(inquilino_codigo) DO UPDATE SET
+           proveedor_tipo = excluded.proveedor_tipo,
+           cuenta_hmac = excluded.cuenta_hmac,
+           clave_hmac = excluded.clave_hmac,
+           actualizado_en = datetime('now')`
+      )
+      .bind(cod, prov, cuentaHmac, claveHmac)
+      .run();
+  } catch (e) {
+    if (/UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e))) {
+      return {
+        ok: false,
+        error: "Esa clave o cuenta API de Imprenta Digital ya pertenece a otra empresa. Cada empresa debe tener credenciales únicas de CG o The Factory HKA.",
+      };
+    }
+    throw e;
+  }
+  return { ok: true };
 }
 
 export async function obtenerSuperAdminPrincipal(

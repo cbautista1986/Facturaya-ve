@@ -1156,7 +1156,7 @@ test("9. Paquete v4.2 Blindaje de Auditoría Claude: Llave Privada por Instancia
     }) as typeof fetch;
 
     // 5a) Primer intento: la imprenta responde 503 -> el documento queda emitido sin control_fiscal y registrado en imprenta_pendiente_<id>
-    const emImp = await reqJson(env, jar, `/api/documentos/${facImprenta.data.id}/emitir`, "POST", {});
+    const emImp = await reqJson(env, jar, `/api/documentos/${facImprenta.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(emImp.status, 200);
     assert.equal(emImp.data.control_fiscal, undefined);
     const pendRow = await db.prepare("SELECT valor FROM integraciones WHERE clave = ?").bind(`imprenta_pendiente_${facImprenta.data.id}`).first<{ valor: string }>();
@@ -1164,7 +1164,7 @@ test("9. Paquete v4.2 Blindaje de Auditoría Claude: Llave Privada por Instancia
 
     // 5b) Reintento idempotente mediante POST /api/documentos/:id/fiscal con { reintentar_imprenta: true }
     simularFalloImprenta = false;
-    const reintImp = await reqJson(env, jar, `/api/documentos/${facImprenta.data.id}/fiscal`, "POST", { reintentar_imprenta: true });
+    const reintImp = await reqJson(env, jar, `/api/documentos/${facImprenta.data.id}/fiscal`, "POST", { reintentar_imprenta: true, confirmar_imprenta_pruebas: true });
     assert.equal(reintImp.status, 200);
     assert.equal(reintImp.data.control_fiscal, "00-00987654", "El reintento debe asignar el control_fiscal devuelto por la Imprenta Digital");
     assert.equal(idempotencyHeaderRecibido, "V123456781-FACTURA-REAL-2", "Debe enviar cabecera Idempotency-Key determinista");

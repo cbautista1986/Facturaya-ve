@@ -106,7 +106,9 @@ export async function api(ruta, metodo = "GET", cuerpo) {
     }
     throw err;
   }
-  if (j && typeof j.inquilino_actual === "string" && j.inquilino_actual) {
+  if (ruta === "logout" || (ruta === "estado" && j && (j.sesion === false || j.instalado === false))) {
+    fijarInquilinoTab("");
+  } else if (j && typeof j.inquilino_actual === "string" && j.inquilino_actual) {
     fijarInquilinoTab(j.inquilino_actual);
   }
   return j;

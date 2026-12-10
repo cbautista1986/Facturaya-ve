@@ -530,7 +530,7 @@ test("2. Flujo E2E TFHKA emisionv2: config cifrada, emitir/NC/ND/anular, 401 ref
       lineas: [{ tipo: "SERVICIO", descripcion: "Implementación servidor", cantidad: "2", precio_usd: "50,00", alicuota_iva: 16 }],
     });
     assert.equal(fac1Borr.status, 200);
-    const fac1 = await reqJson(env, jarAdmin, `/api/documentos/${fac1Borr.data.id}/emitir`, "POST", {});
+    const fac1 = await reqJson(env, jarAdmin, `/api/documentos/${fac1Borr.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(fac1.status, 200, `Error emitiendo Factura 1: ${JSON.stringify(fac1.data)}`);
     assert.equal(fac1.data.control_fiscal, "00-00000501");
     assert.ok(llamadas.some((l) => l.url.endsWith("/AsignarNumeraciones")));
@@ -549,6 +549,7 @@ test("2. Flujo E2E TFHKA emisionv2: config cifrada, emitir/NC/ND/anular, 401 ref
     const nc1 = await reqJson(env, jarAdmin, `/api/documentos/${fac1Borr.data.id}/devolver`, "POST", {
       motivo: "Ajuste parcial acordado con el cliente",
       lineas: [{ orden: 1, cantidad: "1" }],
+      confirmar_imprenta_pruebas: true,
     });
     assert.equal(nc1.status, 200, `Error emitiendo NC: ${JSON.stringify(nc1.data)}`);
     assert.equal(nc1.data.control_fiscal, "00-00000502");
@@ -558,6 +559,7 @@ test("2. Flujo E2E TFHKA emisionv2: config cifrada, emitir/NC/ND/anular, 401 ref
     const nd1 = await reqJson(env, jarAdmin, `/api/documentos/${fac1Borr.data.id}/nota-debito`, "POST", {
       motivo: "Cargo extra por configuración urgente",
       lineas: [{ descripcion: "Urgencia", cantidad: "1", precio_usd: "15,00", alicuota_iva: 16 }],
+      confirmar_imprenta_pruebas: true,
     });
     assert.equal(nd1.status, 200, `Error emitiendo ND: ${JSON.stringify(nd1.data)}`);
     assert.equal(nd1.data.control_fiscal, "00-00000503");
@@ -570,7 +572,7 @@ test("2. Flujo E2E TFHKA emisionv2: config cifrada, emitir/NC/ND/anular, 401 ref
       condicion: "CONTADO",
       lineas: [{ tipo: "SERVICIO", descripcion: "Mantenimiento preventivo", cantidad: "1", precio_usd: "50,00", alicuota_iva: 16 }],
     });
-    const fac2 = await reqJson(env, jarAdmin, `/api/documentos/${fac2Borr.data.id}/emitir`, "POST", {});
+    const fac2 = await reqJson(env, jarAdmin, `/api/documentos/${fac2Borr.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(fac2.status, 200, `Factura 2 no debe devolver 500 ante timeout: ${JSON.stringify(fac2.data)}`);
     assert.equal(fac2.data.control_fiscal, "00-00000504", "Debe autorrecuperar control_fiscal vía /EstadoDocumento");
     assert.ok(llamadas.some((l) => l.url.endsWith("/EstadoDocumento")));
@@ -593,7 +595,7 @@ test("2. Flujo E2E TFHKA emisionv2: config cifrada, emitir/NC/ND/anular, 401 ref
       condicion: "CONTADO",
       lineas: [{ tipo: "SERVICIO", descripcion: "Auditoría de redes", cantidad: "1", precio_usd: "80,00", alicuota_iva: 16 }],
     });
-    const fac3 = await reqJson(env, jarAdmin, `/api/documentos/${fac3Borr.data.id}/emitir`, "POST", {});
+    const fac3 = await reqJson(env, jarAdmin, `/api/documentos/${fac3Borr.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(fac3.status, 200);
     assert.equal(fac3.data.control_fiscal, undefined, "Al estar caída la imprenta debe quedar pendiente sin control_fiscal");
 
@@ -614,6 +616,7 @@ test("2. Flujo E2E TFHKA emisionv2: config cifrada, emitir/NC/ND/anular, 401 ref
     modoEmision = "OK";
     const reintento = await reqJson(env, jarAdmin, `/api/documentos/${fac3Borr.data.id}/fiscal`, "POST", {
       reintentar_imprenta: true,
+      confirmar_imprenta_pruebas: true,
     });
     assert.equal(reintento.status, 200, `Reintento imprenta falló: ${JSON.stringify(reintento.data)}`);
     assert.equal(reintento.data.control_fiscal, "00-00000505");
@@ -641,7 +644,7 @@ test("2. Flujo E2E TFHKA emisionv2: config cifrada, emitir/NC/ND/anular, 401 ref
       condicion: "CONTADO",
       lineas: [{ tipo: "SERVICIO", descripcion: "Respaldo cloud", cantidad: "1", precio_usd: "40,00", alicuota_iva: 16 }],
     });
-    const fac4 = await reqJson(env, jarAdmin, `/api/documentos/${fac4Borr.data.id}/emitir`, "POST", {});
+    const fac4 = await reqJson(env, jarAdmin, `/api/documentos/${fac4Borr.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(fac4.status, 200);
     assert.equal(fac4.data.control_fiscal, undefined);
 
@@ -857,7 +860,7 @@ test("4. Unicidad fiscal por ámbito (v5.2.1): 00-00000005/00-00000006 en APP_SE
   }) as typeof fetch;
 
   try {
-    await reqJson(env, jarAdmin, `/api/documentos/${fLegado.data.id}/emitir`, "POST", {});
+    await reqJson(env, jarAdmin, `/api/documentos/${fLegado.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     await db.prepare(`UPDATE documentos SET control_fiscal = '00-00000006' WHERE id = ?`).bind(fLegado.data.id).run();
 
     // 4.3 Ahora CG Calidad devuelve 00-00000005 (mismo que APP_SENIAT) y 00-00000006 (mismo que legado fiscal_serial=NULL): AMBOS DEBEN PASAR
@@ -868,7 +871,7 @@ test("4. Unicidad fiscal por ámbito (v5.2.1): 00-00000005/00-00000006 en APP_SE
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Cambio SSD", cantidad: "1", precio_usd: "15,00", alicuota_iva: 16 }],
     });
-    const emCg5 = await reqJson(env, jarAdmin, `/api/documentos/${fCg5.data.id}/emitir`, "POST", {});
+    const emCg5 = await reqJson(env, jarAdmin, `/api/documentos/${fCg5.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(emCg5.status, 200);
     assert.equal(emCg5.data.control_fiscal, "00-00000005", "CG PRUEBAS no debe chocar con APP_SENIAT 00-00000005");
 
@@ -887,7 +890,7 @@ test("4. Unicidad fiscal por ámbito (v5.2.1): 00-00000005/00-00000006 en APP_SE
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Cambio RAM", cantidad: "1", precio_usd: "15,00", alicuota_iva: 16 }],
     });
-    const emCg6 = await reqJson(env, jarAdmin, `/api/documentos/${fCg6.data.id}/emitir`, "POST", {});
+    const emCg6 = await reqJson(env, jarAdmin, `/api/documentos/${fCg6.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(emCg6.status, 200);
     assert.equal(emCg6.data.control_fiscal, "00-00000006", "CG PRUEBAS no debe chocar con registro legado sin fiscal_serial");
 
@@ -898,7 +901,7 @@ test("4. Unicidad fiscal por ámbito (v5.2.1): 00-00000005/00-00000006 en APP_SE
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Duplicado mismo ámbito", cantidad: "1", precio_usd: "15,00", alicuota_iva: 16 }],
     });
-    const emCgDup = await reqJson(env, jarAdmin, `/api/documentos/${fCgDup.data.id}/emitir`, "POST", {});
+    const emCgDup = await reqJson(env, jarAdmin, `/api/documentos/${fCgDup.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(emCgDup.status, 200);
     assert.equal(emCgDup.data.control_fiscal, undefined, "Duplicado en el mismo ámbito CG_IMPRENTA:PRUEBAS:A debe rechazarse");
 
@@ -924,7 +927,7 @@ test("4. Unicidad fiscal por ámbito (v5.2.1): 00-00000005/00-00000006 en APP_SE
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Servicio con TFHKA", cantidad: "1", precio_usd: "20,00", alicuota_iva: 16 }],
     });
-    const emTf5 = await reqJson(env, jarAdmin, `/api/documentos/${fTf5.data.id}/emitir`, "POST", {});
+    const emTf5 = await reqJson(env, jarAdmin, `/api/documentos/${fTf5.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(emTf5.status, 200);
     assert.equal(emTf5.data.control_fiscal, "00-00000005", "TFHKA PRUEBAS no debe chocar con CG PRUEBAS");
     const rowTf5 = await db.prepare(`SELECT fiscal_serial FROM documentos WHERE id = ?`).bind(fTf5.data.id).first<{ fiscal_serial: string }>();
@@ -1328,7 +1331,7 @@ test("6. v5.3.0 E2E TFHKA: /api/ auto-prefix, ConsultaNumeraciones, DescargaArch
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Servicio v530", cantidad: "1", precio_usd: "25,00", alicuota_iva: 16 }],
     });
-    const em = await reqJson(env, jarAdmin, `/api/documentos/${bor.data.id}/emitir`, "POST", {});
+    const em = await reqJson(env, jarAdmin, `/api/documentos/${bor.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(em.status, 200);
     assert.ok(em.data.control_fiscal);
 
@@ -1617,7 +1620,7 @@ test("7. v5.10.0 Swagger oficial TFHKA v2: EstadoDocumento data.estado, Consulta
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Servicio Swagger v510", cantidad: "1", precio_usd: "20,00", alicuota_iva: 16 }],
     });
-    const em = await reqJson(env, jarAdmin, `/api/documentos/${bor.data.id}/emitir`, "POST", {});
+    const em = await reqJson(env, jarAdmin, `/api/documentos/${bor.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(em.status, 200);
     assert.equal(em.data.control_fiscal, "00-00008000", "Debe recuperar control_fiscal desde data.estado de EstadoDocumento");
     const idDocEnviado = bodiesCapturados.emision?.DocumentoElectronico?.Encabezado?.IdentificacionDocumento;

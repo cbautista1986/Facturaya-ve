@@ -162,7 +162,7 @@ test("1. Entrega Oficial Exclusiva v5.4.0: CG /imprenta-pdf proxy real, correo a
       lineas: [{ tipo: "SERVICIO", descripcion: "Consultoría fiscal", cantidad: "1", precio_usd: "100,00", alicuota_iva: 16 }],
     });
     assert.equal(bor.status, 200);
-    const em = await reqJson(env, jar, `/api/documentos/${bor.data.id}/emitir`, "POST", {});
+    const em = await reqJson(env, jar, `/api/documentos/${bor.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(em.status, 200, `Emitir CG falló: ${JSON.stringify(em.data)}`);
     assert.equal(em.data.control_fiscal, "00-00000777");
 

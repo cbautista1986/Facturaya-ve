@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.5`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.7`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -50,7 +50,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
-- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v605`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v607`) que jamás cachea rutas `/api/*`.
 
 ---
 
@@ -127,6 +127,11 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.7` (2026-12-09) — Empresas Nuevas en Modo Real + Imprenta Producción por Defecto, Botón de Prueba API Sin Facturas y Guardia Fiscal
+- **Inicio directo en Modo Real y Producción por defecto (`src/rutas/inquilinos.ts`, `src/rutas/sistema.ts`, `public/medio.js`, `public/inquilinos.js`):** Toda empresa nueva inicia en `REAL` y la configuración/alta de Imprenta Digital prioriza y selecciona `PRODUCCION` por defecto, validando coherencia estricta entre ambiente y host (`CG La Imprenta Digital` y `The Factory HKA`).
+- **Botón «Probar API de Producción (sin crear factura)» de solo lectura (`src/rutas/sistema.ts`, `public/medio.js`, `public/inquilinos.js`):** Disponible tanto en *Ajustes → Modalidad Digital* como en *Inquilinos → Dar de Alta Cliente* para credenciales guardadas o recién escritas en formulario (usando un proxy D1 de solo lectura sin mutaciones reales ni consumo de correlativos: `GET api/Invoice/payments_methods` en CG y `ConsultaNumeraciones` en TFHKA; 0 facturas emitidas).
+- **Guardia fiscal `409 IMPRENTA_EN_PRUEBAS` (`src/rutas/documentos.ts`, `src/index.ts`, `public/app.js`, `public/factura.js`, `public/pdf.js`):** Bloquea antes de mutar correlativos o inventarios la emisión/reintento/NC/ND en `REAL` + `IMPRENTA_DIGITAL` cuando el ambiente configurado sigue en `PRUEBAS`, exponiendo avisos permanentes en UI y marca de agua `DOCUMENTO DE PRUEBA SIN VALIDEZ FISCAL` en PDFs forzados por Súper Admin.
 
 ### `v6.0.5` (2026-12-08) — Licencia Explícita, Candado Renovable en Paid, Diagnóstico PBKDF2 y Quincenas en Informes
 - **Licencia restrictiva (`LICENSE`) y guardia legal `RELEASE_LEGAL=1` (`tests/v6-0-5-ajustes.test.ts`):** Se añade `LICENSE` explícito para el repositorio público (solo visualización/evaluación; prohibida copia, modificación o redistribución sin autorización escrita) y verificación automatizada sobre `[COMPLETAR]` en `public/terminos.html` y `public/privacidad.html` (advertencia en CI normal; fallo estricto con `RELEASE_LEGAL=1`).

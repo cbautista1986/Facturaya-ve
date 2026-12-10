@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261208v605";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261208v605";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261208v605";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261208v605";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261209v607";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261209v607";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261209v607";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261209v607";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -30,6 +30,16 @@ const costoAlVuelo = (t) => { const c = aCentavos(t); return c == null || Number
 const stockPoco = (l, q) => (l?.controla && q > l.stock_milli ? ` · ⚠️ Solo hay ${cantidadTexto(Math.max(l.stock_milli, 0))} en existencias` : "");
 const bannerPractica = (estado) => (estado.modo === "PRACTICA"
   ? `<section class="aviso-practica"><b>🧪 MODO PRÁCTICA</b> · Documentos de prueba; se limpian al activar la numeración oficial en Ajustes.</section>` : "");
+const bannerImprentaPruebas = (estado) => (estado?.negocio?.imprenta_en_pruebas && estado?.modo !== "PRACTICA"
+  ? `<section class="aviso-anulado" id="aviso-imprenta-pruebas">⚠️ <b>IMPRENTA DIGITAL EN AMBIENTE PRUEBAS:</b> Tu empresa está en <b>Modo Real</b>, pero la Imprenta Digital apunta a <b>Pruebas/Calidad</b>. La emisión fiscal real está bloqueada hasta configurarla en <b>Producción</b> en <a href="#/ajustes">Ajustes</a>.</section>`
+  : "");
+async function reintentarSiImprentaPruebas(err, fnReintento) {
+  if (err?.codigo !== "IMPRENTA_EN_PRUEBAS") throw err;
+  if (err?.datos?.puede_forzar && confirm(`⚠️ ${err.message}\n\n¿Deseas FORZAR esta emisión en modo Pruebas como Súper Administrador? Quedará registrada en auditoría y marcada SIN VALIDEZ FISCAL.`)) {
+    return await fnReintento({ confirmar_imprenta_pruebas: true });
+  }
+  throw err;
+}
 
 function parseFechaUtc(s) {
   const t = String(s || "").trim().replace(" ", "T");
@@ -85,6 +95,7 @@ function lista(estado) {
   raiz.innerHTML = `
     <header class="encabezado"><h1>🧾 Factura</h1><button class="icono azul" id="nuevo" data-ayuda="Crear una factura o presupuesto nuevo" aria-label="Nuevo">＋</button></header>
     ${bannerPractica(estado)}
+    ${bannerImprentaPruebas(estado)}
     <div class="chips">${[["FACTURA", "🧾 Facturas"], ["PRESUPUESTO", "📋 Presupuestos"], ["NOTA_CREDITO", "↩️ Notas de crédito"], ["NOTA_DEBITO", "📈 Notas de débito"]].map(([v, t]) => `<button class="chip ${v === tab ? "activo" : ""}" data-t="${v}">${t}</button>`).join("")}</div>
     <div class="filtros-barra">
       <input id="buscar" type="search" placeholder="🔎 Buscar por cliente, RIF o número" aria-label="Buscar" autocomplete="off">
@@ -168,6 +179,7 @@ function editor(estado, existente, tipoNuevo) {
   raiz.innerHTML = `
     <header class="encabezado"><button class="icono" id="atras" data-ayuda="Volver" aria-label="Volver">←</button><h1>${d.id ? `Editar ${nombre.toLowerCase()}` : d.tipo === "FACTURA" ? "Nueva factura" : "Nuevo presupuesto"}</h1></header>
     ${bannerPractica(estado)}
+    ${bannerImprentaPruebas(estado)}
     ${esFormal ? `<section class="aviso-control">🩺 <b>Contribuyente Formal (Art. 8 Ley IVA):</b> operaciones sin IVA (0%) y sin IGTF. La factura imprimirá la leyenda legal «Sin derecho a crédito fiscal».</section>` : ""}
     <section class="tarjeta" id="sec-cliente"></section>
     <section class="tarjeta"><span class="etiqueta">🧾 RENGLONES</span><div id="lineas"></div>
@@ -379,6 +391,12 @@ function editor(estado, existente, tipoNuevo) {
       aviso(resEmit?.imprenta_aviso ? `${nombre} emitida ⚠️ Revisa el aviso de la Imprenta Digital en el detalle.` : `${nombre} emitida ✅`);
       location.hash = `#/factura/${d.id}`;
     } catch (eEmit) {
+      if (eEmit?.codigo === "IMPRENTA_EN_PRUEBAS") {
+        const resForzado = await reintentarSiImprentaPruebas(eEmit, (extra) => api(`documentos/${d.id}/emitir`, "POST", extra));
+        aviso(resForzado?.imprenta_aviso ? `${nombre} emitida ⚠️ Revisa el aviso de la Imprenta Digital en el detalle.` : `${nombre} emitida ✅`);
+        location.hash = `#/factura/${d.id}`;
+        return;
+      }
       // Si hubo corte de red o respuesta interrumpida tras guardar en el servidor, verificamos si el documento sí quedó EMITIDO
       const verif = d.id ? await api(`documentos/${d.id}`).catch(() => null) : null;
       if (verif?.documento?.estado === "EMITIDO") {
@@ -483,6 +501,8 @@ async function ver(estado, id) {
     <header class="encabezado"><button class="icono" id="atras" data-ayuda="Volver a la lista" aria-label="Volver">←</button>
       <h1>${esc(titulo)} ${emitido ? esc(numeroDoc(D)) : "(borrador)"}</h1><span class="insignia ${estColor}">${estTxt}</span></header>
     ${D.modo === "PRACTICA" ? bannerPractica({ modo: "PRACTICA" }) : ""}
+    ${bannerImprentaPruebas(estado)}
+    ${D.modo === "REAL" && (reglas.imprenta_en_pruebas || String(D.fiscal_serial || "").includes(":PRUEBAS")) ? `<section class="aviso-anulado" id="aviso-doc-imprenta-pruebas">⚠️ <b>DOCUMENTO DE PRUEBA SIN VALIDEZ FISCAL:</b> Este documento fue emitido mientras la Imprenta Digital estaba en ambiente Pruebas.</section>` : ""}
     ${imprentaPendiente ? `<section class="aviso-control" id="aviso-imprenta-pendiente">⏳ <b>PENDIENTE DE IMPRENTA DIGITAL (${esc(etqProv)}):</b> Este documento aún no tiene N.º de Control oficial asignado por tu Imprenta Digital. Por normativa legal, la descarga y envío al cliente están bloqueados hasta obtener el sello digital (usa <b>Reintentar</b> abajo o <b>Conciliar</b> en Ajustes).</section>` : ""}
     ${docEsFormal && D.tipo === "FACTURA" ? `<section class="aviso-control">🩺 <b>CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL</b> (Providencia SENIAT ${esc(etqProv)} · SNAT/2011/0071).</section>` : ""}
     ${D.estado === "ANULADO" ? `<section class="aviso-anulado">⛔ ANULADO el ${fechaDoc(D.anulado_en)} · Motivo: ${esc(D.motivo_anulacion)}</section>` : ""}
@@ -729,7 +749,12 @@ async function ver(estado, id) {
     editar: () => (location.hash = `#/factura/${id}/editar`),
     emitir: () => pedir(async () => {
       if (!confirm(`¿Emitir ${nom.toLowerCase()} por ${usd(D.total_usd)}?\n\nDespués NO se puede editar ni borrar: solo anular o ajustar con Nota de Crédito.`)) return;
-      const resEmit = await api(`documentos/${id}/emitir`, "POST");
+      let resEmit;
+      try {
+        resEmit = await api(`documentos/${id}/emitir`, "POST");
+      } catch (eEmit) {
+        resEmit = await reintentarSiImprentaPruebas(eEmit, (extra) => api(`documentos/${id}/emitir`, "POST", extra));
+      }
       aviso(resEmit?.imprenta_aviso ? "Emitida ⚠️ Revisa el aviso de la Imprenta Digital." : "Emitida ✅");
       await ver(estado, id);
     }),
@@ -834,7 +859,12 @@ async function ver(estado, id) {
   });
   $("#nd_igtf_base_usd")?.addEventListener("input", recalcularNd);
   $("#reintentar-imprenta")?.addEventListener("click", () => pedir(async () => {
-    const r = await api(`documentos/${id}/fiscal`, "POST", { reintentar_imprenta: true });
+    let r;
+    try {
+      r = await api(`documentos/${id}/fiscal`, "POST", { reintentar_imprenta: true });
+    } catch (eImp) {
+      r = await reintentarSiImprentaPruebas(eImp, (extra) => api(`documentos/${id}/fiscal`, "POST", { reintentar_imprenta: true, ...extra }));
+    }
     aviso(`N.º de Control asignado por Imprenta Digital: ${r.control_fiscal} ✅`);
     await ver(estado, id);
   }));
@@ -871,13 +901,19 @@ async function ver(estado, id) {
     const ls = [...raiz.querySelectorAll("[data-dev-orden]")].map((inp) => ({ orden: Number(inp.dataset.devOrden), cantidad: inp.value }));
     if (!confirm(`¿Emitir Nota de Crédito sobre la Factura ${numeroDoc(D)}?\n\nEsta operación devolverá al inventario las unidades indicadas y reducirá el saldo de la factura.`)) return;
     const baseDevTxt = $("#dev_igtf")?.checked ? String($("#dev_igtf_base_usd")?.value || "").trim() : "";
-    const r = await api(`documentos/${id}/devolver`, "POST", {
+    const payloadDev = {
       motivo: v.motivo_nc,
       usar_tasa_factura: $("#dev_usar_tasa_factura")?.value === "1",
       aplica_igtf: Boolean($("#dev_igtf")?.checked),
       ...(baseDevTxt ? { igtf_base_usd: baseDevTxt } : {}),
       lineas: ls,
-    });
+    };
+    let r;
+    try {
+      r = await api(`documentos/${id}/devolver`, "POST", payloadDev);
+    } catch (eDev) {
+      r = await reintentarSiImprentaPruebas(eDev, (extra) => api(`documentos/${id}/devolver`, "POST", { ...payloadDev, ...extra }));
+    }
     aviso(`Nota de Crédito NC-${String(r.numero).padStart(8, "0")} emitida ✅`);
     location.hash = `#/factura/${r.id}`;
   });
@@ -885,12 +921,18 @@ async function ver(estado, id) {
     if (!confirm(`¿Emitir Nota de Débito sobre la Factura ${numeroDoc(D)}?\n\nSe registrará como documento independiente en el Libro de Ventas y Cuentas por Cobrar.`)) return;
     const alicNd = esFormal ? 0 : Number(v.alicuota_nd);
     const baseNdTxt = $("#nd_igtf")?.checked ? String($("#nd_igtf_base_usd")?.value || "").trim() : "";
-    const r = await api(`documentos/${id}/nota-debito`, "POST", {
+    const payloadNd = {
       motivo: v.motivo_nd,
       aplica_igtf: Boolean($("#nd_igtf")?.checked),
       ...(baseNdTxt ? { igtf_base_usd: baseNdTxt } : {}),
       lineas: [{ descripcion: v.descripcion_nd, cantidad: "1", precio_usd: v.monto_nd, alicuota_iva: alicNd, tipo_exencion: alicNd === 0 ? ($("#tipo_exencion_nd")?.value || "EXENTA") : "EXENTA" }],
-    });
+    };
+    let r;
+    try {
+      r = await api(`documentos/${id}/nota-debito`, "POST", payloadNd);
+    } catch (eNd) {
+      r = await reintentarSiImprentaPruebas(eNd, (extra) => api(`documentos/${id}/nota-debito`, "POST", { ...payloadNd, ...extra }));
+    }
     aviso(`Nota de Débito ND-${String(r.numero).padStart(8, "0")} emitida ✅`);
     location.hash = `#/factura/${r.id}`;
   });

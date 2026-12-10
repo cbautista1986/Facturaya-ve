@@ -5,7 +5,7 @@ import { cifrarSecreto, descifrarSecreto } from "../cifrado";
 import { EMAIL, ahora, auditar, falla, fechaCaracas, leerJson, modoActual, requiereAdmin, requiereSesion, texto, type Env } from "../comun";
 import { enviarCorreo, leerConfigCorreo } from "../correo";
 import { eliminarBaseD1EnCloudflare, obtenerUuidBdPrincipal } from "../cloudflare-api";
-import { fijarVistaSuperAdmin, hidratarBindingsCloudflare, obtenerSuperAdminPrincipal } from "../inquilinos";
+import { fijarVistaSuperAdmin, hidratarBindingsCloudflare, liberarUnicidadImprenta, obtenerSuperAdminPrincipal, verificarYReservarUnicidadImprenta } from "../inquilinos";
 import { invalidarCacheMigraciones, migrar } from "../migraciones";
 import { emailSuperAdminConfig, esSuperAdmin } from "../permisos";
 import { sha256, verificarClave } from "../seguridad";
@@ -107,7 +107,7 @@ sistema.get("/medio", async (c) => {
     ...rest,
     por: !esSuper && esSuperAdmin(String(por_rol ?? ""), String(por_email ?? ""), envObj) ? "Soporte Plataforma" : rest.por,
   }));
-  const [estadoImp, provRes] = await Promise.all([
+  const [estadoImpRaw, provRes] = await Promise.all([
     obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true }),
     db
       .prepare(
@@ -118,6 +118,7 @@ sistema.get("/medio", async (c) => {
       .all<{ clave: string; valor: string }>()
       .catch(() => ({ results: [] as { clave: string; valor: string }[] })),
   ]);
+  const estadoImp = await normalizarResumenImprenta(db, estadoImpRaw);
   const provParamVal = String(provRes.results.find((r) => r.clave === "providencia_facturacion_vigente")?.valor ?? "").trim() || null;
   const provEntradaVigor = String(provRes.results.find((r) => r.clave === "providencia_facturacion_entrada_vigor")?.valor ?? "").trim() || undefined;
   return c.json({
@@ -179,7 +180,28 @@ export function validarCoherenciaAmbienteUrlImprenta(
 // y plan contratado (nombre, cupo total, fecha pagada, vigencia, consumo previo). La clave y el JWT se guardan cifrados (AES-256-GCM),
 // NO salen en los respaldos y nunca se devuelven enteros (solo los últimos 4 caracteres).
 async function leerImprenta(db: D1Database, env?: Record<string, unknown>) {
-  return ocultarSecretoImprenta(await leerConfigImprentaCompleta(db, env));
+  const cfg = ocultarSecretoImprenta(await leerConfigImprentaCompleta(db, env));
+  const ambRow = await db
+    .prepare(`SELECT valor FROM integraciones WHERE clave = 'imprenta_ambiente' LIMIT 1`)
+    .first<{ valor?: string }>()
+    .catch(() => null);
+  if (!ambRow?.valor && !cfg.url && !cfg.clave_configurada && !cfg.usuario) {
+    return { ...cfg, ambiente: "PRODUCCION" as const };
+  }
+  return cfg;
+}
+
+async function normalizarResumenImprenta<T extends { configurado?: boolean; ambiente?: string }>(db: D1Database, estado: T): Promise<T> {
+  if (estado && !estado.configurado) {
+    const ambRow = await db
+      .prepare(`SELECT valor FROM integraciones WHERE clave = 'imprenta_ambiente' LIMIT 1`)
+      .first<{ valor?: string }>()
+      .catch(() => null);
+    if (!ambRow?.valor) {
+      estado.ambiente = "PRODUCCION";
+    }
+  }
+  return estado;
 }
 
 // Conector HTTP en vivo para Imprenta Digital Autorizada (SNAT/2024/000102 / SNAT/2026/00093 / CG SNAT/INTI/012).
@@ -518,7 +540,7 @@ sistema.get("/imprenta", async (c) => c.json({ ok: true, ...(await leerImprenta(
 
 sistema.get("/imprenta/estado", async (c) => {
   const db = c.env.DB, envObj = c.env as unknown as Record<string, unknown>;
-  const estado = await obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true });
+  const estado = await normalizarResumenImprenta(db, await obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true }));
   return c.json({ ok: true, ...estado });
 });
 
@@ -612,8 +634,29 @@ sistema.post("/imprenta", async (c) => {
 
   // Limpiar solo saltos de línea / caracteres invisibles de copiado móvil preservando símbolos finales como '-'
   const claveNueva = String(b.clave ?? "").replace(/[\r\n\u200B-\u200D\uFEFF]+/g, "").trim().slice(0, 200);
+  const cambioDeProveedor = Boolean(cfgPrevia && cfgPrevia.clave_configurada && cfgPrevia.proveedor_tipo !== provTipo);
+  if (cambioDeProveedor && !claveNueva) {
+    return falla(
+      c,
+      400,
+      `Cambiaste el proveedor de Imprenta Digital (${cfgPrevia!.proveedor_tipo} → ${provTipo}). Debes escribir la clave/contraseña API exclusiva de ${proveedor} para no mezclar claves entre proveedores.`
+    );
+  }
   const previa = (await db.prepare(`SELECT valor FROM integraciones WHERE clave = 'imprenta_clave'`).first<{ valor: string }>())?.valor;
   if (!claveNueva && !previa) return falla(c, 400, "Escribe la clave (contraseña API o token) de tu imprenta.");
+
+  const inqCod = c.get("inquilinoCodigo") || "principal";
+  const claveEfectiva = claveNueva || (!cambioDeProveedor ? cfgPrevia?.clave_clara || "" : "");
+  const unicRes = await verificarYReservarUnicidadImprenta(rawDb, envObj, {
+    inquilinoCodigo: inqCod,
+    proveedorTipo: provTipo,
+    url: urlFinal,
+    usuario: usuarioApi,
+    claveClara: claveEfectiva,
+  });
+  if (!unicRes.ok) {
+    return falla(c, 409, unicRes.error);
+  }
 
   // Datos opcionales del Plan contratado y Fecha pagada
   const tienePlanEnBody =
@@ -768,26 +811,281 @@ sistema.post("/imprenta/recarga", async (c) => {
   return c.json({ ok: true, nuevo_cupo: nuevoCupo, imprenta_estado: estado });
 });
 
+function crearDbSoloLecturaImprenta(db: D1Database): D1Database {
+  const cacheMemoria = new Map<string, string>();
+  const extraerClavesImprenta = (sql: string, args: unknown[]): string[] => {
+    const claves = new Set<string>();
+    const re = /'(imprenta_(?:cg|tfhka)_[a-z0-9_]+)'/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(sql)) !== null) claves.add(m[1]);
+    for (const a of args) {
+      if (typeof a === "string" && /^imprenta_(?:cg|tfhka)_[a-z0-9_]+$/i.test(a)) claves.add(a);
+    }
+    return [...claves];
+  };
+  const registrarEscrituraEnRam = (sql: string, args: unknown[]) => {
+    const norm = String(sql || "").trim();
+    if (/^INSERT\b/i.test(norm) && /\bintegraciones\b/i.test(norm)) {
+      const mLit = /VALUES\s*\(\s*'(imprenta_(?:cg|tfhka)_[a-z0-9_]+)'/i.exec(norm);
+      if (mLit && args.length >= 1) {
+        cacheMemoria.set(mLit[1], String(args[0] ?? ""));
+      } else if (/VALUES\s*\(\s*\?/i.test(norm) && typeof args[0] === "string" && /^imprenta_(?:cg|tfhka)_/i.test(args[0])) {
+        cacheMemoria.set(args[0], String(args[1] ?? ""));
+      }
+    } else if (/^DELETE\b/i.test(norm) && /\bintegraciones\b/i.test(norm)) {
+      for (const k of extraerClavesImprenta(norm, args)) cacheMemoria.delete(k);
+    }
+  };
+  const leerCacheImprenta = (sql: string, args: unknown[]): Array<{ clave: string; valor: string }> | null => {
+    const norm = String(sql || "").trim();
+    if (!/^SELECT\b/i.test(norm)) return null;
+    if (!/imprenta_(?:cg|tfhka)_/i.test(norm) && !args.some((a) => typeof a === "string" && /imprenta_(?:cg|tfhka)_/i.test(a))) {
+      return null;
+    }
+    const claves = extraerClavesImprenta(norm, args);
+    const filas: Array<{ clave: string; valor: string }> = [];
+    for (const k of claves) {
+      if (cacheMemoria.has(k)) filas.push({ clave: k, valor: cacheMemoria.get(k)! });
+    }
+    return filas;
+  };
+  const esSoloLecturaReal = (sql: string) => /^SELECT\b/i.test(String(sql || "").trim());
+  const envolverStmt = (sql: string, args: unknown[] = []) => {
+    const stmt: D1PreparedStatement = {
+      bind(...params: unknown[]) {
+        return envolverStmt(sql, params);
+      },
+      async first<T = unknown>(col?: string): Promise<T | null> {
+        const hit = leerCacheImprenta(sql, args);
+        if (hit !== null) {
+          const fila = hit[0] ?? null;
+          if (!fila) return null;
+          return (col !== undefined ? (fila as Record<string, unknown>)[col] : fila) as T;
+        }
+        if (!esSoloLecturaReal(sql)) {
+          registrarEscrituraEnRam(sql, args);
+          return null;
+        }
+        const real = db.prepare(sql).bind(...args);
+        return col !== undefined ? real.first<T>(col) : real.first<T>();
+      },
+      async all<T = unknown>() {
+        const hit = leerCacheImprenta(sql, args);
+        if (hit !== null) {
+          return { results: hit as unknown as T[], success: true, meta: { duration: 0 } as any };
+        }
+        if (!esSoloLecturaReal(sql)) {
+          registrarEscrituraEnRam(sql, args);
+          return { results: [] as T[], success: true, meta: { changes: 0, last_row_id: 0, duration: 0 } as any };
+        }
+        return db.prepare(sql).bind(...args).all<T>();
+      },
+      async run() {
+        if (!esSoloLecturaReal(sql)) {
+          registrarEscrituraEnRam(sql, args);
+          return { success: true, meta: { changes: 0, last_row_id: 0, duration: 0 } as any, results: [] };
+        }
+        const hit = leerCacheImprenta(sql, args);
+        if (hit !== null) {
+          return { success: true, meta: { changes: 0, last_row_id: 0, duration: 0 } as any, results: hit };
+        }
+        return db.prepare(sql).bind(...args).run();
+      },
+      async raw<T = unknown[]>() {
+        const hit = leerCacheImprenta(sql, args);
+        if (hit !== null) return hit.map((r) => [r.clave, r.valor]) as unknown as T[];
+        if (!esSoloLecturaReal(sql)) {
+          registrarEscrituraEnRam(sql, args);
+          return [] as T[];
+        }
+        return (db.prepare(sql).bind(...args) as any).raw() as Promise<T[]>;
+      },
+    } as unknown as D1PreparedStatement;
+    return stmt;
+  };
+  return {
+    prepare(sql: string) {
+      return envolverStmt(sql);
+    },
+    async batch<T = unknown>(stmts: D1PreparedStatement[]) {
+      const salida = [];
+      for (const s of stmts) salida.push(await s.all<T>());
+      return salida;
+    },
+    async exec() {
+      return { count: 0, duration: 0 };
+    },
+    async dump() {
+      return new ArrayBuffer(0);
+    },
+  } as unknown as D1Database;
+}
+
 sistema.post("/imprenta/probar", async (c) => {
   const db = c.env.DB, envObj = c.env as unknown as Record<string, unknown>;
-  const cfg = await leerConfigImprentaCompleta(db, envObj);
-  if (!cfg.url || !cfg.clave_clara) {
-    return falla(c, 400, "Guarda primero las credenciales de tu Imprenta Digital antes de probar la conexión.");
+  const b = await leerJson(c).catch(() => ({} as Record<string, unknown>));
+  const cfgGuardada = await leerConfigImprentaCompleta(db, envObj);
+
+  const hayOverrideForm = Boolean(
+    b &&
+      (b.url !== undefined ||
+        b.usuario !== undefined ||
+        b.clave !== undefined ||
+        b.ambiente !== undefined ||
+        b.proveedor_tipo !== undefined)
+  );
+
+  let cfg = cfgGuardada;
+  let dbPrueba: D1Database = db;
+
+  if (hayOverrideForm) {
+    const provTipoRaw = texto(b.proveedor_tipo, 24).toUpperCase();
+    const provTxt = texto(b.proveedor, 60);
+    const urlBruta = b.url !== undefined ? texto(b.url, 200) : cfgGuardada.url;
+    const provTipo: TipoProveedorImprenta =
+      provTipoRaw === PROVEEDOR_CG || (!provTipoRaw && /cg\s*imprenta|cgimprenta\.digital/i.test(`${provTxt} ${urlBruta}`))
+        ? PROVEEDOR_CG
+        : provTipoRaw === PROVEEDOR_TFHKA || (!provTipoRaw && /thefactoryhka\.com\.ve/i.test(urlBruta))
+          ? PROVEEDOR_TFHKA
+          : provTipoRaw === PROVEEDOR_GENERICO
+            ? PROVEEDOR_GENERICO
+            : cfgGuardada.proveedor_tipo;
+
+    const valUrl = validarUrlImprentaSegura(urlBruta);
+    if (!valUrl.ok) return falla(c, 400, valUrl.error);
+    const urlFinal =
+      provTipo === PROVEEDOR_CG
+        ? normalizarHostCg(valUrl.url)
+        : provTipo === PROVEEDOR_TFHKA
+          ? normalizarHostTfhka(valUrl.url)
+          : valUrl.url;
+
+    const ambRaw = b.ambiente !== undefined ? texto(b.ambiente, 12).toUpperCase() : "";
+    const ambiente: "PRUEBAS" | "PRODUCCION" =
+      ambRaw === "PRUEBAS" ? "PRUEBAS" : ambRaw === "PRODUCCION" ? "PRODUCCION" : cfgGuardada.url ? cfgGuardada.ambiente : "PRODUCCION";
+
+    const coh = validarCoherenciaAmbienteUrlImprenta(provTipo, ambiente, urlFinal);
+    if (!coh.ok) return falla(c, 400, coh.error);
+
+    const usuarioRaw = b.usuario !== undefined ? texto(b.usuario, 100) : cfgGuardada.usuario;
+    const usuarioApi =
+      provTipo === PROVEEDOR_CG || provTipo === PROVEEDOR_TFHKA
+        ? usuarioRaw.replace(/[\s\u200B-\u200D\uFEFF]+/g, "")
+        : usuarioRaw;
+    if ((provTipo === PROVEEDOR_CG || provTipo === PROVEEDOR_TFHKA) && !usuarioApi) {
+      return falla(c, 400, `Indica el usuario de tu cuenta API en ${provTipo === PROVEEDOR_TFHKA ? "The Factory HKA" : "CG La Imprenta Digital"}.`);
+    }
+
+    const permiteClaveGuardada = b.usar_clave_guardada !== false && b.usar_clave_guardada !== "false";
+    const claveNueva = String(b.clave ?? "").replace(/[\r\n\u200B-\u200D\uFEFF]+/g, "").trim().slice(0, 200);
+    let claveUsar = claveNueva;
+    if (!claveUsar) {
+      const hostGuardado = (() => {
+        try { return cfgGuardada.url ? new URL(cfgGuardada.url).hostname.toLowerCase() : ""; } catch { return ""; }
+      })();
+      const hostNuevo = (() => {
+        try { return new URL(urlFinal).hostname.toLowerCase(); } catch { return ""; }
+      })();
+      const usuarioGuardado = String(cfgGuardada.usuario || "").trim();
+      const mismoUsuario =
+        provTipo === PROVEEDOR_CG || provTipo === PROVEEDOR_TFHKA
+          ? Boolean(usuarioGuardado && usuarioApi.toLowerCase() === usuarioGuardado.toLowerCase())
+          : usuarioApi === usuarioGuardado;
+      const mismoDestino = Boolean(
+        permiteClaveGuardada &&
+          cfgGuardada.proveedor_tipo === provTipo &&
+          hostGuardado &&
+          hostGuardado === hostNuevo &&
+          mismoUsuario
+      );
+      if (mismoDestino && cfgGuardada.clave_clara) {
+        claveUsar = cfgGuardada.clave_clara;
+      } else {
+        return falla(c, 400, "Escribe la contraseña o clave API para probar la conexión con esa URL o usuario.");
+      }
+    }
+
+    const proveedorNombre =
+      provTxt ||
+      (provTipo === PROVEEDOR_CG
+        ? "CG La Imprenta Digital, C.A."
+        : provTipo === PROVEEDOR_TFHKA
+          ? "The Factory HKA Venezuela, C.A."
+          : cfgGuardada.proveedor || "Imprenta Digital");
+
+    cfg = {
+      ...cfgGuardada,
+      proveedor_tipo: provTipo,
+      proveedor: proveedorNombre,
+      url: urlFinal,
+      usuario: usuarioApi,
+      clave_clara: claveUsar,
+      clave_configurada: true,
+      ambiente,
+      serie:
+        b.serie !== undefined
+          ? provTipo === PROVEEDOR_TFHKA
+            ? texto(b.serie, 10).toUpperCase().replace(/[^A-Z0-9_-]/g, "")
+            : (texto(b.serie, 5) || "A").toUpperCase().replace(/[^A-Z0-9]/g, "") || "A"
+          : cfgGuardada.serie,
+      sucursal: b.sucursal !== undefined ? texto(b.sucursal, 10).replace(/[^A-Za-z0-9_-]/g, "") : cfgGuardada.sucursal,
+    };
+    dbPrueba = crearDbSoloLecturaImprenta(db);
+  } else if (!cfg.url || !cfg.clave_clara) {
+    return falla(c, 400, "Guarda primero las credenciales de tu Imprenta Digital o completa los campos antes de probar la conexión.");
   }
+
   if (cfg.proveedor_tipo === PROVEEDOR_TFHKA) {
-    const res = await probarConexionTfhka(db, envObj, cfg);
+    const res = await probarConexionTfhka(dbPrueba, envObj, cfg);
     if (!res.ok) return falla(c, 502, res.error || "No se pudo validar la conexión con The Factory HKA.");
-    await auditar(c, c.get("usuario").id, "IMPRENTA_PROBAR", `TFHKA OK (${cfg.ambiente})`);
-    const estado = await obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true });
-    return c.json({ ...res, ok: true, imprenta_estado: estado });
+    await auditar(c, c.get("usuario").id, "IMPRENTA_PROBAR", `TFHKA OK (${cfg.ambiente})${hayOverrideForm ? " [FORM]" : ""}`);
+    const estado = hayOverrideForm ? undefined : await obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true });
+    return c.json({
+      ...res,
+      ok: true,
+      verificacion_en_vivo: true,
+      proveedor_tipo: PROVEEDOR_TFHKA,
+      ambiente: cfg.ambiente,
+      url: res.host || cfg.url,
+      sin_facturas_emitidas: true,
+      solo_lectura: true,
+      correlativos_consumidos: 0,
+      endpoint_verificado: "ConsultaNumeraciones / ListadoAsignaciones",
+      mensaje: `${res.mensaje || "Conexión verificada con The Factory HKA Venezuela."} Verificación de solo lectura: 0 facturas emitidas · 0 correlativos consumidos.`,
+      ...(estado ? { imprenta_estado: estado } : {}),
+    });
   }
   if (cfg.proveedor_tipo !== PROVEEDOR_CG) {
-    return c.json({ ok: true, mensaje: `Proveedor genérico (${cfg.proveedor}) configurado en ${cfg.ambiente}. La validación en vivo está disponible para CG La Imprenta Digital y The Factory HKA Venezuela.` });
+    return c.json({
+      ok: true,
+      verificacion_en_vivo: false,
+      proveedor_tipo: cfg.proveedor_tipo,
+      ambiente: cfg.ambiente,
+      url: cfg.url,
+      sin_facturas_emitidas: true,
+      solo_lectura: true,
+      correlativos_consumidos: 0,
+      mensaje: `Parámetros válidos para proveedor genérico (${cfg.proveedor}) en ${cfg.ambiente}. Este conector no tiene endpoint estándar de verificación sin emitir; la prueba en vivo aplica a CG La Imprenta Digital y The Factory HKA Venezuela.`,
+    });
   }
-  const res = await probarConexionCg(db, envObj, cfg);
+  const res = await probarConexionCg(dbPrueba, envObj, cfg);
   if (!res.ok) return falla(c, 502, res.error || "No se pudo validar la conexión con CG Imprenta Digital.");
-  await auditar(c, c.get("usuario").id, "IMPRENTA_PROBAR", `CG OK (${cfg.ambiente})`);
-  return c.json({ ...res, ok: true });
+  await auditar(c, c.get("usuario").id, "IMPRENTA_PROBAR", `CG OK (${cfg.ambiente})${hayOverrideForm ? " [FORM]" : ""}`);
+  const estado = hayOverrideForm ? undefined : await obtenerResumenImprenta(db, envObj, fechaCaracas(), { incluirHistorial: true });
+  return c.json({
+    ...res,
+    ok: true,
+    verificacion_en_vivo: true,
+    proveedor_tipo: PROVEEDOR_CG,
+    ambiente: cfg.ambiente,
+    url: res.host || cfg.url,
+    sin_facturas_emitidas: true,
+    solo_lectura: true,
+    correlativos_consumidos: 0,
+    endpoint_verificado: "api/Invoice/payments_methods",
+    mensaje: `${res.mensaje || "Conexión verificada con CG Imprenta Digital."} Verificación de solo lectura: 0 facturas emitidas · 0 correlativos consumidos.`,
+    ...(estado ? { imprenta_estado: estado } : {}),
+  });
 });
 
 sistema.post("/imprenta/conciliar", async (c) => {
@@ -1147,6 +1445,7 @@ sistema.post("/reiniciar-fabrica", async (c) => {
     await db.prepare(`INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('modo', 'REAL')`).run().catch(() => {});
     await rawDb.prepare(`DELETE FROM _mt_inquilinos WHERE codigo = 'principal'`).run().catch(() => {});
     await rawDb.prepare(`DELETE FROM _mt_directorio WHERE inquilino_codigo = 'principal'`).run().catch(() => {});
+    await liberarUnicidadImprenta(rawDb, "principal");
     await rawDb.prepare(`DELETE FROM _mt_super_vista`).run().catch(() => {});
   } else {
     const uuidPrincipal = obtenerUuidBdPrincipal(envObj);
@@ -1157,6 +1456,7 @@ sistema.post("/reiniciar-fabrica", async (c) => {
     // Al borrar un inquilino secundario, eliminar su registro y devolver al Súper Admin a 'principal' con su sesión intacta
     await rawDb.prepare(`DELETE FROM _mt_inquilinos WHERE codigo = ?`).bind(inqCod).run().catch(() => {});
     await rawDb.prepare(`DELETE FROM _mt_directorio WHERE inquilino_codigo = ?`).bind(inqCod).run().catch(() => {});
+    await liberarUnicidadImprenta(rawDb, inqCod);
     await fijarVistaSuperAdmin(rawDb, "principal", yo.email, envObj);
     const tok = getCookie(c, "sid");
     const uPrin = await obtenerSuperAdminPrincipal(rawDb, envObj);

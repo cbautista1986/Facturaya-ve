@@ -654,7 +654,7 @@ test("3. Flujo E2E CG La Imprenta Digital: config cifrada, emitir/NC/ND/anular, 
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Licencia anual", cantidad: "2", precio_usd: "40,00", alicuota_iva: 16 }],
     });
-    const em1 = await reqJson(env, jarAdmin, `/api/documentos/${f1.data.id}/emitir`, "POST", {});
+    const em1 = await reqJson(env, jarAdmin, `/api/documentos/${f1.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(em1.status, 200);
     assert.equal(em1.data.control_fiscal, "00-00001001");
     assert.equal(em1.data.imprenta_pdf_url, "https://calidad.cgimprenta.digital/pdf/00-00001001.pdf");
@@ -675,6 +675,7 @@ test("3. Flujo E2E CG La Imprenta Digital: config cifrada, emitir/NC/ND/anular, 
     const ncParcial = await reqJson(env, jarAdmin, `/api/documentos/${f1.data.id}/devolver`, "POST", {
       motivo: "Devolución de una licencia",
       lineas: [{ orden: 1, cantidad: "1" }],
+      confirmar_imprenta_pruebas: true,
     });
     assert.equal(ncParcial.status, 200, `NC parcial falló: ${JSON.stringify(ncParcial.data)}`);
     assert.equal(ncParcial.data.control_fiscal, "00-00001002");
@@ -684,6 +685,7 @@ test("3. Flujo E2E CG La Imprenta Digital: config cifrada, emitir/NC/ND/anular, 
     const nd1 = await reqJson(env, jarAdmin, `/api/documentos/${f1.data.id}/nota-debito`, "POST", {
       motivo: "Ajuste por soporte extendido",
       lineas: [{ descripcion: "Soporte extra", cantidad: "1", precio_usd: "10,00", alicuota_iva: 16 }],
+      confirmar_imprenta_pruebas: true,
     });
     assert.equal(nd1.status, 200, `ND falló: ${JSON.stringify(nd1.data)}`);
     assert.equal(nd1.data.control_fiscal, "00-00001003");
@@ -696,7 +698,7 @@ test("3. Flujo E2E CG La Imprenta Digital: config cifrada, emitir/NC/ND/anular, 
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Instalación", cantidad: "1", precio_usd: "25,00", alicuota_iva: 16 }],
     });
-    const em2 = await reqJson(env, jarAdmin, `/api/documentos/${f2.data.id}/emitir`, "POST", {});
+    const em2 = await reqJson(env, jarAdmin, `/api/documentos/${f2.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(em2.status, 200);
     assert.equal(em2.data.control_fiscal, "00-00001004");
     assert.ok(tokenNum >= 2, "Debe haber renovado automáticamente el JWT tras HTTP 401");
@@ -725,7 +727,7 @@ test("3. Flujo E2E CG La Imprenta Digital: config cifrada, emitir/NC/ND/anular, 
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Mantenimiento", cantidad: "1", precio_usd: "30,00", alicuota_iva: 16 }],
     });
-    const em3 = await reqJson(env, jarAdmin, `/api/documentos/${f3.data.id}/emitir`, "POST", {});
+    const em3 = await reqJson(env, jarAdmin, `/api/documentos/${f3.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(em3.status, 200);
     assert.equal(em3.data.control_fiscal, undefined);
     fallarAddInvoice = false;
@@ -956,7 +958,7 @@ test("4. Regresiones CG Calidad v14: auto-recuperación de factura duplicada, re
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Análisis de sangre", cantidad: "1", precio_usd: "15,00", alicuota_iva: 0 }],
     });
-    const em1 = await reqJson(env, jarAdmin, `/api/documentos/${f1.data.id}/emitir`, "POST", {});
+    const em1 = await reqJson(env, jarAdmin, `/api/documentos/${f1.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(em1.status, 200);
     assert.equal(em1.data.control_fiscal, "00-00009001");
     assert.equal(em1.data.imprenta_pdf_url, "https://calidad.cgimprenta.digital/readonly/export_pdf/9001");
@@ -972,7 +974,7 @@ test("4. Regresiones CG Calidad v14: auto-recuperación de factura duplicada, re
       nota: "Garantía 30 días",
       lineas: [{ tipo: "SERVICIO", descripcion: "Perfil bioquímico", cantidad: "1", precio_usd: "20,00", alicuota_iva: 0 }],
     });
-    const em2 = await reqJson(env, jarAdmin, `/api/documentos/${f2.data.id}/emitir`, "POST", {});
+    const em2 = await reqJson(env, jarAdmin, `/api/documentos/${f2.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(em2.status, 200);
     assert.equal(intentosAddFac2, 2, "Debe reintentar automáticamente sin descripcionFactura tras error de Coletilla");
     assert.equal(em2.data.control_fiscal, "00-00009002");
@@ -1128,7 +1130,7 @@ test("5. Compatibilidad universal CG: cualquier host/serie/usuario, saneamiento 
       lineas: [{ tipo: "SERVICIO", descripcion: "Consulta", cantidad: "1", precio_usd: "10,00", alicuota_iva: 0 }],
     });
     assert.equal(docA.status, 200, `docA falló: ${JSON.stringify(docA.data)}`);
-    const emA = await reqJson(envA, jarA, `/api/documentos/${docA.data.id}/emitir`, "POST", {});
+    const emA = await reqJson(envA, jarA, `/api/documentos/${docA.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(emA.status, 200, `emA falló: ${JSON.stringify(emA.data)}`);
     assert.equal(emA.data.control_fiscal, "A-000001");
 
@@ -1185,7 +1187,7 @@ test("5. Compatibilidad universal CG: cualquier host/serie/usuario, saneamiento 
       cliente_id: cliA.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Control", cantidad: "1", precio_usd: "12,00", alicuota_iva: 0 }],
     });
-    const emA2 = await reqJson(envA, jarA, `/api/documentos/${docA2.data.id}/emitir`, "POST", {});
+    const emA2 = await reqJson(envA, jarA, `/api/documentos/${docA2.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(emA2.status, 200);
     assert.equal(invoiceLog[2].auth, "Bearer tok-calidad.cgimprenta.digital-nuevo-api-tenant-a@cg.invalid");
     assert.equal(authLog.length, 3);
@@ -1277,7 +1279,7 @@ test("6. Blindaje anti-500 al emitir: si CG devuelve un control_number ya usado 
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Servicio 1", cantidad: "1", precio_usd: "34,80", alicuota_iva: 0 }],
     });
-    const e1 = await reqJson(env, jar, `/api/documentos/${d1.data.id}/emitir`, "POST", {});
+    const e1 = await reqJson(env, jar, `/api/documentos/${d1.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(e1.status, 200);
     assert.equal(e1.data.control_fiscal, "00-00000077");
 
@@ -1287,7 +1289,7 @@ test("6. Blindaje anti-500 al emitir: si CG devuelve un control_number ya usado 
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Servicio 2", cantidad: "1", precio_usd: "34,80", alicuota_iva: 0 }],
     });
-    const e2 = await reqJson(env, jar, `/api/documentos/${d2.data.id}/emitir`, "POST", {});
+    const e2 = await reqJson(env, jar, `/api/documentos/${d2.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(e2.status, 200, `Emitir con colisión CG no debe dar 500: ${JSON.stringify(e2.data)}`);
     assert.equal(e2.data.ok, true);
     assert.equal(e2.data.control_fiscal, undefined);
@@ -1447,7 +1449,7 @@ test("7. Auto-recuperación CG v5.1.4: invoice_list_success bidimensional, corte
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Consulta general", cantidad: "1", precio_usd: "25,00", alicuota_iva: 0 }],
     });
-    const e1 = await reqJson(env, jar, `/api/documentos/${d1.data.id}/emitir`, "POST", {});
+    const e1 = await reqJson(env, jar, `/api/documentos/${d1.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(e1.status, 200, `Timeout post-timbrado no debe fallar: ${JSON.stringify(e1.data)}`);
     assert.equal(e1.data.control_fiscal, "00-00005141");
     assert.equal(e1.data.imprenta_pdf_url, "https://calidad.cgimprenta.digital/readonly/export_pdf/5141");
@@ -1458,7 +1460,7 @@ test("7. Auto-recuperación CG v5.1.4: invoice_list_success bidimensional, corte
       cliente_id: cli.data.id,
       lineas: [{ tipo: "SERVICIO", descripcion: "Control posterior", cantidad: "1", precio_usd: "30,00", alicuota_iva: 0 }],
     });
-    const e2 = await reqJson(env, jar, `/api/documentos/${d2.data.id}/emitir`, "POST", {});
+    const e2 = await reqJson(env, jar, `/api/documentos/${d2.data.id}/emitir`, "POST", { confirmar_imprenta_pruebas: true });
     assert.equal(e2.status, 200, `200 sin control inline debe auto-recuperarse: ${JSON.stringify(e2.data)}`);
     assert.equal(e2.data.control_fiscal, "00-00005142");
     assert.equal(e2.data.imprenta_pdf_url, "https://calidad.cgimprenta.digital/readonly/export_pdf/5142");

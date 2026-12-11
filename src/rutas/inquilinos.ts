@@ -35,6 +35,7 @@ import {
   revertirBindingsD1Cloudflare,
   rollbackWorkerCloudflare,
   sincronizarBindingsD1Cloudflare,
+  verificarEstadoPlanCloudflare,
 } from "../cloudflare-api";
 import {
   activarModoMantenimientoDespliegue,
@@ -53,6 +54,7 @@ import { EMAIL, RIF, ahora, auditarPlataforma, falla, fechaCaracas, leerJson, re
 import { enviarCorreo } from "../correo";
 import {
   asegurarTablasMultiTenant,
+  ejecutarSwitchPlanCloudflare,
   eliminarInquilinoDefinitivo,
   esCorreoSuperAdmin,
   fijarVistaSuperAdmin,
@@ -65,6 +67,7 @@ import {
   obtenerDbInquilino,
   obtenerDiagnosticoPlanCloudflare,
   obtenerSuperAdminPrincipal,
+  registrarCacheOverridePlan,
   registrarCorreoDirectorio,
   siguienteRanuraD1Libre,
   tieneBindingDedicado,
@@ -76,7 +79,7 @@ import { NOMBRE_ROL, esSuperAdmin } from "../permisos";
 import { reglasRegimen, validarTipoContribuyenteEstricto } from "../regimen";
 import { claveR2Valida, ejecutarRespaldoR2, listarRespaldosR2, obtenerBucketR2 } from "../respaldos-r2";
 import { diagnosticarTodoElSistema, generarRespaldoMaestro, generarRespaldoNegocio, obtenerFirmaCoberturaReal, repararInquilino } from "../salud-bd";
-import { claveFalsaPara, claveTemporal, codigoRecuperacion, esModoPlanFree, hashClave, normalizarCodigo, sha256, verificarClave } from "../seguridad";
+import { claveFalsaPara, claveTemporal, codigoRecuperacion, hashClave, normalizarCodigo, sha256, verificarClave } from "../seguridad";
 
 const inquilinos = new Hono<Env>();
 inquilinos.use("*", requiereSesion);
@@ -149,8 +152,15 @@ inquilinos.get("/", async (c) => {
     .all<{ email: string; inquilino_codigo: string; rol: string; nombre_negocio: string }>();
 
   const ocupadas = new Map(results.map((r) => [r.codigo.toUpperCase(), r]));
-  const cfgCf = await leerConfigCloudflare(rawDb, envObj);
-  const esPlan5Usd = cfgCf.plan_d1 === "PRO_5USD" || results.length > 10;
+  const [cfgCf, diagnostico_plan] = await Promise.all([
+    leerConfigCloudflare(rawDb, envObj),
+    obtenerDiagnosticoPlanCloudflare(rawDb, envObj),
+  ]);
+  const envExplicitPaid = String(envObj.MODO_PLAN_FREE ?? "").trim() === "0";
+  const esPlan5Usd =
+    cfgCf.plan_override === "PAID" ||
+    (cfgCf.plan_override !== "FREE" && (cfgCf.plan_d1 === "PRO_5USD" || envExplicitPaid || results.length > 10)) ||
+    results.length > 10;
   const listaCodigosD1 = generarListaRanurasD1(ocupadas.keys(), 5, esPlan5Usd);
 
   const bindingsFisicos: string[] = [];
@@ -231,8 +241,6 @@ inquilinos.get("/", async (c) => {
       proyeccion_mes: proyeccion,
     };
   });
-
-  const diagnostico_plan = await obtenerDiagnosticoPlanCloudflare(rawDb, envObj);
 
   return c.json({
     ok: true,
@@ -542,8 +550,8 @@ inquilinos.post("/", async (c) => {
   // caemos automáticamente a modo PREFIJO aislado dentro de DB para seguir dando de alta clientes sin error.
   const diagPlan = await obtenerDiagnosticoPlanCloudflare(rawDb, envObj);
   const topeD1FreeAlcanzado =
-    esModoPlanFree(envObj) &&
-    cfgCf.plan_d1 !== "PRO_5USD" &&
+    diagPlan.modo_plan_free &&
+    diagPlan.plan_d1 !== "PRO_5USD" &&
     diagPlan.d1_dedicadas_usadas >= diagPlan.limite_d1;
 
   // Si la API de Cloudflare está configurada, la ranura no tiene binding físico nativo y aún hay cupo D1, crear o enlazar la base D1 real en Cloudflare
@@ -1349,6 +1357,58 @@ inquilinos.post("/liberar-correo", async (c) => {
   return c.json({ ok: true });
 });
 
+// ---- SWITCH GRÁFICO DE PLAN CLOUDFLARE (PLAN GRATIS ↔ WORKERS PAID $5/MES SIN TOCAR CÓDIGO) ----
+
+inquilinos.post("/plan-cloudflare/verificar", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const envObj = c.env as unknown as Record<string, unknown>;
+  await asegurarTablasMultiTenant(rawDb, envObj);
+  const [diagnostico_plan, verificacion] = await Promise.all([
+    obtenerDiagnosticoPlanCloudflare(rawDb, envObj),
+    verificarEstadoPlanCloudflare(rawDb, envObj),
+  ]);
+  return c.json({
+    ok: true,
+    diagnostico_plan,
+    verificacion,
+  });
+});
+
+inquilinos.post("/plan-cloudflare/switch", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const envObj = c.env as unknown as Record<string, unknown>;
+  await asegurarTablasMultiTenant(rawDb, envObj);
+
+  const b = await leerJson(c);
+  const destinoRaw = texto(b.destino, 20).toUpperCase();
+  if (destinoRaw !== "PAID" && destinoRaw !== "FREE") {
+    return falla(c, 400, "Destino de plan no válido (usa PAID o FREE).");
+  }
+  const confirmo = b.confirmo === true || b.confirmo === "true" || b.confirmo === 1 || b.confirmo === "1";
+  if (!confirmo) {
+    return falla(c, 400, "Marca la casilla de confirmación antes de cambiar el plan de la plataforma.");
+  }
+  const clave = String(b.clave ?? "");
+  if (!clave || !(await verificarClaveSuperAdmin(rawDb, clave, envObj))) {
+    return falla(c, 401, "Tu contraseña de Súper Administrador no es correcta.");
+  }
+
+  const res = await ejecutarSwitchPlanCloudflare(rawDb, envObj, {
+    destino: destinoRaw,
+  });
+  if (!res.ok) {
+    const code = res.status === 409 ? 409 : res.status === 500 ? 500 : 400;
+    return c.json({ ok: false, error: res.error, revertido: Boolean(res.revertido) }, code);
+  }
+
+  await auditarPlataforma(
+    c,
+    "PLATAFORMA_PLAN_SWITCH",
+    `${res.previo || "ENV"} -> ${res.destino} · LimiteD1=${res.limite_d1} · PBKDF2=${res.pbkdf2_iteraciones} · CF=${res.verificacion.suscripcion_cf}`
+  );
+  return c.json(res);
+});
+
 // ---- CENTRO DE CONTROL CLOUDFLARE (API D1, Cuota 10 Gratis, Turnstile y Worker) ----
 
 inquilinos.get("/cloudflare/estado", async (c) => {
@@ -1373,6 +1433,17 @@ inquilinos.post("/cloudflare/config", async (c) => {
   const workerName = texto(b.worker_name, 80) || "facturaya";
   const planD1 = b.plan_d1 === "PRO_5USD" ? "PRO_5USD" : b.plan_d1 === "GRATIS" ? "GRATIS" : undefined;
 
+  if (planD1 === "GRATIS") {
+    const diagActual = await obtenerDiagnosticoPlanCloudflare(rawDb, envObj);
+    if (diagActual.d1_dedicadas_usadas > 10) {
+      return falla(
+        c,
+        409,
+        `No puedes cambiar a Plan Gratis porque tienes ${diagActual.d1_dedicadas_usadas} bases D1 dedicadas (límite gratis: 10).`
+      );
+    }
+  }
+
   // Si se pega el API Token y se deja Account ID en blanco, lo auto-descubrimos consultando la API de Cloudflare
   const tokenEfectivo = apiToken || (await leerConfigCloudflare(rawDb, envObj)).api_token;
   if (!accountId && tokenEfectivo) {
@@ -1389,7 +1460,28 @@ inquilinos.post("/cloudflare/config", async (c) => {
     worker_name: workerName,
     plan_d1: planD1,
   });
-  invalidarCacheInquilinos(rawDb);
+  if (planD1 === "PRO_5USD" || planD1 === "GRATIS") {
+    const ov = planD1 === "PRO_5USD" ? "PAID" : "FREE";
+    const tsIso = new Date().toISOString();
+    await rawDb.batch([
+      rawDb
+        .prepare(
+          `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES ('cf_plan_override', ?, ?)
+           ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+        )
+        .bind(ov, tsIso),
+      rawDb
+        .prepare(
+          `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES ('cf_plan_cambio_en', ?, ?)
+           ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+        )
+        .bind(tsIso, tsIso),
+    ]);
+    invalidarCacheInquilinos(rawDb);
+    registrarCacheOverridePlan(rawDb, ov);
+  } else {
+    invalidarCacheInquilinos(rawDb);
+  }
 
   await auditarPlataforma(c, "CLOUDFLARE_API_CONFIG", `Account: ${accountId.slice(0, 8)}… · Worker: ${workerName} · Plan: ${planD1 || "AUTO"}`);
   const estado = await consultarEstadoCloudflare(rawDb, envObj);

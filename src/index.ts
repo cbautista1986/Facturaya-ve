@@ -7,7 +7,7 @@ import { claveFalsaPara, claveTemporal, codigoRecuperacion, esModoPlanFree, hash
 import { resolverProvidenciaFacturacionVigente } from "./reglas-fiscales";
 import { NOMBRE_ROL, emailSuperAdminConfig, esSuperAdmin, permisosDe, permitido, sinCostos, tiene, veCostos } from "./permisos";
 import { enviarCorreo } from "./correo";
-import { asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, obtenerDbInquilino, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
+import { aplicarOverridePlanEnv, asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, leerOverridePlanCacheado, obtenerDbInquilino, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
 import { usuarios, cuenta } from "./rutas/usuarios";
 import { estaRestaurandoCacheado, restaurar } from "./rutas/restaurar";
 import { EMAIL, ErrorPayloadGrande, RIF, ahora, auditar, auditarPlataforma, falla, fechaCaracas, ip, leerJson, modoActual, usuarioActual, type Ctx, type Env } from "./comun";
@@ -128,7 +128,9 @@ app.use("/api/*", async (c, next) => {
     ? (inqHeader.toLowerCase() === "principal" ? "principal" : inqHeader.toUpperCase() === CODIGO_DEMO ? CODIGO_DEMO : inqHeader.toUpperCase().startsWith("DB_") ? inqHeader.toUpperCase() : inqHeader.toLowerCase())
     : "";
   let inqCookie = inqDeTab || getCookie(c, "inq") || "principal";
-  c.env = { ...c.env, __rawDb: rawDb } as Env["Bindings"];
+  const planOverride = await leerOverridePlanCacheado(rawDb);
+  const envConPlan = aplicarOverridePlanEnv(c.env as unknown as Record<string, unknown>, planOverride);
+  c.env = ({ ...envConPlan, __rawDb: rawDb } as unknown) as Env["Bindings"];
   const envObj = c.env as unknown as Record<string, unknown>;
   const rutaApi = c.req.path;
   const requiereHidratacionCf =
@@ -1436,7 +1438,8 @@ app.onError((e, c) => {
   if (!rawDb) return;
   await migrar(rawDb);
   await asegurarTablasMultiTenant(rawDb);
-  const envObj = env as unknown as Record<string, unknown>;
+  const planOverrideCron = await leerOverridePlanCacheado(rawDb, { forzar: true });
+  const envObj = aplicarOverridePlanEnv(env as unknown as Record<string, unknown>, planOverrideCron);
   await cargarLlavesLegadas(rawDb);
 
   const cronExpr = String((event as { cron?: string } | null)?.cron || "").trim();

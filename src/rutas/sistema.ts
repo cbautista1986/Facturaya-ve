@@ -5,7 +5,7 @@ import { cifrarSecreto, descifrarSecreto } from "../cifrado";
 import { EMAIL, ahora, auditar, falla, fechaCaracas, leerJson, modoActual, requiereAdmin, requiereSesion, texto, type Env } from "../comun";
 import { enviarCorreo, leerConfigCorreo } from "../correo";
 import { eliminarBaseD1EnCloudflare, obtenerUuidBdPrincipal } from "../cloudflare-api";
-import { fijarVistaSuperAdmin, hidratarBindingsCloudflare, liberarUnicidadImprenta, obtenerSuperAdminPrincipal, verificarYReservarUnicidadImprenta } from "../inquilinos";
+import { fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, liberarUnicidadImprenta, obtenerSuperAdminPrincipal, verificarYReservarUnicidadImprenta } from "../inquilinos";
 import { invalidarCacheMigraciones, migrar } from "../migraciones";
 import { emailSuperAdminConfig, esSuperAdmin } from "../permisos";
 import { sha256, verificarClave } from "../seguridad";
@@ -1447,6 +1447,7 @@ sistema.post("/reiniciar-fabrica", async (c) => {
     await rawDb.prepare(`DELETE FROM _mt_directorio WHERE inquilino_codigo = 'principal'`).run().catch(() => {});
     await liberarUnicidadImprenta(rawDb, "principal");
     await rawDb.prepare(`DELETE FROM _mt_super_vista`).run().catch(() => {});
+    invalidarCacheInquilinos(rawDb);
   } else {
     const uuidPrincipal = obtenerUuidBdPrincipal(envObj);
     if (d1UuidRemota && (!uuidPrincipal || d1UuidRemota !== uuidPrincipal)) {

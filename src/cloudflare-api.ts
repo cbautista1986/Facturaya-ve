@@ -23,6 +23,8 @@ export type ConfigCloudflare = {
   worker_name: string;
   api_token: string;
   plan_d1: "GRATIS" | "PRO_5USD";
+  plan_override: "PAID" | "FREE" | null;
+  plan_cambio_en: string;
   configurado: boolean;
   token_final: string;
 };
@@ -49,13 +51,17 @@ export async function leerConfigCloudflare(rawDb: D1Database, env?: Record<strin
   const envTok = typeof env?.CF_API_TOKEN === "string" ? env.CF_API_TOKEN.trim() : "";
   const account_id = (m.account_id || envAcc || "").trim();
   const worker_name = (m.worker_name || "facturaya").trim() || "facturaya";
-  const plan_d1 = m.plan_d1 === "PRO_5USD" ? "PRO_5USD" : "GRATIS";
+  const plan_override = m.plan_override === "PAID" ? "PAID" : m.plan_override === "FREE" ? "FREE" : null;
+  const plan_d1 = m.plan_d1 === "PRO_5USD" || plan_override === "PAID" ? "PRO_5USD" : "GRATIS";
+  const plan_cambio_en = (m.plan_cambio_en || "").trim();
   const api_token = (await descifrarSecreto(m.api_token, env)) || envTok || "";
   return {
     account_id,
     worker_name,
     api_token,
     plan_d1,
+    plan_override,
+    plan_cambio_en,
     configurado: Boolean(account_id && api_token),
     token_final: api_token ? api_token.slice(-4) : "",
   };
@@ -1405,3 +1411,286 @@ export async function rollbackWorkerCloudflare(
     return { ok: false, error: `Error ejecutando Rollback en Cloudflare: ${(e as Error).message}` };
   }
 }
+
+export type CheckPlanCloudflare = {
+  id: string;
+  etiqueta: string;
+  estado: "ok" | "aviso" | "info" | "error";
+  detalle: string;
+};
+
+export type EstadoSuscripcionCf =
+  | "PAID_CONFIRMADO"
+  | "FREE_DETECTADO"
+  | "NO_DISPONIBLE_TOKEN"
+  | "SIN_TOKEN_CF";
+
+export type VerificacionPlanCloudflare = {
+  ok: true;
+  verificado_en: string;
+  cloudflare_configurado: boolean;
+  d1_api_ok: boolean;
+  worker_ok: boolean;
+  billing_api_disponible: boolean;
+  suscripcion_cf: EstadoSuscripcionCf;
+  suscripcion_detalle: string;
+  bases_d1_remotas: number | null;
+  worker_bindings_count: number;
+  triggers_principal: number;
+  db_principal_mb: number;
+  empresas_prefijo: number;
+  d1_dedicadas_estimadas: number;
+  puede_volver_free: boolean;
+  motivo_bloqueo_free: string | null;
+  checks: CheckPlanCloudflare[];
+  mensaje: string;
+};
+
+// Inspección de solo lectura para confirmar estado de Cloudflare (D1, Worker, Billing si el token lo permite) y salud local antes de accionar el Switch Free ↔ Paid.
+export async function verificarEstadoPlanCloudflare(
+  rawDb: D1Database,
+  env: Record<string, unknown> | undefined,
+  fetchFn: typeof fetch = fetch
+): Promise<VerificacionPlanCloudflare> {
+  const cfg = await leerConfigCloudflare(rawDb, env);
+  const [inqRes, trgRow, pageCountRow, pageSizeRow] = await Promise.all([
+    rawDb
+      .prepare(`SELECT codigo, tipo_db, d1_uuid FROM _mt_inquilinos`)
+      .all<{ codigo: string; tipo_db: string; d1_uuid?: string | null }>()
+      .catch(() => ({ results: [] as { codigo: string; tipo_db: string; d1_uuid?: string | null }[] })),
+    rawDb
+      .prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger'`)
+      .first<{ n: number }>()
+      .catch(() => ({ n: 0 })),
+    rawDb.prepare(`PRAGMA page_count`).first<Record<string, unknown>>().catch(() => null),
+    rawDb.prepare(`PRAGMA page_size`).first<Record<string, unknown>>().catch(() => null),
+  ]);
+
+  const filas = inqRes.results || [];
+  let empresasBinding = 0;
+  let empresasPrefijo = 0;
+  for (const r of filas) {
+    if (!r.codigo || r.codigo === "principal") continue;
+    const tieneLocal = Boolean(env && env[r.codigo] && typeof (env[r.codigo] as D1Database).prepare === "function");
+    const tipo = String(r.tipo_db || "").toUpperCase();
+    const esDedicada = Boolean(r.d1_uuid) || tieneLocal || tipo === "BINDING" || tipo === "CLOUDFLARE_API";
+    if (tipo === "PREFIJO" && !esDedicada) empresasPrefijo++;
+    else if (esDedicada) empresasBinding++;
+    else empresasPrefijo++;
+  }
+  const tieneDemoLocal = Boolean(env && env.DB_DEMO && typeof (env.DB_DEMO as D1Database).prepare === "function");
+  const d1DedicadasEstimadas = 1 + (tieneDemoLocal ? 1 : 0) + empresasBinding;
+
+  const pageCount = Number(pageCountRow?.page_count ?? Object.values(pageCountRow || {})[0] ?? 0);
+  const pageSize = Number(pageSizeRow?.page_size ?? Object.values(pageSizeRow || {})[0] ?? 4096);
+  const bytesPrin = Number.isFinite(pageCount * pageSize) && pageCount > 0 ? Math.trunc(pageCount * pageSize) : 0;
+  const dbPrincipalMb = Math.round((bytesPrin * 100) / (1024 * 1024)) / 100;
+  const triggersPrincipal = Number(trgRow?.n ?? 0);
+
+  let d1ApiOk = false;
+  let basesD1Remotas: number | null = null;
+  let errorD1Api = "";
+  let workerOk = false;
+  let workerBindingsCount = 0;
+  let errorWorker = "";
+  let billingApiDisponible = false;
+  let suscripcionCf: EstadoSuscripcionCf = cfg.configurado ? "NO_DISPONIBLE_TOKEN" : "SIN_TOKEN_CF";
+  let suscripcionDetalle = cfg.configurado
+    ? "Tu API Token actual no incluye permiso de lectura de Facturación (normal con permisos D1/Workers). Marca confirmación manual tras pagar en Cloudflare."
+    : "API Token de Cloudflare no conectado en el panel; verificación remota omitida.";
+
+  if (cfg.configurado) {
+    const headers = {
+      Authorization: `Bearer ${cfg.api_token}`,
+      "Content-Type": "application/json",
+    };
+
+    try {
+      const rD1 = await fetchFn(
+        `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfg.account_id)}/d1/database?per_page=100`,
+        { method: "GET", headers, signal: AbortSignal.timeout(8_000) }
+      );
+      const jD1 = (await rD1.json().catch(() => null)) as {
+        success?: boolean;
+        result?: Record<string, unknown>[];
+        result_info?: { total_count?: number };
+        errors?: { message?: string }[];
+      } | null;
+      if (rD1.ok && jD1?.success && Array.isArray(jD1.result)) {
+        d1ApiOk = true;
+        const totalInfo = Number(jD1.result_info?.total_count ?? 0);
+        basesD1Remotas = Number.isFinite(totalInfo) && totalInfo >= jD1.result.length ? totalInfo : jD1.result.length;
+      } else {
+        errorD1Api = jD1?.errors?.[0]?.message || `HTTP ${rD1.status}`;
+      }
+    } catch (e) {
+      errorD1Api = (e as Error).message || "Tiempo de espera agotado";
+    }
+
+    try {
+      const rWk = await fetchFn(
+        `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfg.account_id)}/workers/scripts/${encodeURIComponent(cfg.worker_name)}/settings`,
+        { method: "GET", headers, signal: AbortSignal.timeout(8_000) }
+      );
+      const jWk = (await rWk.json().catch(() => null)) as {
+        success?: boolean;
+        result?: { bindings?: unknown[] };
+        errors?: { message?: string }[];
+      } | null;
+      if (rWk.ok && jWk?.success) {
+        workerOk = true;
+        workerBindingsCount = Array.isArray(jWk.result?.bindings) ? jWk.result!.bindings!.length : 0;
+      } else {
+        errorWorker = jWk?.errors?.[0]?.message || `HTTP ${rWk.status}`;
+      }
+    } catch (e) {
+      errorWorker = (e as Error).message || "Sin respuesta del Worker";
+    }
+
+    // Lectura opcional de suscripción Cloudflare (no falla si el token carece de Account Billing:Read)
+    try {
+      const rSub = await fetchFn(
+        `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfg.account_id)}/subscriptions`,
+        { method: "GET", headers, signal: AbortSignal.timeout(8_000) }
+      );
+      if (rSub.ok) {
+        const jSub = (await rSub.json().catch(() => null)) as {
+          success?: boolean;
+          result?: Array<Record<string, unknown>>;
+        } | null;
+        if (jSub?.success && Array.isArray(jSub.result)) {
+          billingApiDisponible = true;
+          const textoSubs = jSub.result.map((s) => JSON.stringify(s));
+          const tienePaid = jSub.result.some((s) => {
+            const rateId = String((s.rate_plan as Record<string, unknown> | undefined)?.id ?? "");
+            const rateName = String((s.rate_plan as Record<string, unknown> | undefined)?.public_name ?? "");
+            const prod = String((s.product as Record<string, unknown> | undefined)?.name ?? "");
+            const state = String(s.state ?? "");
+            const blob = `${rateId} ${rateName} ${prod} ${state}`;
+            return /workers[_ -]?paid|workers.*standard|paid/i.test(blob) && !/free/i.test(rateId) && !/cancel/i.test(state);
+          });
+          const tieneFree = textoSubs.some((t) => /workers[_ -]?free/i.test(t));
+          if (tienePaid || (basesD1Remotas !== null && basesD1Remotas > CUOTA_D1_GRATIS)) {
+            suscripcionCf = "PAID_CONFIRMADO";
+            suscripcionDetalle = "Suscripción Workers Paid ($5/mes) detectada y activa en tu cuenta Cloudflare.";
+          } else if (tieneFree) {
+            suscripcionCf = "FREE_DETECTADO";
+            suscripcionDetalle =
+              "Cloudflare aún reporta suscripción Workers Free. Si acabas de pagar hace segundos espera 1 minuto en Cloudflare o confirma manualmente solo tras completar el pago.";
+          }
+        }
+      }
+    } catch {
+      // Silencioso: si falla o el token no incluye Facturación, usamos los demás indicadores
+    }
+
+    if (suscripcionCf !== "PAID_CONFIRMADO" && basesD1Remotas !== null && basesD1Remotas > CUOTA_D1_GRATIS) {
+      suscripcionCf = "PAID_CONFIRMADO";
+      suscripcionDetalle = `Se detectaron ${basesD1Remotas} bases D1 en Cloudflare (> 10), confirmando Workers Paid activo.`;
+    }
+  }
+
+  const d1Efectivas = Math.max(d1DedicadasEstimadas, basesD1Remotas ?? 0);
+  const puedeVolverFree = d1Efectivas <= CUOTA_D1_GRATIS;
+  const motivoBloqueoFree = puedeVolverFree
+    ? null
+    : `Tienes ${d1Efectivas} bases D1 activas/dedicadas y el Plan Gratis solo admite 10.`;
+
+  const checks: CheckPlanCloudflare[] = [
+    cfg.configurado
+      ? d1ApiOk
+        ? {
+            id: "api_cloudflare",
+            etiqueta: "Conexión Cloudflare D1 API",
+            estado: "ok",
+            detalle: `Conectado (${basesD1Remotas} base(s) D1 detectada(s) en la cuenta).`,
+          }
+        : {
+            id: "api_cloudflare",
+            etiqueta: "Conexión Cloudflare D1 API",
+            estado: "error",
+            detalle: `No respondió correctamente (${errorD1Api || "error de token/red"}).`,
+          }
+      : {
+          id: "api_cloudflare",
+          etiqueta: "Conexión Cloudflare D1 API",
+          estado: "info",
+          detalle: "Sin API Token configurado en «Cloudflare D1»; el Switch opera localmente con verificación de salud.",
+        },
+    cfg.configurado
+      ? workerOk
+        ? {
+            id: "worker",
+            etiqueta: `Worker «${cfg.worker_name}»`,
+            estado: "ok",
+            detalle: `Operativo con ${workerBindingsCount} binding(s) configurado(s).`,
+          }
+        : {
+            id: "worker",
+            etiqueta: `Worker «${cfg.worker_name}»`,
+            estado: "aviso",
+            detalle: `No se pudieron leer settings del Worker (${errorWorker || "sin permiso Workers Scripts"}).`,
+          }
+      : {
+          id: "worker",
+          etiqueta: `Worker «${cfg.worker_name}»`,
+          estado: "info",
+          detalle: "Verificación remota de Worker omitida hasta conectar API Token Cloudflare.",
+        },
+    {
+      id: "suscripcion",
+      etiqueta: "Estado Plan Workers Paid ($5/mes)",
+      estado:
+        suscripcionCf === "PAID_CONFIRMADO"
+          ? "ok"
+          : suscripcionCf === "FREE_DETECTADO"
+            ? "aviso"
+            : "info",
+      detalle: suscripcionDetalle,
+    },
+    {
+      id: "bd_principal",
+      etiqueta: "Integridad BD Principal y Candados SENIAT",
+      estado: triggersPrincipal >= 18 ? "ok" : "aviso",
+      detalle: `${triggersPrincipal} triggers activos · ${dbPrincipalMb.toFixed(2)} MB en base principal.`,
+    },
+    {
+      id: "prefijo_y_d1",
+      etiqueta: "Empresas y Cupo D1",
+      estado: empresasPrefijo > 0 ? "info" : "ok",
+      detalle:
+        empresasPrefijo > 0
+          ? `${d1Efectivas} D1 ocupadas · ${empresasPrefijo} empresa(s) en modo PREFIJO listas para migrar a D1 dedicada al activar Paid.`
+          : `${d1Efectivas} D1 ocupadas · Sin empresas pendientes en modo PREFIJO.`,
+    },
+  ];
+
+  const mensaje =
+    suscripcionCf === "PAID_CONFIRMADO"
+      ? "Cloudflare Workers Paid confirmado. Puedes activar el Switch cuando quieras."
+      : suscripcionCf === "FREE_DETECTADO"
+        ? "Cloudflare aún muestra Workers Free en facturación. Si todavía no pagas los $5/mes, espera antes de activar Paid."
+        : "Salud local verificada. Marca la confirmación e introduce tu clave de Súper Admin para cambiar el plan de forma segura.";
+
+  return {
+    ok: true,
+    verificado_en: new Date().toISOString(),
+    cloudflare_configurado: cfg.configurado,
+    d1_api_ok: d1ApiOk,
+    worker_ok: workerOk,
+    billing_api_disponible: billingApiDisponible,
+    suscripcion_cf: suscripcionCf,
+    suscripcion_detalle: suscripcionDetalle,
+    bases_d1_remotas: basesD1Remotas,
+    worker_bindings_count: workerBindingsCount,
+    triggers_principal: triggersPrincipal,
+    db_principal_mb: dbPrincipalMb,
+    empresas_prefijo: empresasPrefijo,
+    d1_dedicadas_estimadas: d1Efectivas,
+    puede_volver_free: puedeVolverFree,
+    motivo_bloqueo_free: motivoBloqueoFree,
+    checks,
+    mensaje,
+  };
+}
+

@@ -61,18 +61,80 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           </div>
         </details>` : ""}
       </section>
-      ${diagPlan ? `<section class="tarjeta" id="card-diagnostico-plan" style="${alertaPlan ? "border-left:4px solid #f59e0b" : ""}">
-        <div class="reng-cab"><span class="etiqueta">📊 DIAGNÓSTICO DEL PLAN CLOUDFLARE</span>${badgeDiag}</div>
-        <p class="suave" style="margin-bottom:6px">
-          Plan: <b>${diagPlan.plan_d1 === "PRO_5USD" ? "Workers Paid ($5/mes)" : "Plan Gratis"}</b> ·
-          Bases D1 dedicadas: <b>${diagPlan.d1_dedicadas_usadas}/${Number(diagPlan.limite_d1 || 10).toLocaleString("es-VE")}</b> (${diagPlan.d1_dedicadas_libres} libres) ·
+      ${diagPlan ? (() => {
+        const esPaidAct = !diagPlan.modo_plan_free || diagPlan.plan_d1 === "PRO_5USD";
+        const destinoOpuesto = esPaidAct ? "FREE" : "PAID";
+        const etqOrigen = diagPlan.origen_plan === "SWITCH_GRAFICO" ? "Switch gráfico" : "Configuración base";
+        return `<section class="tarjeta" id="card-diagnostico-plan" style="${alertaPlan ? "border-left:4px solid #f59e0b" : esPaidAct ? "border-left:4px solid #1E8E3E" : ""}">
+        <div class="reng-cab">
+          <span class="etiqueta">📊 PLAN CLOUDFLARE Y SWITCH DE PRODUCCIÓN</span>
+          <span class="insignia ${esPaidAct ? "verde" : "azul"}" id="diag-plan-badge">${esPaidAct ? "🚀 Workers Paid ($5/mes)" : "🆓 Plan Gratis (Free)"}</span>
+        </div>
+        <div class="correo-kpi-grid" style="margin:8px 0">
+          <div class="correo-kpi${esPaidAct ? " ok" : ""}">
+            <small class="suave">Bases D1</small>
+            <div class="correo-kpi-val" id="diag-kpi-d1">${diagPlan.d1_dedicadas_usadas}/${Number(diagPlan.limite_d1 || 10).toLocaleString("es-VE")}</div>
+          </div>
+          <div class="correo-kpi${esPaidAct ? " ok" : ""}">
+            <small class="suave">PBKDF2</small>
+            <div class="correo-kpi-val" id="diag-kpi-pbkdf2">${Number(diagPlan.pbkdf2_iteraciones || (diagPlan.modo_plan_free ? 50000 : 100000)).toLocaleString("es-VE")}</div>
+          </div>
+          <div class="correo-kpi">
+            <small class="suave">Nocturno 2 AM</small>
+            <div class="correo-kpi-val" id="diag-kpi-lote">${Number(diagPlan.empresas_por_turno || (diagPlan.modo_plan_free ? 1 : 25))} emp./turno</div>
+          </div>
+          <div class="correo-kpi">
+            <small class="suave">Informes</small>
+            <div class="correo-kpi-val" id="diag-kpi-informes">${diagPlan.modo_plan_free ? "Tope 62 días" : "Sin topes"}</div>
+          </div>
+        </div>
+        <p class="suave" style="margin-bottom:8px">
+          Plan: <b>${diagPlan.plan_d1 === "PRO_5USD" ? "Workers Paid ($5/mes)" : "Plan Gratis"}</b> (${esc(etqOrigen)}) ·
+          Bases D1 dedicadas: <b>${diagPlan.d1_dedicadas_usadas}/${Number(diagPlan.limite_d1 || 10).toLocaleString("es-VE")}</b> (${Number(diagPlan.d1_dedicadas_libres || 0).toLocaleString("es-VE")} libres) ·
           Empresas: <b>${diagPlan.empresas_binding} dedicada(s)</b> · <b>${diagPlan.empresas_prefijo} en modo PREFIJO</b><br>
           Tamaño BD principal: <b>${Number(diagPlan.db_principal_mb || 0).toFixed(2)} MB</b> de ${diagPlan.limite_db_mb} MB (<b>${Number(diagPlan.porcentaje_db_principal || 0).toFixed(1)}%</b>)<br>
           Iteraciones PBKDF2 vigentes: <b id="diag-pbkdf2-iter">${Number(diagPlan.pbkdf2_iteraciones || (diagPlan.modo_plan_free ? 50000 : 100000)).toLocaleString("es-VE")}</b> (${esc(diagPlan.pbkdf2_plan || (diagPlan.modo_plan_free ? "Plan Free" : "Plan Paid"))})
         </p>
         ${(diagPlan.alertas || []).length ? `<div class="aviso-anulado" style="margin:6px 0">${diagPlan.alertas.map((a) => `<div>⚠️ ${esc(a)}</div>`).join("")}</div>` : ""}
-        <small class="suave">${esc(diagPlan.recomendacion || "")}</small>
-      </section>` : ""}
+        <div class="correo-caja" id="cf-plan-switch-panel" style="margin-top:10px">
+          <div class="reng-cab" style="margin-bottom:6px">
+            <strong>⚡ Switch Visual: Plan Gratis ↔ Workers Paid ($5/mes)</strong>
+            ${badgeDiag}
+          </div>
+          <label class="conmutador" for="sw-plan-toggle" style="margin-top:4px">
+            <span class="conmutador-txt">
+              <span>${esPaidAct ? "🚀 Modo Workers Paid ($5/mes) ACTIVO" : "🚀 Activar Modo Workers Paid ($5/mes)"}</span>
+              <small>${esPaidAct ? "50.000 D1 · 100.000 PBKDF2 · 25 empresas/turno · Informes completos" : "Mueve el switch cuando ya hayas pagado en Cloudflare (sin editar código)"}</small>
+            </span>
+            <span class="switch">
+              <input type="checkbox" role="switch" id="sw-plan-toggle" ${esPaidAct ? "checked" : ""} aria-label="Activar modo Workers Paid de 5 dólares">
+              <span class="switch-pista" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div style="margin-top:10px">
+            <button type="button" class="boton chico contorno-azul" id="btn-verificar-plan-cf">🔍 1. Verificar Cloudflare y salud del plan</button>
+          </div>
+          <div id="cf-plan-verif-box" style="margin-top:10px" hidden></div>
+          <form id="form-switch-plan-cf" data-destino="${destinoOpuesto}" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--borde)" hidden>
+            <p class="suave" id="sw-plan-aviso" style="margin-bottom:8px">
+              ${destinoOpuesto === "PAID"
+                ? "<b>Paso 2:</b> Confirma que ya activaste <b>Workers Paid ($5/mes)</b> en Cloudflare (o estás validando el modo Paid). El sistema aplicará el cambio con auto-verificación y reversión automática si algo falla."
+                : "<b>Paso 2:</b> Regresarás la plataforma a <b>Plan Gratis</b> (10 D1, 50.000 PBKDF2, informes acotados a 62 días). Las contraseñas ya en 100.000 PBKDF2 jamás se degradan."}
+            </p>
+            ${destinoOpuesto === "FREE" && diagPlan.puede_volver_free === false
+              ? `<div class="aviso-anulado" style="margin-bottom:8px">⛔ No puedes regresar a Plan Gratis porque ya ocupas <b>${diagPlan.d1_dedicadas_usadas}</b> bases D1 (límite gratuito: 10).</div>`
+              : `<label class="opcion"><input type="checkbox" id="sw-plan-confirmo" required> ${destinoOpuesto === "PAID" ? "Confirmo que ya activé Workers Paid ($5/mes) en Cloudflare y quiero cambiar el sistema a modo Paid." : "Confirmo que deseo cambiar el sistema a modo Plan Gratis."}</label>
+                 ${campo("sw_plan_clave", "🔒 Tu contraseña de Súper Admin", "", "password", 'required autocomplete="current-password"')}
+                 ${ERROR}
+                 <div class="dos-botones" style="margin-top:10px">
+                   <button type="submit" class="boton ${destinoOpuesto === "PAID" ? "verde" : "contorno-azul"}" id="btn-switch-plan-cf" disabled>${destinoOpuesto === "PAID" ? "🚀 Confirmar y Activar Plan Paid ($5/mes)" : "↩️ Confirmar y Volver a Plan Gratis"}</button>
+                   <button type="button" class="boton chico contorno" id="btn-cancelar-switch-cf">Cancelar</button>
+                 </div>`}
+          </form>
+        </div>
+        <small class="suave" style="display:block;margin-top:8px">${esc(diagPlan.recomendacion || "")}</small>
+      </section>`;
+      })() : ""}
       <div class="rejilla">
         <button class="accion verde" data-destino="#/inquilinos/alta" data-nombre="Dar de Alta Cliente">
           <span>➕</span><b>Dar de Alta Cliente</b><small>Próxima: ${esc(proximaRanura)} · RIF y Contacto</small>
@@ -163,6 +225,98 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         if (titEl) titEl.textContent = `Cloudflare D1 (${c.usadas}/${lim})`;
         if (subEl) subEl.textContent = `${lib} de ${lim} libres · Worker y API`;
       }).catch(() => {});
+    }
+
+    // Switch Visual Plan Gratis ↔ Workers Paid ($5/mes)
+    const ejecutarVerificacionPlan = async (manual = true) => {
+      const btnVer = $("#btn-verificar-plan-cf");
+      const box = $("#cf-plan-verif-box");
+      if (!box) return null;
+      if (btnVer) {
+        btnVer.disabled = true;
+        btnVer.textContent = "⏳ Verificando Cloudflare y salud…";
+      }
+      box.hidden = false;
+      box.innerHTML = `<p class="suave">Verificando API Cloudflare, Worker, suscripción y candados SENIAT…</p>`;
+      try {
+        const res = await api("inquilinos/plan-cloudflare/verificar", "POST", {});
+        const v = res.verificacion || {};
+        const iconoCheck = (est) => (est === "ok" ? "✅" : est === "aviso" ? "⚠️" : est === "error" ? "❌" : "ℹ️");
+        const claseCheck = (est) => (est === "error" ? "alerta" : est === "aviso" ? "aviso" : "");
+        const itemsHtml = (v.checks || []).map((ch) => `
+          <div class="correo-item ${claseCheck(ch.estado)}" style="margin-bottom:6px">
+            <div style="font-weight:600">${iconoCheck(ch.estado)} ${esc(ch.etiqueta)}</div>
+            <small class="suave">${esc(ch.detalle)}</small>
+          </div>`).join("");
+        box.innerHTML = `
+          <div class="correo-banner" style="margin-bottom:8px">
+            <div class="correo-banner-tit">Resultado de verificación</div>
+            <small>${esc(v.mensaje || "Chequeo completado.")}</small>
+          </div>
+          ${itemsHtml}`;
+        if (manual) aviso("Verificación de Cloudflare y salud completada ✅");
+        return res;
+      } catch (e) {
+        box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+        if (manual) aviso(e.message);
+        return null;
+      } finally {
+        if (btnVer) {
+          btnVer.disabled = false;
+          btnVer.textContent = "🔍 1. Verificar Cloudflare y salud del plan";
+        }
+      }
+    };
+
+    const swToggle = $("#sw-plan-toggle");
+    const formSwitch = $("#form-switch-plan-cf");
+    const chkSw = $("#sw-plan-confirmo");
+    const btnSw = $("#btn-switch-plan-cf");
+    const estPaidIni = Boolean(diagPlan && (!diagPlan.modo_plan_free || diagPlan.plan_d1 === "PRO_5USD"));
+
+    $("#btn-verificar-plan-cf")?.addEventListener("click", () => {
+      ejecutarVerificacionPlan(true);
+    });
+
+    swToggle?.addEventListener("change", () => {
+      const cambioSolicitado = swToggle.checked !== estPaidIni;
+      if (formSwitch) formSwitch.hidden = !cambioSolicitado;
+      if (cambioSolicitado) {
+        ejecutarVerificacionPlan(false);
+        chkSw?.focus();
+      }
+    });
+
+    $("#btn-cancelar-switch-cf")?.addEventListener("click", () => {
+      if (swToggle) swToggle.checked = estPaidIni;
+      if (formSwitch) formSwitch.hidden = true;
+      if (chkSw) chkSw.checked = false;
+      if (btnSw) btnSw.disabled = true;
+    });
+
+    chkSw?.addEventListener("change", () => {
+      if (btnSw) btnSw.disabled = !chkSw.checked;
+    });
+
+    if (formSwitch) {
+      enviar(formSwitch, async (v) => {
+        const destino = formSwitch.dataset.destino === "FREE" ? "FREE" : "PAID";
+        const res = await api("inquilinos/plan-cloudflare/switch", "POST", {
+          destino,
+          confirmo: Boolean(chkSw?.checked),
+          clave: String(v.sw_plan_clave || ""),
+        });
+        estado.modo_plan_free = Boolean(res.modo_plan_free);
+        if (estado.seguridad && res.pbkdf2_iteraciones) {
+          estado.seguridad.pbkdf2_iteraciones = Number(res.pbkdf2_iteraciones);
+        }
+        aviso(
+          destino === "PAID"
+            ? "🚀 Modo Workers Paid ($5/mes) activado y verificado sin tocar código ✅"
+            : "🆓 Modo Plan Gratis restaurado y verificado ✅"
+        );
+        await vistaInquilinos("", ctx);
+      });
     }
     return;
   }
@@ -1479,6 +1633,9 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         const r = await api("inquilinos/cloudflare/config", "POST", d);
         $("#api_token").value = "";
         $("#cf-config-form input[name='clave']").value = "";
+        if (d.plan_d1 === "PRO_5USD" || d.plan_d1 === "GRATIS") {
+          estado.modo_plan_free = d.plan_d1 !== "PRO_5USD";
+        }
         pintarCloudflare(r);
         aviso(r.configurado && r.ok ? "API de Cloudflare conectada y cifrada ✅" : "Datos guardados; verifica el Token o Account ID.");
       });

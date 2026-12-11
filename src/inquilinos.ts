@@ -1,7 +1,7 @@
 // Arquitectura Multi-Tenant (Multi-Inquilino) con Ranuras D1 Dedicadas (DB_1..DB_9) y Control por API de Cloudflare para FacturaYa Venezuela.
 // Estandariza que cada cliente nuevo ocupe su propia ranura dedicada (DB_1, DB_2... aprovechando las 9 bases D1 gratis restantes de Cloudflare y 50.000 en Plan Pro),
 // operando ya sea por API directa de Cloudflare D1 (d1_uuid), por Binding nativo (env.DB_1) o por bóveda aislada local (db1_).
-import { crearBaseD1EnCloudflare, crearDbCloudflareHttp, eliminarBaseD1EnCloudflare, leerConfigCloudflare, obtenerUuidBdPrincipal } from "./cloudflare-api";
+import { crearBaseD1EnCloudflare, crearDbCloudflareHttp, eliminarBaseD1EnCloudflare, leerConfigCloudflare, obtenerUuidBdPrincipal, verificarEstadoPlanCloudflare, type VerificacionPlanCloudflare } from "./cloudflare-api";
 import { descifrarSecreto, hmacSecretoExactoPlataforma, hmacTextoPlataforma, llaveMaestraConfigurada } from "./cifrado";
 import { invalidarCacheMigraciones, migrar } from "./migraciones";
 import { emailSuperAdminConfig } from "./permisos";
@@ -236,10 +236,65 @@ export function esCodigoRanuraSecundaria(codigo: string): boolean {
   return /^(DB_\d+|t\d+)$/i.test(String(codigo || "").trim());
 }
 
+export type OverridePlanCloudflare = "PAID" | "FREE" | null;
+const CACHE_OVERRIDE_PLAN_TTL_MS = 20_000;
+const cacheOverridePlanPorRawDb = new WeakMap<D1Database, { ts: number; valor: OverridePlanCloudflare }>();
+
+export function normalizarOverridePlan(raw: unknown): OverridePlanCloudflare {
+  const v = String(raw ?? "").trim().toUpperCase();
+  if (v === "PAID" || v === "PRO_5USD") return "PAID";
+  if (v === "FREE" || v === "GRATIS") return "FREE";
+  return null;
+}
+
+export function registrarCacheOverridePlan(rawDb: D1Database | undefined, rawValor: unknown): OverridePlanCloudflare {
+  const norm = normalizarOverridePlan(rawValor);
+  if (rawDb) {
+    cacheOverridePlanPorRawDb.set(rawDb, { ts: Date.now(), valor: norm });
+  }
+  return norm;
+}
+
+export function invalidarCacheOverridePlan(rawDb?: D1Database) {
+  if (rawDb) {
+    cacheOverridePlanPorRawDb.delete(rawDb);
+  }
+}
+
+export async function leerOverridePlanCacheado(
+  rawDb: D1Database,
+  opc?: { forzar?: boolean }
+): Promise<OverridePlanCloudflare> {
+  const ahora = Date.now();
+  if (!opc?.forzar) {
+    const hit = cacheOverridePlanPorRawDb.get(rawDb);
+    if (hit && ahora - hit.ts < CACHE_OVERRIDE_PLAN_TTL_MS) {
+      return hit.valor;
+    }
+  }
+  const row = await rawDb
+    .prepare(`SELECT valor FROM integraciones WHERE clave = 'cf_plan_override' LIMIT 1`)
+    .first<{ valor?: string | null }>()
+    .catch(() => null);
+  const norm = normalizarOverridePlan(row?.valor);
+  cacheOverridePlanPorRawDb.set(rawDb, { ts: ahora, valor: norm });
+  return norm;
+}
+
+export function aplicarOverridePlanEnv(
+  envObj: Record<string, unknown>,
+  override: OverridePlanCloudflare
+): Record<string, unknown> {
+  if (override === "PAID") return { ...envObj, MODO_PLAN_FREE: "0" };
+  if (override === "FREE") return { ...envObj, MODO_PLAN_FREE: "1" };
+  return envObj;
+}
+
 export function invalidarCacheInquilinos(rawDb?: D1Database) {
   if (rawDb) {
     cachePorRawDb.delete(rawDb);
     cacheEstadoInqPorRawDb.delete(rawDb);
+    cacheOverridePlanPorRawDb.delete(rawDb);
     principalSincronizado.delete(rawDb);
   }
 }
@@ -380,10 +435,14 @@ export async function asegurarTablasMultiTenant(rawDb: D1Database, env: Record<s
       .prepare(
         `SELECT
            (SELECT valor FROM integraciones WHERE clave = 'mt_esquema_version' LIMIT 1) AS ver,
-           (SELECT 1 FROM _mt_inquilinos WHERE codigo = 'principal' LIMIT 1) AS tiene_prin`
+           (SELECT 1 FROM _mt_inquilinos WHERE codigo = 'principal' LIMIT 1) AS tiene_prin,
+           (SELECT valor FROM integraciones WHERE clave = 'cf_plan_override' LIMIT 1) AS plan_ov`
       )
-      .first<{ ver?: string | null; tiene_prin?: number | null }>()
+      .first<{ ver?: string | null; tiene_prin?: number | null; plan_ov?: string | null }>()
       .catch(() => null);
+    if (marca) {
+      registrarCacheOverridePlan(rawDb, marca.plan_ov);
+    }
     if (marca?.ver === MT_ESQUEMA_VERSION) {
       ddlMtAsegurado.add(rawDb);
       marcarTablaLimitesRedAsegurada(rawDb);
@@ -1178,6 +1237,11 @@ export const TABLAS_DATOS_INQUILINO = [
 export type DiagnosticoPlanCloudflare = {
   modo_plan_free: boolean;
   plan_d1: "GRATIS" | "PRO_5USD";
+  origen_plan: "SWITCH_GRAFICO" | "ENTORNO_WRANGLER";
+  plan_cambio_en: string;
+  puede_volver_free: boolean;
+  empresas_por_turno: number;
+  dias_informe_max: number | null;
   limite_d1: number;
   d1_dedicadas_usadas: number;
   d1_dedicadas_libres: number;
@@ -1207,7 +1271,12 @@ export async function obtenerDiagnosticoPlanCloudflare(
       .prepare(`SELECT codigo, tipo_db, d1_uuid FROM _mt_inquilinos`)
       .all<{ codigo: string; tipo_db: string; d1_uuid?: string | null }>()
       .catch(() => ({ results: [] as { codigo: string; tipo_db: string; d1_uuid?: string | null }[] })),
-    leerConfigCloudflare(rawDb, envObj).catch(() => ({ configurado: false, plan_d1: "GRATIS" as const })),
+    leerConfigCloudflare(rawDb, envObj).catch(() => ({
+      configurado: false,
+      plan_d1: "GRATIS" as const,
+      plan_override: null,
+      plan_cambio_en: "",
+    })),
     rawDb.prepare(`PRAGMA page_count`).first<Record<string, unknown>>().catch(() => null),
     rawDb.prepare(`PRAGMA page_size`).first<Record<string, unknown>>().catch(() => null),
   ]);
@@ -1229,8 +1298,11 @@ export async function obtenerDiagnosticoPlanCloudflare(
     }
   }
 
-  const modoFree = esModoPlanFree(envObj);
-  const esPlanPaid = cfgCf.plan_d1 === "PRO_5USD" || !modoFree;
+  const override = cfgCf.plan_override ?? null;
+  registrarCacheOverridePlan(rawDb, override);
+  const envEfectivo = aplicarOverridePlanEnv(envObj, override);
+  const modoFree = override ? override === "FREE" : esModoPlanFree(envEfectivo);
+  const esPlanPaid = override ? override === "PAID" : cfgCf.plan_d1 === "PRO_5USD" || !modoFree;
   const limiteD1 = esPlanPaid ? 50_000 : 10;
   const tieneDbDemo = tieneBindingDedicado(envObj, "DB_DEMO");
   const d1DedicadasUsadas = 1 + (tieneDbDemo ? 1 : 0) + empresasBinding;
@@ -1266,12 +1338,17 @@ export async function obtenerDiagnosticoPlanCloudflare(
       ? `Operación saludable. Tienes ${empresasPrefijo} empresa(s) en modo PREFIJO listas para migrar a D1 dedicada cuando lo decidas.`
       : "Operación saludable dentro del presupuesto actual de Cloudflare.";
 
-  const pbkdf2Iteraciones = resolverIteracionesPbkdf2(envObj);
+  const pbkdf2Iteraciones = resolverIteracionesPbkdf2(envEfectivo);
   const pbkdf2Plan = modoFree ? "Plan Free" : "Plan Paid";
 
   return {
     modo_plan_free: modoFree,
     plan_d1: esPlanPaid ? "PRO_5USD" : "GRATIS",
+    origen_plan: override ? "SWITCH_GRAFICO" : "ENTORNO_WRANGLER",
+    plan_cambio_en: cfgCf.plan_cambio_en || "",
+    puede_volver_free: d1DedicadasUsadas <= 10,
+    empresas_por_turno: modoFree ? 1 : 25,
+    dias_informe_max: modoFree ? 62 : null,
     limite_d1: limiteD1,
     d1_dedicadas_usadas: d1DedicadasUsadas,
     d1_dedicadas_libres: d1DedicadasLibres,
@@ -1290,6 +1367,145 @@ export async function obtenerDiagnosticoPlanCloudflare(
     alertas,
     recomendacion,
   };
+}
+
+export type ResultadoSwitchPlanCloudflare =
+  | {
+      ok: true;
+      destino: "PAID" | "FREE";
+      previo: OverridePlanCloudflare;
+      modo_plan_free: boolean;
+      plan_d1: "GRATIS" | "PRO_5USD";
+      limite_d1: number;
+      pbkdf2_iteraciones: number;
+      empresas_por_turno: number;
+      diagnostico_plan: DiagnosticoPlanCloudflare;
+      verificacion: VerificacionPlanCloudflare;
+    }
+  | {
+      ok: false;
+      status: number;
+      revertido?: boolean;
+      error: string;
+    };
+
+// Cambia el modo global de la plataforma entre Plan Gratis y Workers Paid ($5/mes) sin tocar código ni wrangler.toml,
+// con verificación previa, chequeo de integridad posterior y reversión automática ante cualquier fallo.
+export async function ejecutarSwitchPlanCloudflare(
+  rawDb: D1Database,
+  envObj: Record<string, unknown>,
+  opc: {
+    destino: "PAID" | "FREE";
+    fetchFn?: typeof fetch;
+    forzarRollbackPrueba?: boolean;
+  }
+): Promise<ResultadoSwitchPlanCloudflare> {
+  await asegurarTablasMultiTenant(rawDb, envObj);
+  const destino = opc.destino === "FREE" ? "FREE" : "PAID";
+
+  const [diagAntes, prevRowsRes, verif] = await Promise.all([
+    obtenerDiagnosticoPlanCloudflare(rawDb, envObj),
+    rawDb
+      .prepare(`SELECT clave, valor, actualizado_en FROM integraciones WHERE clave IN ('cf_plan_override', 'cf_plan_d1', 'cf_plan_cambio_en')`)
+      .all<{ clave: string; valor: string; actualizado_en?: string }>()
+      .catch(() => ({ results: [] as { clave: string; valor: string; actualizado_en?: string }[] })),
+    verificarEstadoPlanCloudflare(rawDb, envObj, opc.fetchFn ?? fetch),
+  ]);
+
+  const d1Efectivas = Math.max(diagAntes.d1_dedicadas_usadas, verif.d1_dedicadas_estimadas);
+  if (destino === "FREE" && d1Efectivas > 10) {
+    return {
+      ok: false,
+      status: 409,
+      error: `No puedes volver a Plan Gratis porque tienes ${d1Efectivas} bases D1 activas/dedicadas y el límite gratuito de Cloudflare es 10.`,
+    };
+  }
+
+  const prevMapa = new Map((prevRowsRes.results || []).map((r) => [r.clave, r]));
+  const prevOverride = normalizarOverridePlan(prevMapa.get("cf_plan_override")?.valor);
+  const ahoraIso = new Date().toISOString();
+  const nuevoPlanD1: "PRO_5USD" | "GRATIS" = destino === "PAID" ? "PRO_5USD" : "GRATIS";
+
+  const guardarClaveStmt = (clave: string, valor: string, ts: string) =>
+    rawDb
+      .prepare(
+        `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, ?)
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+      )
+      .bind(clave, valor, ts);
+
+  const restaurarSnapshot = async () => {
+    const stmts: D1PreparedStatement[] = [];
+    for (const k of ["cf_plan_override", "cf_plan_d1", "cf_plan_cambio_en"] as const) {
+      const prev = prevMapa.get(k);
+      if (prev) {
+        stmts.push(guardarClaveStmt(k, prev.valor, prev.actualizado_en || ahoraIso));
+      } else {
+        stmts.push(rawDb.prepare(`DELETE FROM integraciones WHERE clave = ?`).bind(k));
+      }
+    }
+    await rawDb.batch(stmts).catch(() => {});
+    invalidarCacheInquilinos(rawDb);
+    registrarCacheOverridePlan(rawDb, prevOverride);
+  };
+
+  try {
+    await rawDb.batch([
+      guardarClaveStmt("cf_plan_override", destino, ahoraIso),
+      guardarClaveStmt("cf_plan_d1", nuevoPlanD1, ahoraIso),
+      guardarClaveStmt("cf_plan_cambio_en", ahoraIso, ahoraIso),
+    ]);
+    invalidarCacheInquilinos(rawDb);
+    registrarCacheOverridePlan(rawDb, destino);
+
+    if (opc.forzarRollbackPrueba) {
+      throw new Error("Fallo simulado de verificación post-cambio para validar rollback.");
+    }
+
+    // Auto-verificación inmediata tras aplicar el cambio
+    const leidoForzado = await leerOverridePlanCacheado(rawDb, { forzar: true });
+    if (leidoForzado !== destino) {
+      throw new Error(`El estado persistido (${String(leidoForzado)}) no coincide con el destino (${destino}).`);
+    }
+
+    const envPost = aplicarOverridePlanEnv(envObj, destino);
+    const diagPost = await obtenerDiagnosticoPlanCloudflare(rawDb, envPost);
+    if (diagPost.modo_plan_free !== (destino === "FREE") || diagPost.plan_d1 !== nuevoPlanD1) {
+      throw new Error("El diagnóstico post-cambio no reflejó la transición esperada.");
+    }
+    if (destino === "PAID" && (diagPost.limite_d1 !== 50_000 || diagPost.empresas_por_turno !== 25)) {
+      throw new Error("Los límites de Plan Paid (50.000 D1 / 25 empresas por turno) no quedaron activos.");
+    }
+    if (verif.triggers_principal > 0) {
+      const trgPost = await rawDb
+        .prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger'`)
+        .first<{ n: number }>();
+      if (Number(trgPost?.n ?? 0) < verif.triggers_principal) {
+        throw new Error("La verificación de integridad detectó pérdida de triggers.");
+      }
+    }
+
+    return {
+      ok: true,
+      destino,
+      previo: prevOverride,
+      modo_plan_free: diagPost.modo_plan_free,
+      plan_d1: diagPost.plan_d1,
+      limite_d1: diagPost.limite_d1,
+      pbkdf2_iteraciones: diagPost.pbkdf2_iteraciones,
+      empresas_por_turno: diagPost.empresas_por_turno,
+      diagnostico_plan: diagPost,
+      verificacion: verif,
+    };
+  } catch (err) {
+    await restaurarSnapshot();
+    return {
+      ok: false,
+      status: 500,
+      revertido: true,
+      error: `El cambio de plan no pasó la auto-verificación (${(err as Error).message}). Se revirtió automáticamente al estado anterior sin afectar el sistema.`,
+    };
+  }
 }
 
 export type ResultadoMigracionPrefijoD1 = {

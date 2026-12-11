@@ -1352,7 +1352,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
               <option value="GRATIS" ${!esPlan5Usd ? "selected" : ""}>Plan Gratis Cloudflare (Hasta 10 Bases D1: Principal + DB_1 a DB_9)</option>
               <option value="PRO_5USD" ${esPlan5Usd ? "selected" : ""}>Plan Workers Paid $5/mes (Hasta 50.000 Bases D1: DB_1, DB_2, DB_10, DB_11…)</option>
             </select>
-            ${campo("api_token", "🔑 API Token de Usuario Cloudflare (D1 Edit, Workers Builds Edit, Workers Scripts Edit, Turnstile Read)", "", "password", 'autocomplete="off" placeholder="Pega aquí tu Token de Cloudflare"')}
+            ${campo("api_token", "🔑 API Token de Usuario Cloudflare (D1 Edit, Workers Builds Edit, Workers Scripts Edit, Turnstile Read, Account Billing Read)", "", "password", 'autocomplete="off" placeholder="Pega aquí tu Token de Cloudflare"')}
             <small class="suave" id="cf-token-pista"></small>
             ${campo("account_id", "🆔 Account ID de Cloudflare (opcional: se detecta solo con tu Token)", "", "text", 'autocomplete="off" placeholder="Se detecta automáticamente si lo dejas en blanco"')}
             ${campo("worker_name", "⚙️ Nombre de tu Worker", "facturaya", "text", 'placeholder="facturaya"')}

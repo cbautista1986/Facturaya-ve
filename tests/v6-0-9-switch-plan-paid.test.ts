@@ -228,6 +228,26 @@ test("v6.0.9 (2): verificarEstadoPlanCloudflare inspecciona D1/Worker/Billing si
   };
   const vFree = await verificarEstadoPlanCloudflare(db, env, mockFree);
   assert.equal(vFree.suscripcion_cf, "FREE_DETECTADO");
+  assert.equal(vFree.billing_api_disponible, true);
+
+  // 2.4b Billing devuelve result: [] (cuenta en Plan Free sin suscripciones de pago aún, pero token SÍ tiene Billing Read)
+  const mockFreeEmpty: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/d1/database")) {
+      return new Response(JSON.stringify({ success: true, result: [{ uuid: "u1" }, { uuid: "u2" }] }), { status: 200 });
+    }
+    if (url.includes("/workers/scripts/") && url.includes("/settings")) {
+      return new Response(JSON.stringify({ success: true, result: { bindings: [] } }), { status: 200 });
+    }
+    if (url.includes("/subscriptions")) {
+      return new Response(JSON.stringify({ success: true, result: [] }), { status: 200 });
+    }
+    return new Response("Not found", { status: 404 });
+  };
+  const vFreeEmpty = await verificarEstadoPlanCloudflare(db, env, mockFreeEmpty);
+  assert.equal(vFreeEmpty.billing_api_disponible, true);
+  assert.equal(vFreeEmpty.suscripcion_cf, "FREE_DETECTADO");
+  assert.match(vFreeEmpty.suscripcion_detalle, /API Billing conectada/i);
 
   // 2.5 Más de 10 bases D1 remotas auto-confirma PAID incluso sin Billing API
   const mock12D1: typeof fetch = async (input) => {

@@ -1573,10 +1573,11 @@ export async function verificarEstadoPlanCloudflare(
           if (tienePaid || (basesD1Remotas !== null && basesD1Remotas > CUOTA_D1_GRATIS)) {
             suscripcionCf = "PAID_CONFIRMADO";
             suscripcionDetalle = "Suscripción Workers Paid ($5/mes) detectada y activa en tu cuenta Cloudflare.";
-          } else if (tieneFree) {
+          } else {
             suscripcionCf = "FREE_DETECTADO";
-            suscripcionDetalle =
-              "Cloudflare aún reporta suscripción Workers Free. Si acabas de pagar hace segundos espera 1 minuto en Cloudflare o confirma manualmente solo tras completar el pago.";
+            suscripcionDetalle = tieneFree
+              ? "API Billing conectada ✅. Cloudflare aún reporta suscripción Workers Free (si acabas de pagar, espera 1 minuto y verifica de nuevo)."
+              : "API Billing conectada ✅. Tu cuenta aún está en Plan Gratis (sin suscripción Workers Paid de $5/mes activa).";
           }
         }
       }

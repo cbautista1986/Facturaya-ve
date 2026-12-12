@@ -38,3 +38,12 @@
 
 /*.svg
   Cache-Control: public, max-age=2592000
+
+/manual.html
+  Cache-Control: no-cache
+
+/manual-img/*
+  Cache-Control: public, max-age=2592000
+
+/*.pdf
+  Cache-Control: public, max-age=0, must-revalidate

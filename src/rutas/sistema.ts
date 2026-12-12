@@ -2,7 +2,7 @@
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { cifrarSecreto, descifrarSecreto } from "../cifrado";
-import { EMAIL, ahora, auditar, falla, fechaCaracas, leerJson, modoActual, requiereAdmin, requiereSesion, texto, type Env } from "../comun";
+import { EMAIL, ahora, auditar, auditarPlataforma, falla, fechaCaracas, leerJson, modoActual, requiereAdmin, requiereSesion, texto, type Env } from "../comun";
 import { enviarCorreo, leerConfigCorreo } from "../correo";
 import { eliminarBaseD1EnCloudflare, obtenerUuidBdPrincipal } from "../cloudflare-api";
 import { fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, liberarUnicidadImprenta, obtenerSuperAdminPrincipal, verificarYReservarUnicidadImprenta } from "../inquilinos";
@@ -646,6 +646,7 @@ sistema.post("/imprenta", async (c) => {
   if (!claveNueva && !previa) return falla(c, 400, "Escribe la clave (contraseña API o token) de tu imprenta.");
 
   const inqCod = c.get("inquilinoCodigo") || "principal";
+  const esSuper = esSuperAdmin(yo.rol, yo.email, envObj);
   const claveEfectiva = claveNueva || (!cambioDeProveedor ? cfgPrevia?.clave_clara || "" : "");
   const unicRes = await verificarYReservarUnicidadImprenta(rawDb, envObj, {
     inquilinoCodigo: inqCod,
@@ -653,8 +654,10 @@ sistema.post("/imprenta", async (c) => {
     url: urlFinal,
     usuario: usuarioApi,
     claveClara: claveEfectiva,
+    esSuper,
   });
   if (!unicRes.ok) {
+    await auditarPlataforma(c, "IMPRENTA_CREDENCIAL_DUPLICADA", `${inqCod} (${esSuper ? "SUPER_ADMIN" : yo.rol}): ${unicRes.detalle_super}`).catch(() => {});
     return falla(c, 409, unicRes.error);
   }
 

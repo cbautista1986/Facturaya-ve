@@ -924,9 +924,13 @@ export async function verificarYReservarUnicidadImprenta(
     url: string;
     usuario: string;
     claveClara: string;
+    esSuper?: boolean;
   }
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; error: string; detalle_super: string }> {
   const cod = String(datos.inquilinoCodigo || "principal").trim() || "principal";
+  const esSuper = Boolean(datos.esSuper);
+  const errorGenerico =
+    "Esa clave o cuenta de API ya está asignada a otra empresa de la plataforma. Usa credenciales propias o contacta a soporte.";
   if (cod === "DB_DEMO") return { ok: true };
   const prov = String(datos.proveedorTipo || "GENERICO").trim().toUpperCase() || "GENERICO";
   const host = hostCanonicoImprenta(datos.url);
@@ -966,14 +970,18 @@ export async function verificarYReservarUnicidadImprenta(
       continue;
     }
     if (claveHmac && col.clave_hmac === claveHmac) {
+      const detalle = `La clave o contraseña API de Imprenta Digital ya está asignada exclusivamente a «${col.nombre_negocio}» (${col.inquilino_codigo}). Cada empresa debe usar una clave única y exclusiva de CG o The Factory HKA; no pueden mezclarse.`;
       return {
         ok: false,
-        error: `La clave o contraseña API de Imprenta Digital ya está asignada exclusivamente a «${col.nombre_negocio}» (${col.inquilino_codigo}). Cada empresa debe usar una clave única y exclusiva de CG o The Factory HKA; no pueden mezclarse.`,
+        error: esSuper ? detalle : errorGenerico,
+        detalle_super: detalle,
       };
     }
+    const detalleCuenta = `La cuenta API (${prov} · ${user} @ ${host}) ya está asignada exclusivamente a «${col.nombre_negocio}» (${col.inquilino_codigo}). Cada empresa debe usar credenciales únicas y exclusivas.`;
     return {
       ok: false,
-      error: `La cuenta API (${prov} · ${user} @ ${host}) ya está asignada exclusivamente a «${col.nombre_negocio}» (${col.inquilino_codigo}). Cada empresa debe usar credenciales únicas y exclusivas.`,
+      error: esSuper ? detalleCuenta : errorGenerico,
+      detalle_super: detalleCuenta,
     };
   }
 
@@ -992,9 +1000,13 @@ export async function verificarYReservarUnicidadImprenta(
       .run();
   } catch (e) {
     if (/UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e))) {
+      const detalleUniq = `Colisión UNIQUE en _mt_imprenta_unicidad al reservar credenciales para ${cod} (${prov} · ${host}).`;
       return {
         ok: false,
-        error: "Esa clave o cuenta API de Imprenta Digital ya pertenece a otra empresa. Cada empresa debe tener credenciales únicas de CG o The Factory HKA.",
+        error: esSuper
+          ? "Esa clave o cuenta API de Imprenta Digital ya pertenece a otra empresa. Cada empresa debe tener credenciales únicas de CG o The Factory HKA."
+          : errorGenerico,
+        detalle_super: detalleUniq,
       };
     }
     throw e;
@@ -1379,23 +1391,128 @@ export type ResultadoSwitchPlanCloudflare =
       limite_d1: number;
       pbkdf2_iteraciones: number;
       empresas_por_turno: number;
+      forzado?: boolean;
+      advertencia?: string;
       diagnostico_plan: DiagnosticoPlanCloudflare;
       verificacion: VerificacionPlanCloudflare;
     }
   | {
       ok: false;
       status: number;
+      codigo?: string;
+      puede_forzar?: boolean;
       revertido?: boolean;
+      verificacion?: VerificacionPlanCloudflare;
       error: string;
     };
 
+export type EmpresaImprentaAfectada = {
+  codigo: string;
+  nombre_negocio: string;
+  rif: string;
+  modo: string;
+  medio_facturacion: string;
+  proveedor: string;
+  proveedor_tipo: string;
+  ambiente: "PRUEBAS" | "SIN_CONFIGURAR";
+  motivo: "IMPRENTA_EN_PRUEBAS" | "IMPRENTA_NO_CONFIGURADA";
+  ultima_factura_numero: number | null;
+  ultima_factura_fecha: string | null;
+  ultima_factura_control: string | null;
+};
+
+// Lista empresas activas en Modo REAL + IMPRENTA_DIGITAL cuyo ambiente sigue en PRUEBAS (o sin credenciales configuradas).
+export async function listarEmpresasImprentaAfectadas(
+  rawDb: D1Database,
+  envObj: Record<string, unknown> = {}
+): Promise<EmpresaImprentaAfectada[]> {
+  await asegurarTablasMultiTenant(rawDb, envObj);
+  await hidratarBindingsCloudflare(rawDb, envObj);
+  const { results: filas } = await rawDb
+    .prepare(
+      `SELECT codigo, nombre_negocio, rif
+       FROM _mt_inquilinos
+       WHERE COALESCE(activo, 1) = 1
+       ORDER BY CASE WHEN codigo = 'principal' THEN 0 ELSE 1 END, creado_en ASC`
+    )
+    .all<{ codigo: string; nombre_negocio: string; rif: string }>()
+    .catch(() => ({ results: [] as Array<{ codigo: string; nombre_negocio: string; rif: string }> }));
+
+  const empresasBase = filas.length ? filas : [{ codigo: "principal", nombre_negocio: "Negocio Principal", rif: "" }];
+  const revisadas = await Promise.all(
+    empresasBase.map(async (emp): Promise<EmpresaImprentaAfectada | null> => {
+      try {
+        const dbInq = emp.codigo === "principal" ? rawDb : obtenerDbInquilino({ ...envObj, DB: rawDb }, emp.codigo);
+        const batch = await dbInq.batch([
+          dbInq.prepare(`SELECT valor FROM ajustes WHERE clave = 'modo' LIMIT 1`),
+          dbInq.prepare(`SELECT nombre_razon_social, rif, medio_facturacion FROM perfil_emisor WHERE id = 1`),
+          dbInq.prepare(
+            `SELECT clave, valor FROM integraciones WHERE clave IN ('imprenta_proveedor', 'imprenta_proveedor_tipo', 'imprenta_ambiente', 'imprenta_url', 'imprenta_usuario', 'imprenta_clave')`
+          ),
+          dbInq.prepare(
+            `SELECT numero, fecha_emision, control_fiscal
+             FROM documentos
+             WHERE tipo = 'FACTURA' AND es_nota_credito = 0 AND COALESCE(es_nota_debito, 0) = 0 AND estado = 'EMITIDO'
+             ORDER BY id DESC LIMIT 1`
+          ),
+        ]);
+        const modo = String((batch[0]?.results?.[0] as { valor?: string } | undefined)?.valor || "").toUpperCase();
+        const perfil = (batch[1]?.results?.[0] || {}) as { nombre_razon_social?: string; rif?: string; medio_facturacion?: string };
+        const medio = String(perfil.medio_facturacion || "").toUpperCase();
+        if (modo !== "REAL" || medio !== "IMPRENTA_DIGITAL") return null;
+
+        const mapImp = new Map(
+          ((batch[2]?.results || []) as Array<{ clave?: string; valor?: string }>).map((r) => [
+            String(r.clave || ""),
+            String(r.valor || "").trim(),
+          ])
+        );
+        const url = mapImp.get("imprenta_url") || "";
+        const usuario = mapImp.get("imprenta_usuario") || "";
+        const claveEnc = mapImp.get("imprenta_clave") || "";
+        const configurada = Boolean(url && usuario && claveEnc);
+        const ambRaw = (mapImp.get("imprenta_ambiente") || "").toUpperCase();
+        const ambienteEfectivo = ambRaw === "PRODUCCION" ? "PRODUCCION" : configurada || ambRaw === "PRUEBAS" ? "PRUEBAS" : "PRUEBAS";
+
+        if (configurada && ambienteEfectivo === "PRODUCCION") return null;
+
+        const ult = (batch[3]?.results?.[0] || null) as {
+          numero?: number;
+          fecha_emision?: string;
+          control_fiscal?: string;
+        } | null;
+
+        return {
+          codigo: emp.codigo,
+          nombre_negocio: String(perfil.nombre_razon_social || emp.nombre_negocio || emp.codigo),
+          rif: String(perfil.rif || emp.rif || ""),
+          modo,
+          medio_facturacion: medio,
+          proveedor: mapImp.get("imprenta_proveedor") || mapImp.get("imprenta_proveedor_tipo") || "Sin proveedor",
+          proveedor_tipo: mapImp.get("imprenta_proveedor_tipo") || "GENERICO",
+          ambiente: configurada ? "PRUEBAS" : "SIN_CONFIGURAR",
+          motivo: configurada ? "IMPRENTA_EN_PRUEBAS" : "IMPRENTA_NO_CONFIGURADA",
+          ultima_factura_numero: ult?.numero != null ? Number(ult.numero) : null,
+          ultima_factura_fecha: ult?.fecha_emision ? String(ult.fecha_emision) : null,
+          ultima_factura_control: ult?.control_fiscal ? String(ult.control_fiscal) : null,
+        };
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  return revisadas.filter((x): x is EmpresaImprentaAfectada => x !== null);
+}
+
 // Cambia el modo global de la plataforma entre Plan Gratis y Workers Paid ($5/mes) sin tocar código ni wrangler.toml,
-// con verificación previa, chequeo de integridad posterior y reversión automática ante cualquier fallo.
+// con verificación previa, guardia cuando Cloudflare sigue en Free, chequeo de integridad posterior y reversión automática ante cualquier fallo.
 export async function ejecutarSwitchPlanCloudflare(
   rawDb: D1Database,
   envObj: Record<string, unknown>,
   opc: {
     destino: "PAID" | "FREE";
+    forzar?: boolean;
     fetchFn?: typeof fetch;
     forzarRollbackPrueba?: boolean;
   }
@@ -1417,7 +1534,19 @@ export async function ejecutarSwitchPlanCloudflare(
     return {
       ok: false,
       status: 409,
+      codigo: "LIMITE_D1_EXCEDIDO",
       error: `No puedes volver a Plan Gratis porque tienes ${d1Efectivas} bases D1 activas/dedicadas y el límite gratuito de Cloudflare es 10.`,
+    };
+  }
+
+  if (destino === "PAID" && verif.suscripcion_cf === "FREE_DETECTADO" && !opc.forzar) {
+    return {
+      ok: false,
+      status: 409,
+      codigo: "FREE_DETECTADO",
+      puede_forzar: true,
+      verificacion: verif,
+      error: "Cloudflare todavía muestra Workers Free. Paga el plan y espera uno o dos minutos antes de activar Paid",
     };
   }
 
@@ -1485,6 +1614,21 @@ export async function ejecutarSwitchPlanCloudflare(
       }
     }
 
+    const forzado = Boolean(opc.forzar && destino === "PAID" && verif.suscripcion_cf === "FREE_DETECTADO");
+    let advertencia: string | undefined;
+    if (destino === "PAID") {
+      if (verif.suscripcion_cf === "SIN_TOKEN_CF") {
+        advertencia =
+          "Modo Paid activado sin API Token de Cloudflare conectado: verifica manualmente en Cloudflare que Workers Paid ($5/mes) esté pagado para no exceder 10 ms CPU o 50 consultas D1.";
+      } else if (verif.suscripcion_cf === "NO_DISPONIBLE_TOKEN") {
+        advertencia =
+          "Modo Paid activado sin permiso de Facturación en el API Token: verifica manualmente en Cloudflare que Workers Paid ($5/mes) esté activo.";
+      } else if (forzado) {
+        advertencia =
+          "Modo Paid activado de forma forzada aunque Cloudflare aún reportaba Workers Free. Verifica el cobro en tu cuenta Cloudflare.";
+      }
+    }
+
     return {
       ok: true,
       destino,
@@ -1494,6 +1638,8 @@ export async function ejecutarSwitchPlanCloudflare(
       limite_d1: diagPost.limite_d1,
       pbkdf2_iteraciones: diagPost.pbkdf2_iteraciones,
       empresas_por_turno: diagPost.empresas_por_turno,
+      ...(forzado ? { forzado: true } : {}),
+      ...(advertencia ? { advertencia } : {}),
       diagnostico_plan: diagPost,
       verificacion: verif,
     };

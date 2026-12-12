@@ -1,7 +1,7 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261209v607";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261209v607";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261212v610";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261212v610";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -121,6 +121,13 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
                 ? "<b>Paso 2:</b> Confirma que ya activaste <b>Workers Paid ($5/mes)</b> en Cloudflare (o estás validando el modo Paid). El sistema aplicará el cambio con auto-verificación y reversión automática si algo falla."
                 : "<b>Paso 2:</b> Regresarás la plataforma a <b>Plan Gratis</b> (10 D1, 50.000 PBKDF2, informes acotados a 62 días). Las contraseñas ya en 100.000 PBKDF2 jamás se degradan."}
             </p>
+            <div id="cf-plan-forzar-box" class="aviso-anulado" style="margin-bottom:8px" hidden>
+              <div>⛔ <b>Cloudflare todavía muestra Workers Free.</b> Paga el plan Workers Paid ($5/mes) y espera 1–2 minutos antes de activar Paid.</div>
+              <div style="margin-top:8px">
+                <label for="sw_plan_forzar_texto">Segunda confirmación escrita (solo si ya pagaste y deseas forzar el cambio):</label>
+                <input id="sw_plan_forzar_texto" name="sw_plan_forzar_texto" type="text" placeholder="Escribe FORZAR-PAID para activar sin confirmación de Billing" autocomplete="off">
+              </div>
+            </div>
             ${destinoOpuesto === "FREE" && diagPlan.puede_volver_free === false
               ? `<div class="aviso-anulado" style="margin-bottom:8px">⛔ No puedes regresar a Plan Gratis porque ya ocupas <b>${diagPlan.d1_dedicadas_usadas}</b> bases D1 (límite gratuito: 10).</div>`
               : `<label class="opcion"><input type="checkbox" id="sw-plan-confirmo" required> ${destinoOpuesto === "PAID" ? "Confirmo que ya activé Workers Paid ($5/mes) en Cloudflare y quiero cambiar el sistema a modo Paid." : "Confirmo que deseo cambiar el sistema a modo Plan Gratis."}</label>
@@ -135,6 +142,28 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         <small class="suave" style="display:block;margin-top:8px">${esc(diagPlan.recomendacion || "")}</small>
       </section>`;
       })() : ""}
+      ${(() => {
+        const afectadas = data.empresas_afectadas || [];
+        return `<section class="tarjeta" id="card-empresas-afectadas" style="${afectadas.length ? "border-left:4px solid #d93025" : ""}">
+          <div class="reng-cab">
+            <span class="etiqueta">⚠️ INFORME · EMPRESAS AFECTADAS (REAL + IMPRENTA DIGITAL)</span>
+            <span class="insignia ${afectadas.length ? "ambar" : "verde"}" id="afectadas-badge">${afectadas.length ? `${afectadas.length} afectada(s)` : "0 afectadas"}</span>
+          </div>
+          ${afectadas.length
+            ? `<p class="suave" style="margin-bottom:8px">Estas empresas operan en <b>Modo Real</b> con <b>Imprenta Digital</b>, pero su ambiente sigue en <b>Pruebas</b> o sin credenciales de Producción. La emisión real permanece bloqueada hasta pasarlas a Producción:</p>
+               <div class="tabla-scroll"><table class="tabla" id="tabla-empresas-afectadas">
+                 <thead><tr><th>Empresa</th><th>Proveedor</th><th>Ambiente</th><th>Última factura emitida</th><th>Acción</th></tr></thead>
+                 <tbody>${afectadas.map((e) => `<tr>
+                   <td><b>${esc(e.nombre_negocio)}</b><br><small class="suave">${esc(e.codigo)}${e.rif ? ` · ${esc(e.rif)}` : ""}</small></td>
+                   <td>${esc(e.proveedor)}</td>
+                   <td><span class="insignia ${e.ambiente === "PRUEBAS" ? "ambar" : "rojo"}">${esc(e.ambiente === "PRUEBAS" ? "PRUEBAS" : "SIN CONFIGURAR")}</span></td>
+                   <td>${e.ultima_factura_numero != null ? `N.º ${String(e.ultima_factura_numero).padStart(8, "0")}${e.ultima_factura_fecha ? ` · ${esc(String(e.ultima_factura_fecha).slice(0, 10))}` : ""}` : "<span class=\"suave\">Sin facturas</span>"}</td>
+                   <td><button type="button" class="boton chico contorno-azul" data-afectada-cod="${esc(e.codigo)}">⚙️ Ajustes</button></td>
+                 </tr>`).join("")}</tbody>
+               </table></div>`
+            : `<p class="suave">✅ Ninguna empresa activa en Modo Real con Imprenta Digital opera en ambiente de Pruebas ni sin credenciales de Producción.</p>`}
+        </section>`;
+      })()}
       <div class="rejilla">
         <button class="accion verde" data-destino="#/inquilinos/alta" data-nombre="Dar de Alta Cliente">
           <span>➕</span><b>Dar de Alta Cliente</b><small>Próxima: ${esc(proximaRanura)} · RIF y Contacto</small>
@@ -248,11 +277,24 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
             <div style="font-weight:600">${iconoCheck(ch.estado)} ${esc(ch.etiqueta)}</div>
             <small class="suave">${esc(ch.detalle)}</small>
           </div>`).join("");
+        const forzarBox = $("#cf-plan-forzar-box");
+        const destinoActual = $("#form-switch-plan-cf")?.dataset?.destino === "FREE" ? "FREE" : "PAID";
+        let avisoExtra = "";
+        if (destinoActual === "PAID" && v.suscripcion_cf === "FREE_DETECTADO") {
+          avisoExtra = `<div class="aviso-anulado" id="aviso-cf-free-detectado" style="margin-bottom:8px">⛔ <b>Cloudflare todavía muestra Workers Free.</b> Paga el plan Workers Paid ($5/mes) y espera uno o dos minutos antes de activar Paid.</div>`;
+          if (forzarBox) forzarBox.hidden = false;
+        } else {
+          if (forzarBox) forzarBox.hidden = true;
+          if (destinoActual === "PAID" && (v.suscripcion_cf === "SIN_TOKEN_CF" || v.suscripcion_cf === "NO_DISPONIBLE_TOKEN")) {
+            avisoExtra = `<div class="aviso-control" id="aviso-cf-billing-manual" style="margin-bottom:8px">⚠️ <b>Verificación manual requerida (${esc(v.suscripcion_cf)}):</b> No se pudo consultar Facturación en Cloudflare automáticamente. Confirma en <code>dash.cloudflare.com</code> que Workers Paid ($5/mes) esté pagado antes de continuar.</div>`;
+          }
+        }
         box.innerHTML = `
           <div class="correo-banner" style="margin-bottom:8px">
             <div class="correo-banner-tit">Resultado de verificación</div>
             <small>${esc(v.mensaje || "Chequeo completado.")}</small>
           </div>
+          ${avisoExtra}
           ${itemsHtml}`;
         if (manual) aviso("Verificación de Cloudflare y salud completada ✅");
         return res;
@@ -267,6 +309,23 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         }
       }
     };
+
+    raiz.querySelectorAll("[data-afectada-cod]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const codigo = btn.dataset.afectadaCod;
+        if (!codigo) return;
+        btn.disabled = true;
+        try {
+          await api("inquilinos/cambiar", "POST", { codigo });
+          aviso(`Empresa activa: ${codigo} ✅`);
+          location.hash = "#/ajustes";
+          await ruta();
+        } catch (e) {
+          aviso(e.message);
+          btn.disabled = false;
+        }
+      })
+    );
 
     const swToggle = $("#sw-plan-toggle");
     const formSwitch = $("#form-switch-plan-cf");
@@ -292,6 +351,8 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       if (formSwitch) formSwitch.hidden = true;
       if (chkSw) chkSw.checked = false;
       if (btnSw) btnSw.disabled = true;
+      if ($("#cf-plan-forzar-box")) $("#cf-plan-forzar-box").hidden = true;
+      if ($("#sw_plan_forzar_texto")) $("#sw_plan_forzar_texto").value = "";
     });
 
     chkSw?.addEventListener("change", () => {
@@ -301,21 +362,41 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
     if (formSwitch) {
       enviar(formSwitch, async (v) => {
         const destino = formSwitch.dataset.destino === "FREE" ? "FREE" : "PAID";
-        const res = await api("inquilinos/plan-cloudflare/switch", "POST", {
-          destino,
-          confirmo: Boolean(chkSw?.checked),
-          clave: String(v.sw_plan_clave || ""),
-        });
-        estado.modo_plan_free = Boolean(res.modo_plan_free);
-        if (estado.seguridad && res.pbkdf2_iteraciones) {
-          estado.seguridad.pbkdf2_iteraciones = Number(res.pbkdf2_iteraciones);
+        const forzarBox = $("#cf-plan-forzar-box");
+        const pedirForzado = Boolean(forzarBox && !forzarBox.hidden && destino === "PAID");
+        let forzar = false;
+        if (pedirForzado) {
+          const frase = String($("#sw_plan_forzar_texto")?.value || v.sw_plan_forzar_texto || "").trim().toUpperCase();
+          if (frase !== "FORZAR-PAID") {
+            throw new Error("Cloudflare todavía reporta Workers Free. Paga y espera 1–2 minutos, o escribe exactamente FORZAR-PAID en la segunda confirmación.");
+          }
+          forzar = true;
         }
-        aviso(
-          destino === "PAID"
-            ? "🚀 Modo Workers Paid ($5/mes) activado y verificado sin tocar código ✅"
-            : "🆓 Modo Plan Gratis restaurado y verificado ✅"
-        );
-        await vistaInquilinos("", ctx);
+        try {
+          const res = await api("inquilinos/plan-cloudflare/switch", "POST", {
+            destino,
+            confirmo: Boolean(chkSw?.checked),
+            clave: String(v.sw_plan_clave || ""),
+            ...(forzar ? { forzar: true } : {}),
+          });
+          estado.modo_plan_free = Boolean(res.modo_plan_free);
+          if (estado.seguridad && res.pbkdf2_iteraciones) {
+            estado.seguridad.pbkdf2_iteraciones = Number(res.pbkdf2_iteraciones);
+          }
+          aviso(
+            res.advertencia ||
+              (destino === "PAID"
+                ? "🚀 Modo Workers Paid ($5/mes) activado y verificado sin tocar código ✅"
+                : "🆓 Modo Plan Gratis restaurado y verificado ✅")
+          );
+          await vistaInquilinos("", ctx);
+        } catch (err) {
+          if (err?.codigo === "FREE_DETECTADO" && forzarBox) {
+            forzarBox.hidden = false;
+            $("#sw_plan_forzar_texto")?.focus();
+          }
+          throw err;
+        }
       });
     }
     return;

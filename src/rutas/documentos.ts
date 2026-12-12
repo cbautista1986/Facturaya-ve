@@ -51,26 +51,63 @@ async function validarAmbienteImprentaParaEmisionReal(
   usuario: { rol: string; email: string },
   body: Record<string, unknown>
 ): Promise<
-  | { ok: true; forzado_pruebas: boolean; ambiente_imprenta: string | null }
-  | { ok: false; codigo: string; error: string; puede_forzar: boolean }
+  | { ok: true; forzado_pruebas: boolean; forzado_sin_configurar: boolean; ambiente_imprenta: string | null }
+  | { ok: false; status: 409 | 503; codigo: string; error: string; puede_forzar: boolean }
 > {
   if (modo !== "REAL" || medio !== "IMPRENTA_DIGITAL") {
-    return { ok: true, forzado_pruebas: false, ambiente_imprenta: null };
+    return { ok: true, forzado_pruebas: false, forzado_sin_configurar: false, ambiente_imprenta: null };
   }
-  const cfgImp = await leerConfigImprentaCompleta(db, envObj).catch(() => null);
-  if (!cfgImp || !cfgImp.url || !cfgImp.clave_clara || cfgImp.ambiente === "PRODUCCION") {
-    return { ok: true, forzado_pruebas: false, ambiente_imprenta: cfgImp?.ambiente ?? null };
+  let cfgImp: Awaited<ReturnType<typeof leerConfigImprentaCompleta>>;
+  try {
+    cfgImp = await leerConfigImprentaCompleta(db, envObj);
+    if (!cfgImp.clave_clara) {
+      const filaClaveRaw = await db
+        .prepare(`SELECT valor FROM integraciones WHERE clave = 'imprenta_clave'`)
+        .first<{ valor?: string }>();
+      if (filaClaveRaw?.valor && String(filaClaveRaw.valor).trim()) {
+        throw new Error("La clave guardada en integraciones (imprenta_clave) no pudo descifrarse con la MASTER_KEY vigente.");
+      }
+    }
+  } catch (err) {
+    console.error("[imprenta] Error leyendo/descifrando configuración de imprenta:", err);
+    return {
+      ok: false,
+      status: 503,
+      codigo: "IMPRENTA_CONFIG_ILEGIBLE",
+      error: "No se pudo leer o descifrar la configuración de la Imprenta Digital. Verifica MASTER_KEY y la configuración en Ajustes antes de emitir.",
+      puede_forzar: false,
+    };
   }
   const puedeForzar = esSuperAdmin(usuario.rol, usuario.email, envObj);
+  if (!cfgImp || !cfgImp.url || !cfgImp.usuario || !cfgImp.clave_clara) {
+    const confirmaSinConfig =
+      body?.confirmar_imprenta_sin_configurar === true ||
+      body?.confirmar_imprenta_sin_configurar === 1 ||
+      body?.confirmar_imprenta_sin_configurar === "1";
+    if (puedeForzar && confirmaSinConfig) {
+      return { ok: true, forzado_pruebas: false, forzado_sin_configurar: true, ambiente_imprenta: cfgImp?.ambiente ?? null };
+    }
+    return {
+      ok: false,
+      status: 409,
+      codigo: "IMPRENTA_NO_CONFIGURADA",
+      error: "Configura primero tu imprenta digital en Producción antes de emitir facturas reales.",
+      puede_forzar: puedeForzar,
+    };
+  }
+  if (cfgImp.ambiente === "PRODUCCION") {
+    return { ok: true, forzado_pruebas: false, forzado_sin_configurar: false, ambiente_imprenta: cfgImp.ambiente };
+  }
   const confirmaForzar =
     body?.confirmar_imprenta_pruebas === true ||
     body?.confirmar_imprenta_pruebas === 1 ||
     body?.confirmar_imprenta_pruebas === "1";
   if (puedeForzar && confirmaForzar) {
-    return { ok: true, forzado_pruebas: true, ambiente_imprenta: cfgImp.ambiente };
+    return { ok: true, forzado_pruebas: true, forzado_sin_configurar: false, ambiente_imprenta: cfgImp.ambiente };
   }
   return {
     ok: false,
+    status: 409,
     codigo: "IMPRENTA_EN_PRUEBAS",
     error: "Tu empresa está en modo fiscal real, pero tu imprenta sigue en ambiente de Pruebas. Cambia a Producción antes de emitir.",
     puede_forzar: puedeForzar,
@@ -517,6 +554,7 @@ documentos.post("/:id/emitir", async (c) => {
     usoOverrideTasa = valTasa.override;
   }
   let imprentaEnPruebasForzada = false;
+  let imprentaSinConfigurarForzada = false;
   if (doc.tipo === "FACTURA" && doc.modo === "REAL") {
     const valAmb = await validarAmbienteImprentaParaEmisionReal(
       db,
@@ -527,9 +565,10 @@ documentos.post("/:id/emitir", async (c) => {
       bEmitir
     );
     if (!valAmb.ok) {
-      return c.json({ ok: false, error: valAmb.error, codigo: valAmb.codigo, puede_forzar: valAmb.puede_forzar }, 409);
+      return c.json({ ok: false, error: valAmb.error, codigo: valAmb.codigo, puede_forzar: valAmb.puede_forzar }, valAmb.status);
     }
     imprentaEnPruebasForzada = valAmb.forzado_pruebas;
+    imprentaSinConfigurarForzada = valAmb.forzado_sin_configurar;
   }
   const cli = await db.prepare(`SELECT rif_cedula, nombre_apellido, direccion, whatsapp, email FROM clientes WHERE id = ?`).bind(doc.cliente_id).first<Fila>();
   if (!cli) return falla(c, 400, "El cliente ya no existe.");
@@ -550,6 +589,7 @@ documentos.post("/:id/emitir", async (c) => {
     titulo_sin_control: params.titulo_sin_control, leyenda_sin_control: params.leyenda_sin_control,
     leyenda_cambio: params.leyenda_cambio, validez_presupuesto_dias: Number(params.validez_presupuesto_dias ?? 15), plantilla_version: Number(params.plantilla_version ?? 1),
     ...(imprentaEnPruebasForzada ? { imprenta_en_pruebas: true } : {}),
+    ...(imprentaSinConfigurarForzada ? { imprenta_sin_configurar: true } : {}),
   };
 
   // Existencias: los productos con control descuentan lo vendido; si no alcanza, no se emite.
@@ -656,6 +696,9 @@ documentos.post("/:id/emitir", async (c) => {
   if (imprentaEnPruebasForzada) {
     await auditar(c, u.id, "IMPRENTA_PRUEBAS_FORZADA", `FACTURA ${doc.modo} n.º ${f?.numero} emitida con imprenta en ambiente PRUEBAS`).catch((e) => console.error("[auditar]", e));
   }
+  if (imprentaSinConfigurarForzada) {
+    await auditar(c, u.id, "IMPRENTA_SIN_CONFIGURAR_FORZADA", `FACTURA ${doc.modo} n.º ${f?.numero} emitida sin imprenta digital configurada`).catch((e) => console.error("[auditar]", e));
+  }
   await auditar(c, u.id, "DOC_EMITIR", `${doc.tipo} ${doc.modo} n.º ${f?.numero}`).catch((e) => console.error("[auditar]", e));
   return c.json({
     ok: true,
@@ -743,9 +786,10 @@ documentos.post("/:id/devolver", async (c) => {
     b
   );
   if (!valAmbNc.ok) {
-    return c.json({ ok: false, error: valAmbNc.error, codigo: valAmbNc.codigo, puede_forzar: valAmbNc.puede_forzar }, 409);
+    return c.json({ ok: false, error: valAmbNc.error, codigo: valAmbNc.codigo, puede_forzar: valAmbNc.puede_forzar }, valAmbNc.status);
   }
   const imprentaEnPruebasNc = valAmbNc.forzado_pruebas;
+  const imprentaSinConfigurarNc = valAmbNc.forzado_sin_configurar;
 
   const fecha = fechaCaracas(), params = await parametrosVigentes(db, fecha);
   const aplicaIgtfPedido = b.aplica_igtf === undefined ? !!F.aplica_igtf : (b.aplica_igtf === true || b.aplica_igtf === 1 || b.aplica_igtf === "1" || b.aplica_igtf === "on");
@@ -802,6 +846,7 @@ documentos.post("/:id/devolver", async (c) => {
     factura_afectada_tasa_e8: Number(F.tasa_e8 ?? 0),
     usar_tasa_factura: usarTasaFactura,
     ...(imprentaEnPruebasNc ? { imprenta_en_pruebas: true } : {}),
+    ...(imprentaSinConfigurarNc ? { imprenta_sin_configurar: true } : {}),
   };
 
   // Crear borrador temporal de la Nota de Crédito y emitirlo en lote junto con la devolución de existencias
@@ -972,6 +1017,9 @@ documentos.post("/:id/devolver", async (c) => {
   if (imprentaEnPruebasNc) {
     await auditar(c, u.id, "IMPRENTA_PRUEBAS_FORZADA", `NOTA_CREDITO ${F.modo} n.º ${emitida?.numero} emitida con imprenta en ambiente PRUEBAS`).catch((e) => console.error("[auditar]", e));
   }
+  if (imprentaSinConfigurarNc) {
+    await auditar(c, u.id, "IMPRENTA_SIN_CONFIGURAR_FORZADA", `NOTA_CREDITO ${F.modo} n.º ${emitida?.numero} emitida sin imprenta digital configurada`).catch((e) => console.error("[auditar]", e));
+  }
   await auditar(c, u.id, "NOTA_CREDITO_EMITIR", `NC ${emitida?.numero} -> Factura ${F.numero} (${usarTasaFactura ? "tasa_factura" : "tasa_dia"}): ${motivo}`).catch((e) => console.error("[auditar]", e));
   return c.json({
     ok: true,
@@ -1039,9 +1087,10 @@ documentos.post("/:id/nota-debito", async (c) => {
     b
   );
   if (!valAmbNd.ok) {
-    return c.json({ ok: false, error: valAmbNd.error, codigo: valAmbNd.codigo, puede_forzar: valAmbNd.puede_forzar }, 409);
+    return c.json({ ok: false, error: valAmbNd.error, codigo: valAmbNd.codigo, puede_forzar: valAmbNd.puede_forzar }, valAmbNd.status);
   }
   const imprentaEnPruebasNd = valAmbNd.forzado_pruebas;
+  const imprentaSinConfigurarNd = valAmbNd.forzado_sin_configurar;
 
   const tasa = b.usar_tasa_factura === true ? Number(F.tasa_e8) : (tasaActual && !Number.isNaN(tasaActual) ? tasaActual : Number(F.tasa_e8));
   const aplicaIgtf = b.aplica_igtf !== undefined
@@ -1081,6 +1130,7 @@ documentos.post("/:id/nota-debito", async (c) => {
     factura_afectada_total_usd: F.total_usd,
     factura_afectada_total_bs: F.total_bs,
     ...(imprentaEnPruebasNd ? { imprenta_en_pruebas: true } : {}),
+    ...(imprentaSinConfigurarNd ? { imprenta_sin_configurar: true } : {}),
   };
 
   const notaTexto = `Nota de débito sobre Factura N.º ${String(F.numero).padStart(8, "0")} — Motivo: ${motivo}`;
@@ -1194,6 +1244,9 @@ documentos.post("/:id/nota-debito", async (c) => {
   }
   if (imprentaEnPruebasNd) {
     await auditar(c, u.id, "IMPRENTA_PRUEBAS_FORZADA", `NOTA_DEBITO ${F.modo} n.º ${emitida?.numero} emitida con imprenta en ambiente PRUEBAS`).catch((e) => console.error("[auditar]", e));
+  }
+  if (imprentaSinConfigurarNd) {
+    await auditar(c, u.id, "IMPRENTA_SIN_CONFIGURAR_FORZADA", `NOTA_DEBITO ${F.modo} n.º ${emitida?.numero} emitida sin imprenta digital configurada`).catch((e) => console.error("[auditar]", e));
   }
   await auditar(c, u.id, "NOTA_DEBITO_EMITIR", `ND ${emitida?.numero} -> Factura ${F.numero}: ${motivo}`).catch((e) => console.error("[auditar]", e));
   return c.json({ ok: true, id: ndId, numero: emitida?.numero, control_interno: emitida?.control_interno, total_usd: calc.total_usd, total_bs: calc.total_bs, ...(controlFiscalNd ? { control_fiscal: controlFiscalNd } : {}) });
@@ -1397,7 +1450,7 @@ documentos.post("/:id/fiscal", async (c) => {
       b
     );
     if (!valAmbRetry.ok) {
-      return c.json({ ok: false, error: valAmbRetry.error, codigo: valAmbRetry.codigo, puede_forzar: valAmbRetry.puede_forzar }, 409);
+      return c.json({ ok: false, error: valAmbRetry.error, codigo: valAmbRetry.codigo, puede_forzar: valAmbRetry.puede_forzar }, valAmbRetry.status);
     }
     let facAfectadaNum: number | null = null;
     let facAfectadaFecha: string | null = null;
@@ -1450,6 +1503,9 @@ documentos.post("/:id/fiscal", async (c) => {
     }
     if (valAmbRetry.forzado_pruebas) {
       await auditar(c, u.id, "IMPRENTA_PRUEBAS_FORZADA", `${id} REINTENTO_IMPRENTA con ambiente PRUEBAS`).catch((e) => console.error("[auditar]", e));
+    }
+    if (valAmbRetry.forzado_sin_configurar) {
+      await auditar(c, u.id, "IMPRENTA_SIN_CONFIGURAR_FORZADA", `${id} REINTENTO_IMPRENTA sin imprenta digital configurada`).catch((e) => console.error("[auditar]", e));
     }
     await auditar(c, u.id, "FISCAL_IMPRENTA_REINTENTO", `${id} IMPRENTA_DIGITAL ${resImp.control_fiscal}`);
     return c.json({

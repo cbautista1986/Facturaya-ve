@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261209v607";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261209v607";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261209v607";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261209v607";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261212v610";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261212v610";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261212v610";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261212v610";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -30,13 +30,29 @@ const costoAlVuelo = (t) => { const c = aCentavos(t); return c == null || Number
 const stockPoco = (l, q) => (l?.controla && q > l.stock_milli ? ` · ⚠️ Solo hay ${cantidadTexto(Math.max(l.stock_milli, 0))} en existencias` : "");
 const bannerPractica = (estado) => (estado.modo === "PRACTICA"
   ? `<section class="aviso-practica"><b>🧪 MODO PRÁCTICA</b> · Documentos de prueba; se limpian al activar la numeración oficial en Ajustes.</section>` : "");
-const bannerImprentaPruebas = (estado) => (estado?.negocio?.imprenta_en_pruebas && estado?.modo !== "PRACTICA"
-  ? `<section class="aviso-anulado" id="aviso-imprenta-pruebas">⚠️ <b>IMPRENTA DIGITAL EN AMBIENTE PRUEBAS:</b> Tu empresa está en <b>Modo Real</b>, pero la Imprenta Digital apunta a <b>Pruebas/Calidad</b>. La emisión fiscal real está bloqueada hasta configurarla en <b>Producción</b> en <a href="#/ajustes">Ajustes</a>.</section>`
-  : "");
+const bannerImprentaPruebas = (estado) => {
+  if (estado?.modo === "PRACTICA") return "";
+  const n = estado?.negocio;
+  if (n?.imprenta_en_pruebas) {
+    return `<section class="aviso-anulado" id="aviso-imprenta-pruebas">⚠️ <b>IMPRENTA DIGITAL EN AMBIENTE PRUEBAS:</b> Tu empresa está en <b>Modo Real</b>, pero la Imprenta Digital apunta a <b>Pruebas/Calidad</b>. La emisión fiscal real está bloqueada hasta configurarla en <b>Producción</b> en <a href="#/ajustes">Ajustes</a>.</section>`;
+  }
+  if (n?.medio_facturacion === "IMPRENTA_DIGITAL" && n?.imprenta_configurada === false) {
+    return `<section class="aviso-anulado" id="aviso-imprenta-sin-config">⚠️ <b>IMPRENTA DIGITAL SIN CONFIGURAR:</b> Tu empresa está en <b>Modo Real</b> bajo modalidad Imprenta Digital, pero faltan tus credenciales de <b>Producción</b>. Configúrala en <a href="#/ajustes">Ajustes</a> antes de emitir facturas reales.</section>`;
+  }
+  return "";
+};
 async function reintentarSiImprentaPruebas(err, fnReintento) {
-  if (err?.codigo !== "IMPRENTA_EN_PRUEBAS") throw err;
-  if (err?.datos?.puede_forzar && confirm(`⚠️ ${err.message}\n\n¿Deseas FORZAR esta emisión en modo Pruebas como Súper Administrador? Quedará registrada en auditoría y marcada SIN VALIDEZ FISCAL.`)) {
-    return await fnReintento({ confirmar_imprenta_pruebas: true });
+  if (err?.codigo === "IMPRENTA_EN_PRUEBAS") {
+    if (err?.datos?.puede_forzar && confirm(`⚠️ ${err.message}\n\n¿Deseas FORZAR esta emisión en modo Pruebas como Súper Administrador? Quedará registrada en auditoría y marcada SIN VALIDEZ FISCAL.`)) {
+      return await fnReintento({ confirmar_imprenta_pruebas: true });
+    }
+    throw err;
+  }
+  if (err?.codigo === "IMPRENTA_NO_CONFIGURADA") {
+    if (err?.datos?.puede_forzar && confirm(`⚠️ ${err.message}\n\n¿Deseas FORZAR esta emisión sin configurar la Imprenta Digital como Súper Administrador? Quedará registrada en auditoría.`)) {
+      return await fnReintento({ confirmar_imprenta_sin_configurar: true });
+    }
+    throw err;
   }
   throw err;
 }
@@ -391,7 +407,7 @@ function editor(estado, existente, tipoNuevo) {
       aviso(resEmit?.imprenta_aviso ? `${nombre} emitida ⚠️ Revisa el aviso de la Imprenta Digital en el detalle.` : `${nombre} emitida ✅`);
       location.hash = `#/factura/${d.id}`;
     } catch (eEmit) {
-      if (eEmit?.codigo === "IMPRENTA_EN_PRUEBAS") {
+      if (eEmit?.codigo === "IMPRENTA_EN_PRUEBAS" || eEmit?.codigo === "IMPRENTA_NO_CONFIGURADA") {
         const resForzado = await reintentarSiImprentaPruebas(eEmit, (extra) => api(`documentos/${d.id}/emitir`, "POST", extra));
         aviso(resForzado?.imprenta_aviso ? `${nombre} emitida ⚠️ Revisa el aviso de la Imprenta Digital en el detalle.` : `${nombre} emitida ✅`);
         location.hash = `#/factura/${d.id}`;

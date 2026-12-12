@@ -510,7 +510,7 @@ app.get("/api/estado", async (c) => {
     c.env.DB.prepare(`SELECT 1 AS x FROM documentos WHERE tipo = 'FACTURA' AND aplica_igtf = 1 AND igtf_bs > 0 LIMIT 1`),
     c.env.DB.prepare(`SELECT valor FROM ajustes WHERE clave = 'modo' LIMIT 1`),
     c.env.DB.prepare(`SELECT clave, valor FROM parametros_fiscales WHERE clave IN ('providencia_facturacion_vigente', 'providencia_facturacion_entrada_vigor') ORDER BY vigente_desde DESC`),
-    c.env.DB.prepare(`SELECT clave, valor FROM integraciones WHERE clave IN ('imprenta_ambiente', 'imprenta_url', 'imprenta_clave', 'imprenta_proveedor_tipo')`),
+    c.env.DB.prepare(`SELECT clave, valor FROM integraciones WHERE clave IN ('imprenta_ambiente', 'imprenta_url', 'imprenta_usuario', 'imprenta_clave', 'imprenta_proveedor_tipo')`),
   ];
   const idxFacturasReales = esSuper ? stmtsDb.length : -1;
   if (esSuper) {
@@ -587,7 +587,7 @@ app.get("/api/estado", async (c) => {
   const providenciaVigente = resolverProvidenciaFacturacionVigente(fechaCaracas(), provParamVal, provEntradaVigor);
   const filasImp = (batchDbRes?.[3]?.results ?? []) as Array<{ clave?: string; valor?: string }>;
   const mapImp = new Map(filasImp.map((r) => [String(r.clave || ""), String(r.valor || "").trim()]));
-  const impConfigurada = Boolean(mapImp.get("imprenta_url") && mapImp.get("imprenta_clave"));
+  const impConfigurada = Boolean(mapImp.get("imprenta_url") && mapImp.get("imprenta_usuario") && mapImp.get("imprenta_clave"));
   const impAmbRaw = (mapImp.get("imprenta_ambiente") || "").toUpperCase();
   const impAmbiente = impAmbRaw === "PRODUCCION" ? "PRODUCCION" : impConfigurada || impAmbRaw === "PRUEBAS" ? "PRUEBAS" : "PRODUCCION";
   if (negocio) {

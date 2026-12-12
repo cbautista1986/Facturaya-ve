@@ -63,6 +63,7 @@ import {
   hidratarBindingsCloudflare,
   invalidarCacheInquilinos,
   liberarUnicidadImprenta,
+  listarEmpresasImprentaAfectadas,
   migrarInquilinoPrefijoADedicada,
   obtenerDbInquilino,
   obtenerDiagnosticoPlanCloudflare,
@@ -152,9 +153,10 @@ inquilinos.get("/", async (c) => {
     .all<{ email: string; inquilino_codigo: string; rol: string; nombre_negocio: string }>();
 
   const ocupadas = new Map(results.map((r) => [r.codigo.toUpperCase(), r]));
-  const [cfgCf, diagnostico_plan] = await Promise.all([
+  const [cfgCf, diagnostico_plan, empresas_afectadas] = await Promise.all([
     leerConfigCloudflare(rawDb, envObj),
     obtenerDiagnosticoPlanCloudflare(rawDb, envObj),
+    listarEmpresasImprentaAfectadas(rawDb, envObj),
   ]);
   const envExplicitPaid = String(envObj.MODO_PLAN_FREE ?? "").trim() === "0";
   const esPlan5Usd =
@@ -256,10 +258,19 @@ inquilinos.get("/", async (c) => {
     usadas_d1: usadasD1,
     libres_d1: libresD1,
     diagnostico_plan,
+    empresas_afectadas,
     periodo_actual: periodoActual,
     tasa_bcv_principal: Number(perfilPrin?.tasa_bcv || 0),
     medio_principal: perfilPrin?.medio_facturacion === "IMPRENTA_DIGITAL" ? "IMPRENTA_DIGITAL" : "APP_SENIAT",
   });
+});
+
+// Informe dedicado de empresas afectadas en Modo REAL + IMPRENTA_DIGITAL (ambiente PRUEBAS o sin configurar)
+inquilinos.get("/empresas-afectadas", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const empresas_afectadas = await listarEmpresasImprentaAfectadas(rawDb, envObj);
+  return c.json({ ok: true, empresas_afectadas });
 });
 
 // Historial global paginado y filtrable de cobros SaaS (v5.7 · 3.2: sin tope arbitrario de 1200 filas)
@@ -534,8 +545,10 @@ inquilinos.post("/", async (c) => {
       url: imprenta_url,
       usuario: imprenta_usuario,
       claveClara: imprenta_clave,
+      esSuper: true,
     });
     if (!resUnic.ok) {
+      await auditarPlataforma(c, "IMPRENTA_CREDENCIAL_DUPLICADA", `${codigo} (SUPER_ADMIN): ${resUnic.detalle_super}`).catch(() => {});
       return falla(c, 409, resUnic.error);
     }
   }
@@ -1393,18 +1406,31 @@ inquilinos.post("/plan-cloudflare/switch", async (c) => {
     return falla(c, 401, "Tu contraseña de Súper Administrador no es correcta.");
   }
 
+  const forzar = b.forzar === true || b.forzar === "true" || b.forzar === 1 || b.forzar === "1";
+
   const res = await ejecutarSwitchPlanCloudflare(rawDb, envObj, {
     destino: destinoRaw,
+    forzar,
   });
   if (!res.ok) {
     const code = res.status === 409 ? 409 : res.status === 500 ? 500 : 400;
-    return c.json({ ok: false, error: res.error, revertido: Boolean(res.revertido) }, code);
+    return c.json(
+      {
+        ok: false,
+        error: res.error,
+        ...(res.codigo ? { codigo: res.codigo } : {}),
+        ...(res.puede_forzar ? { puede_forzar: true } : {}),
+        revertido: Boolean(res.revertido),
+        ...(res.verificacion ? { verificacion: res.verificacion } : {}),
+      },
+      code
+    );
   }
 
   await auditarPlataforma(
     c,
-    "PLATAFORMA_PLAN_SWITCH",
-    `${res.previo || "ENV"} -> ${res.destino} · LimiteD1=${res.limite_d1} · PBKDF2=${res.pbkdf2_iteraciones} · CF=${res.verificacion.suscripcion_cf}`
+    res.forzado ? "PLATAFORMA_PLAN_SWITCH_FORZADO" : "PLATAFORMA_PLAN_SWITCH",
+    `${res.previo || "ENV"} -> ${res.destino} · LimiteD1=${res.limite_d1} · PBKDF2=${res.pbkdf2_iteraciones} · CF=${res.verificacion.suscripcion_cf}${res.forzado ? " · FORZADO_FREE_DETECTADO" : ""}`
   );
   return c.json(res);
 });

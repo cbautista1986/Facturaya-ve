@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.7`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.10`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -50,7 +50,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
-- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v607`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v610`) que jamás cachea rutas `/api/*`.
 
 ---
 
@@ -82,6 +82,21 @@ Consulta `.env.example` para ver el listado de variables de entorno admitidas (s
   ```
   Inspecciona el campo `cpuTime` de `POST /api/login`, `/api/informes/*` y ejecuciones `scheduled`. Si registras errores `1102` (CPU exceeded) en `POST /api/login` bajo Plan Free, configura `PBKDF2_ITERACIONES` hacia `30000` (mínimo permitido: **nunca por debajo de `30000`**), o activa **Workers Paid ($5/mes)** y cambia `MODO_PLAN_FREE = "0"` para operar con 100.000 iteraciones.
 
+### Desarrollo local sin Turnstile (`.dev.vars`)
+Para levantar el Worker en local con Cloudflare Wrangler sin activar el widget anti-bots de Turnstile, crea un archivo `.dev.vars` en la raíz del proyecto (**excluido de Git en `.gitignore`; nunca lo subas al repositorio**):
+
+```ini
+TURNSTILE_SITE_KEY=""
+MASTER_KEY="tu_llave_maestra_local_de_prueba_32_bytes"
+SUPER_ADMIN_EMAIL="tu_correo_local@ejemplo.invalid"
+```
+
+Luego inicia el servidor local de Wrangler en el puerto `8787`:
+
+```bash
+npx wrangler dev --local --port 8787
+```
+
 ### Lista de comprobación previa al primer cliente (Lanzamiento formal)
 1. Completar todos los marcadores `[COMPLETAR]` (titular/razón social, RIF, domicilio fiscal y jurisdicción competente) en `public/terminos.html` y `public/privacidad.html`, y validarlos con un abogado mercantil/tributario en Venezuela.
 2. Verificar el cumplimiento legal en frío ejecutando:
@@ -89,7 +104,8 @@ Consulta `.env.example` para ver el listado de variables de entorno admitidas (s
    RELEASE_LEGAL=1 npx tsx --test tests/v6-0-5-ajustes.test.ts
    ```
    *(En CI normal solo emite advertencia; con `RELEASE_LEGAL=1` falla si queda algún `[COMPLETAR`).*
-3. Confirmar con tu contador el catálogo ISLR (16 conceptos Decreto 1.808), la descarga TXT/XML en el validador del SENIAT y activar **Workers Paid** apenas incorpores clientes pagos.
+3. Revisar en Súper Admin el informe **«Empresas afectadas»** antes de desplegar para confirmar que ningún cliente en `REAL` + `IMPRENTA_DIGITAL` siga en `PRUEBAS` o sin credenciales de Producción.
+4. Confirmar con tu contador el catálogo ISLR (16 conceptos Decreto 1.808), la descarga TXT/XML en el validador del SENIAT y activar **Workers Paid** apenas incorpores clientes pagos.
 
 ---
 
@@ -127,6 +143,13 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.10` (2026-12-12) — Cierre de Riesgos de Producción, Privacidad Entre Empresas y Consistencia `npm ci`
+- **Bloqueo estricto y fallo cerrado en Imprenta sin configurar (`src/rutas/documentos.ts`, `src/index.ts`, `public/app.js`, `public/factura.js`):** Con `modo = REAL` y `medio = IMPRENTA_DIGITAL`, emitir/devolver/nota de débito sin URL, usuario o clave configurada devuelve HTTP **`409 IMPRENTA_NO_CONFIGURADA`** sin consumir correlativos ni inventario; si la lectura/descifrado de configuración falla (p. ej. `MASTER_KEY` inconsistente), responde **`503 IMPRENTA_CONFIG_ILEGIBLE`** (*fail-closed*). El Súper Admin puede forzar explícitamente con `confirmar_imprenta_sin_configurar: true` (auditado `IMPRENTA_SIN_CONFIGURAR_FORZADA`), y `/:id/fiscal` mantiene el reintento de documentos emitidos afectados por red.
+- **Privacidad de credenciales de Imprenta Digital (`src/inquilinos.ts`, `src/rutas/sistema.ts`, `src/rutas/inquilinos.ts`):** Ante colisión de clave o cuenta API con otro negocio, los administradores de empresa reciben un mensaje genérico HTTP `409` sin revelar razón social, código interno ni cuenta ajena; el Súper Admin conserva el detalle y cada intento queda auditado (`IMPRENTA_CREDENCIAL_DUPLICADA`).
+- **Guardia `FREE_DETECTADO` en el Switch Plan Paid (`src/inquilinos.ts`, `src/rutas/inquilinos.ts`, `public/inquilinos.js`):** `ejecutarSwitchPlanCloudflare(destino: "PAID")` bloquea con HTTP **`409 FREE_DETECTADO`** sin mutar estado si Cloudflare Billing sigue reportando `Workers Free` (salvo `forzar: true` con segunda confirmación escrita `FORZAR-PAID` en UI y auditoría `PLATAFORMA_PLAN_SWITCH_FORZADO`). Cuando el token carece de permiso de Facturación (`SIN_TOKEN_CF` / `NO_DISPONIBLE_TOKEN`), permite activar con advertencia clara y casilla de confirmación.
+- **Informe «Empresas afectadas» y transición previa a Producción (`src/inquilinos.ts`, `src/rutas/inquilinos.ts`, `public/inquilinos.js`, `public/app.js`, `public/factura.js`):** Las empresas en `modo = REAL` + `IMPRENTA_DIGITAL` con ambiente `PRUEBAS` (`409 IMPRENTA_EN_PRUEBAS`) o sin credenciales (`409 IMPRENTA_NO_CONFIGURADA`) aparecen en el informe **«Empresas afectadas»** del Súper Admin (empresa, proveedor, ambiente y última factura emitida) y muestran banners de aviso permanente a sus Administradores.
+- **Higiene de dependencias para Cloudflare Workers Builds (`package.json`, `package-lock.json`):** Limpieza de dependencias no utilizadas y regeneración de `package-lock.json` compatible con `npm ci` multiplataforma.
 
 ### `v6.0.7` (2026-12-09) — Empresas Nuevas en Modo Real + Imprenta Producción por Defecto, Botón de Prueba API Sin Facturas y Guardia Fiscal
 - **Inicio directo en Modo Real y Producción por defecto (`src/rutas/inquilinos.ts`, `src/rutas/sistema.ts`, `public/medio.js`, `public/inquilinos.js`):** Toda empresa nueva inicia en `REAL` y la configuración/alta de Imprenta Digital prioriza y selecciona `PRODUCCION` por defecto, validando coherencia estricta entre ambiente y host (`CG La Imprenta Digital` y `The Factory HKA`).

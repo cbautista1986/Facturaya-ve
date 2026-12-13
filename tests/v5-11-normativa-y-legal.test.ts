@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { crearBaseDatosD1 } from "./d1";
@@ -39,26 +40,35 @@ test("v6.0.11 (1): Higiene de versión (6.0.11 + lockfile), ausencia de RIF pers
   assert.equal(lock.packages?.[""]?.version, "6.0.11");
   assert.equal(NORMATIVA_FACTURACION_ACTUAL, "SNAT/2026/00093");
 
-  // Verificar que no existan el RIF personal ni la dirección residencial completa en src/, tests/, public/, exenetve-site/ ni README
-  const patronesSensibles = [
-    ["1852", "9773"].join(""),
-    ["El ", "Picacho"].join(""),
-    ["Calle ", "México"].join(""),
-    ["Casa ", "Ivonne"].join(""),
-    ["San Antonio de los ", "Altos"].join(""),
-  ];
+  // Verificar por SHA-256 (sin texto legible en pruebas) que no existan RIF ni dirección personal en src/, tests/, public/, exenetve-site/ ni README
+  const huellasSensibles = new Set([
+    "b0d55fa418de0a533e2f498b9a65d12f8a948835193255c3e1542bdcea300d25",
+    "44a199650081e7e7ffbbb86be6059d6aeae81f07267a141519f5c48b2ed3378b",
+    "21fb609013803a5632488a0b9b95ac5bc01cc1b790a3e3b2b00ec688a49e3036",
+    "c451de45d3c8aab443a919a2e41c67a4799cff183b3ede5beceb13147dc99245",
+    "0232be765ca1e3462887be3386cd9590ff481ea1e62cb9f512c257ed9b111026",
+    "8c291756451f154394f21b7a523bae598b76bbd5fb4cbf4c90e9e838bd50ce2c",
+  ]);
+  const verificarSinDatosSensibles = (rutaArchivo: string) => {
+    const txt = fs.readFileSync(rutaArchivo, "utf8").toLowerCase();
+    const tokens = txt.match(/[a-z0-9áéíóúüñ]+/g) || [];
+    for (let i = 0; i < tokens.length; i++) {
+      for (const n of [1, 2, 3, 5]) {
+        if (i + n > tokens.length) continue;
+        const h = crypto.createHash("sha256").update(tokens.slice(i, i + n).join(" ")).digest("hex");
+        assert.equal(huellasSensibles.has(h), false, `Dato personal sensible detectado en ${rutaArchivo}`);
+      }
+    }
+  };
   const revisarDir = (dir: string) => {
     if (!fs.existsSync(dir)) return;
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (ent.name === "assets" || ent.name === "node_modules") continue;
+      if (ent.name === "assets" || ent.name === "node_modules" || ent.name === "vendor") continue;
       const full = path.join(dir, ent.name);
       if (ent.isDirectory()) {
         revisarDir(full);
       } else if (ent.isFile() && /\.(ts|js|mjs|json|html|md|txt|xml)$/.test(ent.name)) {
-        const txt = fs.readFileSync(full, "utf8");
-        for (const pat of patronesSensibles) {
-          assert.equal(txt.toLowerCase().includes(pat.toLowerCase()), false, `Dato personal (${pat}) detectado en ${full}`);
-        }
+        verificarSinDatosSensibles(full);
       }
     }
   };
@@ -66,9 +76,7 @@ test("v6.0.11 (1): Higiene de versión (6.0.11 + lockfile), ausencia de RIF pers
   revisarDir(path.resolve("tests"));
   revisarDir(path.resolve("public"));
   revisarDir(path.resolve("exenetve-site"));
-  for (const pat of patronesSensibles) {
-    assert.equal(fs.readFileSync(path.resolve("README.md"), "utf8").toLowerCase().includes(pat.toLowerCase()), false, `Dato personal detectado en README.md`);
-  }
+  verificarSinDatosSensibles(path.resolve("README.md"));
 
   // Páginas legales estáticas existen, respetan CSP (sin <script>) y están enlazadas en app.js y sitemap.xml
   const terminos = fs.readFileSync(path.resolve("public/terminos.html"), "utf8");

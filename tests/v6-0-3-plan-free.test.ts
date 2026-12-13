@@ -471,7 +471,8 @@ test("v6.0.3 (6): TAREA 5 y TAREA 6 — Legales diarios con identificación comp
   for (const html of [terminos, privacidad]) {
     assert.match(html, /todos los d[ií]as,\s*de 8:00 AM a 8:00 PM/i);
     assert.match(html, /Cristian Augusto Bautista Meier/);
-    assert.match(html, /V-\d{8}-\d/);
+    assert.match(html, /Estado Bolivariano de Miranda/i);
+    assert.equal(/V-\d{7,9}-\d/.test(html), false, "No debe exponerse el RIF personal en documentos públicos");
     assert.equal(/\[COMPLETAR/i.test(html), false, "No deben quedar marcadores [COMPLETAR] en las páginas legales");
     assert.equal(/<script/i.test(html), false);
   }

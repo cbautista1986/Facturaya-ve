@@ -39,21 +39,36 @@ test("v6.0.11 (1): Higiene de versión (6.0.11 + lockfile), ausencia de RIF pers
   assert.equal(lock.packages?.[""]?.version, "6.0.11");
   assert.equal(NORMATIVA_FACTURACION_ACTUAL, "SNAT/2026/00093");
 
-  // Verificar que no exista el RIF personal en ningún archivo de src/ ni tests/
-  const rifBloqueado = ["1852", "9773"].join("");
+  // Verificar que no existan el RIF personal ni la dirección residencial completa en src/, tests/, public/, exenetve-site/ ni README
+  const patronesSensibles = [
+    ["1852", "9773"].join(""),
+    ["El ", "Picacho"].join(""),
+    ["Calle ", "México"].join(""),
+    ["Casa ", "Ivonne"].join(""),
+    ["San Antonio de los ", "Altos"].join(""),
+  ];
   const revisarDir = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.name === "assets" || ent.name === "node_modules") continue;
       const full = path.join(dir, ent.name);
       if (ent.isDirectory()) {
         revisarDir(full);
-      } else if (ent.isFile() && /\.(ts|js|json|html)$/.test(ent.name)) {
+      } else if (ent.isFile() && /\.(ts|js|mjs|json|html|md|txt|xml)$/.test(ent.name)) {
         const txt = fs.readFileSync(full, "utf8");
-        assert.equal(txt.includes(rifBloqueado), false, `RIF personal detectado en ${full}`);
+        for (const pat of patronesSensibles) {
+          assert.equal(txt.toLowerCase().includes(pat.toLowerCase()), false, `Dato personal (${pat}) detectado en ${full}`);
+        }
       }
     }
   };
   revisarDir(path.resolve("src"));
   revisarDir(path.resolve("tests"));
+  revisarDir(path.resolve("public"));
+  revisarDir(path.resolve("exenetve-site"));
+  for (const pat of patronesSensibles) {
+    assert.equal(fs.readFileSync(path.resolve("README.md"), "utf8").toLowerCase().includes(pat.toLowerCase()), false, `Dato personal detectado en README.md`);
+  }
 
   // Páginas legales estáticas existen, respetan CSP (sin <script>) y están enlazadas en app.js y sitemap.xml
   const terminos = fs.readFileSync(path.resolve("public/terminos.html"), "utf8");

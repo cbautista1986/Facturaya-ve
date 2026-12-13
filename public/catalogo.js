@@ -1,6 +1,6 @@
 // Módulo CATÁLOGO (pantallas): servicios y productos con precio, costo privado e IVA.
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, ERROR } from "./comun.js?v=20261212v610";
-import { aTasaE8, cantidadTexto, usdABs } from "./dinero.js?v=20261212v610";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, ERROR } from "./comun.js?v=20261213v611";
+import { aTasaE8, cantidadTexto, usdABs } from "./dinero.js?v=20261213v611";
 
 const TIPOS_EXENCION_UI = [
   ["EXENTA", "Exento (Art. 17–19 LIVA)"],

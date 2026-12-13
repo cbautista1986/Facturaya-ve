@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.10`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.11`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -50,7 +50,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
-- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel y Service Worker *Network-First* (`facturaya-shell-v610`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (ES Modules, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel, Manual Ilustrado (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf` regenerado desde HTML vía `npm run manual:pdf`) y Service Worker *Network-First* (`facturaya-shell-v611`) que jamás cachea rutas `/api/*`.
 
 ---
 
@@ -121,7 +121,7 @@ Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni alter
 
 ## 7. Pruebas Automatizadas e Integración Continua (CI)
 
-El repositorio cuenta con **151 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
+El repositorio cuenta con **176 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
 
 ```bash
 npm ci
@@ -129,6 +129,12 @@ npm run tipos
 npx tsx --test tests/*.test.ts
 RUN_PRESUPUESTO_GRATIS=1 npx tsx --test tests/prueba_*_plan_gratuito.test.ts
 npx wrangler deploy --dry-run
+```
+
+Para regenerar `public/Manual-FacturaYa-VE.pdf` directamente desde `public/manual.html` (fuente única HTML → PDF con Chromium headless, sin dependencias de producción):
+
+```bash
+npm run manual:pdf
 ```
 
 Cobertura verificada:
@@ -143,6 +149,12 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.11` (2026-12-13) — Saneamiento del Manual Público, Fuente Única HTML → PDF y Cierres Menores
+- **Eliminación de pantallas de Súper Admin en el manual público (`public/manual-img/`, `public/manual.html`):** Se recapturaron las Fig. 1, 17, 19 y 20 iniciando sesión con una cuenta `ADMIN` de empresa cliente (sin barra Súper Admin, sin *«Mis Inquilinos»*, sin *«Panel Global de Correos»* ni *«Reiniciar base de datos de fábrica»*), con prueba automatizada anti-fuga (`tests/v6-0-11-manual-y-cierre.test.ts`).
+- **Corrección normativa, citas y notas de edición en el manual (`public/manual.html`):** Sello de edición (`Edición 13-dic-2026 · v6.0.11`) y nota de transición hacia `SNAT/2026/00093` (~`19-abr-2027`) en portada y pie; integración con The Factory HKA y CG La Imprenta Digital aclarada como certificada en ambiente de pruebas del proveedor; anulación ajustada a mes en curso o quincena en curso para Contribuyentes Especiales; redacción de validación previa para TXT IVA / XML ISLR; y marcado explícito *«por confirmar»* (con lista oculta para contador/abogado) en Art. 128 Ley del BCV, Art. 37 SNAT/2011/0071 y SNAT/2022/000013 (Forma 99032).
+- **Fuente única HTML → PDF (`scripts/generar-manual-pdf.mjs`, `package.json`, `public/Manual-FacturaYa-VE.pdf`):** Script Node 22 sin nuevas dependencias que renderiza `public/Manual-FacturaYa-VE.pdf` directamente desde `public/manual.html` (`npm run manual:pdf`), con verificación automática del texto generado.
+- **Recordatorio de límite de gasto en Workers Paid y cobertura `empresas-afectadas` (`public/inquilinos.js`, `tests/v6-0-11-manual-y-cierre.test.ts`):** El panel de Súper Admin recuerda configurar límite de gasto y alerta de facturación en Cloudflare tras pasar a Paid, y se agrega prueba dedicada verificando `REAL + IMPRENTA_DIGITAL + PRUEBAS` vs. `PRODUCCION` en `GET /api/inquilinos/empresas-afectadas`.
 
 ### `v6.0.10` (2026-12-12) — Cierre de Riesgos de Producción, Privacidad Entre Empresas y Consistencia `npm ci`
 - **Bloqueo estricto y fallo cerrado en Imprenta sin configurar (`src/rutas/documentos.ts`, `src/index.ts`, `public/app.js`, `public/factura.js`):** Con `modo = REAL` y `medio = IMPRENTA_DIGITAL`, emitir/devolver/nota de débito sin URL, usuario o clave configurada devuelve HTTP **`409 IMPRENTA_NO_CONFIGURADA`** sin consumir correlativos ni inventario; si la lectura/descifrado de configuración falla (p. ej. `MASTER_KEY` inconsistente), responde **`503 IMPRENTA_CONFIG_ILEGIBLE`** (*fail-closed*). El Súper Admin puede forzar explícitamente con `confirmar_imprenta_sin_configurar: true` (auditado `IMPRENTA_SIN_CONFIGURAR_FORZADA`), y `/:id/fiscal` mantiene el reintento de documentos emitidos afectados por red.

@@ -1,7 +1,7 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261212v610";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261212v610";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261213v611";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261213v611";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -111,6 +111,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
               <span class="switch-pista" aria-hidden="true"></span>
             </span>
           </label>
+          ${esPaidAct ? `<div class="aviso-control" id="cf-plan-paid-aviso-gasto" style="margin-top:10px">💡 <b>Recordatorio de facturación Cloudflare:</b> Fija un <b>límite de gasto</b> en Workers y configura una <b>alerta de facturación</b> (<code>dash.cloudflare.com → Billing</code>) para controlar cualquier consumo adicional sobre los $5/mes.</div>` : ""}
           <div style="margin-top:10px">
             <button type="button" class="boton chico contorno-azul" id="btn-verificar-plan-cf">🔍 1. Verificar Cloudflare y salud del plan</button>
           </div>
@@ -383,11 +384,15 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           if (estado.seguridad && res.pbkdf2_iteraciones) {
             estado.seguridad.pbkdf2_iteraciones = Number(res.pbkdf2_iteraciones);
           }
-          aviso(
+          const avisoBase =
             res.advertencia ||
-              (destino === "PAID"
-                ? "🚀 Modo Workers Paid ($5/mes) activado y verificado sin tocar código ✅"
-                : "🆓 Modo Plan Gratis restaurado y verificado ✅")
+            (destino === "PAID"
+              ? "🚀 Modo Workers Paid ($5/mes) activado y verificado sin tocar código ✅"
+              : "🆓 Modo Plan Gratis restaurado y verificado ✅");
+          aviso(
+            destino === "PAID"
+              ? `${avisoBase} Recuerda fijar un límite de gasto de Workers y una alerta de facturación en Cloudflare.`
+              : avisoBase
           );
           await vistaInquilinos("", ctx);
         } catch (err) {

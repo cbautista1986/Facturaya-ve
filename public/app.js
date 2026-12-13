@@ -1,19 +1,19 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261212v610";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261212v610";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261212v610";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261212v610";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261212v610";
-import { vistaClientes } from "./clientes.js?v=20261212v610";
-import { vistaCatalogo } from "./catalogo.js?v=20261212v610";
-import { vistaFactura } from "./factura.js?v=20261212v610";
-import { vistaPagos } from "./pagos.js?v=20261212v610";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261212v610";
-import { vistaInformes } from "./informes.js?v=20261212v610";
-import { generarQrSvg } from "./qr.js?v=20261212v610";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261212v610";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261212v610";
-import { vistaInquilinos } from "./inquilinos.js?v=20261212v610";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261213v611";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261213v611";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261213v611";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261213v611";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261213v611";
+import { vistaClientes } from "./clientes.js?v=20261213v611";
+import { vistaCatalogo } from "./catalogo.js?v=20261213v611";
+import { vistaFactura } from "./factura.js?v=20261213v611";
+import { vistaPagos } from "./pagos.js?v=20261213v611";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261213v611";
+import { vistaInformes } from "./informes.js?v=20261213v611";
+import { generarQrSvg } from "./qr.js?v=20261213v611";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261213v611";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261213v611";
+import { vistaInquilinos } from "./inquilinos.js?v=20261213v611";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -859,7 +859,7 @@ function vistaAjustes() {
       <button class="boton" id="ir-inquilinos" type="button">🏢 Abrir Menú de Mis Inquilinos</button>
     </section>` : ""}
     ${admin ? `<form id="f" class="tarjeta">
-      <div class="reng-cab"><h2>🏷️ Datos Fiscales, RIF SENIAT y Logo</h2><span class="insignia verde">Administrador / Súper Admin</span></div>
+      <div class="reng-cab"><h2>🏷️ Datos Fiscales, RIF SENIAT y Logo</h2><span class="insignia verde">${superAdmin ? "Administrador / Súper Admin" : "Exclusivo Administrador"}</span></div>
       <p class="suave"><b>¿Qué hace esta sección?</b> Define los datos fiscales oficiales del RIF (Art. 13 Providencia SNAT/2011/0071), los datos del representante legal y el logo que se imprimen en el encabezado de tus facturas, presupuestos, notas de crédito, notas de débito y recibos. Si dejas el logo en blanco, los documentos salen sin logo.</p>
       <label>🖼️ Logo en PDF y encabezado (opcional)</label>
       <div class="logo-caja">
@@ -871,7 +871,7 @@ function vistaAjustes() {
       </div>
       ${NEGOCIO.map(([id, et]) => campo(id, et, n[id] ?? "")).join("")}
       <p class="pista">💳 Configura tus cuentas receptoras (Pago Móvil, Transferencia, Zelle, Binance, PayPal) en <b>Pagos → Mis datos</b>.${esDemoCliente ? "" : " Para cambiar entre Contribuyente Formal, Ordinario o Especial (IGTF 3%), usa la tarjeta <b>Condición Fiscal</b> justo debajo."}</p>
-      <label class="opcion"><input type="checkbox" id="fiscal-confirmo" required> ☑️ Estoy seguro de guardar o modificar los datos fiscales y de contacto de este negocio (solo Administrador y Súper Admin).</label>
+      <label class="opcion"><input type="checkbox" id="fiscal-confirmo" required> ☑️ Estoy seguro de guardar o modificar los datos fiscales y de contacto de este negocio (solo Administrador${superAdmin ? " y Súper Admin" : ""}).</label>
       ${ERROR}<button class="boton verde" type="submit" id="fiscal-guardar-btn" disabled>GUARDAR DATOS FISCALES Y LOGO</button>
     </form>
     ${!esDemoCliente ? `<section class="tarjeta" id="card-regimen-fiscal">
@@ -886,7 +886,7 @@ function vistaAjustes() {
           ${opcionesRegimenHtml(n.tipo_contribuyente || "ORDINARIO")}
         </select>
         <p class="pista" id="regimen-pista">${esc(infoRegimen(n.tipo_contribuyente).ayuda)}</p>
-        ${campo("regimen_clave", "🔒 Tu contraseña actual (Administrador o Súper Admin)", "", "password", 'required autocomplete="current-password" placeholder="Ingresa tu contraseña para autorizar"')}
+        ${campo("regimen_clave", `🔒 Tu contraseña actual (Administrador${superAdmin ? " o Súper Admin" : ""})`, "", "password", 'required autocomplete="current-password" placeholder="Ingresa tu contraseña para autorizar"')}
         <label class="opcion"><input type="checkbox" id="regimen-confirmo" required> ☑️ Estoy seguro de cambiar la condición fiscal (Tipo de Contribuyente) de este negocio según su estatus vigente ante el SENIAT.</label>
         ${ERROR}<button class="boton verde" type="submit" id="regimen-guardar-btn" disabled>GUARDAR CONDICIÓN FISCAL</button>
       </form>

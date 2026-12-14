@@ -21,6 +21,7 @@ import {
   ejecutarSuiteCertificacionCg,
   enviarDocumentoCg,
   leerConfigImprentaCompleta,
+  limpiarSucursalCg,
   normalizarHostCg,
   numeroDocumentoCg,
   obtenerResumenImprenta,
@@ -626,7 +627,10 @@ sistema.post("/imprenta", async (c) => {
     provTipo === PROVEEDOR_TFHKA
       ? texto(b.serie, 10).toUpperCase().replace(/[^A-Z0-9_-]/g, "")
       : (texto(b.serie, 5) || "A").toUpperCase().replace(/[^A-Z0-9]/g, "") || "A";
-  const sucursal = texto(b.sucursal, 10).replace(/[^A-Za-z0-9_-]/g, "");
+  const sucursal =
+    provTipo === PROVEEDOR_CG
+      ? limpiarSucursalCg(b.sucursal)
+      : texto(b.sucursal, 10).replace(/[^A-Za-z0-9_-]/g, "");
   const reservarPrevio =
     b.reservar_previo === true || b.reservar_previo === 1 || b.reservar_previo === "1" || b.reservar_previo === "on"
       ? "1"
@@ -1031,7 +1035,12 @@ sistema.post("/imprenta/probar", async (c) => {
             ? texto(b.serie, 10).toUpperCase().replace(/[^A-Z0-9_-]/g, "")
             : (texto(b.serie, 5) || "A").toUpperCase().replace(/[^A-Z0-9]/g, "") || "A"
           : cfgGuardada.serie,
-      sucursal: b.sucursal !== undefined ? texto(b.sucursal, 10).replace(/[^A-Za-z0-9_-]/g, "") : cfgGuardada.sucursal,
+      sucursal:
+        b.sucursal !== undefined
+          ? provTipo === PROVEEDOR_CG
+            ? limpiarSucursalCg(b.sucursal)
+            : texto(b.sucursal, 10).replace(/[^A-Za-z0-9_-]/g, "")
+          : cfgGuardada.sucursal,
     };
     dbPrueba = crearDbSoloLecturaImprenta(db);
   } else if (!cfg.url || !cfg.clave_clara) {

@@ -141,7 +141,7 @@ test("v5.8 (4.1 Opción A): Imprentas CG y TFHKA distinguen EXONERADA y NO_SUJET
   assert.equal(prods[1].descripcionProducto, "Maquinaria Decreto 4944 [EXONERADA]");
   assert.match(String(prods[1].product_note), /EXONERADA/i);
 
-  assert.equal(prods[2].tipoImpuesto, "E");
+  assert.equal(prods[2].tipoImpuesto, "N");
   assert.equal(prods[2].descripcionProducto, "Reembolso Gastos [NO SUJETA]");
   assert.match(String(prods[2].product_note), /NO SUJETA/i);
 
@@ -149,6 +149,7 @@ test("v5.8 (4.1 Opción A): Imprentas CG y TFHKA distinguen EXONERADA y NO_SUJET
   const cgNd = construirPayloadNdCg({ ...doc, tipo_documento: "NOTA_DEBITO", factura_afectada_numero: 101 }) as { productos_nuevos: Array<Record<string, unknown>> };
   assert.equal(cgNd.productos_nuevos[1].tipoImpuesto, "E");
   assert.equal(cgNd.productos_nuevos[1].descripcionProducto, "Maquinaria Decreto 4944 [EXONERADA]");
+  assert.equal(cgNd.productos_nuevos[2].tipoImpuesto, "N");
   assert.equal(cgNd.productos_nuevos[2].descripcionProducto, "Reembolso Gastos [NO SUJETA]");
 
   // TFHKA

@@ -966,6 +966,7 @@ documentos.post("/:id/devolver", async (c) => {
   const emitida = await db.prepare(`SELECT numero, control_interno FROM documentos WHERE id = ?`).bind(ncId).first<{ numero: number; control_interno: number }>();
   let controlFiscalNc: string | null = null;
   let imprentaPdfNc: string | null = null;
+  let imprentaAvisoNc: string | null = null;
   if (puedeInvocarImprentaDigital(perfil?.medio_facturacion, F.modo) && emitida?.numero) {
     const devueltoPrevTotal = [...previas].reduce((s, p) => s + Number(p.devuelto_milli ?? 0), 0);
     const totalOrigMilli = rengsOrigen.reduce((s, l) => s + Number(l.cantidad_milli ?? 0), 0);
@@ -1006,9 +1007,13 @@ documentos.post("/:id/devolver", async (c) => {
       if (resImp.ok && resImp.control_fiscal) {
         controlFiscalNc = resImp.control_fiscal;
         imprentaPdfNc = resImp.pdf_url ?? null;
+        await auditar(c, u.id, "FISCAL_IMPRENTA_AUTO", `${ncId} IMPRENTA_DIGITAL ${controlFiscalNc}`).catch((e) => console.error("[auditar]", e));
+      } else if (resImp.error) {
+        imprentaAvisoNc = resImp.error;
       }
     } catch (e) {
       console.error("[devolver] imprenta:", e);
+      imprentaAvisoNc = "La Nota de Crédito se emitió, pero ocurrió un error al comunicarse con la Imprenta Digital. Puedes reintentar desde el detalle.";
     }
   }
   if (usoOverrideTasaNc) {
@@ -1029,6 +1034,7 @@ documentos.post("/:id/devolver", async (c) => {
     usar_tasa_factura: usarTasaFactura,
     ...(controlFiscalNc ? { control_fiscal: controlFiscalNc } : {}),
     ...(imprentaPdfNc ? { imprenta_pdf_url: imprentaPdfNc } : {}),
+    ...(imprentaAvisoNc ? { imprenta_aviso: imprentaAvisoNc } : {}),
   });
 });
 
@@ -1202,6 +1208,8 @@ documentos.post("/:id/nota-debito", async (c) => {
   }
   const emitida = await db.prepare(`SELECT numero, control_interno FROM documentos WHERE id = ?`).bind(ndId).first<{ numero: number; control_interno: number }>();
   let controlFiscalNd: string | null = null;
+  let imprentaPdfNd: string | null = null;
+  let imprentaAvisoNd: string | null = null;
   if (puedeInvocarImprentaDigital(perfil?.medio_facturacion, F.modo) && emitida?.numero) {
     try {
       const resImp = await solicitarControlImprentaDigital(db, c.env as unknown as Record<string, unknown>, {
@@ -1234,9 +1242,16 @@ documentos.post("/:id/nota-debito", async (c) => {
         condicion: "CONTADO",
         vendedor_nombre: u.nombre ?? null,
       });
-      if (resImp.ok && resImp.control_fiscal) controlFiscalNd = resImp.control_fiscal;
+      if (resImp.ok && resImp.control_fiscal) {
+        controlFiscalNd = resImp.control_fiscal;
+        imprentaPdfNd = resImp.pdf_url ?? null;
+        await auditar(c, u.id, "FISCAL_IMPRENTA_AUTO", `${ndId} IMPRENTA_DIGITAL ${controlFiscalNd}`).catch((e) => console.error("[auditar]", e));
+      } else if (resImp.error) {
+        imprentaAvisoNd = resImp.error;
+      }
     } catch (e) {
       console.error("[nota-debito] imprenta:", e);
+      imprentaAvisoNd = "La Nota de Débito se emitió, pero ocurrió un error al comunicarse con la Imprenta Digital. Puedes reintentar desde el detalle.";
     }
   }
   if (usoOverrideTasaNd) {
@@ -1249,7 +1264,17 @@ documentos.post("/:id/nota-debito", async (c) => {
     await auditar(c, u.id, "IMPRENTA_SIN_CONFIGURAR_FORZADA", `NOTA_DEBITO ${F.modo} n.º ${emitida?.numero} emitida sin imprenta digital configurada`).catch((e) => console.error("[auditar]", e));
   }
   await auditar(c, u.id, "NOTA_DEBITO_EMITIR", `ND ${emitida?.numero} -> Factura ${F.numero}: ${motivo}`).catch((e) => console.error("[auditar]", e));
-  return c.json({ ok: true, id: ndId, numero: emitida?.numero, control_interno: emitida?.control_interno, total_usd: calc.total_usd, total_bs: calc.total_bs, ...(controlFiscalNd ? { control_fiscal: controlFiscalNd } : {}) });
+  return c.json({
+    ok: true,
+    id: ndId,
+    numero: emitida?.numero,
+    control_interno: emitida?.control_interno,
+    total_usd: calc.total_usd,
+    total_bs: calc.total_bs,
+    ...(controlFiscalNd ? { control_fiscal: controlFiscalNd } : {}),
+    ...(imprentaPdfNd ? { imprenta_pdf_url: imprentaPdfNd } : {}),
+    ...(imprentaAvisoNd ? { imprenta_aviso: imprentaAvisoNd } : {}),
+  });
 });
 
 // ---------------------------------------------------------------- anular, convertir, copiar

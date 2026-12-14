@@ -1,7 +1,7 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261213v611";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261213v611";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261213v612";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261213v612";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -639,7 +639,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
             </div>
             <div class="dos-botones">
               <div>${campo("imprenta_serie", "Serie (CG: A · HKA: opcional)", "A", "text", 'maxlength="10" placeholder="A o vacío en HKA"')}</div>
-              <div>${campo("imprenta_sucursal", "Sucursal HKA (opc. — vacío)", "", "text", 'maxlength="10" placeholder="(vacío)"')}</div>
+              <div>${campo("imprenta_sucursal", "Sucursal CG (opc. — máx. 300 car.)", "", "text", 'maxlength="300" placeholder="Opcional (ej: Sucursal Norte)"')}</div>
             </div>
             <div class="dos-botones">
               <div>${campo("imprenta_plan_cupo_total", "Cupo contratado (opc.)", "", "number", 'min="0" max="10000000" step="1" placeholder="Ej: 100 o 500"')}</div>
@@ -712,6 +712,8 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           : "🧪 Probar API de Pruebas (sin crear factura)";
         btnProbarAlta.className = `boton chico ${esProd ? "verde" : "contorno-azul"}`;
       }
+      const sucInp = $("#imprenta_sucursal");
+      const sucLbl = document.querySelector('label[for="imprenta_sucursal"]');
       if (t === "THE_FACTORY_HKA") {
         if (provInp) provInp.value = "The Factory HKA Venezuela, C.A.";
         if (urlInp) {
@@ -719,6 +721,11 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           urlInp.placeholder = esProd ? "https://emisionv2.thefactoryhka.com.ve/" : "https://demoemisionv2.thefactoryhka.com.ve/";
         }
         if ($("#imprenta_serie").value.trim() === "A") $("#imprenta_serie").value = "";
+        if (sucLbl) sucLbl.textContent = "Sucursal HKA (opc. — vacío)";
+        if (sucInp) {
+          sucInp.maxLength = 10;
+          sucInp.placeholder = "(vacío)";
+        }
       } else if (t === "CG_IMPRENTA") {
         if (provInp) provInp.value = "CG La Imprenta Digital, C.A.";
         if (urlInp) {
@@ -730,11 +737,21 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           urlInp.placeholder = esProd ? "https://produccion.cgimprenta.digital/" : "https://calidad.cgimprenta.digital/";
         }
         if (!$("#imprenta_serie").value.trim()) $("#imprenta_serie").value = "A";
+        if (sucLbl) sucLbl.textContent = "Sucursal CG (opc. — máx. 300 car.)";
+        if (sucInp) {
+          sucInp.maxLength = 300;
+          sucInp.placeholder = "Opcional (ej: Sucursal Norte)";
+        }
       } else {
         if (cambioTipo && provInp && /cg\s*(la\s*)?imprenta|the\s*factory/i.test(provInp.value)) provInp.value = "";
         if (urlInp) {
           if (cambioTipo && /cgimprenta\.digital|thefactoryhka\.com\.ve/i.test(urlInp.value)) urlInp.value = "";
           urlInp.placeholder = "https://api.imprenta.ejemplo/";
+        }
+        if (sucLbl) sucLbl.textContent = "Sucursal (opc. — vacío)";
+        if (sucInp) {
+          sucInp.maxLength = 10;
+          sucInp.placeholder = "(vacío)";
         }
       }
     };

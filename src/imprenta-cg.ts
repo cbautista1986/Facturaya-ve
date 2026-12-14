@@ -14,6 +14,7 @@ import {
   validarUrlPdfSegura,
   numeroDocumentoCg,
   normalizarCorreoCg,
+  limpiarSucursalCg,
   construirPayloadFacturaCg,
   construirPayloadNcTotalCg,
   construirPayloadNcParcialCg,
@@ -98,7 +99,10 @@ export async function leerConfigImprentaCompleta(
     usuario: m.usuario ?? "",
     ambiente: m.ambiente === "PRODUCCION" ? "PRODUCCION" : "PRUEBAS",
     serie,
-    sucursal: String(m.sucursal ?? "").trim().slice(0, 10),
+    sucursal:
+      provTipo === PROVEEDOR_CG
+        ? limpiarSucursalCg(m.sucursal)
+        : String(m.sucursal ?? "").trim().slice(0, 10),
     reservar_previo: m.reservar_previo === "1" || m.reservar_previo === "true",
     clave_configurada: !!claveClara,
     clave_final: claveClara ? claveClara.slice(-4) : "",
@@ -514,12 +518,12 @@ async function buscarDocumentoRemotoCg(
     return null;
   };
 
-  // 1) Consulta filtrada directa por numeroDocumento (rápida)
+  // 1) Consulta filtrada directa por numeroDeFactura (parámetro oficial CG v14)
   const resFiltro = await peticionAutenticadaCg(
     db,
     env,
     cfg,
-    `api/Invoice/get_list_invoices?${new URLSearchParams({ numeroDocumento: numPadded, limite: "50", pagina: "1" }).toString()}`,
+    `api/Invoice/get_list_invoices?${new URLSearchParams({ numeroDeFactura: numPadded, limite: "50", pagina: "1" }).toString()}`,
     { method: "GET", timeoutMs: 12_000 },
     fetchFn
   );
@@ -561,7 +565,7 @@ export async function enviarDocumentoCg(
 
   if (payload.tipo_documento === "FACTURA") {
     ruta = "api/Invoice/add_list_invoice";
-    body = construirPayloadFacturaCg(payload, cfg.serie);
+    body = construirPayloadFacturaCg(payload, cfg.serie, { sucursal: cfg.sucursal });
   } else if (payload.tipo_documento === "NOTA_CREDITO") {
     if (payload.es_nc_total) {
       ruta = "api/Invoice/add_credit_note";
@@ -621,7 +625,7 @@ export async function enviarDocumentoCg(
 
   // Si la empresa tiene Coletilla / Mensaje Fijo en CG y enviamos `descripcionFactura`, reintentar automáticamente sin ese campo
   if ((!res.ok || !parsed.ok) && parsed.coletilla_conflicto && payload.tipo_documento === "FACTURA") {
-    const bodySinDesc = construirPayloadFacturaCg(payload, cfg.serie, { incluirDescripcion: false });
+    const bodySinDesc = construirPayloadFacturaCg(payload, cfg.serie, { incluirDescripcion: false, sucursal: cfg.sucursal });
     const resRetry = await peticionAutenticadaCg(db, env, cfg, ruta, { method: "POST", body: bodySinDesc, timeoutMs: 25_000 }, fetchFn);
     if (!resRetry.error) {
       res = resRetry;
@@ -668,6 +672,7 @@ export async function enviarDocumentoCg(
       error: errMsg,
       idempotency_key: idempotencyKey,
       sin_cupo: parsed.sin_cupo,
+      sin_suscripcion: parsed.sin_suscripcion,
     };
   }
 

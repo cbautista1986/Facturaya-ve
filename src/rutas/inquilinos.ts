@@ -17,6 +17,7 @@ import {
 } from "../suscripciones";
 import { cifrarSecreto, exigirLlaveMaestra } from "../cifrado";
 import { normalizarHostCg, PROVEEDOR_CG, PROVEEDOR_GENERICO, PROVEEDOR_TFHKA, validarUrlImprentaSegura, type TipoProveedorImprenta } from "../imprenta-cg";
+import { limpiarSucursalCg } from "../imprenta-cg-payloads";
 import { normalizarHostTfhka } from "../imprenta-tfhka";
 import { validarCoherenciaAmbienteUrlImprenta } from "./sistema";
 import {
@@ -465,7 +466,10 @@ inquilinos.post("/", async (c) => {
     imprenta_proveedor_tipo === PROVEEDOR_TFHKA
       ? texto(b.imprenta_serie, 10).toUpperCase().replace(/[^A-Z0-9_-]/g, "")
       : (texto(b.imprenta_serie, 5) || "A").toUpperCase().replace(/[^A-Z0-9]/g, "") || "A";
-  const imprenta_sucursal = texto(b.imprenta_sucursal, 10).replace(/[^A-Za-z0-9_-]/g, "");
+  const imprenta_sucursal =
+    imprenta_proveedor_tipo === PROVEEDOR_CG
+      ? limpiarSucursalCg(b.imprenta_sucursal)
+      : texto(b.imprenta_sucursal, 10).replace(/[^A-Za-z0-9_-]/g, "");
   const imprenta_reservar_previo =
     b.reservar_previo === true || b.reservar_previo === 1 || b.reservar_previo === "1" || b.reservar_previo === "on" ||
     b.imprenta_reservar_previo === true || b.imprenta_reservar_previo === 1 || b.imprenta_reservar_previo === "1" || b.imprenta_reservar_previo === "on"

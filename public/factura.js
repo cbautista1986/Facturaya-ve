@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261213v611";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261213v611";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261213v611";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261213v611";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261213v612";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261213v612";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261213v612";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261213v612";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -930,7 +930,11 @@ async function ver(estado, id) {
     } catch (eDev) {
       r = await reintentarSiImprentaPruebas(eDev, (extra) => api(`documentos/${id}/devolver`, "POST", { ...payloadDev, ...extra }));
     }
-    aviso(`Nota de Crédito NC-${String(r.numero).padStart(8, "0")} emitida ✅`);
+    if (r?.imprenta_aviso) {
+      aviso(`Nota de Crédito emitida, pero la Imprenta Digital reportó: ${r.imprenta_aviso}`, "error");
+    } else {
+      aviso(`Nota de Crédito NC-${String(r.numero).padStart(8, "0")} emitida ✅`);
+    }
     location.hash = `#/factura/${r.id}`;
   });
   if ($("#nd-form")) enviar($("#nd-form"), async (v) => {
@@ -949,7 +953,11 @@ async function ver(estado, id) {
     } catch (eNd) {
       r = await reintentarSiImprentaPruebas(eNd, (extra) => api(`documentos/${id}/nota-debito`, "POST", { ...payloadNd, ...extra }));
     }
-    aviso(`Nota de Débito ND-${String(r.numero).padStart(8, "0")} emitida ✅`);
+    if (r?.imprenta_aviso) {
+      aviso(`Nota de Débito emitida, pero la Imprenta Digital reportó: ${r.imprenta_aviso}`, "error");
+    } else {
+      aviso(`Nota de Débito ND-${String(r.numero).padStart(8, "0")} emitida ✅`);
+    }
     location.hash = `#/factura/${r.id}`;
   });
   if ($("#anular-form") && !bloqueoAnularFactura) enviar($("#anular-form"), async (v) => {

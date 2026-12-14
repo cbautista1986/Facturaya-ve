@@ -1,5 +1,5 @@
 // Tarjeta MODALIDAD DE FACTURACIÓN DIGITAL + CG La Imprenta Digital (SNAT/INTI/012) + Visor de Plan y Consumo.
-import { $, esc, api, aviso, campo, enviar, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261213v611";
+import { $, esc, api, aviso, campo, enviar, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261213v612";
 
 const dia = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(d);
 const fechaDoc = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
@@ -239,10 +239,13 @@ export async function enlazarMedio(alCambiar) {
         </div>
         <label for="imp_serie" id="lbl-imp-serie">${esTfhka ? "Serie de facturación (opcional en HKA; dejar vacío)" : "Serie de facturación (ej: A)"}</label>
         <input id="imp_serie" name="imp_serie" type="text" value="${esc(esTfhka ? (imprenta.serie || "") : (imprenta.serie || "A"))}" maxlength="10" autocomplete="off" placeholder="${esTfhka ? "(vacío)" : "A"}">
+        <div id="imp-sucursal-box" ${esOficial ? "" : "hidden"} style="margin:6px 0 8px">
+          <label for="imp_sucursal" id="lbl-imp-sucursal">${esCg ? "Sucursal CG (opcional — ej: Sucursal Este · máx. 300 car.)" : "Sucursal HKA (opcional — dejar vacío)"}</label>
+          <input id="imp_sucursal" name="imp_sucursal" type="text" value="${esc(imprenta.sucursal || "")}" maxlength="${esCg ? "300" : "10"}" autocomplete="off" placeholder="${esCg ? "Opcional (ej: Sucursal Norte)" : "(vacío)"}">
+        </div>
         <details id="imp-tfhka-extra" ${esTfhka ? "" : "hidden"} style="margin:6px 0 10px">
           <summary class="suave" style="cursor:pointer;font-weight:600">⚙️ Opciones avanzadas de HKA (opcional — normalmente no se tocan)</summary>
           <div style="margin-top:8px">
-            ${campo("imp_sucursal", "Sucursal HKA (opcional — dejar vacío)", imprenta.sucursal || "", "text", 'maxlength="10" autocomplete="off" placeholder="(vacío)"')}
             <label class="opcion"><input type="checkbox" id="imp_reservar_previo" ${imprenta.reservar_previo ? "checked" : ""}> <span>📋 Reservar numeración previa (<code>AsignarNumeraciones</code>) — solo si HKA te lo exige; normalmente dejar desmarcado</span></label>
           </div>
         </details>
@@ -302,6 +305,9 @@ export async function enlazarMedio(alCambiar) {
   const inpUrl = $("#imp_url");
   const inpProv = $("#imp_proveedor");
   const inpSerie = $("#imp_serie");
+  const boxSucursal = $("#imp-sucursal-box");
+  const lblSucursal = $("#lbl-imp-sucursal");
+  const inpSucursal = $("#imp_sucursal");
   const boxTfhka = $("#imp-tfhka-extra");
   const urlAviso = $("#imp-url-aviso");
   const prodGuia = $("#imp-prod-guia");
@@ -351,6 +357,17 @@ export async function enlazarMedio(alCambiar) {
     const tipo = selTipo.value;
     const esProd = (selAmb?.value || "PRODUCCION") === "PRODUCCION";
     if (boxTfhka) boxTfhka.hidden = tipo !== "THE_FACTORY_HKA";
+    if (boxSucursal) boxSucursal.hidden = tipo !== "CG_IMPRENTA" && tipo !== "THE_FACTORY_HKA";
+    if (lblSucursal) {
+      lblSucursal.textContent =
+        tipo === "CG_IMPRENTA"
+          ? "Sucursal CG (opcional — ej: Sucursal Este · máx. 300 car.)"
+          : "Sucursal HKA (opcional — dejar vacío)";
+    }
+    if (inpSucursal) {
+      inpSucursal.maxLength = tipo === "CG_IMPRENTA" ? 300 : 10;
+      inpSucursal.placeholder = tipo === "CG_IMPRENTA" ? "Opcional (ej: Sucursal Norte)" : "(vacío)";
+    }
     if (prodGuia) {
       const nombreGuia = tipo === "THE_FACTORY_HKA" ? "The Factory HKA" : tipo === "CG_IMPRENTA" ? "CG La Imprenta Digital" : "Imprenta";
       prodGuia.innerHTML = `🟢 <b>Checklist de Producción (${esc(nombreGuia)}):</b> 1) Selecciona proveedor e ingresa tu URL y credenciales de <b>Producción</b> · 2) Pulsa <b>«🟢 Probar API de Producción (sin crear factura)»</b> para verificar conexión sin consumir correlativos · 3) Guarda la configuración.`;

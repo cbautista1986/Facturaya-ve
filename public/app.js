@@ -1,19 +1,19 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261213v611";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261213v611";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261213v611";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261213v611";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261213v611";
-import { vistaClientes } from "./clientes.js?v=20261213v611";
-import { vistaCatalogo } from "./catalogo.js?v=20261213v611";
-import { vistaFactura } from "./factura.js?v=20261213v611";
-import { vistaPagos } from "./pagos.js?v=20261213v611";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261213v611";
-import { vistaInformes } from "./informes.js?v=20261213v611";
-import { generarQrSvg } from "./qr.js?v=20261213v611";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261213v611";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261213v611";
-import { vistaInquilinos } from "./inquilinos.js?v=20261213v611";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261213v612";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261213v612";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261213v612";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261213v612";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261213v612";
+import { vistaClientes } from "./clientes.js?v=20261213v612";
+import { vistaCatalogo } from "./catalogo.js?v=20261213v612";
+import { vistaFactura } from "./factura.js?v=20261213v612";
+import { vistaPagos } from "./pagos.js?v=20261213v612";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261213v612";
+import { vistaInformes } from "./informes.js?v=20261213v612";
+import { generarQrSvg } from "./qr.js?v=20261213v612";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261213v612";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261213v612";
+import { vistaInquilinos } from "./inquilinos.js?v=20261213v612";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -66,7 +66,22 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = "";
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.12 + EXENET)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (FacturaYa v6.0.12 con identidad armonizada EXENET, lista para GitHub/Workers) y <b>exenetve-pages.zip</b> (web independiente EXENET lista para arrastrar a Cloudflare Pages en <code>exenetve.facturayave.com</code>):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.12)</button>
+  <div class="dos-botones" style="margin-top:10px">
+    <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip)</button>
+    <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
+  </div>
+  <div class="dos-botones" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:12px">
+    <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
+    <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>
+    <button type="button" class="boton chico contorno-azul" data-dl-cf="respaldos-r2.ts">⬇️ src/respaldos-r2.ts</button>
+    <button type="button" class="boton chico contorno-azul" data-dl-cf="salud-bd.ts">⬇️ src/salud-bd.ts</button>
+    <button type="button" class="boton chico contorno-azul" data-dl-cf="permisos.ts">⬇️ src/permisos.ts</button>
+    <button type="button" class="boton chico contorno-azul" data-dl-cf="index.ts">⬇️ src/index.ts</button>
+  </div>
+</section>` : "";
 
 function correoCorporativo(usuario) {
   // Ensamblado dinámico para evitar que bots raspadores lean correos en texto plano en el HTML estático.

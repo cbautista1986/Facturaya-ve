@@ -122,10 +122,10 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
     assert.match(pdfTxt, /por confirmar/i);
   }
 
-  // Versión 6.0.11 sincronizada en metadatos y módulos JS
-  assert.equal(pkg.version, "6.0.11");
-  assert.equal(lock.version, "6.0.11");
-  assert.equal(lock.packages?.[""]?.version, "6.0.11");
+  // Versión 6.0.12 sincronizada en metadatos y módulos JS
+  assert.equal(pkg.version, "6.0.12");
+  assert.equal(lock.version, "6.0.12");
+  assert.equal(lock.packages?.[""]?.version, "6.0.12");
 });
 
 test("v6.0.11 (4): GET /api/inquilinos/empresas-afectadas incluye REAL+IMPRENTA+PRUEBAS y excluye PRODUCCION, y UI Paid advierte límite de gasto", async () => {
@@ -208,15 +208,15 @@ test("v6.0.11 (4): GET /api/inquilinos/empresas-afectadas incluye REAL+IMPRENTA+
   // Versión ?v= unificada en todos los archivos JS/HTML del frontend
   const swJs = fs.readFileSync(path.resolve("public/sw.js"), "utf8");
   const indexHtml = fs.readFileSync(path.resolve("public/index.html"), "utf8");
-  assert.match(swJs, /facturaya-shell-v611/);
-  assert.match(indexHtml, /"softwareVersion":\s*"6\.0\.11"/);
-  assert.match(indexHtml, /\?v=20261213v611/);
+  assert.match(swJs, /facturaya-shell-v612/);
+  assert.match(indexHtml, /"softwareVersion":\s*"6\.0\.12"/);
+  assert.match(indexHtml, /\?v=20261213v612/);
   for (const archivo of fs.readdirSync(path.resolve("public"))) {
     if (!archivo.endsWith(".js") || archivo === "sw.js") continue;
     const src = fs.readFileSync(path.resolve("public", archivo), "utf8");
     const importsV = src.match(/from\s+"\.\/[^"]+\?v=[^"]+"/g) || [];
     for (const imp of importsV) {
-      assert.match(imp, /\?v=20261213v611"/, `Import desactualizado en public/${archivo}: ${imp}`);
+      assert.match(imp, /\?v=20261213v612"/, `Import desactualizado en public/${archivo}: ${imp}`);
     }
   }
 });

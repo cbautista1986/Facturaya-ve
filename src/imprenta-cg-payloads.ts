@@ -130,6 +130,7 @@ export type ResultadoEnvioImprenta = {
   error?: string;
   idempotency_key?: string;
   sin_cupo?: boolean;
+  sin_suscripcion?: boolean;
 };
 
 export type ResumenPlanImprenta = {
@@ -269,22 +270,26 @@ export function formatearCantidadMilliCg(cantidadMilli: number): string {
   return `${ent}.${dec}`;
 }
 
-export function alicuotaATipoImpuestoCg(alicuotaCent: number): "G" | "R" | "A" | "E" {
+export type TipoImpuestoCg = "G" | "R" | "A" | "E" | "N";
+
+export function alicuotaATipoImpuestoCg(alicuotaCent: number, tipoExencion?: string | null): TipoImpuestoCg {
   const a = Math.round(Number(alicuotaCent) || 0);
   if (a === 1600) return "G";
   if (a === 800) return "R";
   if (a === 3100) return "A";
   if (a > 0) return "G";
+  const ex = String(tipoExencion ?? "").trim().toUpperCase();
+  if (ex === "NO_SUJETA" || ex === "N") return "N";
   return "E";
 }
 
 export function codigoProductoCg(
   catalogoId: number | null | undefined,
   orden: number | undefined,
-  tipoImpuesto?: "G" | "R" | "A" | "E"
+  tipoImpuesto?: TipoImpuestoCg
 ): string {
   const id = Number(catalogoId);
-  const sufijo = tipoImpuesto && /^[GRAE]$/.test(tipoImpuesto) ? `-${tipoImpuesto}` : "";
+  const sufijo = tipoImpuesto && /^[GRAEN]$/.test(tipoImpuesto) ? `-${tipoImpuesto}` : "";
   const maxBase = 13 - sufijo.length;
   if (Number.isInteger(id) && id > 0) {
     return `${`PROD-${id}`.slice(0, maxBase)}${sufijo}`;
@@ -296,9 +301,24 @@ export function codigoProductoCg(
 
 export function limpiarDocumentoIdentidadCg(rif: string): string {
   const limpio = String(rif ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (/^[VEJGPC]\d{5,12}$/.test(limpio)) return limpio;
-  if (/^\d{5,12}$/.test(limpio)) return `V${limpio}`;
-  return limpio.slice(0, 15) || "V00000000";
+  const mConLetra = /^([VEJPGC])(\d+)$/.exec(limpio);
+  if (mConLetra) {
+    const [, letra, digRaw] = mConLetra;
+    const digs = digRaw.length < 6 ? digRaw.padStart(6, "0") : digRaw.slice(0, 10);
+    return `${letra}${digs}`;
+  }
+  const mSoloDig = /^(\d+)$/.exec(limpio);
+  if (mSoloDig) {
+    const digRaw = mSoloDig[1];
+    const digs = digRaw.length < 6 ? digRaw.padStart(6, "0") : digRaw.slice(0, 10);
+    return `V${digs}`;
+  }
+  const soloDigs = limpio.replace(/\D/g, "");
+  if (soloDigs) {
+    const digs = soloDigs.length < 6 ? soloDigs.padStart(6, "0") : soloDigs.slice(0, 10);
+    return `V${digs}`;
+  }
+  return "V00000000";
 }
 
 export function numeroDocumentoCg(numero: number): string {
@@ -309,6 +329,87 @@ export function numeroDocumentoCg(numero: number): string {
 function limpiarTextoCg(v: unknown, max: number, defecto = ""): string {
   const s = String(v ?? "").replace(/\s+/g, " ").trim();
   return (s || defecto).slice(0, max);
+}
+
+export function limpiarSucursalCg(v: unknown): string {
+  return String(v ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/[<>]/g, "")
+    .replace(/[\x00-\x1F\x7F]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase()
+    .slice(0, 300);
+}
+
+function desambiguarCodigoProductoCg(
+  codigoBase: string,
+  descripcion: string,
+  tipoImpuesto: TipoImpuestoCg,
+  vistos: Set<string>
+): string {
+  const baseLimpia = String(codigoBase ?? "").replace(/\s+/g, "").slice(0, 13) || "ITEM-1";
+  const descClave = String(descripcion ?? "").trim().toUpperCase();
+  const claveInicial = `${baseLimpia}::${descClave}`;
+  if (!vistos.has(claveInicial)) {
+    vistos.add(claveInicial);
+    return baseLimpia;
+  }
+  const sufijoEsperado = `-${tipoImpuesto}`;
+  const sufijo = baseLimpia.endsWith(sufijoEsperado) ? sufijoEsperado : "";
+  const prefijo = sufijo ? baseLimpia.slice(0, baseLimpia.length - sufijo.length) : baseLimpia;
+  for (let n = 2; n <= 999; n++) {
+    const etiqueta = `D${n}`;
+    const maxPref = Math.max(1, 13 - sufijo.length - etiqueta.length);
+    const candidato = `${prefijo.slice(0, maxPref)}${etiqueta}${sufijo}`.slice(0, 13);
+    const claveCand = `${candidato}::${descClave}`;
+    if (!vistos.has(claveCand)) {
+      vistos.add(claveCand);
+      return candidato;
+    }
+  }
+  return baseLimpia;
+}
+
+function calcularTotalSinIgtfCgCent(
+  items: { precioBsCent: number; cantMilli: number; alicCent: number }[],
+  fallbackSubtotalBs: number,
+  fallbackIvaBs: number
+): number {
+  if (!items.length) return Math.max(0, Math.round(fallbackSubtotalBs) + Math.round(fallbackIvaBs));
+  const basesPorAlic = new Map<number, number>();
+  let sumBases = 0;
+  for (const it of items) {
+    const base = Math.floor((it.precioBsCent * it.cantMilli + 500) / 1000);
+    sumBases += base;
+    basesPorAlic.set(it.alicCent, (basesPorAlic.get(it.alicCent) ?? 0) + base);
+  }
+  let sumIva = 0;
+  for (const [alic, base] of basesPorAlic.entries()) {
+    if (alic > 0 && base > 0) {
+      sumIva += Math.floor((base * alic + 5000) / 10000);
+    }
+  }
+  return Math.max(0, sumBases + sumIva);
+}
+
+function construirFormasPagoIgtfCg(
+  payload: PayloadImprentaDocumento,
+  totalSinIgtfBsCent: number
+): { order_payment_method: string; monto: string }[] | null {
+  const igtfBs = Math.max(0, Math.round(Number(payload.igtf_bs ?? 0) || 0));
+  const igtfUsd = Math.max(0, Math.round(Number(payload.igtf_usd ?? 0) || 0));
+  if (igtfBs <= 0 && igtfUsd <= 0) return null;
+  const totalSinIgtf = Math.max(1, totalSinIgtfBsCent);
+  const baseDivisaRaw = Math.max(0, Math.round(Number(payload.igtf_base_bs ?? 0) || 0));
+  if (baseDivisaRaw > 0 && baseDivisaRaw < totalSinIgtf) {
+    const remanenteBs = totalSinIgtf - baseDivisaRaw;
+    return [
+      { order_payment_method: "divisa", monto: formatearCentavosCg(baseDivisaRaw) },
+      { order_payment_method: "efectivo", monto: formatearCentavosCg(remanenteBs) },
+    ];
+  }
+  return [{ order_payment_method: "divisa", monto: formatearCentavosCg(totalSinIgtf) }];
 }
 
 export function normalizarCorreoCg(correoCliente: unknown, correoEmisor?: unknown): string {
@@ -332,30 +433,45 @@ export function normalizarTelefonoCg(telRaw: unknown): string {
 export function construirPayloadFacturaCg(
   payload: PayloadImprentaDocumento,
   serie = "A",
-  opts?: { incluirDescripcion?: boolean }
+  opts?: { incluirDescripcion?: boolean; sucursal?: string | null }
 ): Record<string, unknown> {
   const numStr = numeroDocumentoCg(payload.numero);
   const serieLimpia = limpiarTextoCg(serie, 5, "A").toUpperCase();
   const rengs = payload.renglones ?? [];
   const tasaSegura = Math.max(0, Math.round(Number(payload.tasa_e8) || 0));
+  const vistos = new Set<string>();
+  const itemsParaTotal: { precioBsCent: number; cantMilli: number; alicCent: number }[] = [];
+
   const productos = rengs.map((r, i) => {
     const precioUsdSeguro = Math.max(0, Math.round(Number(r.precio_usd ?? 0) || 0));
     const precioBsCent = tasaSegura > 0 ? Math.max(1, usdABs(precioUsdSeguro, tasaSegura)) : Math.max(1, precioUsdSeguro);
     const alicCent = Number(r.alicuota_cent ?? 0);
+    const cantMilli = Math.max(1, Math.round(Number(r.cantidad_milli ?? 1000) || 1000));
     const descBase = limpiarTextoCg(r.descripcion, 120, `Renglón ${i + 1}`);
     const desc = etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 120);
-    const tipoImp = alicuotaATipoImpuestoCg(alicCent);
+    const tipoImp = alicuotaATipoImpuestoCg(alicCent, r.tipo_exencion);
+    const codBase = codigoProductoCg(r.catalogo_id, r.orden ?? i + 1, tipoImp);
+    const codigoUnico = desambiguarCodigoProductoCg(codBase, desc, tipoImp, vistos);
+    itemsParaTotal.push({
+      precioBsCent,
+      cantMilli,
+      alicCent: tipoImp === "E" || tipoImp === "N" ? 0 : Math.max(0, Math.round(alicCent)),
+    });
     return {
-      codigoProducto: codigoProductoCg(r.catalogo_id, r.orden ?? i + 1, tipoImp),
+      codigoProducto: codigoUnico,
       nombreProducto: etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 60),
       descripcionProducto: desc,
       product_note: notaExencionImprenta(alicCent, r.tipo_exencion),
       tipoImpuesto: tipoImp,
-      cantidadAdquirida: formatearCantidadMilliCg(Number(r.cantidad_milli ?? 1000)),
+      cantidadAdquirida: formatearCantidadMilliCg(cantMilli),
       precioProducto: formatearCentavosCg(precioBsCent),
       discount: 0,
     };
   });
+
+  const totalSinIgtfCg = calcularTotalSinIgtfCgCent(itemsParaTotal, Number(payload.subtotal_bs || 0), Number(payload.iva_bs || 0));
+  const formasPagoIgtf = construirFormasPagoIgtfCg(payload, totalSinIgtfCg);
+  const sucursalLimpia = limpiarSucursalCg(opts?.sucursal);
 
   // Según doc oficial CG v14, `descripcionFactura` es opcional y falla con HTTP 400 si el comercio tiene Coletilla / Mensaje Fijo activo.
   // Solo la incluimos si el usuario escribió una nota explícita (y nunca si se reintenta por conflicto de Coletilla).
@@ -363,6 +479,7 @@ export function construirPayloadFacturaCg(
   const facturaObj: Record<string, unknown> = {
     numeroFactura: numStr,
     ...(notaLimpia ? { descripcionFactura: notaLimpia } : {}),
+    ...(sucursalLimpia ? { sucursal: sucursalLimpia } : {}),
     documentoIdentidadCliente: limpiarDocumentoIdentidadCg(payload.cliente_rif),
     nombreRazonSocialCliente: limpiarTextoCg(payload.cliente_nombre, 120, "Cliente"),
     correoCliente: normalizarCorreoCg(payload.cliente_email),
@@ -370,8 +487,9 @@ export function construirPayloadFacturaCg(
     telefonoCliente: normalizarTelefonoCg(payload.cliente_telefono),
     tasa_del_dia: formatearTasaCg(payload.tasa_e8),
     fecha_tasa: formatearFechaDdMmYyyy(payload.fecha_emision),
-    mostrar_formas_de_pago: 0,
+    mostrar_formas_de_pago: formasPagoIgtf ? 1 : 0,
     productos,
+    ...(formasPagoIgtf ? { order_payment_methods: formasPagoIgtf } : {}),
   };
 
   return {
@@ -400,7 +518,7 @@ export function construirPayloadNcParcialCg(payload: PayloadImprentaDocumento): 
       codigo: codigoProductoCg(
         r.catalogo_id,
         r.orden ?? i + 1,
-        r.alicuota_cent !== undefined ? alicuotaATipoImpuestoCg(Number(r.alicuota_cent)) : undefined
+        r.alicuota_cent !== undefined ? alicuotaATipoImpuestoCg(Number(r.alicuota_cent), r.tipo_exencion) : undefined
       ),
       descripcion: limpiarTextoCg(r.descripcion, 120, `Renglón ${i + 1}`),
       cantidad: formatearCantidadMilliCg(Number(r.cantidad_milli ?? 1000)),
@@ -411,21 +529,36 @@ export function construirPayloadNcParcialCg(payload: PayloadImprentaDocumento): 
 export function construirPayloadNdCg(payload: PayloadImprentaDocumento): Record<string, unknown> {
   const rengs = payload.renglones ?? [];
   const tasaSeguraNd = Math.max(0, Math.round(Number(payload.tasa_e8) || 0));
+  const vistos = new Set<string>();
+  const itemsParaTotal: { precioBsCent: number; cantMilli: number; alicCent: number }[] = [];
+
   const productosNuevos = rengs.map((r, i) => {
     const precioUsdSeguro = Math.max(0, Math.round(Number(r.precio_usd ?? 0) || 0));
     const precioBsCent = tasaSeguraNd > 0 ? Math.max(1, usdABs(precioUsdSeguro, tasaSeguraNd)) : Math.max(1, precioUsdSeguro);
     const alicCent = Number(r.alicuota_cent ?? 0);
+    const cantMilli = Math.max(1, Math.round(Number(r.cantidad_milli ?? 1000) || 1000));
     const descBase = limpiarTextoCg(r.descripcion, 120, `Recargo ${i + 1}`);
     const desc = etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 120);
+    const tipoImp = alicuotaATipoImpuestoCg(alicCent, r.tipo_exencion);
+    const codBase = `ND-${payload.numero}-${i + 1}`.slice(0, 13);
+    const codigoUnico = desambiguarCodigoProductoCg(codBase, desc, tipoImp, vistos);
+    itemsParaTotal.push({
+      precioBsCent,
+      cantMilli,
+      alicCent: tipoImp === "E" || tipoImp === "N" ? 0 : Math.max(0, Math.round(alicCent)),
+    });
     return {
-      codigoProducto: `ND-${payload.numero}-${i + 1}`.slice(0, 13),
+      codigoProducto: codigoUnico,
       nombreProducto: etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 60),
       descripcionProducto: desc,
-      tipoImpuesto: alicuotaATipoImpuestoCg(alicCent),
-      cantidadAdquirida: Number(formatearCantidadMilliCg(Number(r.cantidad_milli ?? 1000))),
+      tipoImpuesto: tipoImp,
+      cantidadAdquirida: Number(formatearCantidadMilliCg(cantMilli)),
       precioProducto: formatearCentavosCg(precioBsCent),
     };
   });
+
+  const totalSinIgtfCg = calcularTotalSinIgtfCgCent(itemsParaTotal, Number(payload.subtotal_bs || 0), Number(payload.iva_bs || 0));
+  const formasPagoIgtf = construirFormasPagoIgtfCg(payload, totalSinIgtfCg);
 
   return {
     numeroFactura: numeroDocumentoCg(Number(payload.factura_afectada_numero ?? 0)),
@@ -434,6 +567,7 @@ export function construirPayloadNdCg(payload: PayloadImprentaDocumento): Record<
     tasa_del_dia: formatearTasaCg(payload.tasa_e8),
     fecha_tasa: formatearFechaDdMmYyyy(payload.fecha_emision),
     productos_nuevos: productosNuevos,
+    ...(formasPagoIgtf ? { order_payment_methods: formasPagoIgtf } : {}),
   };
 }
 
@@ -496,6 +630,7 @@ export function extraerRespuestaCg(
   pdf_url: string | null;
   error?: string;
   sin_cupo?: boolean;
+  sin_suscripcion?: boolean;
   duplicada?: boolean;
   coletilla_conflicto?: boolean;
   sin_control_en_200?: boolean;
@@ -599,11 +734,14 @@ export function extraerRespuestaCg(
         : `${baseMsg} (${detalleErr})`
       : baseMsg || detalleErr) || "CG Imprenta Digital no devolvió un número de control válido.";
 
-  const sinCupo = /no posee m[aá]s n[uú]meros de control|sin n[uú]meros de control|agotad[oa]/i.test(msgErr);
-  const coletillaConflicto = /coletilla|mensaje fijo|fixed_message/i.test(msgErr);
+  const codeUpper = String(data.code ?? "").trim().toUpperCase();
+  const sinSuscripcion = httpStatus === 403 || codeUpper === "SUSCRIPCION";
+  const sinCupo = !sinSuscripcion && /no posee m[aá]s n[uú]meros de control|sin n[uú]meros de control|agotad[oa]/i.test(msgErr);
+  const coletillaConflicto = !sinSuscripcion && /coletilla|mensaje fijo|fixed_message/i.test(msgErr);
   const soloNumerosEnInvErrors =
     invErrors.length > 0 && invErrors.every((e: any) => typeof e === "string" && /^\d+$/.test(e.trim()));
   const duplicada =
+    !sinSuscripcion &&
     !sinCupo &&
     !coletillaConflicto &&
     (httpStatus === 409 ||
@@ -611,6 +749,7 @@ export function extraerRespuestaCg(
       soloNumerosEnInvErrors);
 
   const sinControlEn200 =
+    !sinSuscripcion &&
     !sinCupo &&
     !coletillaConflicto &&
     (httpStatus === 200 || httpStatus === 201) &&
@@ -623,6 +762,7 @@ export function extraerRespuestaCg(
     pdf_url: null,
     error: msgErr.slice(0, 300),
     sin_cupo: sinCupo,
+    sin_suscripcion: sinSuscripcion,
     duplicada,
     coletilla_conflicto: coletillaConflicto,
     sin_control_en_200: sinControlEn200,

@@ -313,10 +313,10 @@ test("v5.6.1 End-to-end IGTF parcial: factura SPE, inmutabilidad D1, informe IGT
   assert.equal(totParcial.FormasPago.length, 2, "IGTF parcial debe dividir FormasPago en USD (09) y VES (02)");
   assert.equal(totParcial.FormasPago[0].Forma, "09");
   assert.equal(totParcial.FormasPago[0].Moneda, "USD");
-  assert.equal(totParcial.FormasPago[0].Monto, "41.20"); // $40.00 + $1.20 IGTF
+  assert.equal(totParcial.FormasPago[0].Monto, "40.00"); // Base pagada en USD ($40.00) sin sumar $1.20 de IGTF
   assert.equal(totParcial.FormasPago[1].Forma, "02");
   assert.equal(totParcial.FormasPago[1].Moneda, "VES");
-  assert.equal(totParcial.FormasPago[1].Monto, "3800.00"); // 5860 - 2060 = 3800 Bs
+  assert.equal(totParcial.FormasPago[1].Monto, "3860.00"); // 5860 - 2000 = 3860 Bs
 
   // Payload TFHKA con IGTF 100% conserva 1 sola entrada FormasPago ("09")
   const tfFull = construirDocumentoElectronicoTfhka({
@@ -491,7 +491,7 @@ test("v5.6.1 Separación fiscal IVA 0% (Exento / Exonerado / No Sujeto): Catálo
   assert.equal(libVLegacy.json!.ventas_exoneradas_bs, 150000);
   assert.equal(libVLegacy.json!.ventas_no_sujetas_bs, 50000);
 
-  // 7) Imprentas Digitales (CG y TFHKA) mapean las 3 categorías IVA 0% a "E" / MontoExentoTotal
+  // 7) Imprentas Digitales: CG mapea NO_SUJETA a "N" (SNAT/2024/00093) y TFHKA mantiene "E" / MontoExentoTotal
   const D = detFac.json!.documento;
   const payloadImp: PayloadImprentaDocumento = {
     documento_id: D.id,
@@ -515,7 +515,7 @@ test("v5.6.1 Separación fiscal IVA 0% (Exento / Exonerado / No Sujeto): Catálo
   };
   const cg = construirPayloadFacturaCg(payloadImp) as any;
   const tiposCg = cg.facturas[0].productos.map((p: any) => p.tipoImpuesto);
-  assert.deepEqual(tiposCg, ["E", "E", "E", "G"]);
+  assert.deepEqual(tiposCg, ["E", "E", "N", "G"]);
 
   const tf = construirDocumentoElectronicoTfhka(payloadImp);
   const detItems = (tf.DocumentoElectronico as any).DetallesItems;

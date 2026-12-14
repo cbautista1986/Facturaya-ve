@@ -183,7 +183,8 @@ type CodigoImpuestoTfhka = "G" | "R" | "A" | "E" | "P";
 function codigoImpuestoLineaTfhka(alicuotaCent: number, esPercibido?: boolean): CodigoImpuestoTfhka {
   const a = Math.max(0, Math.round(Number(alicuotaCent) || 0));
   if (a === 0 && esPercibido) return "P";
-  return alicuotaATipoImpuestoCg(a);
+  const cod = alicuotaATipoImpuestoCg(a);
+  return cod === "N" ? "E" : cod;
 }
 
 // ---------------------------------------------------------------- Constructor oficial DocumentoElectronico (Emisión v2)
@@ -574,17 +575,17 @@ export function construirDocumentoElectronicoTfhka(
             Descripcion: esCredito ? "Credito Divisas" : "Efectivo Divisas",
             Fecha: fechaEmision,
             Forma: "09",
-            Monto: formatearCentavosCg(totalUsd > 0 ? baseIgtfUsd + igtfUsd : baseIgtfBs + igtfBs),
-            Moneda: "USD",
+            Monto: formatearCentavosCg(baseIgtfUsd > 0 ? baseIgtfUsd : baseIgtfBs),
+            Moneda: baseIgtfUsd > 0 ? "USD" : "VES",
             TipoCambio: tasaStr,
           },
-          ...(totalBs - (baseIgtfBs + igtfBs) > 0
+          ...(totalBs - baseIgtfBs > 0
             ? [
                 {
                   Descripcion: esCredito ? "Credito Bolivares" : "Contado Bolivares",
                   Fecha: fechaEmision,
                   Forma: "02",
-                  Monto: formatearCentavosCg(totalBs - (baseIgtfBs + igtfBs)),
+                  Monto: formatearCentavosCg(totalBs - baseIgtfBs),
                   Moneda: "VES",
                   TipoCambio: esBaseUsd ? tasaStr : "0.0000",
                 },
@@ -704,6 +705,23 @@ export function construirDocumentoElectronicoTfhka(
 
 // ---------------------------------------------------------------- Constructores adicionales oficiales TFHKA (04 Guía, 05 Ret. IVA, 06 Ret. ISLR)
 
+export type DetalleRetencionIvaTfhka = {
+  fecha_documento?: string;
+  tipo_documento?: "01" | "02" | "03";
+  serie_documento?: string;
+  numero_documento?: number | string;
+  numero_control?: string;
+  tipo_transaccion?: string;
+  monto_total_bs: number;
+  monto_exento_bs: number;
+  base_imponible_bs: number;
+  alicuota_iva_cent: number;
+  porcentaje_retencion_cent: number;
+  monto_iva_bs: number;
+  monto_retenido_bs: number;
+  factura_afectada_nc?: string | null;
+};
+
 export type PayloadRetencionIvaTfhka = {
   numero: number;
   numero_comprobante: string;
@@ -717,6 +735,10 @@ export type PayloadRetencionIvaTfhka = {
   factura_numero: number | string;
   factura_control: string;
   factura_serie?: string;
+  factura_tipo_documento?: "01" | "02" | "03";
+  es_negativo?: boolean;
+  factura_afectada_nc?: string | null;
+  detalles?: DetalleRetencionIvaTfhka[];
   monto_total_bs: number;
   monto_exento_bs: number;
   base_imponible_bs: number;
@@ -730,6 +752,13 @@ function fraccionDecimalDesdeCent(cent: number): string {
   const c = Math.max(0, Math.round(Number(cent) || 0));
   const ent = Math.floor(c / 10000);
   const dec = String(Math.floor((c % 10000) / 100)).padStart(2, "0");
+  return `${ent}.${dec}`;
+}
+
+function fraccionDecimal4DesdeCent(cent: number): string {
+  const c = Math.max(0, Math.round(Number(cent) || 0));
+  const ent = Math.floor(c / 10000);
+  const dec = String(c % 10000).padStart(4, "0");
   return `${ent}.${dec}`;
 }
 
@@ -759,8 +788,58 @@ export function construirComprobanteRetencionIvaTfhka(
   const fechaEmision = formatearFechaTfhka(input.fecha_emision);
   const horaEmision = horaCaracas12h(opts?.fechaRef);
   const sujetoId = dividirRifTfhka(input.sujeto_rif);
-  const percibidoBs = Math.max(0, Math.round(input.monto_iva_bs) - Math.round(input.monto_retenido_bs));
   const numComp = normalizarNumeroComprobanteRetencionTfhka(input.numero_comprobante, input.fecha_emision, input.numero);
+  const detallesOrigen: DetalleRetencionIvaTfhka[] =
+    Array.isArray(input.detalles) && input.detalles.length > 0
+      ? input.detalles
+      : [
+          {
+            fecha_documento: input.factura_fecha,
+            tipo_documento: input.factura_tipo_documento,
+            serie_documento: input.factura_serie,
+            numero_documento: input.factura_numero,
+            numero_control: input.factura_control,
+            tipo_transaccion: "01",
+            monto_total_bs: input.monto_total_bs,
+            monto_exento_bs: input.monto_exento_bs,
+            base_imponible_bs: input.base_imponible_bs,
+            alicuota_iva_cent: input.alicuota_iva_cent,
+            porcentaje_retencion_cent: input.porcentaje_retencion_cent,
+            monto_iva_bs: input.monto_iva_bs,
+            monto_retenido_bs: input.monto_retenido_bs,
+            factura_afectada_nc: input.factura_afectada_nc,
+          },
+        ];
+
+  const detallesRetencion = detallesOrigen.map((det, idx) => {
+    const percibidoBs = Math.max(0, Math.round(det.monto_iva_bs) - Math.round(det.monto_retenido_bs));
+    const tipoDocDet =
+      det.tipo_documento === "02" || det.tipo_documento === "03"
+        ? det.tipo_documento
+        : input.factura_tipo_documento === "02" || input.factura_tipo_documento === "03"
+          ? input.factura_tipo_documento
+          : "01";
+    const fAfectada = String(det.factura_afectada_nc ?? input.factura_afectada_nc ?? "").trim();
+    return {
+      NumeroLinea: String(idx + 1),
+      FechaDocumento: formatearFechaTfhka(det.fecha_documento ?? input.factura_fecha),
+      TipoDocumento: tipoDocDet,
+      SerieDocumento: limpiarTextoTfhka(det.serie_documento ?? input.factura_serie, 10, serieLimpia),
+      NumeroDocumento: numeroDocumentoTfhka(det.numero_documento ?? input.factura_numero),
+      NumeroControl: limpiarTextoTfhka(det.numero_control ?? input.factura_control, 30, "00-00000001"),
+      TipoTransaccion: det.tipo_transaccion ?? "01",
+      MontoTotal: formatearCentavosCg(det.monto_total_bs),
+      MontoExento: formatearCentavosCg(det.monto_exento_bs),
+      BaseImponible: formatearCentavosCg(det.base_imponible_bs),
+      Porcentaje: fraccionDecimalDesdeCent(det.alicuota_iva_cent),
+      PorcentajeRetencion: fraccionDecimalDesdeCent(det.porcentaje_retencion_cent),
+      MontoIVA: formatearCentavosCg(det.monto_iva_bs),
+      Retenido: formatearCentavosCg(det.monto_retenido_bs),
+      Percibido: formatearCentavosCg(percibidoBs),
+      Moneda: "VES",
+      ...(fAfectada ? { InfoAdicionalItem: [{ Campo: "Fafectada", Valor: limpiarTextoTfhka(fAfectada, 30) }] } : {}),
+    };
+  });
 
   return {
     DocumentoElectronico: {
@@ -796,28 +875,10 @@ export function construirComprobanteRetencionIvaTfhka(
           FechaEmisionCR: fechaEmision,
           TotalIVA: formatearCentavosCg(input.monto_iva_bs),
           TotalRetenido: formatearCentavosCg(input.monto_retenido_bs),
+          ...(input.es_negativo !== undefined ? { EsNegativo: Boolean(input.es_negativo) } : {}),
         },
       },
-      DetallesRetencion: [
-        {
-          NumeroLinea: "1",
-          FechaDocumento: formatearFechaTfhka(input.factura_fecha),
-          TipoDocumento: "01",
-          SerieDocumento: limpiarTextoTfhka(input.factura_serie, 10, serieLimpia),
-          NumeroDocumento: numeroDocumentoTfhka(input.factura_numero),
-          NumeroControl: limpiarTextoTfhka(input.factura_control, 30, "00-00000001"),
-          TipoTransaccion: "01",
-          MontoTotal: formatearCentavosCg(input.monto_total_bs),
-          MontoExento: formatearCentavosCg(input.monto_exento_bs),
-          BaseImponible: formatearCentavosCg(input.base_imponible_bs),
-          Porcentaje: fraccionDecimalDesdeCent(input.alicuota_iva_cent),
-          PorcentajeRetencion: fraccionDecimalDesdeCent(input.porcentaje_retencion_cent),
-          MontoIVA: formatearCentavosCg(input.monto_iva_bs),
-          Retenido: formatearCentavosCg(input.monto_retenido_bs),
-          Percibido: formatearCentavosCg(percibidoBs),
-          Moneda: "VES",
-        },
-      ],
+      DetallesRetencion: detallesRetencion,
       DetallesItems: null,
       InfoAdicional: [],
       GuiaDespacho: null,
@@ -840,7 +901,7 @@ export type PayloadRetencionIslrTfhka = {
   factura_serie?: string;
   monto_total_bs: number;
   base_imponible_bs: number;
-  porcentaje_retencion_cent: number; // ej: 200 -> 2% -> "0.02"
+  porcentaje_retencion_cent: number; // ej: 200 -> 2% -> "0.0200", 150 -> "0.0150", 456 -> "0.0456"
   sustraendo_bs?: number;
   monto_retenido_bs: number;
   codigo_concepto?: string;
@@ -893,7 +954,7 @@ export function construirComprobanteRetencionIslrTfhka(
           NumeroCompRetencion: numComp,
           FechaEmisionCR: fechaEmision,
           TotalISRL: formatearCentavosCg(input.monto_retenido_bs),
-          TipoComprobante: "1",
+          TipoComprobante: sustraendoBs > 0 ? "2" : "1",
         },
       },
       DetallesRetencion: [
@@ -906,7 +967,7 @@ export function construirComprobanteRetencionIslrTfhka(
           NumeroControl: limpiarTextoTfhka(input.factura_control, 30, "00-00000001"),
           MontoTotal: formatearCentavosCg(input.monto_total_bs),
           BaseImponible: formatearCentavosCg(input.base_imponible_bs),
-          PorcentajeRetencion: fraccionDecimalDesdeCent(input.porcentaje_retencion_cent),
+          PorcentajeRetencion: fraccionDecimal4DesdeCent(input.porcentaje_retencion_cent),
           Sustraendo: formatearCentavosCg(sustraendoBs),
           Retenido: formatearCentavosCg(input.monto_retenido_bs),
           CodigoConcepto: limpiarTextoTfhka(input.codigo_concepto, 10, "053"),

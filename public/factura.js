@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261213v612";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261213v612";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261213v612";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261213v612";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261214v613";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261214v613";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261214v613";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261214v613";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -113,6 +113,10 @@ function lista(estado) {
     ${bannerPractica(estado)}
     ${bannerImprentaPruebas(estado)}
     <div class="chips">${[["FACTURA", "🧾 Facturas"], ["PRESUPUESTO", "📋 Presupuestos"], ["NOTA_CREDITO", "↩️ Notas de crédito"], ["NOTA_DEBITO", "📈 Notas de débito"]].map(([v, t]) => `<button class="chip ${v === tab ? "activo" : ""}" data-t="${v}">${t}</button>`).join("")}</div>
+    <div class="dos-botones" style="margin-bottom:10px">
+      <a class="boton chico contorno-azul" href="#/guias">🚚 Guías / Órdenes</a>
+      <a class="boton chico contorno-azul" href="#/contingencia">📋 Contingencia</a>
+    </div>
     <div class="filtros-barra">
       <input id="buscar" type="search" placeholder="🔎 Buscar por cliente, RIF o número" aria-label="Buscar" autocomplete="off">
       <input id="filtro-mes" class="filtro-mes" type="month" aria-label="Filtrar por mes" title="Filtrar por período mensual">
@@ -163,13 +167,16 @@ function lista(estado) {
 
 // ------------------------------------------------------------------ editor de borradores
 async function cargarBorrador(id) {
-  const { documento: D, lineas } = await api(`documentos/${encodeURIComponent(id)}`);
+  const { documento: D, lineas, guia_despacho = null } = await api(`documentos/${encodeURIComponent(id)}`);
   if (D.estado !== "BORRADOR") throw new Error("Solo se puede editar un borrador.");
   const cliente = D.cliente_id ? (await api(`clientes/${D.cliente_id}`)).cliente : null;
   const totalConIva = (D.subtotal_usd ?? 0) + (D.iva_usd ?? 0);
   const esParcial = !!D.aplica_igtf && (D.igtf_base_usd ?? 0) > 0 && D.igtf_base_usd < totalConIva;
+  let guiaRegla = "";
+  try { guiaRegla = JSON.parse(D.parametros_json || "{}").guia_despacho_id || ""; } catch {}
   return {
     id: D.id, tipo: D.tipo, cliente, nota: D.nota ?? "", condicion: D.condicion ?? "CONTADO", dias_credito: D.dias_credito ?? "",
+    guia_despacho_id: String(guia_despacho?.guia_despacho_id || guiaRegla || ""),
     aplica_igtf: !!D.aplica_igtf,
     igtf_base_usd: esParcial ? aTexto(D.igtf_base_usd) : "",
     lineas: lineas.map((l) => ({
@@ -185,9 +192,10 @@ function editor(estado, existente, tipoNuevo) {
   const esFormal = tipoContrib === "FORMAL";
   const esEspecial = tipoContrib === "ESPECIAL";
   const d = existente ?? {
-    id: null, tipo: tipoNuevo, cliente: null, nota: "", condicion: "CONTADO", dias_credito: "",
+    id: null, tipo: tipoNuevo, cliente: null, nota: "", condicion: "CONTADO", dias_credito: "", guia_despacho_id: "",
     aplica_igtf: tipoNuevo === "FACTURA" && esEspecial && !!estado.negocio?.igtf_activo, igtf_base_usd: "", lineas: [],
   };
+  if (d.guia_despacho_id == null) d.guia_despacho_id = "";
   if (d.igtf_base_usd == null) d.igtf_base_usd = "";
   if (!esEspecial) { d.aplica_igtf = false; d.igtf_base_usd = ""; }
   if (esFormal) d.lineas.forEach((l) => { l.alicuota_iva = 0; });
@@ -215,6 +223,7 @@ function editor(estado, existente, tipoNuevo) {
         ${campo("igtf_base_usd", "💵 Monto pagado en divisas (USD) — vacío = 100% de la factura", d.igtf_base_usd, "text", 'inputmode="decimal" placeholder="Vacío = 100% (Subtotal + IVA)"')}
         <p class="pista">Si el cliente paga una parte en divisas y el resto en Bolívares, indica aquí solo la porción en divisas (USD). El 3% de IGTF se calcula únicamente sobre esa base (SNAT/2022/000013).</p>
       </div></section>` : ""}
+    ${d.tipo === "FACTURA" ? `<section class="tarjeta" id="card-guia-factura"><label for="guia_despacho_id">🚚 Guía de Despacho vinculada (opcional)</label><select id="guia_despacho_id"><option value="">— Sin guía de despacho —</option></select><small class="suave">Puedes relacionar una guía emitida previamente antes de facturar.</small></section>` : ""}
     <section class="tarjeta" id="sec-totales"></section>
     ${d.tipo === "FACTURA" ? `<section class="tarjeta"><span class="etiqueta">🗓️ CONDICIÓN DE PAGO</span>
       <label class="opcion"><input type="radio" name="condicion" value="CONTADO" ${d.condicion !== "CREDITO" ? "checked" : ""}> Contado</label>
@@ -382,6 +391,7 @@ function editor(estado, existente, tipoNuevo) {
   // ---- guardar y emitir
   const cuerpo = () => ({
     tipo: d.tipo, cliente_id: d.cliente?.id ?? null, nota: $("#nota").value, condicion: d.condicion, dias_credito: d.dias_credito,
+    ...(d.tipo === "FACTURA" ? { guia_despacho_id: d.guia_despacho_id ? Number(d.guia_despacho_id) : null } : {}),
     aplica_igtf: d.tipo === "FACTURA" && esEspecial && d.aplica_igtf ? 1 : 0,
     igtf_base_usd: d.tipo === "FACTURA" && esEspecial && d.aplica_igtf ? String(d.igtf_base_usd || "").trim() : "",
     lineas: d.lineas.map((l) => ({ catalogo_id: l.catalogo_id, descripcion: l.descripcion, cantidad: l.cantidad, precio_usd: l.precio, alicuota_iva: esFormal ? 0 : l.alicuota_iva, tipo_exencion: (esFormal || l.alicuota_iva === 0) ? (l.tipo_exencion || "EXENTA") : "EXENTA", ...(l.catalogo_id ? {} : { tipo: l.tipo, costo_usd: l.costo ?? "" }) })),
@@ -428,6 +438,25 @@ function editor(estado, existente, tipoNuevo) {
     raiz.querySelectorAll('input[name="condicion"]').forEach((x) => x.addEventListener("change", () => { d.condicion = x.value; mostrar(); }));
     $("#dias_credito").addEventListener("input", (e) => { d.dias_credito = e.target.value; });
     mostrar();
+    const selGuia = $("#guia_despacho_id");
+    if (selGuia) {
+      selGuia.addEventListener("change", (e) => { d.guia_despacho_id = e.target.value; });
+      api("guias?solo_disponibles=1").then((r) => {
+        const gs = r.guias || [];
+        const opts = [`<option value="">— Sin guía de despacho —</option>`];
+        let vistaPrevia = false;
+        for (const g of gs) {
+          if (String(g.id) === String(d.guia_despacho_id)) vistaPrevia = true;
+          const cod = `${g.tipo_entrega === "ORDEN_ENTREGA" ? "OE" : "GD"}-${String(g.numero || 0).padStart(8, "0")}`;
+          opts.push(`<option value="${g.id}">${esc(cod)} — ${esc(g.cliente_nombre)} (${esc(g.fecha_emision)})</option>`);
+        }
+        if (d.guia_despacho_id && !vistaPrevia) {
+          opts.push(`<option value="${esc(d.guia_despacho_id)}">Guía #${esc(d.guia_despacho_id)} (vinculada)</option>`);
+        }
+        selGuia.innerHTML = opts.join("");
+        if (d.guia_despacho_id) selGuia.value = String(d.guia_despacho_id);
+      }).catch(() => {});
+    }
   }
   pintarCliente(); pintarLineas();
 }
@@ -447,7 +476,7 @@ const seccionPagos = (D, pagos, notasCredito, notasDebito, pagado, acreditadoNc,
 
 async function ver(estado, id) {
   const datos = await api(`documentos/${encodeURIComponent(id)}`);
-  const { documento: D, lineas, impuestos, pagos = [], notas_credito = [], notas_debito = [], factura_afectada: FA = null, imprenta_envio: impEnv = null, pagado_usd = 0, acreditado_nc_usd = 0, saldo_usd = null, igtf_base_disponible_usd = null } = datos;
+  const { documento: D, lineas, impuestos, pagos = [], notas_credito = [], notas_debito = [], factura_afectada: FA = null, imprenta_envio: impEnv = null, guia_despacho: guiaDoc = null, pagado_usd = 0, acreditado_nc_usd = 0, saldo_usd = null, igtf_base_disponible_usd = null } = datos;
   const pdfOficialCg = impEnv?.pdf_url && /^https:\/\/[a-z0-9]/i.test(String(impEnv.pdf_url).trim()) ? String(impEnv.pdf_url).trim() : "";
   const [estTxt, estColor] = ESTADOS[D.estado], emitido = D.estado !== "BORRADOR", esNc = !!D.es_nota_credito, esNd = !!D.es_nota_debito, reglas = JSON.parse(D.parametros_json || "{}");
   const tipoContrib = estado?.negocio?.tipo_contribuyente || "ORDINARIO";
@@ -538,7 +567,9 @@ async function ver(estado, id) {
       ${impEnv ? `<div class="tot"><span>Estado Imprenta (${esc(provEtiqueta)})</span><b><span class="insignia ${impEnv.estado === "ENVIADO_OK" ? "verde" : impEnv.estado === "ANULADO_OK" ? "gris" : "rojo"}">${impEnv.estado === "ENVIADO_OK" ? "✅ Retornado OK" : impEnv.estado === "ANULADO_OK" ? "⛔ Anulado en Imprenta" : "⏳ Pendiente"}</span></b></div>` : ""}
       ${impEnv?.ultimo_error && !D.control_fiscal ? `<p class="error" style="margin:6px 0 0">Último error imprenta: ${esc(impEnv.ultimo_error)}</p>` : ""}
       ${emitido ? `<div class="tot"><span>Tasa BCV (Art. 128 Ley BCV)</span><b>Bs. ${bs(D.tasa_e8 / 1e8)}</b></div>` : ""}
+      ${guiaDoc?.guia_despacho_id ? `<div class="tot"><span>Guía de Despacho</span><b><a href="#/guias/${guiaDoc.guia_despacho_id}">GD-${esc(String(guiaDoc.guia_despacho_numero || 0).padStart(8, "0"))}${guiaDoc.guia_despacho_control ? ` · Ctl ${esc(guiaDoc.guia_despacho_control)}` : ""}</a></b></div>` : ""}
     </section>
+    ${D.tipo === "FACTURA" && !esNc && !esNd && D.estado === "EMITIDO" && !guiaDoc?.guia_despacho_id && (puede("caja") || puede("inventario")) ? `<div style="margin-bottom:10px"><a class="boton chico contorno-azul" href="#/guias/nuevo/${D.id}">🚚 Emitir Guía de Despacho</a></div>` : ""}
     ${esImprentaSellada ? `<section class="tarjeta" id="sello-legal-imprenta">
       <span class="etiqueta">🏛️ DOCUMENTO FISCAL LEGAL · IMPRENTA DIGITAL (${esc(etqProv)})</span>
       <div class="tot"><span>Imprenta Digital Autorizada</span><b>${esc(impEnv?.imprenta_razon_social || provEtiqueta)}</b></div>

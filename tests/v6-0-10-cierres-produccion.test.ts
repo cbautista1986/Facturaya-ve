@@ -603,8 +603,8 @@ test("v6.0.10 (4 & 5): Informe 'Empresas afectadas', banners Admin, .dev.vars en
   assert.match(readme, /Empresas afectadas/i);
   assert.match(readme, /v6\.0\.10/);
 
-  assert.equal(pkg.version, "6.0.12");
-  assert.equal(lock.version, "6.0.12");
+  assert.equal(pkg.version, "6.0.13");
+  assert.equal(lock.version, "6.0.13");
   assert.equal(pkg.dependencies.react, undefined);
   assert.equal(pkg.devDependencies.vite, undefined);
   assert.ok(lock.packages?.["node_modules/@esbuild/win32-x64"], "package-lock debe incluir @esbuild/win32-x64 para npm ci multiplataforma");

@@ -35,9 +35,9 @@ async function reqApi(
 test("v6.0.11 (1): Higiene de versión (6.0.11 + lockfile), ausencia de RIF personal, sitemap/README, portada HKA+CG, PDF redirect manual y login 2FA opcional", () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8"));
   const lock = JSON.parse(fs.readFileSync(path.resolve("package-lock.json"), "utf8"));
-  assert.equal(pkg.version, "6.0.12");
-  assert.equal(lock.version, "6.0.12");
-  assert.equal(lock.packages?.[""]?.version, "6.0.12");
+  assert.equal(pkg.version, "6.0.13");
+  assert.equal(lock.version, "6.0.13");
+  assert.equal(lock.packages?.[""]?.version, "6.0.13");
   assert.equal(NORMATIVA_FACTURACION_ACTUAL, "SNAT/2026/00093");
 
   // Verificar por SHA-256 (sin texto legible en pruebas) que no existan RIF ni dirección personal en src/, tests/, public/, exenetve-site/ ni README
@@ -112,7 +112,7 @@ test("v6.0.11 (1): Higiene de versión (6.0.11 + lockfile), ausencia de RIF pers
 
 test("v5.11 (2): Migración 0029 alinea UT oficial (2025-06-02) y SNAT/2026/00093, y catálogo ISLR tiene 16 conceptos con validación estricta por defecto", async () => {
   assert.ok(CATALOGO_ISLR_1808.length >= 16, `Esperado >= 16 conceptos ISLR, actual: ${CATALOGO_ISLR_1808.length}`);
-  assert.equal(MIGRACIONES[MIGRACIONES.length - 1]?.id, "0029_snat_2026_00093_y_ut_v5_11");
+  assert.ok(MIGRACIONES.some((m) => m.id === "0029_snat_2026_00093_y_ut_v5_11"));
 
   const db = crearBaseDatosD1(":memory:");
   await migrar(db);

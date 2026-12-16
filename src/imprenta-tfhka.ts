@@ -13,7 +13,10 @@ import {
   validarUrlPdfSegura,
   type ConfigImprentaConSecreto,
   type PayloadImprentaDocumento,
+  type PayloadRetencionImprenta,
+  type PayloadGuiaImprenta,
   type ResultadoEnvioImprenta,
+  type TipoProveedorImprenta,
 } from "./imprenta-cg";
 import {
   TFHKA_RAZON_SOCIAL_DEFECTO,
@@ -721,15 +724,19 @@ export async function anularDocumentoTfhka(
   cfg: ConfigImprentaConSecreto,
   datos: {
     documento_id: number;
-    tipo_documento?: "FACTURA" | "NOTA_CREDITO" | "NOTA_DEBITO";
+    tipo_documento?: "FACTURA" | "NOTA_CREDITO" | "NOTA_DEBITO" | "GUIA_DESPACHO" | "RETENCION_IVA" | "RETENCION_ISLR" | string;
     numero_documento: number | string;
     control_fiscal: string;
     motivo?: string;
+    registrar_envio?: boolean;
   },
   fetchFn: typeof fetch = fetch
 ): Promise<{ ok: boolean; pdf_url?: string | null; error?: string }> {
   const fh = fechaHoraAsignacionCaracas();
-  const numStr = numeroDocumentoTfhka(datos.numero_documento);
+  const numStr =
+    datos.tipo_documento === "RETENCION_IVA" || datos.tipo_documento === "RETENCION_ISLR"
+      ? normalizarNumeroComprobanteRetencionTfhka(String(datos.numero_documento), new Date().toISOString().slice(0, 10), datos.documento_id)
+      : numeroDocumentoTfhka(datos.numero_documento);
   const tipoDoc = datos.tipo_documento ?? "FACTURA";
   const body = {
     serie: cfg.serie || "",
@@ -745,20 +752,22 @@ export async function anularDocumentoTfhka(
     return { ok: false, error: evalOp.error };
   }
   const ahoraIso = new Date().toISOString();
-  await registrarEnvioImprentaDb(db, {
-    documento_id: datos.documento_id,
-    proveedor: cfg.proveedor || "The Factory HKA Venezuela",
-    proveedor_tipo: PROVEEDOR_TFHKA,
-    ambiente: cfg.ambiente,
-    tipo_documento: tipoDoc,
-    numero_documento: numStr,
-    numero_serie: cfg.serie,
-    control_fiscal: datos.control_fiscal,
-    pdf_url: null,
-    estado: "ANULADO_OK",
-    ultimo_error: "",
-    anulado_en: ahoraIso,
-  });
+  if (datos.registrar_envio !== false) {
+    await registrarEnvioImprentaDb(db, {
+      documento_id: datos.documento_id,
+      proveedor: cfg.proveedor || "The Factory HKA Venezuela",
+      proveedor_tipo: PROVEEDOR_TFHKA,
+      ambiente: cfg.ambiente,
+      tipo_documento: tipoDoc,
+      numero_documento: numStr,
+      numero_serie: cfg.serie,
+      control_fiscal: datos.control_fiscal,
+      pdf_url: null,
+      estado: "ANULADO_OK",
+      ultimo_error: "",
+      anulado_en: ahoraIso,
+    });
+  }
   return { ok: true, pdf_url: null };
 }
 
@@ -1702,3 +1711,194 @@ export async function ejecutarSuiteCertificacionTfhka(
     reporte_texto: lineasReporte.join("\n"),
   };
 }
+
+// ---------------------------------------------------------------- Etapa 2: Emisión HTTP en TFHKA para Retenciones (05/06) y Guías (04)
+
+export async function enviarRetencionTfhka(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  cfg: ConfigImprentaConSecreto,
+  payload: PayloadRetencionImprenta,
+  fetchFn: typeof fetch = fetch
+): Promise<{
+  ok: boolean;
+  control_fiscal: string | null;
+  pdf_url: string | null;
+  proveedor: string;
+  proveedor_tipo: TipoProveedorImprenta;
+  error?: string;
+}> {
+  const provNombre = cfg.proveedor || "The Factory HKA Venezuela";
+  const serieOpt = { serie: cfg.serie || "", sucursal: cfg.sucursal || "" };
+  const tipoCompra = String(payload.compra_tipo_documento ?? "FACTURA").toUpperCase();
+  const tipoCodCompra: "01" | "02" | "03" =
+    tipoCompra === "NOTA_CREDITO" || tipoCompra === "NC"
+      ? "02"
+      : tipoCompra === "NOTA_DEBITO" || tipoCompra === "ND"
+        ? "03"
+        : "01";
+
+  const body =
+    payload.tipo_retencion === "ISLR"
+      ? construirComprobanteRetencionIslrTfhka(
+          {
+            numero: payload.retencion_id,
+            numero_comprobante: payload.numero_comprobante,
+            fecha_emision: payload.fecha_emision,
+            sujeto_rif: payload.sujeto_rif,
+            sujeto_nombre: payload.sujeto_nombre,
+            sujeto_direccion: payload.sujeto_direccion ?? undefined,
+            sujeto_telefono: payload.sujeto_telefono ?? undefined,
+            sujeto_email: payload.sujeto_email ?? undefined,
+            factura_fecha: payload.compra_fecha,
+            factura_numero: payload.compra_numero,
+            factura_control: payload.compra_control || "00-00000001",
+            factura_serie: payload.compra_serie ?? "",
+            monto_total_bs: payload.monto_total_bs,
+            base_imponible_bs: payload.base_imponible_bs,
+            porcentaje_retencion_cent: payload.porcentaje_retencion_cent,
+            sustraendo_bs: payload.sustraendo_bs ?? 0,
+            monto_retenido_bs: payload.monto_retenido_bs,
+            codigo_concepto: payload.codigo_concepto ?? undefined,
+          },
+          serieOpt
+        )
+      : construirComprobanteRetencionIvaTfhka(
+          {
+            numero: payload.retencion_id,
+            numero_comprobante: payload.numero_comprobante,
+            fecha_emision: payload.fecha_emision,
+            sujeto_rif: payload.sujeto_rif,
+            sujeto_nombre: payload.sujeto_nombre,
+            sujeto_direccion: payload.sujeto_direccion ?? undefined,
+            sujeto_telefono: payload.sujeto_telefono ?? undefined,
+            sujeto_email: payload.sujeto_email ?? undefined,
+            factura_fecha: payload.compra_fecha,
+            factura_numero: payload.compra_numero,
+            factura_control: payload.compra_control || "00-00000001",
+            factura_serie: payload.compra_serie ?? "",
+            factura_tipo_documento: tipoCodCompra,
+            es_negativo: tipoCodCompra === "02",
+            factura_afectada_nc: payload.compra_factura_afectada ?? undefined,
+            monto_total_bs: payload.monto_total_bs,
+            monto_exento_bs: payload.monto_exento_bs,
+            base_imponible_bs: payload.base_imponible_bs,
+            alicuota_iva_cent: payload.alicuota_iva_cent ?? 1600,
+            porcentaje_retencion_cent: payload.porcentaje_retencion_cent,
+            monto_iva_bs: payload.monto_iva_bs ?? 0,
+            monto_retenido_bs: payload.monto_retenido_bs,
+          },
+          serieOpt
+        );
+
+  const res = await peticionAutenticadaTfhka(db, env, cfg, "Emision", { method: "POST", body, timeoutMs: 25_000 }, fetchFn);
+  if (res.error) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: provNombre,
+      proveedor_tipo: PROVEEDOR_TFHKA,
+      error: res.error,
+    };
+  }
+  const parsed = extraerRespuestaEmisionTfhka(res.data, res.status);
+  if (!res.ok || !parsed.ok || !parsed.control_fiscal) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: provNombre,
+      proveedor_tipo: PROVEEDOR_TFHKA,
+      error: parsed.error || `The Factory HKA respondió HTTP ${res.status}`,
+    };
+  }
+  return {
+    ok: true,
+    control_fiscal: parsed.control_fiscal,
+    pdf_url: parsed.pdf_url,
+    proveedor: provNombre,
+    proveedor_tipo: PROVEEDOR_TFHKA,
+  };
+}
+
+export async function enviarGuiaDespachoTfhka(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  cfg: ConfigImprentaConSecreto,
+  payload: PayloadGuiaImprenta,
+  fetchFn: typeof fetch = fetch
+): Promise<{
+  ok: boolean;
+  control_fiscal: string | null;
+  pdf_url: string | null;
+  proveedor: string;
+  proveedor_tipo: TipoProveedorImprenta;
+  error?: string;
+}> {
+  const provNombre = cfg.proveedor || "The Factory HKA Venezuela";
+  const serieOpt = { serie: cfg.serie || "", sucursal: cfg.sucursal || "" };
+  const body = construirGuiaDespachoTfhka(
+    {
+      numero: payload.numero,
+      fecha_emision: payload.fecha_emision,
+      cliente_rif: payload.cliente_rif,
+      cliente_nombre: payload.cliente_nombre,
+      cliente_direccion: payload.cliente_direccion ?? undefined,
+      cliente_telefono: payload.cliente_telefono ?? undefined,
+      cliente_email: payload.cliente_email ?? undefined,
+      motivo_traslado: payload.motivo_traslado || "Traslado de mercancía",
+      tipo_producto: payload.tipo_producto || "Mercancía general",
+      origen_producto: payload.origen || "Depósito Principal",
+      destino_producto: payload.destino || payload.cliente_direccion || "Dirección del Cliente",
+      conductor_nombre: payload.conductor_nombre || "Conductor Autorizado",
+      conductor_rif: payload.conductor_rif || payload.cliente_rif,
+      conductor_licencia: payload.conductor_licencia ?? undefined,
+      conductor_contacto: payload.conductor_contacto ?? undefined,
+      vehiculo_tipo: payload.vehiculo_tipo ?? undefined,
+      vehiculo_numero: payload.vehiculo_numero ?? undefined,
+      vehiculo_placa: payload.vehiculo_placa || "AA000AA",
+      transportista: payload.transportista ?? undefined,
+      transportista_rif: payload.transportista_rif ?? undefined,
+      transportista_domicilio: payload.transportista_domicilio ?? undefined,
+      peso_total: payload.peso_total ?? undefined,
+      renglones: payload.renglones.map((r) => ({
+        descripcion: r.descripcion,
+        cantidad_milli: r.cantidad_milli,
+        codigo: r.codigo ?? undefined,
+      })),
+    },
+    serieOpt
+  );
+
+  const res = await peticionAutenticadaTfhka(db, env, cfg, "Emision", { method: "POST", body, timeoutMs: 25_000 }, fetchFn);
+  if (res.error) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: provNombre,
+      proveedor_tipo: PROVEEDOR_TFHKA,
+      error: res.error,
+    };
+  }
+  const parsed = extraerRespuestaEmisionTfhka(res.data, res.status);
+  if (!res.ok || !parsed.ok || !parsed.control_fiscal) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: provNombre,
+      proveedor_tipo: PROVEEDOR_TFHKA,
+      error: parsed.error || `The Factory HKA respondió HTTP ${res.status}`,
+    };
+  }
+  return {
+    ok: true,
+    control_fiscal: parsed.control_fiscal,
+    pdf_url: parsed.pdf_url,
+    proveedor: provNombre,
+    proveedor_tipo: PROVEEDOR_TFHKA,
+  };
+}
+

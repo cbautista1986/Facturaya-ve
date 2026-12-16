@@ -1083,6 +1083,176 @@ export const MIGRACIONES: Migracion[] = [
         ('providencia_facturacion_vigente', '2026-10-21', 'SNAT/2026/00093', 'Gaceta Oficial 43.484 (21-oct-2026) · Normas Generales y Medios de Facturación (adecuación 180 días hasta 19-abr-2027)')`,
     ],
   },
+  // 0030: v6.0.13 (Etapa 2) — Imprenta Digital en retenciones de compras, Guías de Despacho / Órdenes de Entrega y Registro de Contingencia SNAT/2026/00093.
+  {
+    id: "0030_etapa2_retenciones_guias_contingencia_v6_13",
+    sql: [
+      `ALTER TABLE retenciones_compras ADD COLUMN control_fiscal TEXT`,
+      `ALTER TABLE retenciones_compras ADD COLUMN fiscal_serial TEXT`,
+      `ALTER TABLE retenciones_compras ADD COLUMN imprenta_proveedor TEXT`,
+      `ALTER TABLE retenciones_compras ADD COLUMN imprenta_pdf_url TEXT`,
+      `ALTER TABLE retenciones_compras ADD COLUMN imprenta_estado TEXT`,
+      `ALTER TABLE retenciones_compras ADD COLUMN imprenta_error TEXT`,
+      `ALTER TABLE retenciones_compras ADD COLUMN imprenta_enviado_en TEXT`,
+      `DROP TRIGGER IF EXISTS retencion_compra_inmutable`,
+      `CREATE TRIGGER IF NOT EXISTS retencion_compra_inmutable BEFORE UPDATE ON retenciones_compras
+        WHEN old.modo = 'REAL' AND (
+          old.estado = 'ANULADA'
+          OR new.estado NOT IN ('VIGENTE', 'ANULADA')
+          OR new.modo IS NOT old.modo OR new.compra_id IS NOT old.compra_id OR new.tipo_impuesto IS NOT old.tipo_impuesto
+          OR new.periodo_ym IS NOT old.periodo_ym OR new.correlativo IS NOT old.correlativo OR new.numero_comprobante IS NOT old.numero_comprobante
+          OR new.fecha_retencion IS NOT old.fecha_retencion OR new.proveedor_rif IS NOT old.proveedor_rif OR new.proveedor_nombre IS NOT old.proveedor_nombre
+          OR new.factura_numero IS NOT old.factura_numero OR new.control_numero IS NOT old.control_numero
+          OR new.compra_tipo_documento IS NOT old.compra_tipo_documento OR new.base_imponible_bs IS NOT old.base_imponible_bs
+          OR new.iva_compra_bs IS NOT old.iva_compra_bs OR new.porcentaje_cent IS NOT old.porcentaje_cent
+          OR new.sustraendo_bs IS NOT old.sustraendo_bs OR new.monto_retenido_bs IS NOT old.monto_retenido_bs
+          OR new.concepto_codigo IS NOT old.concepto_codigo OR new.concepto_descripcion IS NOT old.concepto_descripcion
+          OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por
+          OR (new.control_fiscal IS NOT old.control_fiscal AND old.control_fiscal IS NOT NULL)
+          OR (new.fiscal_serial IS NOT old.fiscal_serial AND old.fiscal_serial IS NOT NULL))
+        BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: solo se puede anular.'); END`,
+      `CREATE TABLE IF NOT EXISTS guias_despacho (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        modo TEXT NOT NULL CHECK (modo IN ('PRACTICA','REAL')),
+        tipo_entrega TEXT NOT NULL DEFAULT 'GUIA_DESPACHO' CHECK (tipo_entrega IN ('GUIA_DESPACHO','ORDEN_ENTREGA')),
+        estado TEXT NOT NULL DEFAULT 'EMITIDA' CHECK (estado IN ('EMITIDA','ANULADA')),
+        numero INTEGER NOT NULL,
+        control_interno INTEGER,
+        control_fiscal TEXT,
+        fiscal_serial TEXT,
+        documento_id INTEGER REFERENCES documentos(id),
+        cliente_id INTEGER REFERENCES clientes(id),
+        cliente_rif TEXT NOT NULL,
+        cliente_nombre TEXT NOT NULL,
+        cliente_direccion TEXT NOT NULL DEFAULT '',
+        cliente_whatsapp TEXT,
+        cliente_email TEXT,
+        origen TEXT NOT NULL,
+        destino TEXT NOT NULL,
+        motivo_traslado TEXT NOT NULL DEFAULT 'Traslado de mercancía',
+        vehiculo_json TEXT NOT NULL DEFAULT '{}',
+        conductor_json TEXT NOT NULL DEFAULT '{}',
+        renglones_json TEXT NOT NULL DEFAULT '[]',
+        subtotal_usd INTEGER NOT NULL DEFAULT 0,
+        iva_usd INTEGER NOT NULL DEFAULT 0,
+        total_usd INTEGER NOT NULL DEFAULT 0,
+        subtotal_bs INTEGER NOT NULL DEFAULT 0,
+        iva_bs INTEGER NOT NULL DEFAULT 0,
+        total_bs INTEGER NOT NULL DEFAULT 0,
+        tasa_e8 INTEGER,
+        nota TEXT,
+        emisor_json TEXT NOT NULL DEFAULT '{}',
+        parametros_json TEXT NOT NULL DEFAULT '{}',
+        imprenta_proveedor TEXT,
+        imprenta_pdf_url TEXT,
+        imprenta_estado TEXT,
+        imprenta_error TEXT,
+        fecha_emision TEXT NOT NULL,
+        emitido_en TEXT NOT NULL,
+        creado_en TEXT NOT NULL DEFAULT (datetime('now')),
+        creado_por INTEGER REFERENCES usuarios(id),
+        anulado_en TEXT,
+        anulado_por INTEGER REFERENCES usuarios(id),
+        motivo_anulacion TEXT
+      )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_guias_numero ON guias_despacho (modo, tipo_entrega, numero)`,
+      `CREATE INDEX IF NOT EXISTS idx_guias_fecha ON guias_despacho (modo, fecha_emision DESC, id DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_guias_doc ON guias_despacho (documento_id)`,
+      `CREATE TRIGGER IF NOT EXISTS guia_no_borrar BEFORE DELETE ON guias_despacho
+        WHEN old.modo = 'REAL'
+        BEGIN SELECT RAISE(ABORT, 'Guía o nota de entrega emitida: no se puede borrar, solo anular.'); END`,
+      `CREATE TRIGGER IF NOT EXISTS guia_inmutable BEFORE UPDATE ON guias_despacho
+        WHEN old.modo = 'REAL' AND (
+          old.estado = 'ANULADA'
+          OR new.estado NOT IN ('EMITIDA', 'ANULADA')
+          OR new.modo IS NOT old.modo OR new.tipo_entrega IS NOT old.tipo_entrega
+          OR new.numero IS NOT old.numero OR new.control_interno IS NOT old.control_interno
+          OR new.documento_id IS NOT old.documento_id OR new.cliente_id IS NOT old.cliente_id
+          OR new.cliente_rif IS NOT old.cliente_rif OR new.cliente_nombre IS NOT old.cliente_nombre
+          OR new.cliente_direccion IS NOT old.cliente_direccion OR new.cliente_whatsapp IS NOT old.cliente_whatsapp OR new.cliente_email IS NOT old.cliente_email
+          OR new.origen IS NOT old.origen OR new.destino IS NOT old.destino OR new.motivo_traslado IS NOT old.motivo_traslado
+          OR new.vehiculo_json IS NOT old.vehiculo_json OR new.conductor_json IS NOT old.conductor_json
+          OR new.renglones_json IS NOT old.renglones_json
+          OR new.subtotal_usd IS NOT old.subtotal_usd OR new.iva_usd IS NOT old.iva_usd OR new.total_usd IS NOT old.total_usd
+          OR new.subtotal_bs IS NOT old.subtotal_bs OR new.iva_bs IS NOT old.iva_bs OR new.total_bs IS NOT old.total_bs
+          OR new.tasa_e8 IS NOT old.tasa_e8 OR new.nota IS NOT old.nota
+          OR new.emisor_json IS NOT old.emisor_json OR new.parametros_json IS NOT old.parametros_json
+          OR new.fecha_emision IS NOT old.fecha_emision OR new.emitido_en IS NOT old.emitido_en
+          OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por
+          OR (new.control_fiscal IS NOT old.control_fiscal AND old.control_fiscal IS NOT NULL)
+          OR (new.fiscal_serial IS NOT old.fiscal_serial AND old.fiscal_serial IS NOT NULL))
+        BEGIN SELECT RAISE(ABORT, 'Guía o nota de entrega emitida: solo se puede anular.'); END`,
+      `CREATE TABLE IF NOT EXISTS contingencia_documentos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        modo TEXT NOT NULL CHECK (modo IN ('PRACTICA','REAL')),
+        tipo_documento TEXT NOT NULL DEFAULT 'FACTURA' CHECK (tipo_documento IN ('FACTURA','NOTA_CREDITO','NOTA_DEBITO')),
+        numero_talonario TEXT NOT NULL,
+        control_talonario TEXT NOT NULL,
+        fecha_emision TEXT NOT NULL,
+        hora_emision TEXT NOT NULL,
+        cliente_id INTEGER REFERENCES clientes(id),
+        cliente_rif TEXT NOT NULL,
+        cliente_nombre TEXT NOT NULL,
+        tasa_e8 INTEGER NOT NULL,
+        subtotal_usd INTEGER NOT NULL DEFAULT 0,
+        iva_usd INTEGER NOT NULL DEFAULT 0,
+        igtf_usd INTEGER NOT NULL DEFAULT 0,
+        total_usd INTEGER NOT NULL DEFAULT 0,
+        exenta_bs INTEGER NOT NULL DEFAULT 0,
+        exonerada_bs INTEGER NOT NULL DEFAULT 0,
+        no_sujeta_bs INTEGER NOT NULL DEFAULT 0,
+        base_16_bs INTEGER NOT NULL DEFAULT 0,
+        iva_16_bs INTEGER NOT NULL DEFAULT 0,
+        base_8_bs INTEGER NOT NULL DEFAULT 0,
+        iva_8_bs INTEGER NOT NULL DEFAULT 0,
+        base_31_bs INTEGER NOT NULL DEFAULT 0,
+        iva_31_bs INTEGER NOT NULL DEFAULT 0,
+        subtotal_bs INTEGER NOT NULL DEFAULT 0,
+        iva_bs INTEGER NOT NULL DEFAULT 0,
+        igtf_bs INTEGER NOT NULL DEFAULT 0,
+        total_bs INTEGER NOT NULL DEFAULT 0,
+        estado TEXT NOT NULL DEFAULT 'EMITIDO' CHECK (estado IN ('EMITIDO','ANULADO')),
+        pdf_envio_estado TEXT NOT NULL DEFAULT 'PENDIENTE' CHECK (pdf_envio_estado IN ('PENDIENTE','ENVIADO')),
+        pdf_envio_en TEXT,
+        pdf_envio_referencia TEXT,
+        motivo_contingencia TEXT NOT NULL,
+        observacion TEXT,
+        creado_en TEXT NOT NULL DEFAULT (datetime('now')),
+        creado_por INTEGER REFERENCES usuarios(id),
+        anulado_en TEXT,
+        anulado_por INTEGER REFERENCES usuarios(id),
+        motivo_anulacion TEXT
+      )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_cont_talonario ON contingencia_documentos (modo, tipo_documento, numero_talonario)`,
+      `CREATE INDEX IF NOT EXISTS idx_cont_fecha ON contingencia_documentos (modo, fecha_emision DESC, id DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_cont_pendiente_pdf ON contingencia_documentos (modo, pdf_envio_estado, estado)`,
+      `CREATE TRIGGER IF NOT EXISTS contingencia_no_borrar BEFORE DELETE ON contingencia_documentos
+        WHEN old.modo = 'REAL'
+        BEGIN SELECT RAISE(ABORT, 'Documento de contingencia registrado: no se puede borrar, solo anular.'); END`,
+      `CREATE TRIGGER IF NOT EXISTS contingencia_inmutable BEFORE UPDATE ON contingencia_documentos
+        WHEN old.modo = 'REAL' AND (
+          old.estado = 'ANULADO'
+          OR new.estado NOT IN ('EMITIDO', 'ANULADO')
+          OR new.modo IS NOT old.modo OR new.tipo_documento IS NOT old.tipo_documento
+          OR new.numero_talonario IS NOT old.numero_talonario OR new.control_talonario IS NOT old.control_talonario
+          OR new.fecha_emision IS NOT old.fecha_emision OR new.hora_emision IS NOT old.hora_emision
+          OR new.cliente_id IS NOT old.cliente_id OR new.cliente_rif IS NOT old.cliente_rif OR new.cliente_nombre IS NOT old.cliente_nombre
+          OR new.tasa_e8 IS NOT old.tasa_e8
+          OR new.subtotal_usd IS NOT old.subtotal_usd OR new.iva_usd IS NOT old.iva_usd OR new.igtf_usd IS NOT old.igtf_usd OR new.total_usd IS NOT old.total_usd
+          OR new.exenta_bs IS NOT old.exenta_bs OR new.exonerada_bs IS NOT old.exonerada_bs OR new.no_sujeta_bs IS NOT old.no_sujeta_bs
+          OR new.base_16_bs IS NOT old.base_16_bs OR new.iva_16_bs IS NOT old.iva_16_bs
+          OR new.base_8_bs IS NOT old.base_8_bs OR new.iva_8_bs IS NOT old.iva_8_bs
+          OR new.base_31_bs IS NOT old.base_31_bs OR new.iva_31_bs IS NOT old.iva_31_bs
+          OR new.subtotal_bs IS NOT old.subtotal_bs OR new.iva_bs IS NOT old.iva_bs OR new.igtf_bs IS NOT old.igtf_bs OR new.total_bs IS NOT old.total_bs
+          OR new.motivo_contingencia IS NOT old.motivo_contingencia OR new.observacion IS NOT old.observacion
+          OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por
+          OR (old.pdf_envio_estado = 'ENVIADO' AND (new.pdf_envio_estado IS NOT 'ENVIADO' OR new.pdf_envio_en IS NOT old.pdf_envio_en)))
+        BEGIN SELECT RAISE(ABORT, 'Documento de contingencia registrado: solo se puede marcar PDF enviado o anular.'); END`,
+      `INSERT OR IGNORE INTO contadores (clave, valor) VALUES
+        ('GUIA_DESPACHO:PRACTICA', 0), ('GUIA_DESPACHO:REAL', 0),
+        ('ORDEN_ENTREGA:PRACTICA', 0), ('ORDEN_ENTREGA:REAL', 0)`,
+    ],
+  },
 ];
 
 const dbsMigradasEnIsolate = new WeakSet<D1Database>();

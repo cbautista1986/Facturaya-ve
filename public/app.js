@@ -1,19 +1,21 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261213v612";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261213v612";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261213v612";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261213v612";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261213v612";
-import { vistaClientes } from "./clientes.js?v=20261213v612";
-import { vistaCatalogo } from "./catalogo.js?v=20261213v612";
-import { vistaFactura } from "./factura.js?v=20261213v612";
-import { vistaPagos } from "./pagos.js?v=20261213v612";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261213v612";
-import { vistaInformes } from "./informes.js?v=20261213v612";
-import { generarQrSvg } from "./qr.js?v=20261213v612";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261213v612";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261213v612";
-import { vistaInquilinos } from "./inquilinos.js?v=20261213v612";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261214v613";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261214v613";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261214v613";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261214v613";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261214v613";
+import { vistaClientes } from "./clientes.js?v=20261214v613";
+import { vistaCatalogo } from "./catalogo.js?v=20261214v613";
+import { vistaFactura } from "./factura.js?v=20261214v613";
+import { vistaGuias } from "./guias.js?v=20261214v613";
+import { vistaContingencia } from "./contingencia.js?v=20261214v613";
+import { vistaPagos } from "./pagos.js?v=20261214v613";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261214v613";
+import { vistaInformes } from "./informes.js?v=20261214v613";
+import { generarQrSvg } from "./qr.js?v=20261214v613";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261214v613";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261214v613";
+import { vistaInquilinos } from "./inquilinos.js?v=20261214v613";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -66,9 +68,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.12 + EXENET)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (FacturaYa v6.0.12 con identidad armonizada EXENET, lista para GitHub/Workers) y <b>exenetve-pages.zip</b> (web independiente EXENET lista para arrastrar a Cloudflare Pages en <code>exenetve.facturayave.com</code>):</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.12)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.13 + EXENET)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (FacturaYa v6.0.13 con identidad armonizada EXENET, lista para GitHub/Workers) y <b>exenetve-pages.zip</b> (web independiente EXENET lista para arrastrar a Cloudflare Pages en <code>exenetve.facturayave.com</code>):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.13)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
@@ -772,6 +774,7 @@ function vistaInicio() {
     ${n.medio_facturacion === "SIN_DEFINIR" && puede("super") ? `<section class="aviso-control" data-destino="#/ajustes">⚠️ Define la <b>modalidad de facturación digital (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))})</b> en Ajustes.</section>` : ""}
     ${n.medio_facturacion === "IMPRENTA_DIGITAL" && estado.modo !== "PRACTICA" && n.imprenta_configurada === false ? `<section class="aviso-anulado" id="inicio-aviso-imprenta-sin-config" data-destino="#/ajustes">⚠️ <b>IMPRENTA DIGITAL SIN CONFIGURAR:</b> Tu empresa opera en Modo Real con Imprenta Digital, pero faltan las credenciales de Producción. Configúrala y prueba la conexión en Ajustes antes de emitir facturas reales.</section>` : ""}
     ${n.imprenta_en_pruebas && estado.modo !== "PRACTICA" ? `<section class="aviso-anulado" id="inicio-aviso-imprenta-pruebas" data-destino="#/ajustes">⚠️ <b>IMPRENTA DIGITAL EN AMBIENTE PRUEBAS:</b> Tu empresa opera en Modo Real, pero la Imprenta Digital apunta a Pruebas/Calidad. La emisión real está bloqueada hasta configurarla en <b>Producción</b> y verificar conexión en Ajustes.</section>` : ""}
+    ${(estado.contingencia_pdf_pendientes || 0) > 0 ? `<section class="aviso-control" id="inicio-aviso-contingencia-pdf" data-destino="#/contingencia">📋 <b>CONTINGENCIA SNAT/2026/00093:</b> Tienes <b>${estado.contingencia_pdf_pendientes}</b> documento(s) de talonario físico con envío de PDF electrónico pendiente (plazo hasta el día siguiente). Toca aquí para gestionar.</section>` : ""}
     <div class="inicio-resumen">
       <section class="tarjeta tasa ${semTasa.clase}" id="inicio-tasa-card" data-tasa-estado="${semTasa.estado}">
         <div id="tasa-vista">
@@ -796,6 +799,8 @@ function vistaInicio() {
       <button class="accion ambar" data-destino="#/clientes" data-nombre="Clientes" data-ayuda="Tus clientes, RIF y correo"><span>👥</span>Clientes<small>Tus clientes</small></button>
       <button class="accion verde" data-destino="#/pagos" data-nombre="Pagos" data-ayuda="Por cobrar, pagos recibidos y tus datos de cobro"><span>💳</span>Pagos<small>Cobros y por cobrar</small></button>` : ""}
       ${puede("inventario") ? `<button class="accion morado" data-destino="#/inventario" data-nombre="Inventario" data-ayuda="Tus productos, servicios y compras"><span>📦</span>Inventario<small>Productos y compras</small></button>` : ""}
+      ${puede("caja") || puede("inventario") ? `<button class="accion azul" data-destino="#/guias" data-nombre="Guías / Entregas" data-ayuda="Guías de despacho y órdenes de entrega"><span>🚚</span>Guías / Entregas<small>Despacho y entregas</small></button>` : ""}
+      ${puede("caja") || puede("informes_contador") ? `<button class="accion ambar" data-destino="#/contingencia" data-nombre="Contingencia" data-ayuda="Registro de talonario físico SNAT/2026/00093"><span>📋</span>Contingencia<small>Talonario SNAT/2026/00093</small></button>` : ""}
       ${puede("informes_contador") ? `<button class="accion azul" data-destino="#/informes" data-nombre="Libros SENIAT" data-ayuda="${esFormal ? "Relación de ventas y compras (Formal), ISLR y Cierre Z" : "Libros de ventas, compras, resumen IVA, ISLR y Cierre Z"}"><span>📊</span>Libros SENIAT<small>${esFormal ? "Relación ventas y compras" : "Ventas, compras e IVA"}</small></button>` : ""}
       ${puede("super") && (estado.inquilino_actual || "principal") !== "DB_DEMO" ? `<button class="accion morado" data-destino="#/inquilinos" data-nombre="Inquilinos" data-ayuda="Panel Multi-Tenant para crear y administrar clientes"><span>🏢</span>Inquilinos<small>Empresas afiliadas</small></button>` : ""}
     </div>
@@ -1341,6 +1346,8 @@ async function ruta() {
     else if (seccion === "usuarios") { if (puede("admin")) await vistaUsuarios(estado); else vistaInicio(); }
     else if (seccion === "clientes") await vistaClientes(estado, id);
     else if (seccion === "factura") await vistaFactura(estado, id, extra);
+    else if (seccion === "guias") await vistaGuias(estado, id, extra);
+    else if (seccion === "contingencia") await vistaContingencia(estado);
     else if (seccion === "pagos") await vistaPagos(estado, id, extra);
     else if (seccion === "compras") await vistaCompras(estado, id);
     else if (seccion === "proveedores") await vistaProveedores(estado, id);

@@ -235,7 +235,9 @@ export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
         OR new.iva_compra_bs IS NOT old.iva_compra_bs OR new.porcentaje_cent IS NOT old.porcentaje_cent
         OR new.sustraendo_bs IS NOT old.sustraendo_bs OR new.monto_retenido_bs IS NOT old.monto_retenido_bs
         OR new.concepto_codigo IS NOT old.concepto_codigo OR new.concepto_descripcion IS NOT old.concepto_descripcion
-        OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por)
+        OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por
+        OR (new.control_fiscal IS NOT old.control_fiscal AND old.control_fiscal IS NOT NULL)
+        OR (new.fiscal_serial IS NOT old.fiscal_serial AND old.fiscal_serial IS NOT NULL))
       BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: solo se puede anular.'); END`,
   },
 ];
@@ -253,6 +255,8 @@ const SERIES_CORRELATIVOS: SerieCorrelativo[] = [
   { clave: "PRESUPUESTO", etiqueta: "Presupuestos", sqlMax: `SELECT COALESCE(MAX(numero), 0) AS m FROM documentos WHERE tipo = 'PRESUPUESTO' AND modo = ?` },
   { clave: "CONTROL", etiqueta: "Control interno", sqlMax: `SELECT COALESCE(MAX(control_interno), 0) AS m FROM documentos WHERE modo = ?` },
   { clave: "RECIBO", etiqueta: "Recibos de pago", sqlMax: `SELECT COALESCE(MAX(numero), 0) AS m FROM pagos WHERE modo = ?` },
+  { clave: "GUIA_DESPACHO", etiqueta: "Guías de despacho", sqlMax: `SELECT COALESCE(MAX(numero), 0) AS m FROM guias_despacho WHERE tipo_entrega = 'GUIA_DESPACHO' AND modo = ?` },
+  { clave: "ORDEN_ENTREGA", etiqueta: "Órdenes de entrega", sqlMax: `SELECT COALESCE(MAX(numero), 0) AS m FROM guias_despacho WHERE tipo_entrega = 'ORDEN_ENTREGA' AND modo = ?` },
 ];
 
 async function listarTriggersPresentes(
@@ -284,7 +288,8 @@ function triggerNecesitaReparacion(
   sqlActual: string | undefined,
   tieneV34: boolean,
   tieneV56 = false,
-  tieneV58 = false
+  tieneV58 = false,
+  tieneEtapa2 = false
 ): boolean {
   if (!sqlActual) return true;
   if (tieneV34) {
@@ -298,6 +303,14 @@ function triggerNecesitaReparacion(
     if (
       nombre === "compra_inmutable" &&
       (!sqlActual.includes("tipo_documento") || !sqlActual.includes("tipo_credito_fiscal") || !sqlActual.includes("expediente_importacion"))
+    ) {
+      return true;
+    }
+  }
+  if (tieneEtapa2) {
+    if (
+      nombre === "retencion_compra_inmutable" &&
+      (!sqlActual.includes("control_fiscal") || !sqlActual.includes("fiscal_serial"))
     ) {
       return true;
     }
@@ -340,13 +353,14 @@ export async function diagnosticarInquilino(
     });
   }
 
-  // 2) Verificar los 18 triggers de inmutabilidad SENIAT (y vigencia post-0015 / post-0024 / post-0025)
+  // 2) Verificar los 18 triggers de inmutabilidad SENIAT (y vigencia post-0015 / post-0024 / post-0025 / post-0030)
   const triggersPresentes = await listarTriggersPresentes(rawDb, dbInq, codigo, envObj).catch(() => new Map<string, string>());
   const tieneV34 = hechas.has("0015_paquete_v3_4");
   const tieneV56 = hechas.has("0024_igtf_parcial_y_exenciones_iva");
   const tieneV58 = hechas.has("0026_v5_8_fiscal_avanzado");
+  const tieneEtapa2 = hechas.has("0030_etapa2_retenciones_guias_contingencia_v6_13");
   const triggersFaltantes = TRIGGERS_INMUTABILIDAD.map((t) => t.nombre).filter((n) =>
-    triggerNecesitaReparacion(n, triggersPresentes.get(n), tieneV34, tieneV56, tieneV58)
+    triggerNecesitaReparacion(n, triggersPresentes.get(n), tieneV34, tieneV56, tieneV58, tieneEtapa2)
   );
   if (triggersFaltantes.length > 0) {
     problemas.push({
@@ -448,6 +462,7 @@ export async function diagnosticarInquilino(
         if (s.clave === "RECIBO" && !tienePagos) continue;
         if (s.clave === "NOTA_CREDITO" && !tieneNC) continue;
         if (s.clave === "NOTA_DEBITO" && !tieneND) continue;
+        if ((s.clave === "GUIA_DESPACHO" || s.clave === "ORDEN_ENTREGA") && !tieneEtapa2) continue;
         pasos.push({ clave: `MAX:${s.clave}:${mModo}`, stmt: dbInq.prepare(s.sqlMax).bind(mModo) });
       }
     }
@@ -481,6 +496,7 @@ export async function diagnosticarInquilino(
         if (s.clave === "RECIBO" && !tienePagos) continue;
         if (s.clave === "NOTA_CREDITO" && !tieneNC) continue;
         if (s.clave === "NOTA_DEBITO" && !tieneND) continue;
+        if ((s.clave === "GUIA_DESPACHO" || s.clave === "ORDEN_ENTREGA") && !tieneEtapa2) continue;
         const claveCont = `${s.clave}:${mModo}`;
         const maxEmitido = Number(resMap.get(`MAX:${claveCont}`)?.[0]?.m ?? 0);
         const valCont = contMap.get(claveCont);
@@ -646,8 +662,9 @@ export async function repararInquilino(
   const tieneV34 = despuesMig.has("0015_paquete_v3_4");
   const tieneV56 = despuesMig.has("0024_igtf_parcial_y_exenciones_iva");
   const tieneV58 = despuesMig.has("0026_v5_8_fiscal_avanzado");
+  const tieneEtapa2 = despuesMig.has("0030_etapa2_retenciones_guias_contingencia_v6_13");
   const triggersAReparar = TRIGGERS_INMUTABILIDAD.filter((t) =>
-    triggerNecesitaReparacion(t.nombre, presentes.get(t.nombre), tieneV34, tieneV56, tieneV58)
+    triggerNecesitaReparacion(t.nombre, presentes.get(t.nombre), tieneV34, tieneV56, tieneV58, tieneEtapa2)
   );
   if (triggersAReparar.length) {
     const pasosTriggers: D1PreparedStatement[] = [];
@@ -663,8 +680,10 @@ export async function repararInquilino(
   const contRows = (await dbInq.prepare(`SELECT clave, valor FROM contadores`).all<{ clave: string; valor: number }>().catch(() => ({ results: [] }))).results;
   const contMap = new Map(contRows.map((x) => [x.clave, Number(x.valor) || 0]));
   const pasosCont: D1PreparedStatement[] = [];
+  const tieneEtapa2Rep = despuesMig.has("0030_etapa2_retenciones_guias_contingencia_v6_13");
   for (const mModo of ["PRACTICA", "REAL"] as const) {
     for (const s of SERIES_CORRELATIVOS) {
+      if ((s.clave === "GUIA_DESPACHO" || s.clave === "ORDEN_ENTREGA") && !tieneEtapa2Rep) continue;
       const claveCont = `${s.clave}:${mModo}`;
       const maxEmitido = (await dbInq.prepare(s.sqlMax).bind(mModo).first<{ m: number }>().catch(() => null))?.m ?? 0;
       const actual = contMap.get(claveCont);
@@ -724,8 +743,8 @@ export async function repararInquilino(
 
 const TABLAS_EXPORTAR = [
   "ajustes", "auditoria", "catalogo", "clientes", "compra_impuestos", "compras",
-  "contadores", "documento_impuestos", "documento_renglones", "documentos", "emisor_logos",
-  "medio_historial", "metodos_cobro", "movimientos_stock", "pagos", "perfil_emisor", "proveedores",
+  "contadores", "contingencia_documentos", "documento_impuestos", "documento_renglones", "documentos", "emisor_logos",
+  "guias_despacho", "medio_historial", "metodos_cobro", "movimientos_stock", "pagos", "perfil_emisor", "proveedores",
   "retenciones_compras",
 ];
 
@@ -767,6 +786,10 @@ export async function generarRespaldoNegocio(
         return db.prepare(`SELECT * FROM documento_renglones WHERE documento_id IN (SELECT id FROM documentos WHERE substr(COALESCE(fecha_emision, creado_en), 1, 4) = ?)`).bind(anioStr);
       case "documento_impuestos":
         return db.prepare(`SELECT * FROM documento_impuestos WHERE documento_id IN (SELECT id FROM documentos WHERE substr(COALESCE(fecha_emision, creado_en), 1, 4) = ?)`).bind(anioStr);
+      case "guias_despacho":
+        return db.prepare(`SELECT * FROM guias_despacho WHERE substr(COALESCE(fecha_emision, creado_en), 1, 4) = ?`).bind(anioStr);
+      case "contingencia_documentos":
+        return db.prepare(`SELECT * FROM contingencia_documentos WHERE substr(COALESCE(fecha_emision, creado_en), 1, 4) = ?`).bind(anioStr);
       case "pagos":
         return db.prepare(`SELECT * FROM pagos WHERE substr(COALESCE(fecha_pago, creado_en), 1, 4) = ?`).bind(anioStr);
       case "compras":
@@ -989,7 +1012,7 @@ export function crearHasherSha256Streaming(): HasherSha256Streaming {
 
 const TABLAS_CON_ID = new Set([
   "auditoria", "catalogo", "clientes", "compra_impuestos", "compras",
-  "documento_impuestos", "documento_renglones", "documentos",
+  "contingencia_documentos", "documento_impuestos", "documento_renglones", "documentos", "guias_despacho",
   "medio_historial", "movimientos_stock", "pagos", "perfil_emisor", "proveedores", "retenciones_compras", "usuarios",
 ]);
 const PAGE_SIZE_RESPALDO = 2000;

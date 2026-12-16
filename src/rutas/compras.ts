@@ -19,10 +19,17 @@ import {
   normalizarTipoCreditoFiscal,
   normalizarTipoDocCompra,
   normalizarTipoExencion,
+  puedeInvocarImprentaDigital,
   type TipoCreditoFiscal,
   type TipoDocCompra,
   type TipoExencion,
 } from "../reglas-fiscales";
+import { PROVEEDOR_TFHKA } from "../imprenta-cg";
+import {
+  anularRetencionImprentaDigital,
+  emitirRetencionImprentaDigital,
+  obtenerPdfOficialPorUrlOImprenta,
+} from "./sistema";
 import { costoPromedio, guardaSaldo, movimiento, saldos } from "../stock";
 
 const compras = new Hono<Env>();
@@ -218,7 +225,8 @@ compras.get("/:id", async (c) => {
             `SELECT id, modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
                     proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
                     base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs,
-                    concepto_codigo, concepto_descripcion, estado, creado_en, anulado_en, motivo_anulacion
+                    concepto_codigo, concepto_descripcion, estado, creado_en, anulado_en, motivo_anulacion,
+                    control_fiscal, fiscal_serial, imprenta_proveedor, imprenta_pdf_url, imprenta_estado, imprenta_error, imprenta_enviado_en
              FROM retenciones_compras WHERE compra_id = ? ORDER BY id DESC`
           )
           .bind(f.id)
@@ -472,9 +480,129 @@ compras.post("/", async (c) => {
   });
 });
 
+async function intentarEmitirRetencionImprenta(
+  db: D1Database,
+  envObj: Record<string, unknown>,
+  retId: number
+): Promise<{ ok: boolean; retencion: Fila | null; error?: string }> {
+  const ret = await db
+    .prepare(
+      `SELECT rc.*, co.fecha AS compra_fecha, co.total_bs AS compra_total_bs, co.subtotal_bs AS compra_subtotal_bs,
+              COALESCE(co.tipo_credito_fiscal, 'TOTAL') AS compra_tipo_credito_fiscal,
+              (SELECT ca.factura_numero FROM compras ca WHERE ca.id = co.compra_afectada_id) AS compra_factura_afectada,
+              prov.email AS proveedor_email, prov.direccion AS proveedor_direccion, prov.whatsapp AS proveedor_telefono
+       FROM retenciones_compras rc
+       JOIN compras co ON co.id = rc.compra_id
+       LEFT JOIN proveedores prov ON prov.id = co.proveedor_id
+       WHERE rc.id = ?`
+    )
+    .bind(retId)
+    .first<Fila>();
+  if (!ret) return { ok: false, retencion: null, error: "Comprobante de retención no encontrado." };
+
+  const [impsRes, serieRow] = await Promise.all([
+    db
+      .prepare(`SELECT alicuota_cent, base_bs, iva_bs FROM compra_impuestos WHERE compra_id = ? ORDER BY iva_bs DESC`)
+      .bind(ret.compra_id)
+      .all<{ alicuota_cent: number; base_bs: number; iva_bs: number }>()
+      .catch(() => ({ results: [] as { alicuota_cent: number; base_bs: number; iva_bs: number }[] })),
+    db
+      .prepare(`SELECT valor FROM integraciones WHERE clave = 'imprenta_serie' LIMIT 1`)
+      .first<{ valor?: string }>()
+      .catch(() => null),
+  ]);
+
+  const montoExentoBs = impsRes.results
+    .filter((x) => Number(x.alicuota_cent) === 0)
+    .reduce((s, x) => s + (Number(x.base_bs ?? 0) || 0), 0);
+  const alicPrincipal = impsRes.results.find((x) => Number(x.alicuota_cent) > 0)?.alicuota_cent ?? 1600;
+  const sinDerechoBs =
+    ret.compra_tipo_credito_fiscal === "SIN_DERECHO"
+      ? Number(ret.compra_subtotal_bs ?? 0) || 0
+      : montoExentoBs;
+
+  const resImp = await emitirRetencionImprentaDigital(db, envObj, {
+    retencion_id: Number(ret.id),
+    tipo_retencion: ret.tipo_impuesto === "ISLR" ? "ISLR" : "IVA",
+    numero_comprobante: String(ret.numero_comprobante),
+    fecha_emision: String(ret.fecha_retencion),
+    sujeto_rif: String(ret.proveedor_rif),
+    sujeto_nombre: String(ret.proveedor_nombre),
+    sujeto_email: ret.proveedor_email ?? null,
+    sujeto_direccion: ret.proveedor_direccion ?? null,
+    sujeto_telefono: ret.proveedor_telefono ?? null,
+    compra_fecha: String(ret.compra_fecha || ret.fecha_retencion),
+    compra_tipo_documento: String(ret.compra_tipo_documento || "FACTURA"),
+    compra_numero: String(ret.factura_numero),
+    compra_control: ret.control_numero ?? null,
+    compra_factura_afectada: ret.compra_factura_afectada ?? null,
+    compra_serie: String(serieRow?.valor ?? "").trim() || null,
+    monto_total_bs: Number(ret.compra_total_bs ?? 0) || 0,
+    monto_exento_bs: montoExentoBs,
+    compra_sin_derecho_bs: sinDerechoBs,
+    base_imponible_bs: Number(ret.base_imponible_bs ?? 0) || 0,
+    alicuota_iva_cent: Number(alicPrincipal) || 1600,
+    porcentaje_retencion_cent: Number(ret.porcentaje_cent ?? 0) || 0,
+    monto_iva_bs: Number(ret.iva_compra_bs ?? 0) || 0,
+    sustraendo_bs: Number(ret.sustraendo_bs ?? 0) || 0,
+    monto_retenido_bs: Number(ret.monto_retenido_bs ?? 0) || 0,
+    codigo_concepto: ret.concepto_codigo ?? null,
+    concepto_pago: ret.concepto_descripcion ?? null,
+  });
+
+  const enviadoEn = new Date().toISOString();
+  if (resImp.ok && resImp.control_fiscal) {
+    await db
+      .prepare(
+        `UPDATE retenciones_compras
+         SET control_fiscal = ?, fiscal_serial = ?, imprenta_proveedor = ?, imprenta_pdf_url = ?,
+             imprenta_estado = 'EMITIDA_OK', imprenta_error = NULL, imprenta_enviado_en = ?
+         WHERE id = ? AND estado = 'VIGENTE'`
+      )
+      .bind(
+        resImp.control_fiscal,
+        resImp.fiscal_serial,
+        resImp.proveedor || resImp.proveedor_tipo,
+        resImp.pdf_url,
+        enviadoEn,
+        retId
+      )
+      .run();
+  } else {
+    await db
+      .prepare(
+        `UPDATE retenciones_compras
+         SET imprenta_proveedor = ?, imprenta_estado = 'PENDIENTE', imprenta_error = ?, imprenta_enviado_en = ?
+         WHERE id = ? AND estado = 'VIGENTE'`
+      )
+      .bind(
+        resImp.proveedor || resImp.proveedor_tipo || null,
+        String(resImp.error || "No se pudo obtener respuesta de la Imprenta Digital.").slice(0, 280),
+        enviadoEn,
+        retId
+      )
+      .run();
+  }
+
+  const actualizada = await db
+    .prepare(
+      `SELECT id, modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
+              proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
+              base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs,
+              concepto_codigo, concepto_descripcion, estado, creado_en,
+              control_fiscal, fiscal_serial, imprenta_proveedor, imprenta_pdf_url, imprenta_estado, imprenta_error, imprenta_enviado_en
+       FROM retenciones_compras WHERE id = ?`
+    )
+    .bind(retId)
+    .first<Fila>();
+
+  return { ok: Boolean(resImp.ok && resImp.control_fiscal), retencion: actualizada, error: resImp.error };
+}
+
 // ---------------------------------------------------------------- 4.3 Agente de Retención en Compras (IVA 75%/100% SPE e ISLR Decreto 1.808)
 compras.post("/:id/retenciones", async (c) => {
   const db = c.env.DB, id = idParam(c), u = c.get("usuario"), b = await leerJson(c), hoy = fechaCaracas();
+  const envObj = c.env as unknown as Record<string, unknown>;
   const tipoImp = texto(b.tipo_impuesto, 10).toUpperCase();
   if (tipoImp !== "IVA" && tipoImp !== "ISLR") {
     return falla(c, 400, "El tipo de retención debe ser IVA o ISLR.");
@@ -636,16 +764,37 @@ compras.post("/:id/retenciones", async (c) => {
     }
     throw e;
   }
-  const creada = await db
+  let creada = await db
     .prepare(
       `SELECT id, modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
               proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
               base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs,
-              concepto_codigo, concepto_descripcion, estado, creado_en
+              concepto_codigo, concepto_descripcion, estado, creado_en,
+              control_fiscal, fiscal_serial, imprenta_proveedor, imprenta_pdf_url, imprenta_estado, imprenta_error, imprenta_enviado_en
        FROM retenciones_compras WHERE compra_id = ? AND tipo_impuesto = ? AND estado = 'VIGENTE' ORDER BY id DESC LIMIT 1`
     )
     .bind(co.id, tipoImp)
     .first<Fila>();
+
+  const perfilMedio = await db
+    .prepare(`SELECT medio_facturacion FROM perfil_emisor WHERE id = 1`)
+    .first<{ medio_facturacion?: string }>()
+    .catch(() => null);
+  let imprentaAviso: string | null = null;
+  if (creada && puedeInvocarImprentaDigital(perfilMedio?.medio_facturacion, String(co.modo))) {
+    try {
+      const resImp = await intentarEmitirRetencionImprenta(db, envObj, Number(creada.id));
+      if (resImp.retencion) creada = resImp.retencion;
+      if (resImp.ok && creada?.control_fiscal) {
+        await auditar(c, u.id, "RETENCION_IMPRENTA_AUTO", `${tipoImp} ${creada.numero_comprobante} -> ${creada.control_fiscal}`).catch(() => {});
+      } else if (resImp.error) {
+        imprentaAviso = resImp.error;
+      }
+    } catch (e) {
+      console.error("[retencion] imprenta:", e);
+      imprentaAviso = "El comprobante se registró localmente, pero ocurrió un error al comunicarse con la Imprenta Digital. Puedes reintentar luego.";
+    }
+  }
 
   await auditar(
     c,
@@ -653,16 +802,83 @@ compras.post("/:id/retenciones", async (c) => {
     "RETENCION_COMPRA_EMITIR",
     `${tipoImp} ${creada?.numero_comprobante} · Compra ${co.factura_numero} (${co.proveedor_rif}) · Bs ${(montoRetenidoBs / 100).toFixed(2)}`
   );
-  return c.json({ ok: true, retencion: creada });
+  return c.json({ ok: true, retencion: creada, ...(imprentaAviso ? { imprenta_aviso: imprentaAviso } : {}) });
+});
+
+compras.post("/retenciones/:retId/imprenta-reintentar", async (c) => {
+  const db = c.env.DB, retId = Number(c.req.param("retId")) || 0, u = c.get("usuario");
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const ret = await db
+    .prepare(`SELECT id, modo, estado, tipo_impuesto, numero_comprobante, control_fiscal FROM retenciones_compras WHERE id = ?`)
+    .bind(retId)
+    .first<Fila>();
+  if (!ret) return falla(c, 404, "Comprobante de retención no encontrado.");
+  if (ret.estado !== "VIGENTE") return falla(c, 409, "No se puede timbrar un comprobante anulado.");
+  if (ret.control_fiscal) return falla(c, 409, "Este comprobante ya cuenta con número de control de Imprenta Digital.");
+  const perfilMedio = await db
+    .prepare(`SELECT medio_facturacion FROM perfil_emisor WHERE id = 1`)
+    .first<{ medio_facturacion?: string }>()
+    .catch(() => null);
+  if (!puedeInvocarImprentaDigital(perfilMedio?.medio_facturacion, String(ret.modo))) {
+    return falla(c, 409, "El reintento ante Imprenta Digital solo aplica en modo REAL con modalidad Imprenta Digital.");
+  }
+
+  const resImp = await intentarEmitirRetencionImprenta(db, envObj, retId);
+  if (!resImp.ok || !resImp.retencion?.control_fiscal) {
+    return c.json(
+      {
+        ok: false,
+        error: resImp.error || "No se pudo obtener respuesta de la Imprenta Digital.",
+        retencion: resImp.retencion,
+      },
+      502
+    );
+  }
+  await auditar(c, u.id, "RETENCION_IMPRENTA_REINTENTO", `${ret.tipo_impuesto} ${ret.numero_comprobante} -> ${resImp.retencion.control_fiscal}`).catch(() => {});
+  return c.json({ ok: true, retencion: resImp.retencion });
+});
+
+compras.get("/retenciones/:retId/imprenta-pdf", async (c) => {
+  const db = c.env.DB, retId = Number(c.req.param("retId")) || 0, envObj = c.env as unknown as Record<string, unknown>;
+  const ret = await db
+    .prepare(`SELECT id, modo, tipo_impuesto, numero_comprobante, control_fiscal, imprenta_proveedor, imprenta_pdf_url FROM retenciones_compras WHERE id = ?`)
+    .bind(retId)
+    .first<Fila>();
+  if (!ret) return falla(c, 404, "Comprobante de retención no encontrado.");
+  if (ret.modo !== "REAL" || !ret.control_fiscal) {
+    return falla(c, 409, "El PDF oficial de Imprenta Digital solo está disponible para retenciones reales selladas.");
+  }
+  const provTipo = /factory\s*hka|tfhka/i.test(String(ret.imprenta_proveedor || "")) ? PROVEEDOR_TFHKA : null;
+  const pdfRes = await obtenerPdfOficialPorUrlOImprenta(db, envObj, {
+    tipo_documento: ret.tipo_impuesto === "ISLR" ? "RETENCION_ISLR" : "RETENCION_IVA",
+    numero_documento: String(ret.numero_comprobante),
+    pdf_url: ret.imprenta_pdf_url ?? null,
+    proveedor_tipo: provTipo,
+    filenameDefecto: `Retencion-${ret.tipo_impuesto}-${ret.numero_comprobante}-Oficial.pdf`,
+  });
+  if (!pdfRes.ok) {
+    return falla(c, (pdfRes.status === 404 ? 404 : 502) as 404 | 502, pdfRes.error);
+  }
+  const disp = c.req.query("descarga") === "1" ? "attachment" : "inline";
+  return new Response(new Uint8Array(pdfRes.bytes), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `${disp}; filename="${pdfRes.filename}"`,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 });
 
 compras.post("/retenciones/:retId/anular", requiereAdmin, async (c) => {
   const db = c.env.DB, retId = Number(c.req.param("retId")) || 0, u = c.get("usuario"), hoy = fechaCaracas();
+  const envObj = c.env as unknown as Record<string, unknown>;
   const motivo = texto((await leerJson(c)).motivo, 200);
   if (motivo.length < 5) return falla(c, 400, "Escribe el motivo de la anulación (mínimo 5 letras).");
 
   const ret = await db
-    .prepare(`SELECT id, modo, tipo_impuesto, numero_comprobante, fecha_retencion, estado FROM retenciones_compras WHERE id = ?`)
+    .prepare(`SELECT id, modo, tipo_impuesto, numero_comprobante, fecha_retencion, estado, control_fiscal FROM retenciones_compras WHERE id = ?`)
     .bind(retId)
     .first<Fila>();
   if (!ret) return falla(c, 404, "Comprobante de retención no encontrado.");
@@ -677,8 +893,22 @@ compras.post("/retenciones/:retId/anular", requiereAdmin, async (c) => {
     .bind(new Date().toISOString(), u.id, motivo, retId)
     .run();
 
+  let imprentaAnulacion: { ok: boolean; error?: string } | null = null;
+  if (ret.modo === "REAL" && ret.control_fiscal) {
+    const resAnul = await anularRetencionImprentaDigital(db, envObj, {
+      retencion_id: retId,
+      tipo_retencion: ret.tipo_impuesto === "ISLR" ? "ISLR" : "IVA",
+      numero_comprobante: String(ret.numero_comprobante),
+      control_fiscal: String(ret.control_fiscal),
+      motivo,
+    });
+    if (!resAnul.omitido) {
+      imprentaAnulacion = { ok: resAnul.ok, ...(resAnul.error ? { error: resAnul.error } : {}) };
+    }
+  }
+
   await auditar(c, u.id, "RETENCION_COMPRA_ANULAR", `${ret.tipo_impuesto} ${ret.numero_comprobante}: ${motivo}`);
-  return c.json({ ok: true });
+  return c.json({ ok: true, ...(imprentaAnulacion ? { imprenta_anulacion: imprentaAnulacion } : {}) });
 });
 
 compras.post("/:id/anular", requiereAdmin, async (c) => {

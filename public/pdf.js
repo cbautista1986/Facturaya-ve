@@ -1,7 +1,7 @@
 // PDF de presupuestos y facturas. Se genera en el navegador con pdf-lib (incluida en /vendor, sin internet).
 // construirPdf(PDFLib, { doc, lineas, impuestos }) -> Uint8Array. Los datos son los que devuelve GET /api/documentos/:id.
 // Solo depende de dinero.js, para poder probarlo fuera del navegador.
-import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261213v612";
+import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261214v613";
 
 const etiquetaExencionPdf = (t) => (t === "EXONERADA" ? "Exon." : t === "NO_SUJETA" ? "No Suj." : "Exento");
 const etiquetaProvidenciaPdf = (fechaIso, corte = "2027-04-19") => {
@@ -129,6 +129,10 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
   T(`Fecha de emisión: ${fecha(D.fecha_emision)}`, R, dy, { s: 9, der: true }); dy += 13;
   const horaEmi = impEnv?.hora_asignacion || horaCaracas(D.emitido_en);
   if (esFactura && horaEmi) { T(`Hora de emisión: ${horaEmi}`, R, dy, { s: 9, der: true }); dy += 13; }
+  if (esFactura && !D.es_nota_credito && !D.es_nota_debito && reglas?.guia_despacho_numero != null) {
+    const gNum = `GD-${String(reglas.guia_despacho_numero).padStart(8, "0")}`;
+    T(`Guía de Despacho: ${gNum}${reglas.guia_despacho_control ? ` (Ctl: ${reglas.guia_despacho_control})` : ""}`, R, dy, { s: 8.5, der: true }); dy += 12;
+  }
   if (!esFactura) { T(`Válido hasta: ${fecha(masDias(D.fecha_emision, Number(reglas.validez_presupuesto_dias ?? 15)))}`, R, dy, { s: 9, der: true }); dy += 13; }
   y = Math.max(ey, dy) + 8;
 
@@ -411,6 +415,7 @@ export async function construirPdfComprobanteRetencion(L, { retencion: R, compra
   let dy = y;
   T(esIva ? "COMPROBANTE DE RETENCIÓN DE IVA" : "COMPROBANTE DE RETENCIÓN DE ISLR", Rgt, dy, { s: 12.5, b: true, c: [0.16, 0.34, 0.66], der: true }); dy += 18;
   T(`N.º Comprobante: ${R.numero_comprobante}`, Rgt, dy, { s: 11, b: true, der: true }); dy += 15;
+  if (R.control_fiscal) { T(`N.º Control Imprenta: ${R.control_fiscal}`, Rgt, dy, { s: 9.5, b: true, der: true }); dy += 13; }
   T(`Fecha de emisión: ${fecha(R.fecha_retencion)}`, Rgt, dy, { s: 9.5, der: true }); dy += 13;
   T(`Período Fiscal: ${R.periodo_ym}`, Rgt, dy, { s: 9.5, der: true }); dy += 13;
   T(esIva ? "Providencia SENIAT SNAT/2025/000054" : "Decreto N.º 1.808 (Reglamento ISLR)", Rgt, dy, { s: 8, c: [0.4, 0.4, 0.4], der: true }); dy += 12;
@@ -471,6 +476,145 @@ export async function construirPdfComprobanteRetencion(L, { retencion: R, compra
   T("Recibido por · Sujeto Retenido", Rgt - 185, y + 6, { s: 8.5, c: [0.35, 0.35, 0.35] });
 
   T("FacturaYa Venezuela (facturayave.com) · Comprobante de Retención Fiscal SENIAT", Rgt, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true });
+  return pdf.save();
+}
+
+export function nombrePdfGuiaDespacho(g, esDemo = false) {
+  const pref = esDemo ? "DEMO-" : g?.modo === "PRACTICA" ? "PRACTICA-" : "";
+  const tipo = g?.tipo_entrega === "ORDEN_ENTREGA" ? "Orden-Entrega" : "Guia-Despacho";
+  const cod = `${g?.tipo_entrega === "ORDEN_ENTREGA" ? "OE" : "GD"}-${String(Number(g?.numero || 0)).padStart(8, "0")}`;
+  return `${pref}${tipo}-${cod}${g?.estado === "ANULADA" ? "-ANULADA" : ""}.pdf`;
+}
+
+export async function construirPdfGuiaDespacho(L, { guia: G, negocio = {}, esDemo = false }) {
+  if (!G || !G.numero) throw new Error("Guía de despacho inválida para generar PDF.");
+  const { PDFDocument, StandardFonts, rgb, degrees } = L;
+  const pdf = await PDFDocument.create();
+  const f = await pdf.embedFont(StandardFonts.Helvetica), fb = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const permitido = new Set(f.getCharacterSet());
+  const limpio = (t) => [...String(t ?? "").replace(/\s+/g, " ").trim()].map((ch) => (permitido.has(ch.codePointAt(0)) ? ch : "?")).join("");
+  const em = G.emisor || {};
+  const nombreEm = em.nombre_razon_social || negocio?.nombre_razon_social || "Emisor";
+  const rifEm = aRifSeniat(em.rif || negocio?.rif || "");
+  const dirEm = em.direccion_fiscal || negocio?.direccion_fiscal || "";
+  const logoImg = await incrustarLogo(pdf, em.logo_base64 || negocio?.logo_base64);
+  let pag = pdf.addPage([ANCHO, ALTO]);
+  const Rgt = ANCHO - M;
+
+  const T = (txt, x, top, o = {}) => {
+    const t = limpio(txt); if (!t) return;
+    const font = o.b ? fb : f, size = o.s ?? 10;
+    const x2 = o.der ? x - font.widthOfTextAtSize(t, size) : x;
+    pag.drawText(t, { x: x2, y: ALTO - top - size, size, font, color: rgb(...(o.c ?? [0.12, 0.14, 0.18])) });
+  };
+  const envolver = (txt, maxW, size = 9, b = false) => {
+    const font = b ? fb : f, palabras = limpio(txt).split(" "), res = [];
+    let cur = "";
+    for (const p of palabras) {
+      if (!p) continue;
+      const cand = cur ? `${cur} ${p}` : p;
+      if (font.widthOfTextAtSize(cand, size) <= maxW) cur = cand;
+      else { if (cur) res.push(cur); cur = p; }
+    }
+    if (cur) res.push(cur);
+    return res;
+  };
+  const caja = (top, alto, relleno, borde) => pag.drawRectangle({ x: M, y: ALTO - top - alto, width: ANCHO - 2 * M, height: alto, color: rgb(...relleno), borderColor: borde ? rgb(...borde) : undefined, borderWidth: borde ? 1 : 0 });
+  const diagonal = (txt, size, color, opacity, dy) => {
+    const w = fb.widthOfTextAtSize(txt, size), a = (35 * Math.PI) / 180, h = size * 0.7;
+    pag.drawText(txt, { x: ANCHO / 2 - (w / 2) * Math.cos(a) + (h / 2) * Math.sin(a), y: ALTO / 2 - dy - (w / 2) * Math.sin(a) - (h / 2) * Math.cos(a), size, font: fb, color: rgb(...color), rotate: degrees(35), opacity });
+  };
+  if (esDemo) diagonal("DEMO - SIN VALIDEZ FISCAL", 34, [0.82, 0.42, 0.08], 0.28, 120);
+  else if (G.modo === "PRACTICA") diagonal("PRÁCTICA - SIN VALOR", 40, [0.6, 0.6, 0.6], 0.4, 150);
+  if (G.estado === "ANULADA") diagonal("ANULADA", 100, [0.85, 0.15, 0.15], 0.22, -40);
+
+  let y = M, ey = y;
+  if (logoImg) {
+    const escImg = Math.min(110 / logoImg.width, 38 / logoImg.height, 1);
+    const lw = logoImg.width * escImg, lh = logoImg.height * escImg;
+    pag.drawImage(logoImg, { x: M, y: ALTO - ey - lh, width: lw, height: lh });
+    ey += lh + 6;
+  }
+  T(nombreEm, M, ey, { s: 13, b: true }); ey += 17;
+  T(`RIF: ${rifEm}`, M, ey, { s: 9.5 }); ey += 13;
+  for (const l of envolver(dirEm, 265, 8.5)) { T(l, M, ey, { s: 8.5 }); ey += 11; }
+
+  let dy = y;
+  const esOrden = G.tipo_entrega === "ORDEN_ENTREGA";
+  const codDoc = `${esOrden ? "OE" : "GD"}-${String(Number(G.numero || 0)).padStart(8, "0")}`;
+  T(esOrden ? "ORDEN / NOTA DE ENTREGA" : "GUÍA DE DESPACHO", Rgt, dy, { s: 14, b: true, c: [0.16, 0.34, 0.66], der: true }); dy += 19;
+  T(`N.º: ${codDoc}`, Rgt, dy, { s: 11, b: true, der: true }); dy += 15;
+  if (G.control_fiscal) { T(`N.º Control Fiscal: ${G.control_fiscal}`, Rgt, dy, { s: 9.5, b: true, der: true }); dy += 13; }
+  else { T(`Control Interno: 00-${String(G.control_interno ?? G.numero ?? 1).padStart(8, "0")}`, Rgt, dy, { s: 9, der: true }); dy += 13; }
+  T(`Fecha de emisión: ${fecha(G.fecha_emision)}`, Rgt, dy, { s: 9, der: true }); dy += 13;
+  const hEmi = horaCaracas(G.emitido_en);
+  if (hEmi) { T(`Hora (VET): ${hEmi}`, Rgt, dy, { s: 8.5, der: true }); dy += 12; }
+  y = Math.max(ey, dy) + 12;
+
+  if (G.estado === "ANULADA") {
+    const ls = envolver(`DOCUMENTO ANULADO el ${fecha(G.anulado_en)}. Motivo: ${G.motivo_anulacion || ""}`, ANCHO - 2 * M - 16, 9, true);
+    const hAnu = ls.length * 12 + 10;
+    caja(y, hAnu, [0.98, 0.9, 0.9], [0.85, 0.15, 0.15]);
+    ls.forEach((l, i) => T(l, M + 8, y + 6 + i * 12, { s: 9, b: true, c: [0.7, 0.1, 0.1] }));
+    y += hAnu + 10;
+  }
+
+  const infoRuta = [
+    `Destinatario: ${G.cliente_nombre || ""} (${aRifSeniat(G.cliente_rif || "")})`,
+    `Origen: ${G.origen || ""}`,
+    `Destino: ${G.destino || ""}`,
+    `Motivo de traslado: ${G.motivo_traslado || "Traslado de mercancía"}`,
+    G.factura_numero ? `Factura vinculada: ${String(G.factura_numero).padStart(8, "0")}${G.factura_control_fiscal ? ` · Ctl ${G.factura_control_fiscal}` : ""}` : "",
+  ].filter(Boolean);
+  const veh = G.vehiculo || {}, cond = G.conductor || {}, par = G.parametros || {};
+  if (cond.nombre || veh.placa || cond.transportista || par.peso_total) {
+    const trTxt = [
+      cond.nombre ? `Conductor: ${cond.nombre}${cond.rif ? ` (${cond.rif})` : ""}` : "",
+      veh.tipo || veh.placa ? `Vehículo: ${veh.tipo || ""} ${veh.placa ? `Placa ${veh.placa}` : ""} ${veh.color ? `(${veh.color})` : ""}` : "",
+      cond.transportista ? `Transportista: ${cond.transportista}` : "",
+      par.peso_total ? `Peso: ${par.peso_total}` : "",
+    ].filter(Boolean).join(" · ");
+    if (trTxt) infoRuta.push(trTxt);
+  }
+
+  const lineasBox = infoRuta.flatMap((tx) => envolver(tx, ANCHO - 2 * M - 20, 9));
+  const altoDatos = lineasBox.length * 13 + 14;
+  caja(y, altoDatos, [0.96, 0.97, 0.99], [0.84, 0.87, 0.92]);
+  lineasBox.forEach((l, i) => T(l, M + 10, y + 8 + i * 13, { s: 9, b: i === 0 }));
+  y += altoDatos + 14;
+
+  // Tabla de artículos
+  caja(y, 20, [0.92, 0.94, 0.98]);
+  T("Descripción del artículo / mercancía", M + 8, y + 5, { s: 8.5, b: true });
+  T("Cant.", M + 315, y + 5, { s: 8.5, b: true, der: true });
+  T("Precio USD", M + 395, y + 5, { s: 8.5, b: true, der: true });
+  T("IVA", M + 435, y + 5, { s: 8.5, b: true, der: true });
+  T("Total USD", Rgt - 8, y + 5, { s: 8.5, b: true, der: true });
+  y += 22;
+
+  for (const rg of G.renglones || []) {
+    const descLs = envolver(rg.descripcion || "", 245, 9);
+    const altoRg = Math.max(18, descLs.length * 12 + 6);
+    if (y + altoRg > ALTO - 110) { pag = pdf.addPage([ANCHO, ALTO]); y = M; }
+    descLs.forEach((dl, idx) => T(dl, M + 8, y + 4 + idx * 12, { s: 9 }));
+    T(cantidadTexto(rg.cantidad_milli || 1000), M + 315, y + 4, { s: 9, der: true });
+    T(`$${num(rg.precio_usd || 0)}`, M + 395, y + 4, { s: 9, der: true });
+    T(`${Math.round(Number(rg.alicuota_cent || 0) / 100)}%`, M + 435, y + 4, { s: 9, der: true });
+    T(`$${num(rg.monto_usd || 0)}`, Rgt - 8, y + 4, { s: 9, b: true, der: true });
+    y += altoRg;
+    pag.drawLine({ start: { x: M, y: ALTO - y }, end: { x: Rgt, y: ALTO - y }, thickness: 0.4, color: rgb(0.88, 0.9, 0.93) });
+  }
+  y += 12;
+
+  T(`Tasa BCV ref.: Bs. ${tasaTexto(G.tasa_e8 || 100000000)}`, M, y, { s: 8.5, c: [0.4, 0.4, 0.4] });
+  T(`Subtotal: $${num(G.subtotal_usd || 0)} · Bs. ${num(G.subtotal_bs || 0)}`, Rgt, y, { s: 9.5, der: true }); y += 14;
+  T(`IVA: $${num(G.iva_usd || 0)} · Bs. ${num(G.iva_bs || 0)}`, Rgt, y, { s: 9.5, der: true }); y += 16;
+  T(`TOTAL TRASLADO: $${num(G.total_usd || 0)} · Bs. ${num(G.total_bs || 0)}`, Rgt, y, { s: 11, b: true, c: [0.16, 0.34, 0.66], der: true }); y += 22;
+
+  if (G.nota) {
+    for (const l of envolver(`Nota: ${G.nota}`, ANCHO - 2 * M, 8.5)) { T(l, M, y, { s: 8.5, c: [0.38, 0.38, 0.38] }); y += 11; }
+  }
+  T("FacturaYa Venezuela (facturayave.com) · Documento de Traslado conforme a SNAT/2026/00093", Rgt, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true });
   return pdf.save();
 }
 

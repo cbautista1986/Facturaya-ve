@@ -48,6 +48,8 @@ import sistema from "./rutas/sistema";
 import pagos from "./rutas/pagos";
 import proveedores from "./rutas/proveedores";
 import compras from "./rutas/compras";
+import guias from "./rutas/guias";
+import contingencia from "./rutas/contingencia";
 import existencias from "./rutas/existencias";
 import informes from "./rutas/informes";
 import inquilinos from "./rutas/inquilinos";
@@ -526,6 +528,7 @@ app.get("/api/estado", async (c) => {
     restaurandoAhora,
     filaDemoGlobal,
     datosSuper,
+    contPendRes,
   ] = await Promise.all([
     c.env.DB.batch(stmtsDb).catch(() => null),
     estaRestaurandoCacheado(c.env.DB),
@@ -576,11 +579,15 @@ app.get("/api/estado", async (c) => {
           };
         })()
       : Promise.resolve(null),
+    c.env.DB.prepare(`SELECT modo, COUNT(*) AS n FROM contingencia_documentos WHERE estado = 'EMITIDO' AND pdf_envio_estado = 'PENDIENTE' GROUP BY modo`)
+      .all<{ modo?: string; n?: number }>()
+      .catch(() => ({ results: [] as { modo?: string; n?: number }[] })),
   ]);
 
   const tieneIgtfRow = batchDbRes?.[0]?.results?.[0] ?? null;
   const modoRaw = String((batchDbRes?.[1]?.results?.[0] as { valor?: string } | undefined)?.valor ?? "");
   const modoAhora = modoRaw === "REAL" ? "REAL" : "PRACTICA";
+  const contingenciaPdfPendientes = Number(contPendRes?.results?.find((x) => x.modo === modoAhora)?.n ?? 0) || 0;
   const filasProv = (batchDbRes?.[2]?.results ?? []) as Array<{ clave?: string; valor?: string }>;
   const provParamVal = String(filasProv.find((r) => r.clave === "providencia_facturacion_vigente")?.valor ?? "").trim() || null;
   const provEntradaVigor = String(filasProv.find((r) => r.clave === "providencia_facturacion_entrada_vigor")?.valor ?? "").trim() || undefined;
@@ -640,6 +647,7 @@ app.get("/api/estado", async (c) => {
     permisos: permisosDe(usuario.rol, usuario.email, envObj), ve_costos: veCostos(usuario.rol, usuario.email, envObj),
     restaurando: restaurandoAhora,
     negocio, regimen: reglasRegimen(tipoContrib), tiene_documentos_igtf: tieneDocumentosIgtf, modo: modoAhora,
+    contingencia_pdf_pendientes: contingenciaPdfPendientes,
     modo_plan_free: esModoPlanFree(envObj),
     providencia_vigente: providenciaVigente,
     inquilino_actual: inqCod,
@@ -1388,6 +1396,8 @@ app.route("/api/sistema", sistema);
 app.route("/api/pagos", pagos);
 app.route("/api/proveedores", proveedores);
 app.route("/api/compras", compras);
+app.route("/api/guias", guias);
+app.route("/api/contingencia", contingencia);
 app.route("/api/existencias", existencias);
 app.route("/api/informes", informes);
 app.route("/api/usuarios", usuarios);

@@ -2,7 +2,7 @@
 // la vista del celular, el CSV y el PDF (los tres salen del MISMO modelo, así nunca dicen cosas distintas).
 // Modelo: { clave, titulo, periodo, resumen: [[etiqueta, valor]], notas: [texto], secciones: [{ titulo, columnas: [{ t, der }], filas: [[texto]], totales: [[texto]] }] }
 // Solo muestra números que ya calculó el servidor; aquí no se hace ninguna cuenta de dinero salvo sumas de la propia pantalla.
-import { cantidadTexto } from "./dinero.js?v=20261213v612";
+import { cantidadTexto } from "./dinero.js?v=20261214v613";
 
 export const num = (c) => (c == null ? "" : (c / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const fecha = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
@@ -10,7 +10,7 @@ const nroFactura = (n) => (n == null ? "" : String(n).padStart(8, "0"));
 const alicuota = (cent) => (cent === 0 ? "Exento" : `${cent / 100}%`);
 const MOV = { COMPRA: "Compra", CARGA: "Carga", VENTA: "Venta", DEVOLUCION_VENTA: "Devolución de venta", ANULACION_COMPRA: "Anulación de compra", AJUSTE: "Ajuste" };
 const MOTIVO = { DANADO: "Dañado", PERDIDO: "Perdido", GARANTIA: "Garantía", USO_INTERNO: "Uso interno", SOBRANTE: "Sobrante" };
-const MEDIO = { APP_SENIAT: "Sistema Digital SENIAT", IMPRENTA_DIGITAL: "Imprenta Digital" };
+const MEDIO = { APP_SENIAT: "Sistema Digital SENIAT", IMPRENTA_DIGITAL: "Imprenta Digital", CONTINGENCIA: "Contingencia SNAT/2026/00093" };
 const izq = (t) => ({ t }), der = (t) => ({ t, der: true });
 const periodo = (r) => `Del ${fecha(r.desde)} al ${fecha(r.hasta)}`;
 
@@ -104,10 +104,12 @@ function modeloVentas(r, opts = {}) {
   });
   const filas = r.filas.map((f) => {
     const anulada = f.estado === "ANULADO", esNc = !!f.es_nota_credito, esNd = !!f.es_nota_debito;
-    const nro = esNc ? `NC-${nroFactura(f.numero)}` : esNd ? `ND-${nroFactura(f.numero)}` : nroFactura(f.numero);
+    const nro = f.es_contingencia
+      ? String(f.numero ?? "")
+      : esNc ? `NC-${nroFactura(f.numero)}` : esNd ? `ND-${nroFactura(f.numero)}` : nroFactura(f.numero);
     const afectada = (esNc || esNd) && f.factura_afectada_numero != null ? nroFactura(f.factura_afectada_numero) : "";
     const nroCtrl = f.control_fiscal || (f.medio === "IMPRENTA_DIGITAL" && r.modo === "REAL" ? "PENDIENTE" : (f.control_interno == null ? "" : `00-${nroFactura(f.control_interno)}`));
-    const tipoTxt = esNc ? "Nota de crédito" : esNd ? "Nota de débito" : "Factura";
+    const tipoTxt = `${esNc ? "Nota de crédito" : esNd ? "Nota de débito" : "Factura"}${f.es_contingencia ? " (Contingencia)" : ""}`;
     return [fecha(f.fecha_emision), tipoTxt, nro, afectada, nroCtrl, MEDIO[f.medio] || "App Digital SENIAT", f.cliente_rif || "", f.cliente_nombre || "",
       anulada ? "ANULADA" : "Emitida",
       ...(anulada
@@ -129,7 +131,7 @@ function modeloVentas(r, opts = {}) {
     ...(hayIgtf ? [num(r.igtf_bs ?? 0), num(r.igtf_usd ?? 0)] : []),
     num(r.total_bs), num(r.total_usd)]];
   return { clave: "ventas", titulo: esFormal ? "Relación de ventas (Contribuyente Formal)" : "Libro de ventas (Art. 72 RLIVA)", periodo: periodo(r),
-    resumen: [["Facturas emitidas", String(r.n_vigentes)], ...(r.n_notas_credito ? [["Notas de crédito (restan)", String(r.n_notas_credito)]] : []), ...(r.n_notas_debito ? [["Notas de débito (suman)", String(r.n_notas_debito)]] : []), ["Anuladas (no suman)", String(r.n_anuladas)],
+    resumen: [["Facturas emitidas", String(r.n_vigentes)], ...(r.n_notas_credito ? [["Notas de crédito (restan)", String(r.n_notas_credito)]] : []), ...(r.n_notas_debito ? [["Notas de débito (suman)", String(r.n_notas_debito)]] : []), ...(r.n_contingencia ? [["Contingencia (talonario)", String(r.n_contingencia)]] : []), ["Anuladas (no suman)", String(r.n_anuladas)],
       ...(hayRet ? [["IVA retenido (Bs)", num(r.iva_retenido_bs)]] : []),
       ...(hayIgtf ? [["IGTF en Bs", num(r.igtf_bs)], ["IGTF en USD", num(r.igtf_usd)]] : []),
       ["Total neto en Bs", num(r.total_bs)], ["Total neto en USD", num(r.total_usd)]],

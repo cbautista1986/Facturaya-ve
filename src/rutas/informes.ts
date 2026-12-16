@@ -48,7 +48,7 @@ informes.get("/ventas", async (c) => {
   const enFree = esModoPlanFree(envObj);
   const limiteSql = enFree ? ` LIMIT ${MAX_FILAS_INFORME_FREE + 1}` : "";
   const modo = await modoActual(c.env.DB), db = c.env.DB;
-  const [docs, imp, rets] = await Promise.all([
+  const [docs, imp, rets, contRes] = await Promise.all([
     db.prepare(`SELECT d.id, d.es_nota_credito, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.factura_afectada_id,
           (SELECT fa.numero FROM documentos fa WHERE fa.id = d.factura_afectada_id) AS factura_afectada_numero,
           (SELECT fa.tasa_e8 FROM documentos fa WHERE fa.id = d.factura_afectada_id) AS factura_afectada_tasa_e8,
@@ -69,8 +69,10 @@ informes.get("/ventas", async (c) => {
         WHERE p.estado = 'VIGENTE' AND p.es_retencion_iva = 1 AND d.tipo = 'FACTURA' AND d.modo = ? AND p.fecha_pago BETWEEN ? AND ?
         ORDER BY p.fecha_pago, p.id`)
       .bind(modo, r.desde, r.hasta).all<Fila>(),
+    db.prepare(`SELECT * FROM contingencia_documentos WHERE modo = ? AND fecha_emision BETWEEN ? AND ? ORDER BY fecha_emision, id`)
+      .bind(modo, r.desde, r.hasta).all<Fila>().catch(() => ({ results: [] as Fila[] })),
   ]);
-  if (enFree && docs.results.length > MAX_FILAS_INFORME_FREE) {
+  if (enFree && docs.results.length + contRes.results.length > MAX_FILAS_INFORME_FREE) {
     return falla(c, 400, `Este periodo supera el límite de ${MAX_FILAS_INFORME_FREE} documentos en Plan Free. Acorta el rango de fechas (por ejemplo, por quincena o semana).`);
   }
   const porDoc = new Map<number, Fila[]>();
@@ -91,7 +93,7 @@ informes.get("/ventas", async (c) => {
     });
   }
   const ivaRetenidoOtrosPeriodosBs = retenciones_periodo.filter((x) => !x.factura_en_periodo).reduce((t, x) => t + x.iva_retenido_bs, 0);
-  const filas: Fila[] = docs.results.map((d) => {
+  const filasDocs: Fila[] = docs.results.map((d) => {
     const signo = d.es_nota_credito ? -1 : 1;
     const rt = retPorDoc.get(d.id);
     const imps = (porDoc.get(d.id) ?? []).map((i) => {
@@ -109,6 +111,7 @@ informes.get("/ventas", async (c) => {
     const imp0 = imps.find((x) => x.alicuota_cent === 0);
     return {
       ...d,
+      es_contingencia: false,
       usar_tasa_factura: Boolean(d.es_nota_credito && Number(d.usar_tasa_factura ?? 0) === 1),
       comprobante_retencion: d.estado === "EMITIDO" ? (rt?.comprobante_retencion ?? "") : "",
       iva_retenido_bs: d.estado === "EMITIDO" ? (rt?.iva_retenido_bs ?? 0) : 0,
@@ -122,6 +125,74 @@ informes.get("/ventas", async (c) => {
       impuestos: imps,
     };
   });
+  const filasCont: Fila[] = contRes.results.map((cd) => {
+    const esNc = cd.tipo_documento === "NOTA_CREDITO";
+    const esNd = cd.tipo_documento === "NOTA_DEBITO";
+    const signo = esNc ? -1 : 1;
+    const exentaAbs = Number(cd.exenta_bs ?? 0) || 0;
+    const exoAbs = Number(cd.exonerada_bs ?? 0) || 0;
+    const nsAbs = Number(cd.no_sujeta_bs ?? 0) || 0;
+    const base0Abs = exentaAbs + exoAbs + nsAbs;
+    const imps: Fila[] = [];
+    if (base0Abs > 0) {
+      imps.push({
+        alicuota_cent: 0,
+        base_bs: base0Abs * signo,
+        iva_bs: 0,
+        exenta_bs: exentaAbs * signo,
+        exonerada_bs: exoAbs * signo,
+        no_sujeta_bs: nsAbs * signo,
+      });
+    }
+    if ((Number(cd.base_8_bs ?? 0) || 0) > 0 || (Number(cd.iva_8_bs ?? 0) || 0) > 0) {
+      imps.push({ alicuota_cent: 800, base_bs: Number(cd.base_8_bs ?? 0) * signo, iva_bs: Number(cd.iva_8_bs ?? 0) * signo });
+    }
+    if ((Number(cd.base_16_bs ?? 0) || 0) > 0 || (Number(cd.iva_16_bs ?? 0) || 0) > 0) {
+      imps.push({ alicuota_cent: 1600, base_bs: Number(cd.base_16_bs ?? 0) * signo, iva_bs: Number(cd.iva_16_bs ?? 0) * signo });
+    }
+    if ((Number(cd.base_31_bs ?? 0) || 0) > 0 || (Number(cd.iva_31_bs ?? 0) || 0) > 0) {
+      imps.push({ alicuota_cent: 3100, base_bs: Number(cd.base_31_bs ?? 0) * signo, iva_bs: Number(cd.iva_31_bs ?? 0) * signo });
+    }
+    return {
+      id: -Number(cd.id),
+      contingencia_id: Number(cd.id),
+      es_contingencia: true,
+      es_nota_credito: esNc ? 1 : 0,
+      es_nota_debito: esNd ? 1 : 0,
+      factura_afectada_id: null,
+      factura_afectada_numero: null,
+      factura_afectada_tasa_e8: null,
+      numero: cd.numero_talonario,
+      control_interno: null,
+      control_fiscal: cd.control_talonario,
+      medio: "CONTINGENCIA",
+      fecha_emision: cd.fecha_emision,
+      hora_emision: cd.hora_emision,
+      cliente_rif: cd.cliente_rif,
+      cliente_nombre: cd.cliente_nombre,
+      estado: cd.estado === "EMITIDO" ? "EMITIDO" : "ANULADO",
+      tasa_e8: cd.tasa_e8,
+      usar_tasa_factura: false,
+      aplica_igtf: (Number(cd.igtf_bs ?? 0) || 0) > 0 ? 1 : 0,
+      igtf_base_usd: 0,
+      igtf_base_bs: 0,
+      igtf_usd: (Number(cd.igtf_usd ?? 0) || 0) * signo,
+      igtf_bs: (Number(cd.igtf_bs ?? 0) || 0) * signo,
+      total_usd: (Number(cd.total_usd ?? 0) || 0) * signo,
+      total_bs: (Number(cd.total_bs ?? 0) || 0) * signo,
+      comprobante_retencion: "",
+      iva_retenido_bs: 0,
+      exenta_bs: exentaAbs * signo,
+      exonerada_bs: exoAbs * signo,
+      no_sujeta_bs: nsAbs * signo,
+      pdf_envio_estado: cd.pdf_envio_estado,
+      motivo_contingencia: cd.motivo_contingencia,
+      impuestos: imps,
+    };
+  });
+  const filas: Fila[] = [...filasDocs, ...filasCont].sort((a, b) =>
+    String(a.fecha_emision || "").localeCompare(String(b.fecha_emision || "")) || Number(a.id) - Number(b.id)
+  );
   // Totales: las anuladas se listan (para que la numeración no tenga saltos) pero NO suman; las Notas de Crédito vigentes restan y las Notas de Débito suman.
   const vigentes = filas.filter((f) => f.estado === "EMITIDO");
   const porAlicuota = new Map<number, { base_bs: number; iva_bs: number; exenta_bs?: number; exonerada_bs?: number; no_sujeta_bs?: number }>();
@@ -143,6 +214,7 @@ informes.get("/ventas", async (c) => {
     n_vigentes: vigentes.filter((f) => !f.es_nota_credito && !f.es_nota_debito).length,
     n_notas_credito: vigentes.filter((f) => f.es_nota_credito).length,
     n_notas_debito: vigentes.filter((f) => f.es_nota_debito).length,
+    n_contingencia: vigentes.filter((f) => f.es_contingencia).length,
     n_anuladas: filas.length - vigentes.length,
     n_sin_fiscal: vigentes.filter((f) => f.medio && !f.control_fiscal).length,
     ventas_exentas_bs: suma(vigentes, "exenta_bs"),
@@ -316,7 +388,7 @@ informes.get("/resumen-iva", async (c) => {
   const modo = await modoActual(c.env.DB), db = c.env.DB;
   const signo = `(CASE WHEN d.es_nota_credito = 1 THEN -1 ELSE 1 END)`;
   const signoCompra = `(CASE WHEN COALESCE(c.tipo_documento, 'FACTURA') = 'NOTA_CREDITO' THEN -1 ELSE 1 END)`;
-  const [ventas, compras, sinTasa, retenciones, retPracticadas] = await Promise.all([
+  const [ventas, compras, sinTasa, retenciones, retPracticadas, ventasCont] = await Promise.all([
     db.prepare(`SELECT substr(d.fecha_emision, 1, 7) AS mes,
         SUM(CASE WHEN i.alicuota_cent > 0 THEN i.base_bs * ${signo} ELSE 0 END) AS gravadas_bs,
         SUM(CASE WHEN i.alicuota_cent = 0 THEN (i.base_bs - COALESCE(i.exonerada_bs, 0) - COALESCE(i.no_sujeta_bs, 0)) * ${signo} ELSE 0 END) AS exentas_bs,
@@ -352,8 +424,44 @@ informes.get("/resumen-iva", async (c) => {
         COALESCE(SUM(CASE WHEN tipo_impuesto = 'ISLR' THEN monto_retenido_bs ELSE 0 END), 0) AS islr_practicado_bs
         FROM retenciones_compras WHERE estado = 'VIGENTE' AND modo = ? AND fecha_retencion BETWEEN ? AND ? GROUP BY mes`)
       .bind(modo, r.desde, r.hasta).all<Fila>().catch(() => ({ results: [] as Fila[] })),
+    db.prepare(`SELECT substr(fecha_emision, 1, 7) AS mes, tipo_documento, exenta_bs, exonerada_bs, no_sujeta_bs,
+        base_16_bs, base_8_bs, base_31_bs, iva_bs, subtotal_bs, subtotal_usd
+        FROM contingencia_documentos
+        WHERE estado = 'EMITIDO' AND modo = ? AND fecha_emision BETWEEN ? AND ?`)
+      .bind(modo, r.desde, r.hasta).all<Fila>().catch(() => ({ results: [] as Fila[] })),
   ]);
-  const V = new Map(ventas.results.map((x) => [x.mes, x])), C = new Map(compras.results.map((x) => [x.mes, x]));
+  const V = new Map<string, Fila>();
+  for (const x of ventas.results) V.set(x.mes, { ...x });
+  for (const cd of ventasCont.results) {
+    const mes = String(cd.mes || "");
+    if (!mes) continue;
+    const signoC = cd.tipo_documento === "NOTA_CREDITO" ? -1 : 1;
+    const gravBsAbs = (Number(cd.base_16_bs ?? 0) || 0) + (Number(cd.base_8_bs ?? 0) || 0) + (Number(cd.base_31_bs ?? 0) || 0);
+    const exBsAbs = Number(cd.exenta_bs ?? 0) || 0;
+    const exoBsAbs = Number(cd.exonerada_bs ?? 0) || 0;
+    const nsBsAbs = Number(cd.no_sujeta_bs ?? 0) || 0;
+    const ivaBsAbs = Number(cd.iva_bs ?? 0) || 0;
+    const subBsAbs = (Number(cd.subtotal_bs ?? 0) || 0) || (gravBsAbs + exBsAbs + exoBsAbs + nsBsAbs);
+    const subUsdAbs = Number(cd.subtotal_usd ?? 0) || 0;
+    const aUsdProp = (parteBs: number) => (subBsAbs > 0 && subUsdAbs > 0 && parteBs > 0 ? redondear(subUsdAbs, parteBs, subBsAbs) : 0);
+    const cur = V.get(mes) ?? {
+      mes,
+      gravadas_bs: 0, exentas_bs: 0, exoneradas_bs: 0, no_sujetas_bs: 0,
+      gravadas_usd: 0, exentas_usd: 0, exoneradas_usd: 0, no_sujetas_usd: 0,
+      iva_bs: 0,
+    };
+    cur.gravadas_bs = (cur.gravadas_bs ?? 0) + gravBsAbs * signoC;
+    cur.exentas_bs = (cur.exentas_bs ?? 0) + exBsAbs * signoC;
+    cur.exoneradas_bs = (cur.exoneradas_bs ?? 0) + exoBsAbs * signoC;
+    cur.no_sujetas_bs = (cur.no_sujetas_bs ?? 0) + nsBsAbs * signoC;
+    cur.gravadas_usd = (cur.gravadas_usd ?? 0) + aUsdProp(gravBsAbs) * signoC;
+    cur.exentas_usd = (cur.exentas_usd ?? 0) + aUsdProp(exBsAbs) * signoC;
+    cur.exoneradas_usd = (cur.exoneradas_usd ?? 0) + aUsdProp(exoBsAbs) * signoC;
+    cur.no_sujetas_usd = (cur.no_sujetas_usd ?? 0) + aUsdProp(nsBsAbs) * signoC;
+    cur.iva_bs = (cur.iva_bs ?? 0) + ivaBsAbs * signoC;
+    V.set(mes, cur);
+  }
+  const C = new Map(compras.results.map((x) => [x.mes, x]));
   const S = new Map(sinTasa.results.map((x) => [x.mes, x.n])), R = new Map(retenciones.results.map((x) => [x.mes, x.retenido_bs]));
   const RP = new Map(retPracticadas.results.map((x) => [x.mes, x]));
   const meses = [...new Set([...V.keys(), ...C.keys(), ...S.keys(), ...R.keys(), ...RP.keys()])].sort();

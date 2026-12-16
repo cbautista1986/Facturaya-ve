@@ -17,9 +17,13 @@ import {
   PROVEEDOR_TFHKA,
   ambitoFiscalImprenta,
   anularFacturaCg,
+  anularGuiaCg,
+  anularRetencionCg,
   conciliarDocumentosCg,
   ejecutarSuiteCertificacionCg,
   enviarDocumentoCg,
+  enviarGuiaOOrdenCg,
+  enviarRetencionCg,
   leerConfigImprentaCompleta,
   limpiarSucursalCg,
   normalizarHostCg,
@@ -30,7 +34,9 @@ import {
   registrarEnvioImprentaDb,
   validarUrlImprentaSegura,
   validarUrlPdfSegura,
+  type PayloadGuiaImprenta,
   type PayloadImprentaDocumento,
+  type PayloadRetencionImprenta,
   type ResultadoEnvioImprenta,
   type TipoProveedorImprenta,
 } from "../imprenta-cg";
@@ -38,8 +44,11 @@ import {
   anularDocumentoTfhka,
   conciliarDocumentosTfhka,
   consultarNumeracionesTfhka,
+  descargarPdfTfhka,
   ejecutarSuiteCertificacionTfhka,
   enviarDocumentoTfhka,
+  enviarGuiaDespachoTfhka,
+  enviarRetencionTfhka,
   normalizarHostTfhka,
   numeroDocumentoTfhka,
   probarConexionTfhka,
@@ -73,6 +82,8 @@ sistema.post("/salir-en-vivo", async (c) => {
     db.prepare(`DELETE FROM pagos WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM movimientos_stock WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM retenciones_compras WHERE modo = 'PRACTICA'`),
+    db.prepare(`DELETE FROM guias_despacho WHERE modo = 'PRACTICA'`),
+    db.prepare(`DELETE FROM contingencia_documentos WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM compra_impuestos WHERE compra_id IN (SELECT id FROM compras WHERE modo = 'PRACTICA')`),
     db.prepare(`UPDATE compras SET compra_afectada_id = NULL WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM compras WHERE modo = 'PRACTICA'`),
@@ -535,6 +546,392 @@ export async function anularFacturaImprentaDigital(
     anulado_en: new Date().toISOString(),
   });
   return { ok: true, omitido: true };
+}
+
+// ---------------------------------------------------------------- Etapa 2: Orquestadores Imprenta para Retenciones y Guías + descarga PDF segura
+
+export async function descargarPdfRemotoSeguro(
+  pdfUrlRaw: string | null | undefined,
+  filenameDefecto: string,
+  fetchFn: typeof fetch = fetch
+): Promise<{ ok: true; bytes: Uint8Array; filename: string } | { ok: false; status: number; error: string }> {
+  const pdfSeguro = validarUrlPdfSegura(pdfUrlRaw);
+  if (!pdfSeguro) {
+    return { ok: false, status: 404, error: "Este documento no cuenta con un enlace PDF oficial remoto en la Imprenta Digital." };
+  }
+  let urlActual = pdfSeguro;
+  let res: Response | null = null;
+  for (let salto = 0; salto <= 3; salto++) {
+    try {
+      res = await fetchFn(urlActual, {
+        method: "GET",
+        headers: { Accept: "application/pdf,*/*" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(12_000),
+      });
+    } catch (e) {
+      return {
+        ok: false,
+        status: 502,
+        error: `No se pudo conectar con la Imprenta Digital para descargar el PDF oficial (${String((e as Error)?.message || e).slice(0, 120)}).`,
+      };
+    }
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      if (!loc || salto === 3) {
+        return { ok: false, status: 502, error: "La Imprenta Digital devolvió demasiadas redirecciones al descargar el PDF oficial." };
+      }
+      let siguiente: string | null = null;
+      try {
+        siguiente = validarUrlPdfSegura(new URL(loc, urlActual).toString());
+      } catch {
+        siguiente = null;
+      }
+      if (!siguiente) {
+        return { ok: false, status: 502, error: "La redirección del PDF de la Imprenta Digital apunta a una URL no permitida." };
+      }
+      urlActual = siguiente;
+      continue;
+    }
+    break;
+  }
+  if (!res) return { ok: false, status: 502, error: "Sin respuesta válida de la Imprenta Digital al descargar el PDF." };
+  if (res.url && !validarUrlPdfSegura(res.url)) {
+    return { ok: false, status: 502, error: "La redirección del PDF de la Imprenta Digital apunta a una URL no permitida." };
+  }
+  if (!res.ok) {
+    return { ok: false, status: 502, error: `La Imprenta Digital respondió HTTP ${res.status} al descargar el PDF oficial.` };
+  }
+  const ct = String(res.headers.get("content-type") || "").toLowerCase();
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length < 32 || bytes.length > 8_000_000) {
+    return { ok: false, status: 502, error: "El archivo devuelto por la Imprenta Digital tiene un tamaño inválido." };
+  }
+  const esPdf = bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d;
+  if (!esPdf && !ct.includes("pdf")) {
+    return { ok: false, status: 502, error: "La Imprenta Digital no devolvió un archivo PDF válido." };
+  }
+  return { ok: true, bytes, filename: filenameDefecto };
+}
+
+export async function emitirRetencionImprentaDigital(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  payload: PayloadRetencionImprenta,
+  fetchFn: typeof fetch = fetch
+): Promise<{
+  ok: boolean;
+  control_fiscal: string | null;
+  fiscal_serial: string | null;
+  pdf_url: string | null;
+  proveedor: string;
+  proveedor_tipo: TipoProveedorImprenta;
+  error?: string;
+}> {
+  const cfg = await leerConfigImprentaCompleta(db, env);
+  if (!cfg.url || !cfg.clave_clara) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      fiscal_serial: null,
+      pdf_url: null,
+      proveedor: cfg.proveedor || "",
+      proveedor_tipo: cfg.proveedor_tipo,
+      error: "Falta configurar la API de Imprenta Digital en Ajustes → Medio de Facturación.",
+    };
+  }
+  const fiscalSerial = ambitoFiscalImprenta(cfg);
+  if (cfg.proveedor_tipo === PROVEEDOR_CG) {
+    try {
+      const r = await enviarRetencionCg(db, env, cfg, payload, fetchFn);
+      return { ...r, fiscal_serial: r.ok ? fiscalSerial : null };
+    } catch (err) {
+      return {
+        ok: false,
+        control_fiscal: null,
+        fiscal_serial: null,
+        pdf_url: null,
+        proveedor: cfg.proveedor || "CG La Imprenta Digital",
+        proveedor_tipo: PROVEEDOR_CG,
+        error: `Error inesperado con CG La Imprenta Digital: ${String((err as Error)?.message || err).slice(0, 180)}`,
+      };
+    }
+  }
+  if (cfg.proveedor_tipo === PROVEEDOR_TFHKA) {
+    try {
+      const r = await enviarRetencionTfhka(db, env, cfg, payload, fetchFn);
+      return { ...r, fiscal_serial: r.ok ? fiscalSerial : null };
+    } catch (err) {
+      return {
+        ok: false,
+        control_fiscal: null,
+        fiscal_serial: null,
+        pdf_url: null,
+        proveedor: cfg.proveedor || "The Factory HKA Venezuela",
+        proveedor_tipo: PROVEEDOR_TFHKA,
+        error: `Error inesperado con The Factory HKA: ${String((err as Error)?.message || err).slice(0, 180)}`,
+      };
+    }
+  }
+  try {
+    const valUrl = validarUrlImprentaSegura(cfg.url);
+    if (!valUrl.ok) {
+      return { ok: false, control_fiscal: null, fiscal_serial: null, pdf_url: null, proveedor: cfg.proveedor, proveedor_tipo: PROVEEDOR_GENERICO, error: valUrl.error };
+    }
+    const r = await fetchFn(valUrl.url, {
+      method: "POST",
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${cfg.clave_clara}`,
+        "Idempotency-Key": `ret-${payload.retencion_id}-${payload.numero_comprobante}`,
+      },
+      body: JSON.stringify({ tipo: `RETENCION_${payload.tipo_retencion}`, retencion: payload }),
+    });
+    const j = (await r.json().catch(() => null)) as Record<string, any> | null;
+    const ctrl = String(j?.control_fiscal ?? j?.numero_control ?? j?.control_number ?? "").trim().toUpperCase();
+    if (!r.ok || !/^[0-9A-Z][0-9A-Z-]{0,29}$/.test(ctrl)) {
+      return {
+        ok: false,
+        control_fiscal: null,
+        fiscal_serial: null,
+        pdf_url: null,
+        proveedor: cfg.proveedor,
+        proveedor_tipo: PROVEEDOR_GENERICO,
+        error: String(j?.error || j?.message || `HTTP ${r.status}`).slice(0, 260),
+      };
+    }
+    return {
+      ok: true,
+      control_fiscal: ctrl,
+      fiscal_serial: fiscalSerial,
+      pdf_url: validarUrlPdfSegura(j?.pdf_url ?? j?.url_pdf ?? j?.pdf ?? null),
+      proveedor: cfg.proveedor,
+      proveedor_tipo: PROVEEDOR_GENERICO,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      fiscal_serial: null,
+      pdf_url: null,
+      proveedor: cfg.proveedor,
+      proveedor_tipo: PROVEEDOR_GENERICO,
+      error: String((err as Error)?.message || err).slice(0, 180),
+    };
+  }
+}
+
+export async function anularRetencionImprentaDigital(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  datos: { retencion_id: number; tipo_retencion: "IVA" | "ISLR"; numero_comprobante: string; control_fiscal: string; motivo?: string },
+  fetchFn: typeof fetch = fetch
+): Promise<{ ok: boolean; omitido?: boolean; error?: string }> {
+  const cfg = await leerConfigImprentaCompleta(db, env);
+  if (!cfg.url || !cfg.clave_clara) return { ok: true, omitido: true };
+  if (cfg.proveedor_tipo === PROVEEDOR_CG) {
+    try {
+      return await anularRetencionCg(db, env, cfg, datos, fetchFn);
+    } catch (err) {
+      return { ok: false, error: `Error anulando retención en CG: ${String((err as Error)?.message || err).slice(0, 180)}` };
+    }
+  }
+  if (cfg.proveedor_tipo === PROVEEDOR_TFHKA) {
+    try {
+      return await anularDocumentoTfhka(
+        db,
+        env,
+        cfg,
+        {
+          documento_id: datos.retencion_id,
+          tipo_documento: datos.tipo_retencion === "ISLR" ? "RETENCION_ISLR" : "RETENCION_IVA",
+          numero_documento: datos.numero_comprobante,
+          control_fiscal: datos.control_fiscal,
+          motivo: datos.motivo,
+          registrar_envio: false,
+        },
+        fetchFn
+      );
+    } catch (err) {
+      return { ok: false, error: `Error anulando retención en TFHKA: ${String((err as Error)?.message || err).slice(0, 180)}` };
+    }
+  }
+  return { ok: true, omitido: true };
+}
+
+export async function emitirGuiaImprentaDigital(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  payload: PayloadGuiaImprenta,
+  fetchFn: typeof fetch = fetch
+): Promise<{
+  ok: boolean;
+  control_fiscal: string | null;
+  fiscal_serial: string | null;
+  pdf_url: string | null;
+  proveedor: string;
+  proveedor_tipo: TipoProveedorImprenta;
+  error?: string;
+}> {
+  const cfg = await leerConfigImprentaCompleta(db, env);
+  if (!cfg.url || !cfg.clave_clara) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      fiscal_serial: null,
+      pdf_url: null,
+      proveedor: cfg.proveedor || "",
+      proveedor_tipo: cfg.proveedor_tipo,
+      error: "Falta configurar la API de Imprenta Digital en Ajustes → Medio de Facturación.",
+    };
+  }
+  const fiscalSerial = ambitoFiscalImprenta(cfg);
+  if (cfg.proveedor_tipo === PROVEEDOR_CG) {
+    try {
+      const r = await enviarGuiaOOrdenCg(db, env, cfg, payload, fetchFn);
+      return { ...r, fiscal_serial: r.ok ? fiscalSerial : null };
+    } catch (err) {
+      return {
+        ok: false,
+        control_fiscal: null,
+        fiscal_serial: null,
+        pdf_url: null,
+        proveedor: cfg.proveedor || "CG La Imprenta Digital",
+        proveedor_tipo: PROVEEDOR_CG,
+        error: `Error inesperado con CG La Imprenta Digital: ${String((err as Error)?.message || err).slice(0, 180)}`,
+      };
+    }
+  }
+  if (cfg.proveedor_tipo === PROVEEDOR_TFHKA) {
+    try {
+      const r = await enviarGuiaDespachoTfhka(db, env, cfg, payload, fetchFn);
+      return { ...r, fiscal_serial: r.ok ? fiscalSerial : null };
+    } catch (err) {
+      return {
+        ok: false,
+        control_fiscal: null,
+        fiscal_serial: null,
+        pdf_url: null,
+        proveedor: cfg.proveedor || "The Factory HKA Venezuela",
+        proveedor_tipo: PROVEEDOR_TFHKA,
+        error: `Error inesperado con The Factory HKA: ${String((err as Error)?.message || err).slice(0, 180)}`,
+      };
+    }
+  }
+  try {
+    const valUrl = validarUrlImprentaSegura(cfg.url);
+    if (!valUrl.ok) {
+      return { ok: false, control_fiscal: null, fiscal_serial: null, pdf_url: null, proveedor: cfg.proveedor, proveedor_tipo: PROVEEDOR_GENERICO, error: valUrl.error };
+    }
+    const r = await fetchFn(valUrl.url, {
+      method: "POST",
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${cfg.clave_clara}`,
+        "Idempotency-Key": `guia-${payload.guia_id}-${payload.numero}`,
+      },
+      body: JSON.stringify({ tipo: payload.tipo, guia: payload }),
+    });
+    const j = (await r.json().catch(() => null)) as Record<string, any> | null;
+    const ctrl = String(j?.control_fiscal ?? j?.numero_control ?? j?.control_number ?? "").trim().toUpperCase();
+    if (!r.ok || !/^[0-9A-Z][0-9A-Z-]{0,29}$/.test(ctrl)) {
+      return {
+        ok: false,
+        control_fiscal: null,
+        fiscal_serial: null,
+        pdf_url: null,
+        proveedor: cfg.proveedor,
+        proveedor_tipo: PROVEEDOR_GENERICO,
+        error: String(j?.error || j?.message || `HTTP ${r.status}`).slice(0, 260),
+      };
+    }
+    return {
+      ok: true,
+      control_fiscal: ctrl,
+      fiscal_serial: fiscalSerial,
+      pdf_url: validarUrlPdfSegura(j?.pdf_url ?? j?.url_pdf ?? j?.pdf ?? null),
+      proveedor: cfg.proveedor,
+      proveedor_tipo: PROVEEDOR_GENERICO,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      fiscal_serial: null,
+      pdf_url: null,
+      proveedor: cfg.proveedor,
+      proveedor_tipo: PROVEEDOR_GENERICO,
+      error: String((err as Error)?.message || err).slice(0, 180),
+    };
+  }
+}
+
+export async function anularGuiaImprentaDigital(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  datos: { guia_id: number; numero: number | string; control_fiscal: string; motivo?: string },
+  fetchFn: typeof fetch = fetch
+): Promise<{ ok: boolean; omitido?: boolean; error?: string }> {
+  const cfg = await leerConfigImprentaCompleta(db, env);
+  if (!cfg.url || !cfg.clave_clara) return { ok: true, omitido: true };
+  if (cfg.proveedor_tipo === PROVEEDOR_CG) {
+    try {
+      return await anularGuiaCg(db, env, cfg, { numero_documento: datos.numero, control_fiscal: datos.control_fiscal }, fetchFn);
+    } catch (err) {
+      return { ok: false, error: `Error anulando guía en CG: ${String((err as Error)?.message || err).slice(0, 180)}` };
+    }
+  }
+  if (cfg.proveedor_tipo === PROVEEDOR_TFHKA) {
+    try {
+      return await anularDocumentoTfhka(
+        db,
+        env,
+        cfg,
+        {
+          documento_id: datos.guia_id,
+          tipo_documento: "GUIA_DESPACHO",
+          numero_documento: datos.numero,
+          control_fiscal: datos.control_fiscal,
+          motivo: datos.motivo,
+          registrar_envio: false,
+        },
+        fetchFn
+      );
+    } catch (err) {
+      return { ok: false, error: `Error anulando guía en TFHKA: ${String((err as Error)?.message || err).slice(0, 180)}` };
+    }
+  }
+  return { ok: true, omitido: true };
+}
+
+export async function obtenerPdfOficialPorUrlOImprenta(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  params: {
+    tipo_documento: "GUIA_DESPACHO" | "RETENCION_IVA" | "RETENCION_ISLR";
+    numero_documento: number | string;
+    pdf_url: string | null | undefined;
+    proveedor_tipo?: string | null;
+    filenameDefecto: string;
+  },
+  fetchFn: typeof fetch = fetch
+): Promise<{ ok: true; bytes: Uint8Array; filename: string } | { ok: false; status: number; error: string }> {
+  const cfg = await leerConfigImprentaCompleta(db, env);
+  const esTfhka = params.proveedor_tipo === PROVEEDOR_TFHKA || (!params.proveedor_tipo && cfg.proveedor_tipo === PROVEEDOR_TFHKA);
+  if (esTfhka) {
+    const res = await descargarPdfTfhka(
+      db,
+      env,
+      cfg,
+      { tipo_documento: params.tipo_documento, numero_documento: params.numero_documento, serie: cfg.serie },
+      fetchFn
+    );
+    if (!res.ok) return { ok: false, status: 502, error: res.error };
+    return { ok: true, bytes: res.bytes, filename: params.filenameDefecto };
+  }
+  return descargarPdfRemotoSeguro(params.pdf_url, params.filenameDefecto, fetchFn);
 }
 
 sistema.get("/imprenta", async (c) => c.json({ ok: true, ...(await leerImprenta(c.env.DB, c.env as unknown as Record<string, unknown>)) }));
@@ -1441,10 +1838,13 @@ sistema.post("/reiniciar-fabrica", async (c) => {
     "mov_no_cambiar", "mov_no_borrar", "compra_no_borrar", "compra_inmutable",
     "compra_impuestos_no_cambiar", "compra_impuestos_no_borrar",
     "retencion_compra_no_borrar", "retencion_compra_inmutable",
+    "guia_no_borrar", "guia_inmutable",
+    "contingencia_no_borrar", "contingencia_inmutable",
   ];
   await db.batch(triggersConocidos.map((t) => db.prepare(`DROP TRIGGER IF EXISTS ${t}`))).catch(() => {});
   const ordenTablas = [
     "pagos", "movimientos_stock", "retenciones_compras", "compra_impuestos", "compras", "compras_vieja",
+    "guias_despacho", "contingencia_documentos",
     "documento_impuestos", "documento_renglones", "documentos", "catalogo", "clientes", "proveedores",
     "imprenta_envios", "imprenta_plan_recargas", "correo_envios",
     "medio_historial", "metodos_cobro", "integraciones", "parametros_fiscales", "contadores", "ajustes",

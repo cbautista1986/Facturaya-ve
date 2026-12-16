@@ -1,9 +1,9 @@
 // Módulo COMPRAS (pantallas): facturas de compra, proveedores y existencias de cada producto.
 // Las existencias y el costo promedio los calcula el servidor; aquí solo se muestran y se registran movimientos.
-import { $, raiz, esc, usd, bs, api, aviso, campo, enviar, navegacion, activar, telefono, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261213v612";
-import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto, redondear } from "./dinero.js?v=20261213v612";
-import { construirPdfComprobanteRetencion, nombreComprobanteRetencion } from "./pdf.js?v=20261213v612";
-import { fijarFiltro } from "./catalogo.js?v=20261213v612";
+import { $, raiz, esc, usd, bs, api, aviso, campo, enviar, navegacion, activar, telefono, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261214v613";
+import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto, redondear } from "./dinero.js?v=20261214v613";
+import { construirPdfComprobanteRetencion, nombreComprobanteRetencion } from "./pdf.js?v=20261214v613";
+import { fijarFiltro } from "./catalogo.js?v=20261214v613";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (Art. 17–19 LIVA)"],
@@ -402,22 +402,29 @@ async function verCompra(id, estado) {
     ${C.tasa_e8 && C.total_bs != null && !esFormal ? `<section class="tarjeta" id="sec-retenciones">
       <div class="reng-cab"><span class="etiqueta">🏛️ RETENCIONES PRACTICADAS (AGENTE DE RETENCIÓN)</span>
         <span class="insignia ${esEspecial ? "azul" : "gris"}">${esEspecial ? "SPE · IVA e ISLR" : "Ordinario · ISLR"}</span></div>
-      ${retenciones.length ? retenciones.map((rt) => `
+      ${retenciones.length ? retenciones.map((rt) => {
+        const esImpRet = C.modo === "REAL" && estado?.negocio?.medio_facturacion === "IMPRENTA_DIGITAL" && rt.estado === "VIGENTE";
+        return `
         <div class="reng ${rt.estado === "ANULADA" ? "apagado" : ""}">
           <div class="reng-cab">
             <strong>${rt.tipo_impuesto === "IVA" ? "🧾 Retención IVA" : "📑 Retención ISLR"} · ${esc(rt.numero_comprobante)}</strong>
             <span class="insignia ${rt.estado === "ANULADA" ? "rojo" : "verde"}">${rt.estado === "ANULADA" ? "Anulada" : "Vigente"}</span>
           </div>
+          ${rt.control_fiscal ? `<div><span class="insignia azul">🏛️ Control Imprenta: ${esc(rt.control_fiscal)}</span></div>` : esImpRet ? `<div><span class="insignia ambar">⏳ Pendiente de Imprenta Digital</span></div>` : ""}
+          ${esImpRet && !rt.control_fiscal && rt.imprenta_error ? `<p class="error" style="margin:4px 0">${esc(rt.imprenta_error)}</p>` : ""}
           <small class="suave">Fecha: ${fechaDoc(rt.fecha_retencion)} · ${(rt.porcentaje_cent / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 })}%${rt.sustraendo_bs ? ` · Sustr. Bs. ${bs(rt.sustraendo_bs / 100)}` : ""}${rt.concepto_codigo ? ` · Cód. ${esc(rt.concepto_codigo)}` : ""}</small>
           <div class="tot"><span>Impuesto retenido</span><b>Bs. ${bs(rt.monto_retenido_bs / 100)}</b></div>
           <div class="dos-botones" style="margin-top:6px">
-            <button type="button" class="boton chico verde" data-ret-pdf="${rt.id}">🖨️ Descargar PDF</button>
+            <button type="button" class="boton chico verde" data-ret-pdf="${rt.id}">🖨️ PDF Interno</button>
+            ${C.modo === "REAL" && rt.control_fiscal ? `<button type="button" class="boton chico" data-ret-imprenta-pdf="${rt.id}">🏛️ PDF Imprenta Oficial</button>` : ""}
+            ${esImpRet && !rt.control_fiscal && puedeEmitirRet ? `<button type="button" class="boton chico contorno-azul" data-ret-reintentar="${rt.id}">🔄 Reintentar Imprenta</button>` : ""}
             ${rt.estado === "VIGENTE" && puede("admin") ? `<button type="button" class="boton chico contorno" data-ret-anular="${rt.id}">⛔ Anular</button>` : ""}
           </div>
           ${rt.estado === "VIGENTE" && puede("admin") ? `<form class="tarjeta" data-ret-anular-form="${rt.id}" hidden style="margin-top:8px">
             ${campo(`mot_ret_${rt.id}`, "Motivo de anulación (mínimo 5 letras)", "", "text", 'required minlength="5" maxlength="200"')}
             ${ERROR}<button class="boton chico rojo" type="submit">CONFIRMAR ANULACIÓN</button></form>` : ""}
-        </div>`).join("") : `<p class="suave">Aún no se han emitido comprobantes de retención para esta compra.</p>`}
+        </div>`;
+      }).join("") : `<p class="suave">Aún no se han emitido comprobantes de retención para esta compra.</p>`}
       ${(puedeRetIva || puedeRetIslr) ? `
         <button type="button" class="boton chico morado" id="btn-abrir-ret" style="margin-top:8px">＋ Emitir Comprobante de Retención</button>
         <form id="ret-form" class="tarjeta" hidden style="margin-top:8px">
@@ -476,6 +483,36 @@ async function verCompra(id, estado) {
     } catch (e) { aviso(e.message); }
   }));
 
+  // Descarga PDF oficial de Imprenta Digital en retenciones selladas
+  raiz.querySelectorAll("[data-ret-imprenta-pdf]").forEach((btn) => btn.addEventListener("click", async () => {
+    const retId = btn.dataset.retImprentaPdf;
+    const rt = retenciones.find((x) => String(x.id) === retId);
+    try {
+      const resp = await fetch(`/api/compras/retenciones/${retId}/imprenta-pdf?descarga=1`, { credentials: "same-origin" });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        throw new Error(err.error || "No se pudo descargar el PDF oficial de la Imprenta Digital.");
+      }
+      const bytes = new Uint8Array(await resp.arrayBuffer());
+      descargar(new Blob([bytes], { type: "application/pdf" }), nombreComprobanteRetencion(rt || { numero_comprobante: retId }, esDemo));
+      aviso("PDF oficial de Imprenta descargado ✅");
+    } catch (e) { aviso(e.message); }
+  }));
+
+  // Reintentar sellado en Imprenta Digital para retenciones pendientes
+  raiz.querySelectorAll("[data-ret-reintentar]").forEach((btn) => btn.addEventListener("click", async () => {
+    const retId = btn.dataset.retReintentar;
+    btn.disabled = true;
+    try {
+      const r = await api(`compras/retenciones/${retId}/imprenta-reintentar`, "POST", {});
+      aviso(`Retención sellada en Imprenta ✅ (${r.retencion?.control_fiscal || "OK"})`);
+      await verCompra(id, estado);
+    } catch (e) {
+      aviso(e.message);
+      await verCompra(id, estado);
+    }
+  }));
+
   // Anular comprobante de retención individual
   raiz.querySelectorAll("[data-ret-anular]").forEach((btn) => btn.addEventListener("click", () => {
     const f = raiz.querySelector(`[data-ret-anular-form="${btn.dataset.retAnular}"]`);
@@ -485,8 +522,12 @@ async function verCompra(id, estado) {
     const retId = f.dataset.retAnularForm;
     enviar(f, async (v) => {
       const motivo = v[`mot_ret_${retId}`];
-      await api(`compras/retenciones/${retId}/anular`, "POST", { motivo });
-      aviso("Comprobante de retención anulado ✅");
+      const resAn = await api(`compras/retenciones/${retId}/anular`, "POST", { motivo });
+      if (resAn?.imprenta_anulacion && !resAn.imprenta_anulacion.ok && resAn.imprenta_anulacion.error) {
+        aviso(`Anulada localmente. Aviso imprenta: ${resAn.imprenta_anulacion.error}`);
+      } else {
+        aviso("Comprobante de retención anulado ✅");
+      }
       await verCompra(id, estado);
     });
   });
@@ -596,7 +637,7 @@ async function verCompra(id, estado) {
             fecha_retencion: $("#fecha_retencion").value,
           };
       const r = await api(`compras/${C.id}/retenciones`, "POST", body);
-      aviso(`Comprobante ${r.retencion?.numero_comprobante || ""} emitido ✅`);
+      aviso(r.imprenta_aviso || `Comprobante ${r.retencion?.numero_comprobante || ""} emitido ✅`);
       await verCompra(id, estado);
     });
   }

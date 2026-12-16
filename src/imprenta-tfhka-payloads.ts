@@ -38,10 +38,15 @@ export function normalizarHostTfhka(urlRaw: string): string {
   return `${parsed.origin}${path}`;
 }
 
-export function tipoDocumentoTfhka(tipo: "FACTURA" | "NOTA_CREDITO" | "NOTA_DEBITO" | string): "01" | "02" | "03" {
+export function tipoDocumentoTfhka(
+  tipo: "FACTURA" | "NOTA_CREDITO" | "NOTA_DEBITO" | "GUIA_DESPACHO" | "RETENCION_IVA" | "RETENCION_ISLR" | string
+): "01" | "02" | "03" | "04" | "05" | "06" {
   const t = String(tipo ?? "").toUpperCase();
   if (t === "NOTA_CREDITO" || t === "02") return "02";
   if (t === "NOTA_DEBITO" || t === "03") return "03";
+  if (t === "GUIA_DESPACHO" || t === "ORDEN_ENTREGA" || t === "04") return "04";
+  if (t === "RETENCION_IVA" || t === "05") return "05";
+  if (t === "RETENCION_ISLR" || t === "06") return "06";
   return "01";
 }
 
@@ -668,6 +673,20 @@ export function construirDocumentoElectronicoTfhka(
     DocumentoElectronico: {
       Encabezado: {
         IdentificacionDocumento: identificacionDocumento,
+        ...(tipoCod === "01" && payload.guia_relacionada_numero
+          ? {
+              FacturaGuia: [
+                {
+                  TipoDocumento: "04",
+                  Serie:
+                    payload.guia_relacionada_serie !== undefined && payload.guia_relacionada_serie !== null
+                      ? String(payload.guia_relacionada_serie).trim().toUpperCase().slice(0, 10)
+                      : serieLimpia,
+                  NumeroDocumento: numeroDocumentoTfhka(payload.guia_relacionada_numero),
+                },
+              ],
+            }
+          : {}),
         Vendedor: {
           Codigo: "01",
           Nombre: limpiarTextoTfhka(payload.vendedor_nombre || payload.emisor?.nombre_razon_social, 80, "Principal"),

@@ -295,6 +295,61 @@ async function validarBorrador(c: Ctx, b: Record<string, unknown>, tipo: string)
   } catch (e) { return (e as Error).message; }
 }
 
+type GuiaDespachoParam = {
+  guia_despacho_id: number;
+  guia_despacho_numero: number;
+  guia_despacho_control: string | null;
+  guia_despacho_serie: string | null;
+};
+
+function extraerGuiaParametros(raw: unknown): GuiaDespachoParam | null {
+  if (!raw) return null;
+  try {
+    const p = typeof raw === "string" ? (JSON.parse(raw) as Record<string, unknown>) : (raw as Record<string, unknown>);
+    const id = Number(p?.guia_despacho_id ?? 0);
+    const num = Number(p?.guia_despacho_numero ?? 0);
+    if (!id || !num) return null;
+    return {
+      guia_despacho_id: id,
+      guia_despacho_numero: num,
+      guia_despacho_control: typeof p.guia_despacho_control === "string" && p.guia_despacho_control.trim() ? p.guia_despacho_control.trim() : null,
+      guia_despacho_serie: typeof p.guia_despacho_serie === "string" && p.guia_despacho_serie.trim() ? p.guia_despacho_serie.trim() : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function resolverGuiaDespacho(
+  db: D1Database,
+  modo: string,
+  guiaIdRaw: unknown
+): Promise<{ ok: true; guia: GuiaDespachoParam | null } | { ok: false; error: string }> {
+  const guiaId = Number(guiaIdRaw) || 0;
+  if (!guiaId) return { ok: true, guia: null };
+  const g = await db
+    .prepare(`SELECT id, numero, control_fiscal, estado, modo FROM guias_despacho WHERE id = ?`)
+    .bind(guiaId)
+    .first<{ id: number; numero: number; control_fiscal: string | null; estado: string; modo: string }>()
+    .catch(() => null);
+  if (!g || g.estado !== "EMITIDA" || g.modo !== modo) {
+    return { ok: false, error: "La Guía de Despacho seleccionada no existe, está anulada o pertenece a otro modo." };
+  }
+  const serieRow = await db
+    .prepare(`SELECT valor FROM integraciones WHERE clave = 'imprenta_serie' LIMIT 1`)
+    .first<{ valor?: string }>()
+    .catch(() => null);
+  return {
+    ok: true,
+    guia: {
+      guia_despacho_id: Number(g.id),
+      guia_despacho_numero: Number(g.numero),
+      guia_despacho_control: g.control_fiscal ?? null,
+      guia_despacho_serie: serieRow?.valor ? String(serieRow.valor).trim().toUpperCase().slice(0, 10) : null,
+    },
+  };
+}
+
 const insertarLineas = (c: Ctx, id: number, lineas: Linea[], montos: { monto_usd: number }[]) =>
   lineas.map((l, i) => c.env.DB.prepare(
     `INSERT INTO documento_renglones (documento_id, orden, catalogo_id, tipo, descripcion, cantidad_milli, precio_usd, costo_usd, alicuota_cent, tipo_exencion, monto_usd)
@@ -448,10 +503,12 @@ documentos.get("/:id", async (c) => {
     ? notasCredito.filter((n) => n.estado === "EMITIDO" && n.aplica_igtf).reduce((s, n) => s + resolverBaseIgtfFacturaUsd(n), 0)
     : 0;
   const igtfBaseDisponibleUsd = Math.max(0, baseIgtfOrigUsd - baseIgtfReversadaUsd);
+  const guiaDoc = esFacturaBase ? extraerGuiaParametros(r.doc.parametros_json) : null;
   return c.json({
     ok: true, documento: r.doc, lineas: lineasConDev, impuestos: r.impuestos,
     pagos: results, notas_credito: notasCredito, notas_debito: notasDebito, factura_afectada: facturaAfectada,
     imprenta_envio: imprentaEnvio,
+    ...(guiaDoc ? { guia_despacho: guiaDoc } : {}),
     pagado_usd: pagadoTotal, acreditado_nc_usd: acreditadoNc,
     igtf_base_disponible_usd: igtfBaseDisponibleUsd,
     saldo_usd: r.doc.estado === "BORRADOR" || r.doc.es_nota_credito ? null : Math.max((r.doc.total_usd ?? 0) - pagadoTotal, 0),
@@ -470,11 +527,18 @@ documentos.post("/", async (c) => {
   if (tipo !== "FACTURA" && tipo !== "PRESUPUESTO") return falla(c, 400, "El tipo de documento no es válido.");
   const v = await validarBorrador(c, b, tipo);
   if (typeof v === "string") return falla(c, 400, v);
+  const modo = await modoActual(c.env.DB);
+  let paramsJson: string | null = null;
+  if (tipo === "FACTURA" && b.guia_despacho_id !== undefined && b.guia_despacho_id !== null && String(b.guia_despacho_id).trim() !== "") {
+    const resG = await resolverGuiaDespacho(c.env.DB, modo, b.guia_despacho_id);
+    if (!resG.ok) return falla(c, 400, resG.error);
+    if (resG.guia) paramsJson = JSON.stringify(resG.guia);
+  }
   const t = v.calculo, u = c.get("usuario");
   const fila = await c.env.DB.prepare(
-    `INSERT INTO documentos (tipo, estado, modo, cliente_id, nota, subtotal_usd, iva_usd, aplica_igtf, igtf_alicuota_cent, igtf_base_usd, igtf_usd, total_usd, costo_total_usd, creado_por, condicion, dias_credito)
-     VALUES (?, 'BORRADOR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
-  ).bind(tipo, await modoActual(c.env.DB), v.clienteId, v.nota, t.subtotal_usd, t.iva_usd, v.aplicaIgtf, t.igtf_alicuota_cent, t.igtf_base_usd, t.igtf_usd, t.total_usd, t.costo_total_usd, u.id, v.condicion, v.dias).first<{ id: number }>();
+    `INSERT INTO documentos (tipo, estado, modo, cliente_id, nota, subtotal_usd, iva_usd, aplica_igtf, igtf_alicuota_cent, igtf_base_usd, igtf_usd, total_usd, costo_total_usd, parametros_json, creado_por, condicion, dias_credito)
+     VALUES (?, 'BORRADOR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+  ).bind(tipo, modo, v.clienteId, v.nota, t.subtotal_usd, t.iva_usd, v.aplicaIgtf, t.igtf_alicuota_cent, t.igtf_base_usd, t.igtf_usd, t.total_usd, t.costo_total_usd, paramsJson, u.id, v.condicion, v.dias).first<{ id: number }>();
   await c.env.DB.batch(insertarLineas(c, fila!.id, v.lineas, t.renglones));
   await auditar(c, u.id, "DOC_CREAR", `${tipo} ${fila!.id}`);
   return c.json({ ok: true, id: fila!.id });
@@ -482,7 +546,7 @@ documentos.post("/", async (c) => {
 
 documentos.put("/:id", async (c) => {
   const id = idParam(c), db = c.env.DB;
-  const d = await db.prepare(`SELECT estado, tipo, es_nota_credito, COALESCE(es_nota_debito, 0) AS es_nota_debito FROM documentos WHERE id = ?`).bind(id).first<{ estado: string; tipo: string; es_nota_credito: number; es_nota_debito: number }>();
+  const d = await db.prepare(`SELECT estado, tipo, modo, es_nota_credito, COALESCE(es_nota_debito, 0) AS es_nota_debito, parametros_json FROM documentos WHERE id = ?`).bind(id).first<{ estado: string; tipo: string; modo: string; es_nota_credito: number; es_nota_debito: number; parametros_json: string | null }>();
   if (!d) return falla(c, 404, "Documento no encontrado.");
   if (d.estado !== "BORRADOR") return falla(c, 409, "Solo se puede editar un borrador: un documento emitido no se modifica.");
   if (d.es_nota_credito || d.es_nota_debito) return falla(c, 409, "Una nota de crédito o débito no se edita como borrador.");
@@ -498,12 +562,18 @@ documentos.put("/:id", async (c) => {
   }
   const v = await validarBorrador(c, cuerpo, d.tipo);
   if (typeof v === "string") return falla(c, 400, v);
+  let paramsJson: string | null = d.parametros_json ?? null;
+  if (d.tipo === "FACTURA" && "guia_despacho_id" in cuerpo) {
+    const resG = await resolverGuiaDespacho(db, d.modo, cuerpo.guia_despacho_id);
+    if (!resG.ok) return falla(c, 400, resG.error);
+    paramsJson = resG.guia ? JSON.stringify(resG.guia) : null;
+  }
   const t = v.calculo;
   await db.batch([
     db.prepare(`DELETE FROM documento_renglones WHERE documento_id = ?`).bind(id),
     ...insertarLineas(c, id, v.lineas, t.renglones),
-    db.prepare(`UPDATE documentos SET cliente_id = ?, nota = ?, subtotal_usd = ?, iva_usd = ?, aplica_igtf = ?, igtf_alicuota_cent = ?, igtf_base_usd = ?, igtf_usd = ?, total_usd = ?, costo_total_usd = ?, condicion = ?, dias_credito = ?
-                WHERE id = ? AND estado = 'BORRADOR'`).bind(v.clienteId, v.nota, t.subtotal_usd, t.iva_usd, v.aplicaIgtf, t.igtf_alicuota_cent, t.igtf_base_usd, t.igtf_usd, t.total_usd, t.costo_total_usd, v.condicion, v.dias, id),
+    db.prepare(`UPDATE documentos SET cliente_id = ?, nota = ?, subtotal_usd = ?, iva_usd = ?, aplica_igtf = ?, igtf_alicuota_cent = ?, igtf_base_usd = ?, igtf_usd = ?, total_usd = ?, costo_total_usd = ?, parametros_json = ?, condicion = ?, dias_credito = ?
+                WHERE id = ? AND estado = 'BORRADOR'`).bind(v.clienteId, v.nota, t.subtotal_usd, t.iva_usd, v.aplicaIgtf, t.igtf_alicuota_cent, t.igtf_base_usd, t.igtf_usd, t.total_usd, t.costo_total_usd, paramsJson, v.condicion, v.dias, id),
   ]);
   await auditar(c, c.get("usuario").id, "DOC_EDITAR", String(id));
   return c.json({ ok: true });
@@ -581,6 +651,12 @@ documentos.post("/:id/emitir", async (c) => {
   catch (e) { return falla(c, 400, (e as Error).message); }
 
   const esFactura = doc.tipo === "FACTURA", vence = esFactura ? (doc.condicion === "CREDITO" ? masDias(fecha, Number(doc.dias_credito)) : fecha) : null;
+  let guiaVinculada = esFactura ? extraerGuiaParametros(doc.parametros_json) : null;
+  if (esFactura && "guia_despacho_id" in bEmitir) {
+    const resG = await resolverGuiaDespacho(db, String(doc.modo), bEmitir.guia_despacho_id);
+    if (!resG.ok) return falla(c, 400, resG.error);
+    guiaVinculada = resG.guia;
+  }
   const claveNum = `${doc.es_nota_credito ? "NOTA_CREDITO" : doc.tipo}:${doc.modo}`, claveCtl = `CONTROL:${doc.modo}`;
   const sigueBorrador = `EXISTS (SELECT 1 FROM documentos WHERE id = ? AND estado = 'BORRADOR')`;
   const { emisor, stmtLogo } = await prepararEmisorDeduplicado(db, perfil!);
@@ -588,6 +664,7 @@ documentos.post("/:id/emitir", async (c) => {
     iva_alicuotas_cent: params.iva_alicuotas_cent, igtf_alicuota_cent: params.igtf_alicuota_cent ?? "300",
     titulo_sin_control: params.titulo_sin_control, leyenda_sin_control: params.leyenda_sin_control,
     leyenda_cambio: params.leyenda_cambio, validez_presupuesto_dias: Number(params.validez_presupuesto_dias ?? 15), plantilla_version: Number(params.plantilla_version ?? 1),
+    ...(guiaVinculada ?? {}),
     ...(imprentaEnPruebasForzada ? { imprenta_en_pruebas: true } : {}),
     ...(imprentaSinConfigurarForzada ? { imprenta_sin_configurar: true } : {}),
   };
@@ -677,6 +754,8 @@ documentos.post("/:id/emitir", async (c) => {
         tasa_e8: tasa,
         condicion: doc.condicion ?? "CONTADO",
         vendedor_nombre: u.nombre ?? null,
+        guia_relacionada_numero: guiaVinculada?.guia_despacho_numero ?? null,
+        guia_relacionada_serie: guiaVinculada?.guia_despacho_serie ?? null,
       });
       if (resImp.ok && resImp.control_fiscal) {
         controlFiscalAsignado = resImp.control_fiscal;
@@ -1436,7 +1515,7 @@ documentos.post("/:id/fiscal", async (c) => {
     .prepare(
       `SELECT id, tipo, es_nota_credito, COALESCE(es_nota_debito, 0) AS es_nota_debito, modo, estado, medio, control_fiscal,
               numero, control_interno, fecha_emision, cliente_rif, cliente_nombre, cliente_email, cliente_direccion, cliente_whatsapp,
-              nota, motivo_nc,
+              nota, motivo_nc, parametros_json,
               subtotal_bs, iva_bs, COALESCE(igtf_base_bs, 0) AS igtf_base_bs, COALESCE(igtf_bs, 0) AS igtf_bs, total_bs,
               subtotal_usd, iva_usd, COALESCE(igtf_base_usd, 0) AS igtf_base_usd, COALESCE(igtf_usd, 0) AS igtf_usd, total_usd, tasa_e8, factura_afectada_id
        FROM documentos WHERE id = ?`
@@ -1492,6 +1571,7 @@ documentos.post("/:id/fiscal", async (c) => {
       facAfectadaMontoBs = fa ? Number(fa.total_bs ?? 0) : null;
       if (d.es_nota_credito && fa && Number(d.total_usd) === Number(fa.total_usd)) esNcTotalRetry = true;
     }
+    const guiaFiscal = !d.es_nota_credito && !d.es_nota_debito ? extraerGuiaParametros(d.parametros_json) : null;
     const resImp = await solicitarControlImprentaDigital(db, c.env as unknown as Record<string, unknown>, {
       documento_id: id,
       tipo_documento: d.es_nota_credito ? "NOTA_CREDITO" : d.es_nota_debito ? "NOTA_DEBITO" : "FACTURA",
@@ -1522,6 +1602,8 @@ documentos.post("/:id/fiscal", async (c) => {
       factura_afectada_fecha: facAfectadaFecha,
       factura_afectada_monto_bs: facAfectadaMontoBs,
       vendedor_nombre: u.nombre ?? null,
+      guia_relacionada_numero: guiaFiscal?.guia_despacho_numero ?? null,
+      guia_relacionada_serie: guiaFiscal?.guia_despacho_serie ?? null,
     });
     if (!resImp.ok || !resImp.control_fiscal) {
       return falla(c, 502, `No se pudo obtener el número de control de la Imprenta Digital (${resImp.error || "sin respuesta"}). Revisa la conexión o reintenta.`);

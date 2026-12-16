@@ -33,6 +33,8 @@ export const PLAN: Plan[] = [
   { tabla: "documentos", tipo: "insertar", modo: true, usuarios: ["creado_por", "anulado_por"], sumas: ["total_usd", "total_bs"] },
   { tabla: "documento_renglones", tipo: "insertar", sumas: ["monto_usd", "monto_bs"] },
   { tabla: "documento_impuestos", tipo: "insertar", sumas: ["base_bs", "iva_bs"] },
+  { tabla: "guias_despacho", tipo: "insertar", modo: true, usuarios: ["creado_por", "anulado_por"] },
+  { tabla: "contingencia_documentos", tipo: "insertar", modo: true, usuarios: ["creado_por", "anulado_por"] },
   { tabla: "compras", tipo: "insertar", modo: true, usuarios: ["registrado_por", "anulado_por"], sumas: ["total_usd"] },
   { tabla: "compra_impuestos", tipo: "insertar" },
   { tabla: "retenciones_compras", tipo: "insertar", modo: true, usuarios: ["creado_por", "anulado_por"] },
@@ -42,7 +44,7 @@ export const PLAN: Plan[] = [
 ];
 // Tablas que se exportan pero NO se restauran porque las maneja el código (migraciones), se deduplican automáticamente o son temporales
 export const NO_RESTAURAR = ["_migraciones", "sesiones", "intentos_login", "verificaciones", "parametros_fiscales", "integraciones", "emisor_logos", "correo_envios", "imprenta_envios", "imprenta_plan_recargas"]; // integraciones = claves de la imprenta; correo_envios/imprenta_* = historial operativo de entregas y lotes
-const VACIO_SI = ["clientes", "proveedores", "catalogo", "documentos", "pagos", "compras", "movimientos_stock"]; // sin una sola fila
+const VACIO_SI = ["clientes", "proveedores", "catalogo", "documentos", "guias_despacho", "contingencia_documentos", "pagos", "compras", "movimientos_stock"]; // sin una sola fila
 const MAX_LOTE = 100;
 const nombreValido = (t: string) => /^[a-z_]+$/.test(t);
 
@@ -522,6 +524,7 @@ restaurar.post("/terminar", async (c) => {
   const pasos = [db.prepare(`DELETE FROM ajustes WHERE clave IN ('restauracion', 'restauracion_previo', 'restauracion_usuarios')`)];
   if (e.modo_origen === "REAL") pasos.unshift(
     db.prepare(`UPDATE documentos SET modo = 'REAL' WHERE modo = 'PRACTICA'`), db.prepare(`UPDATE pagos SET modo = 'REAL' WHERE modo = 'PRACTICA'`),
+    db.prepare(`UPDATE guias_despacho SET modo = 'REAL' WHERE modo = 'PRACTICA'`), db.prepare(`UPDATE contingencia_documentos SET modo = 'REAL' WHERE modo = 'PRACTICA'`),
     db.prepare(`UPDATE compras SET modo = 'REAL' WHERE modo = 'PRACTICA'`), db.prepare(`UPDATE retenciones_compras SET modo = 'REAL' WHERE modo = 'PRACTICA'`),
     db.prepare(`UPDATE movimientos_stock SET modo = 'REAL' WHERE modo = 'PRACTICA'`),
     db.prepare(`UPDATE ajustes SET valor = 'REAL' WHERE clave = 'modo'`));
@@ -541,6 +544,7 @@ restaurar.post("/cancelar", async (c) => {
     db.prepare(`DELETE FROM pagos WHERE modo = 'PRACTICA'`), db.prepare(`DELETE FROM movimientos_stock WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM retenciones_compras WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM compra_impuestos`), db.prepare(`UPDATE compras SET compra_afectada_id = NULL WHERE modo = 'PRACTICA'`), db.prepare(`DELETE FROM compras WHERE modo = 'PRACTICA'`),
+    db.prepare(`DELETE FROM guias_despacho WHERE modo = 'PRACTICA'`), db.prepare(`DELETE FROM contingencia_documentos WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM documento_impuestos`), db.prepare(`DELETE FROM documento_renglones`),
     db.prepare(`UPDATE documentos SET presupuesto_id = NULL, factura_afectada_id = NULL WHERE modo = 'PRACTICA'`), db.prepare(`DELETE FROM documentos WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM catalogo`), db.prepare(`DELETE FROM proveedores`), db.prepare(`DELETE FROM clientes`),

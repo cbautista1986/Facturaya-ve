@@ -25,10 +25,19 @@ import {
   claveNumeroCg,
   extraerRespuestaCg,
   calcularResumenPlanImprenta,
+  construirPayloadRetencionIvaCg,
+  construirPayloadRetencionIslrCg,
+  construirPayloadAnulacionRetencionCg,
+  construirPayloadGuiaDespachoCg,
+  construirPayloadOrdenEntregaCg,
+  extraerRespuestaRetencionCg,
+  extraerRespuestaGuiaCg,
   type TipoProveedorImprenta,
   type ConfigImprentaCompleta,
   type ConfigImprentaConSecreto,
   type PayloadImprentaDocumento,
+  type PayloadRetencionImprenta,
+  type PayloadGuiaImprenta,
   type ResultadoEnvioImprenta,
 } from "./imprenta-cg-payloads";
 export * from "./imprenta-cg-payloads";
@@ -1483,4 +1492,160 @@ export async function ejecutarSuiteCertificacionCg(
     reporte_texto: lineasReporte.join("\n"),
   };
 }
+
+// ---------------------------------------------------------------- Etapa 2: Envío/Anulación HTTP en CG para Retenciones y Guías / Órdenes
+
+export async function enviarRetencionCg(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  cfg: ConfigImprentaConSecreto,
+  payload: PayloadRetencionImprenta,
+  fetchFn: typeof fetch = fetch
+): Promise<{
+  ok: boolean;
+  control_fiscal: string | null;
+  pdf_url: string | null;
+  proveedor: string;
+  proveedor_tipo: TipoProveedorImprenta;
+  error?: string;
+}> {
+  const esIslr = payload.tipo_retencion === "ISLR";
+  const ruta = esIslr ? "api/Invoice/add_retention_islr" : "api/Invoice/add_retention_iva";
+  const body = esIslr ? construirPayloadRetencionIslrCg(payload) : construirPayloadRetencionIvaCg(payload);
+  const res = await peticionAutenticadaCg(db, env, cfg, ruta, { method: "POST", body, timeoutMs: 25_000 }, fetchFn);
+  const provNombre = cfg.proveedor || "CG La Imprenta Digital";
+  if (res.error) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: provNombre,
+      proveedor_tipo: PROVEEDOR_CG,
+      error: res.error,
+    };
+  }
+  const parsed = extraerRespuestaRetencionCg(res.data, res.status);
+  if (!res.ok || !parsed.ok || !parsed.control_fiscal) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: provNombre,
+      proveedor_tipo: PROVEEDOR_CG,
+      error: parsed.error || `CG Imprenta Digital respondió HTTP ${res.status}`,
+    };
+  }
+  return {
+    ok: true,
+    control_fiscal: parsed.control_fiscal,
+    pdf_url: parsed.pdf_url,
+    proveedor: provNombre,
+    proveedor_tipo: PROVEEDOR_CG,
+  };
+}
+
+export async function anularRetencionCg(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  cfg: ConfigImprentaConSecreto,
+  datos: { numero_comprobante: string; control_fiscal: string; tipo_retencion: "IVA" | "ISLR" },
+  fetchFn: typeof fetch = fetch
+): Promise<{ ok: boolean; error?: string }> {
+  const body = construirPayloadAnulacionRetencionCg(
+    datos.numero_comprobante,
+    datos.control_fiscal,
+    datos.tipo_retencion
+  );
+  const res = await peticionAutenticadaCg(
+    db,
+    env,
+    cfg,
+    "api/Invoice/cancel_retention",
+    { method: "POST", body, timeoutMs: 12_000 },
+    fetchFn
+  );
+  if (!res.ok || res.error) {
+    return {
+      ok: false,
+      error: String(res.error || res.data?.message || `CG respondió HTTP ${res.status} al anular retención.`).slice(0, 300),
+    };
+  }
+  return { ok: true };
+}
+
+export async function enviarGuiaOOrdenCg(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  cfg: ConfigImprentaConSecreto,
+  payload: PayloadGuiaImprenta,
+  fetchFn: typeof fetch = fetch
+): Promise<{
+  ok: boolean;
+  control_fiscal: string | null;
+  pdf_url: string | null;
+  proveedor: string;
+  proveedor_tipo: TipoProveedorImprenta;
+  error?: string;
+}> {
+  const req =
+    payload.tipo === "ORDEN_ENTREGA"
+      ? construirPayloadOrdenEntregaCg(payload, cfg.serie)
+      : construirPayloadGuiaDespachoCg(payload, cfg.serie);
+  const res = await peticionAutenticadaCg(db, env, cfg, req.ruta, { method: "POST", body: req.body, timeoutMs: 25_000 }, fetchFn);
+  const provNombre = cfg.proveedor || "CG La Imprenta Digital";
+  if (res.error) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: provNombre,
+      proveedor_tipo: PROVEEDOR_CG,
+      error: res.error,
+    };
+  }
+  const parsed = extraerRespuestaGuiaCg(res.data, res.status);
+  if (!res.ok || !parsed.ok || !parsed.control_fiscal) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: provNombre,
+      proveedor_tipo: PROVEEDOR_CG,
+      error: parsed.error || `CG Imprenta Digital respondió HTTP ${res.status}`,
+    };
+  }
+  return {
+    ok: true,
+    control_fiscal: parsed.control_fiscal,
+    pdf_url: parsed.pdf_url,
+    proveedor: provNombre,
+    proveedor_tipo: PROVEEDOR_CG,
+  };
+}
+
+export async function anularGuiaCg(
+  db: D1Database,
+  env: Record<string, unknown> | undefined,
+  cfg: ConfigImprentaConSecreto,
+  datos: { numero_documento: number | string; control_fiscal: string },
+  fetchFn: typeof fetch = fetch
+): Promise<{ ok: boolean; error?: string }> {
+  const body = construirPayloadAnulacionCg(datos.numero_documento, datos.control_fiscal);
+  const res = await peticionAutenticadaCg(
+    db,
+    env,
+    cfg,
+    "api/Invoice/cancel_invoice",
+    { method: "POST", body, timeoutMs: 12_000 },
+    fetchFn
+  );
+  if (!res.ok || res.error) {
+    return {
+      ok: false,
+      error: String(res.error || res.data?.message || `CG respondió HTTP ${res.status} al anular guía.`).slice(0, 300),
+    };
+  }
+  return { ok: true };
+}
+
 

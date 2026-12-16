@@ -114,6 +114,8 @@ export type PayloadImprentaDocumento = {
     descuento_usd?: number;
     es_percibido?: boolean;
   }[];
+  guia_relacionada_numero?: number | string | null;
+  guia_relacionada_serie?: string | null;
   impuestos?: Record<string, unknown>[];
 };
 
@@ -858,4 +860,445 @@ export function calcularResumenPlanImprenta(params: {
     mensaje_alerta: mensaje,
   };
 }
+
+// ---------------------------------------------------------------- Etapa 2: Constructores puros CG (Retenciones IVA/ISLR, Guías de Despacho, Órdenes de Entrega)
+
+export function formatearComaDecimalMilesCg(centavos: number): string {
+  const n = Math.max(0, Math.round(Number(centavos) || 0));
+  const ent = Math.floor(n / 100);
+  const dec = String(n % 100).padStart(2, "0");
+  const entMiles = String(ent).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${entMiles},${dec}`;
+}
+
+function formatearFechaIsoCg(fechaRaw: string): string {
+  const s = String(fechaRaw ?? "").trim();
+  const mIso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+  const mDmy = /^(\d{2})[/-](\d{2})[/-](\d{4})/.exec(s);
+  if (mDmy) return `${mDmy[3]}-${mDmy[2]}-${mDmy[1]}`;
+  return "2026-01-01";
+}
+
+function formatearPorcentajeCortoCg(pctCent: number): string {
+  const c = Math.max(0, Math.round(Number(pctCent) || 0));
+  if (c % 100 === 0) return `${Math.floor(c / 100)}%`;
+  return `${formatearCentavosCg(c).replace(/0+$/, "").replace(/\.$/, "")}%`;
+}
+
+export type PayloadRetencionImprenta = {
+  retencion_id: number;
+  tipo_retencion: "IVA" | "ISLR";
+  numero_comprobante: string;
+  fecha_emision: string;
+  sujeto_rif: string;
+  sujeto_nombre: string;
+  sujeto_email?: string | null;
+  sujeto_direccion?: string | null;
+  sujeto_telefono?: string | null;
+  compra_fecha: string;
+  compra_tipo_documento?: "FACTURA" | "NOTA_CREDITO" | "NOTA_DEBITO" | string;
+  compra_numero: string;
+  compra_control?: string | null;
+  compra_factura_afectada?: string | null;
+  compra_serie?: string | null;
+  monto_total_bs: number;
+  monto_exento_bs: number;
+  compra_sin_derecho_bs?: number;
+  base_imponible_bs: number;
+  alicuota_iva_cent?: number;
+  porcentaje_retencion_cent: number;
+  monto_iva_bs?: number;
+  sustraendo_bs?: number;
+  monto_retenido_bs: number;
+  codigo_concepto?: string | null;
+  concepto_pago?: string | null;
+};
+
+export type PayloadGuiaImprenta = {
+  guia_id: number;
+  tipo: "GUIA_DESPACHO" | "ORDEN_ENTREGA";
+  numero: number;
+  fecha_emision: string;
+  cliente_rif: string;
+  cliente_nombre: string;
+  cliente_email?: string | null;
+  cliente_direccion?: string | null;
+  cliente_telefono?: string | null;
+  origen: string;
+  destino: string;
+  motivo_traslado?: string | null;
+  tipo_producto?: string | null;
+  peso_total?: string | null;
+  factura_afectada_numero?: number | string | null;
+  conductor_nombre?: string | null;
+  conductor_rif?: string | null;
+  conductor_licencia?: string | null;
+  conductor_contacto?: string | null;
+  conductor_correo?: string | null;
+  vehiculo_tipo?: string | null;
+  vehiculo_placa?: string | null;
+  vehiculo_color?: string | null;
+  vehiculo_numero?: string | null;
+  transportista?: string | null;
+  transportista_rif?: string | null;
+  transportista_domicilio?: string | null;
+  tasa_e8?: number;
+  renglones: {
+    catalogo_id?: number | null;
+    codigo?: string | null;
+    descripcion: string;
+    cantidad_milli: number;
+    precio_bs_cent?: number;
+    alicuota_cent?: number;
+    tipo_exencion?: string | null;
+  }[];
+};
+
+export function construirPayloadRetencionIvaCg(p: PayloadRetencionImprenta): Record<string, unknown> {
+  const tipoComp = String(p.compra_tipo_documento ?? "FACTURA").toUpperCase();
+  const numDoc = limpiarTextoCg(p.compra_numero, 30, "000001");
+  const isNd = tipoComp === "NOTA_DEBITO" || tipoComp === "ND" || tipoComp === "03";
+  const isNc = tipoComp === "NOTA_CREDITO" || tipoComp === "NC" || tipoComp === "02";
+  const numeroFactura = !isNd && !isNc ? numDoc : "N/A";
+  const numeroNotaDeDebito = isNd ? numDoc : "N/A";
+  const numeroNotaDeCredito = isNc ? numDoc : "N/A";
+  const numeroFacturaAfectada =
+    isNd || isNc ? limpiarTextoCg(p.compra_factura_afectada, 30, "N/A") : "N/A";
+
+  const alicCent = Math.max(0, Math.round(Number(p.alicuota_iva_cent ?? 1600) || 1600));
+  const pctRetCent = Math.max(0, Math.round(Number(p.porcentaje_retencion_cent ?? 7500) || 7500));
+
+  return {
+    data: [
+      {
+        cliente: [
+          {
+            documentoIdentidadCliente: limpiarDocumentoIdentidadCg(p.sujeto_rif),
+            nombreRazonSocialCliente: limpiarTextoCg(p.sujeto_nombre, 120, "Proveedor"),
+            correoCliente: normalizarCorreoCg(p.sujeto_email),
+            direccionCliente: limpiarTextoCg(p.sujeto_direccion, 200, "Venezuela"),
+            telefonoCliente: normalizarTelefonoCg(p.sujeto_telefono),
+          },
+        ],
+        RetencionIva: [
+          {
+            fechaDeFactura: formatearFechaIsoCg(p.compra_fecha),
+            numeroFactura,
+            numeroControl: limpiarTextoCg(p.compra_control, 30, "00-00000001"),
+            numeroNotaDeDebito,
+            numeroNotaDeCredito,
+            numeroFacturaAfectada,
+            totalDeCompraIncluyendoIva: formatearComaDecimalMilesCg(p.monto_total_bs),
+            compraSinDerechoACreditoFiscal: formatearComaDecimalMilesCg(
+              p.compra_sin_derecho_bs ?? p.monto_exento_bs ?? 0
+            ),
+            baseImponible: formatearComaDecimalMilesCg(p.base_imponible_bs),
+            porcentaje_iva: `${formatearCentavosCg(alicCent)}%`,
+            porcentaje: formatearPorcentajeCortoCg(pctRetCent),
+          },
+        ],
+      },
+    ],
+  };
+}
+
+export function construirPayloadRetencionIslrCg(p: PayloadRetencionImprenta): Record<string, unknown> {
+  const cod = limpiarTextoCg(p.codigo_concepto, 12, "004");
+  const pctRetCent = Math.max(0, Math.round(Number(p.porcentaje_retencion_cent ?? 200) || 200));
+  return {
+    data: [
+      {
+        cliente: [
+          {
+            documentoIdentidadCliente: limpiarDocumentoIdentidadCg(p.sujeto_rif),
+            nombreRazonSocialCliente: limpiarTextoCg(p.sujeto_nombre, 120, "Proveedor"),
+            correoCliente: normalizarCorreoCg(p.sujeto_email),
+            direccionCliente: limpiarTextoCg(p.sujeto_direccion, 200, "Venezuela"),
+            telefonoCliente: normalizarTelefonoCg(p.sujeto_telefono),
+          },
+        ],
+        retencionIslr: [
+          {
+            numeroDocumento: limpiarTextoCg(p.compra_numero, 30, "000001"),
+            numeroControl: limpiarTextoCg(p.compra_control, 30, "00-00000001"),
+            fecha: formatearFechaIsoCg(p.compra_fecha),
+            codigo: cod,
+            conceptoPago: limpiarTextoCg(p.concepto_pago, 120, "Servicios profesionales"),
+            codigoRetencionIslr: cod,
+            porcentaje: formatearPorcentajeCortoCg(pctRetCent),
+            montoDocumento: formatearComaDecimalMilesCg(p.monto_total_bs),
+            baseRetencion: formatearComaDecimalMilesCg(p.base_imponible_bs),
+            montoRetenido: formatearComaDecimalMilesCg(p.monto_retenido_bs),
+          },
+        ],
+      },
+    ],
+  };
+}
+
+export function construirPayloadAnulacionRetencionCg(
+  numeroComprobante: string,
+  controlFiscal: string,
+  tipo: "IVA" | "ISLR"
+): Record<string, unknown> {
+  return {
+    numero_comprobante: limpiarTextoCg(numeroComprobante, 30),
+    numero_control: String(controlFiscal ?? "").trim().toUpperCase(),
+    tipo_documento: tipo === "ISLR" ? "ISLR" : "IVA",
+  };
+}
+
+function construirProductosGuiaCg(
+  renglones: PayloadGuiaImprenta["renglones"]
+): Record<string, unknown>[] {
+  const vistos = new Set<string>();
+  return renglones.map((r, i) => {
+    const alicCent = Math.max(0, Math.round(Number(r.alicuota_cent ?? 0) || 0));
+    const tipoImp = alicuotaATipoImpuestoCg(alicCent, r.tipo_exencion);
+    const codRaw = r.codigo ? String(r.codigo).trim().replace(/\s+/g, "").slice(0, 13) : codigoProductoCg(r.catalogo_id, i + 1, tipoImp);
+    const desc = limpiarTextoCg(r.descripcion, 120, `Artículo ${i + 1}`);
+    const codUnico = desambiguarCodigoProductoCg(codRaw, desc, tipoImp, vistos);
+    const precioBs = Math.max(1, Math.round(Number(r.precio_bs_cent ?? 100) || 100));
+    return {
+      codigoProducto: codUnico,
+      nombreProducto: limpiarTextoCg(r.descripcion, 60, `Artículo ${i + 1}`),
+      descripcionProducto: desc,
+      tipoImpuesto: tipoImp,
+      cantidadAdquirida: formatearCantidadMilliCg(r.cantidad_milli),
+      precioProducto: formatearCentavosCg(precioBs),
+    };
+  });
+}
+
+function construirTransporteGuiaCg(p: PayloadGuiaImprenta): {
+  empleados?: Record<string, unknown>[];
+  vehiculo?: Record<string, unknown>;
+} {
+  const tieneConductor = !!String(p.conductor_nombre ?? "").trim() && !!String(p.conductor_rif ?? "").trim();
+  const tieneVehiculo = !!String(p.vehiculo_placa ?? "").trim();
+  if (!tieneConductor || !tieneVehiculo) return {};
+  const partes = limpiarTextoCg(p.conductor_nombre, 80, "Conductor").split(" ");
+  const nombre = partes[0] || "Conductor";
+  const apellido = partes.slice(1).join(" ") || "N/A";
+  return {
+    empleados: [
+      {
+        nombre,
+        apellido,
+        DocumentoIdentidad: limpiarDocumentoIdentidadCg(String(p.conductor_rif)),
+        cargo: "chofer",
+        correo: normalizarCorreoCg(p.conductor_correo, p.cliente_email),
+      },
+    ],
+    vehiculo: {
+      placaVehiculo: limpiarTextoCg(p.vehiculo_placa, 12, "AA000AA").toUpperCase(),
+      tipoVehiculo: limpiarTextoCg(p.vehiculo_tipo, 40, "CAMION").toUpperCase(),
+      colorVehiculo: limpiarTextoCg(p.vehiculo_color, 30, "BLANCO").toUpperCase(),
+      codigoVehiculo: limpiarTextoCg(p.vehiculo_numero, 20, "VEH-01").toUpperCase(),
+    },
+  };
+}
+
+export function construirPayloadGuiaDespachoCg(
+  p: PayloadGuiaImprenta,
+  serie = "A"
+): { ruta: string; body: Record<string, unknown> } {
+  const serieLimpia = limpiarTextoCg(serie, 5, "A").toUpperCase();
+  const transp = construirTransporteGuiaCg(p);
+  const completo = !!(transp.empleados && transp.vehiculo);
+  const guiaObj: Record<string, unknown> = {
+    numeroDeGuiaDeDespacho: numeroDocumentoCg(p.numero),
+    documentoIdentidadCliente: limpiarDocumentoIdentidadCg(p.cliente_rif),
+    nombreRazonSocialCliente: limpiarTextoCg(p.cliente_nombre, 120, "Destinatario"),
+    correoCliente: normalizarCorreoCg(p.cliente_email),
+    direccionCliente: limpiarTextoCg(p.cliente_direccion, 200, "Venezuela"),
+    telefonoCliente: normalizarTelefonoCg(p.cliente_telefono),
+    origen: limpiarTextoCg(p.origen, 200, "Depósito Principal"),
+    destino: limpiarTextoCg(p.destino, 200, p.cliente_direccion || "Dirección del Cliente"),
+    productos: construirProductosGuiaCg(p.renglones),
+    ...(completo ? transp : {}),
+  };
+  return {
+    ruta: completo ? "api/Invoice/add_list_dispatch_guide" : "api/Invoice/add_list_dispatch_guide_optional",
+    body: {
+      numeroSerie: serieLimpia,
+      cantidadGDP: 1,
+      guiasDeDespacho: [guiaObj],
+    },
+  };
+}
+
+export function construirPayloadOrdenEntregaCg(
+  p: PayloadGuiaImprenta,
+  serie = "A"
+): { ruta: string; body: Record<string, unknown> } {
+  const serieLimpia = limpiarTextoCg(serie, 5, "A").toUpperCase();
+  const transp = construirTransporteGuiaCg(p);
+  if (p.factura_afectada_numero) {
+    const notaEntregaVinculada: Record<string, unknown> = {
+      numeroFacturaAfectar: numeroDocumentoCg(Number(p.factura_afectada_numero)),
+      numeroDeNotaDeEntrega: numeroDocumentoCg(p.numero),
+      origen: limpiarTextoCg(p.origen, 200, "Depósito Principal"),
+      destino: limpiarTextoCg(p.destino, 200, p.cliente_direccion || "Dirección del Cliente"),
+      ...(transp.vehiculo ? { vehiculo: transp.vehiculo } : {}),
+      ...(transp.empleados ? { empleados: transp.empleados } : {}),
+    };
+    return {
+      ruta: "api/Invoice/add_list_delivery",
+      body: {
+        numeroSerie: serieLimpia,
+        notasDeEntregas: [notaEntregaVinculada],
+      },
+    };
+  }
+  const notaIndep: Record<string, unknown> = {
+    numeroDeNotaDeEntrega: numeroDocumentoCg(p.numero),
+    documentoIdentidadCliente: limpiarDocumentoIdentidadCg(p.cliente_rif),
+    nombreRazonSocialCliente: limpiarTextoCg(p.cliente_nombre, 120, "Destinatario"),
+    correoCliente: normalizarCorreoCg(p.cliente_email),
+    direccionCliente: limpiarTextoCg(p.cliente_direccion, 200, "Venezuela"),
+    telefonoCliente: normalizarTelefonoCg(p.cliente_telefono),
+    origen: limpiarTextoCg(p.origen, 200, "Depósito Principal"),
+    destino: limpiarTextoCg(p.destino, 200, p.cliente_direccion || "Dirección del Cliente"),
+    productos: construirProductosGuiaCg(p.renglones),
+    ...(transp.empleados ? { empleados: transp.empleados } : {}),
+    ...(transp.vehiculo ? { vehiculo: transp.vehiculo } : {}),
+  };
+  return {
+    ruta: "api/Invoice/add_list_delivery_independent",
+    body: {
+      numeroSerie: serieLimpia,
+      cantidadNE: 1,
+      notasDeEntregas: [notaIndep],
+    },
+  };
+}
+
+export function extraerRespuestaRetencionCg(
+  data: Record<string, any> | null | undefined,
+  httpStatus?: number
+): { ok: boolean; control_fiscal: string | null; pdf_url: string | null; error?: string } {
+  if (!data || typeof data !== "object") {
+    return { ok: false, control_fiscal: null, pdf_url: null, error: "Respuesta vacía de CG Imprenta Digital." };
+  }
+  const base = extraerRespuestaCg(data, "RETENCION", httpStatus);
+  if (base.ok && base.control_fiscal) {
+    return { ok: true, control_fiscal: base.control_fiscal, pdf_url: base.pdf_url };
+  }
+  const listas = [
+    data.retenciones,
+    data.retention_list_success,
+    data.retencion_list_success,
+    data.data,
+    data.resultados,
+  ].filter(Array.isArray) as unknown[][];
+  const objs: Record<string, any>[] = [];
+  const aplanar = (arr: unknown[]) => {
+    for (const el of arr) {
+      if (Array.isArray(el)) aplanar(el);
+      else if (el && typeof el === "object") objs.push(el as Record<string, any>);
+    }
+  };
+  for (const l of listas) aplanar(l);
+  for (const obj of objs) {
+    const ctrl = String(
+      obj.control_number ??
+        obj.numero_control ??
+        obj.numeroControl ??
+        obj.control_fiscal ??
+        obj.details?.control_number ??
+        obj.details?.numero_control ??
+        ""
+    )
+      .trim()
+      .toUpperCase();
+    if (ctrl && /^[0-9A-Z][0-9A-Z-]{0,29}$/.test(ctrl)) {
+      const pdf = validarUrlPdfSegura(
+        obj.retention_pdf ??
+          obj.pdf_retencion ??
+          obj.comprobante_pdf ??
+          obj.invoice_pdf ??
+          obj.pdf_url ??
+          obj.url_pdf ??
+          obj.pdf ??
+          null
+      );
+      return { ok: true, control_fiscal: ctrl, pdf_url: pdf };
+    }
+  }
+  const pdfTop = validarUrlPdfSegura(
+    data.retention_pdf ?? data.pdf_retencion ?? data.comprobante_pdf ?? data.pdf_url ?? data.url_pdf ?? data.pdf ?? null
+  );
+  return {
+    ok: false,
+    control_fiscal: null,
+    pdf_url: pdfTop,
+    error: base.error || String(data.Mensaje ?? data.message ?? "CG Imprenta Digital no devolvió número de control."),
+  };
+}
+
+export function extraerRespuestaGuiaCg(
+  data: Record<string, any> | null | undefined,
+  httpStatus?: number
+): { ok: boolean; control_fiscal: string | null; pdf_url: string | null; error?: string } {
+  if (!data || typeof data !== "object") {
+    return { ok: false, control_fiscal: null, pdf_url: null, error: "Respuesta vacía de CG Imprenta Digital." };
+  }
+  const base = extraerRespuestaCg(data, "GUIA_DESPACHO", httpStatus);
+  if (base.ok && base.control_fiscal) {
+    return { ok: true, control_fiscal: base.control_fiscal, pdf_url: base.pdf_url };
+  }
+  const listas = [
+    data.dispatch_guide_list_success,
+    data.guide_list_success,
+    data.guiasDeDespacho,
+    data.delivery_list_success,
+    data.notasDeEntregas,
+    data.data,
+  ].filter(Array.isArray) as unknown[][];
+  const objs: Record<string, any>[] = [];
+  const aplanar = (arr: unknown[]) => {
+    for (const el of arr) {
+      if (Array.isArray(el)) aplanar(el);
+      else if (el && typeof el === "object") objs.push(el as Record<string, any>);
+    }
+  };
+  for (const l of listas) aplanar(l);
+  for (const obj of objs) {
+    const ctrl = String(
+      obj.control_number ??
+        obj.numero_control ??
+        obj.numeroControl ??
+        obj.control_fiscal ??
+        obj.details?.control_number ??
+        obj.details?.numero_control ??
+        ""
+    )
+      .trim()
+      .toUpperCase();
+    if (ctrl && /^[0-9A-Z][0-9A-Z-]{0,29}$/.test(ctrl)) {
+      const pdf = validarUrlPdfSegura(
+        obj.dispatch_guide_pdf ??
+          obj.guide_pdf ??
+          obj.delivery_pdf ??
+          obj.pdf_guia ??
+          obj.pdf_nota_entrega ??
+          obj.invoice_pdf ??
+          obj.pdf_url ??
+          obj.url_pdf ??
+          obj.pdf ??
+          null
+      );
+      return { ok: true, control_fiscal: ctrl, pdf_url: pdf };
+    }
+  }
+  return {
+    ok: false,
+    control_fiscal: null,
+    pdf_url: null,
+    error: base.error || String(data.message ?? data.error ?? "CG Imprenta Digital no devolvió número de control."),
+  };
+}
+
 

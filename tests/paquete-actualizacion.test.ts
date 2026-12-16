@@ -17,7 +17,7 @@ import {
   rollbackWorkerCloudflare,
 } from "../src/cloudflare-api";
 import { generarListaRanurasD1 } from "../src/inquilinos";
-import { migrar } from "../src/migraciones";
+import { MIGRACIONES, migrar } from "../src/migraciones";
 
 function extraerCookies(res: Response, jar: Record<string, string>) {
   const raw = res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get("set-cookie") || ""];
@@ -212,7 +212,7 @@ test("2. Adaptador Cloudflare API y D1 HTTP (auto-detección de Account ID, cuot
     assert.equal(fila?.ok, 1);
     assert.equal(fila?.total, 5000);
     const conteoMigraciones = await dbHttp.prepare("SELECT COUNT(*) AS n FROM _migraciones").first<{ n: number }>();
-    assert.equal(conteoMigraciones?.n, 29);
+    assert.equal(conteoMigraciones?.n, MIGRACIONES.length);
 
     // Eliminar base física y recuperar cuota
     const borrada = await eliminarBaseD1EnCloudflare(db, env, creada.uuid, mockFetch);

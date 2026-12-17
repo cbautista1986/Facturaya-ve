@@ -24,6 +24,7 @@ export type Env = {
     PRINCIPAL_D1_UUID?: string;
     MODO_PLAN_FREE?: string;
     PBKDF2_ITERACIONES?: string;
+    CG_PAYLOAD_V2?: string;
   };
   Variables: { usuario: Usuario; rawDb?: D1Database; inquilinoCodigo?: string };
 };

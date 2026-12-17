@@ -389,9 +389,9 @@ test("v6.0.0 (4): Avatar neutro sin logo de plataforma, mensajes de error amigab
   // Traductor de errores claros presente en comun.js
   assert.ok(comunJs.includes("export function traducirErrorHttp("));
 
-  // Metadatos v6.0.13 sincronizados
-  assert.ok(indexHtml.includes('"softwareVersion": "6.0.13"'));
-  assert.ok(swJs.includes('const CACHE_NAME = "facturaya-shell-v613"'));
+  // Metadatos v6.0.14 sincronizados
+  assert.ok(indexHtml.includes('"softwareVersion": "6.0.14"'));
+  assert.ok(swJs.includes('const CACHE_NAME = "facturaya-shell-v614"'));
 });
 
 test("v6.0.1 (5): Auditoría de plataforma aislada en rawDb y baja definitiva limpia mientras se visualiza el mismo inquilino", async () => {

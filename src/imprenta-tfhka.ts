@@ -626,7 +626,7 @@ export async function enviarDocumentoTfhka(
       db
         .prepare(
           `UPDATE documentos
-           SET control_fiscal = ?, fiscal_serial = COALESCE(fiscal_serial, ?)
+           SET control_fiscal = ?, control_fiscal_registrado_en = COALESCE(control_fiscal_registrado_en, datetime('now')), fiscal_serial = COALESCE(fiscal_serial, ?)
            WHERE id = ? AND control_fiscal IS NULL AND estado = 'EMITIDO'`
         )
         .bind(parsed.control_fiscal, ambitoFiscal, payload.documento_id),
@@ -816,7 +816,7 @@ export async function conciliarDocumentosTfhka(
       const rUpd = await db
         .prepare(
           `UPDATE documentos
-           SET control_fiscal = ?, fiscal_serial = COALESCE(fiscal_serial, ?)
+           SET control_fiscal = ?, control_fiscal_registrado_en = COALESCE(control_fiscal_registrado_en, datetime('now')), fiscal_serial = COALESCE(fiscal_serial, ?)
            WHERE id = ? AND control_fiscal IS NULL AND estado = 'EMITIDO'`
         )
         .bind(remoto.control_fiscal, ambitoFiscal, d.id)
@@ -1738,6 +1738,26 @@ export async function enviarRetencionTfhka(
         ? "03"
         : "01";
 
+  const detallesIvaTfhka =
+    Array.isArray(payload.detalles) && payload.detalles.length > 0
+      ? payload.detalles.map((d) => ({
+          fecha_documento: payload.compra_fecha,
+          tipo_documento: tipoCodCompra,
+          serie_documento: payload.compra_serie ?? "",
+          numero_documento: payload.compra_numero,
+          numero_control: payload.compra_control || "00-00000001",
+          tipo_transaccion: "01" as const,
+          monto_total_bs: d.monto_total_bs,
+          monto_exento_bs: d.monto_exento_bs,
+          base_imponible_bs: d.base_imponible_bs,
+          alicuota_iva_cent: d.alicuota_iva_cent,
+          porcentaje_retencion_cent: payload.porcentaje_retencion_cent,
+          monto_iva_bs: d.monto_iva_bs,
+          monto_retenido_bs: d.monto_retenido_bs,
+          factura_afectada_nc: payload.compra_factura_afectada ?? undefined,
+        }))
+      : undefined;
+
   const body =
     payload.tipo_retencion === "ISLR"
       ? construirComprobanteRetencionIslrTfhka(
@@ -1754,6 +1774,7 @@ export async function enviarRetencionTfhka(
             factura_numero: payload.compra_numero,
             factura_control: payload.compra_control || "00-00000001",
             factura_serie: payload.compra_serie ?? "",
+            factura_tipo_documento: tipoCodCompra,
             monto_total_bs: payload.monto_total_bs,
             base_imponible_bs: payload.base_imponible_bs,
             porcentaje_retencion_cent: payload.porcentaje_retencion_cent,
@@ -1787,6 +1808,7 @@ export async function enviarRetencionTfhka(
             porcentaje_retencion_cent: payload.porcentaje_retencion_cent,
             monto_iva_bs: payload.monto_iva_bs ?? 0,
             monto_retenido_bs: payload.monto_retenido_bs,
+            detalles: detallesIvaTfhka,
           },
           serieOpt
         );

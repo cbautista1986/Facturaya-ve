@@ -12,17 +12,22 @@ import { anularFacturaImprentaDigital, solicitarControlImprentaDigital } from ".
 import { EMAIL, PAGADO, aCentavos, auditar, comodin, falla, fechaCaracas, idParam, leerJson, masDias, modoActual, parametrosVigentes, requiereSesion, texto, type Ctx, type Env } from "../comun";
 import { leerTipoContribuyente, normalizarTipoContribuyente, reglasRegimen } from "../regimen";
 import {
+  CONTROL_FISCAL_FORMATOS_DEFECTO,
   calcularBaseIgtfNcSugerida,
   esTipoExencionValido,
   evaluarAnulacionDocumento,
+  evaluarSaltoSecuenciaControlFiscal,
+  evaluarVentanaCorreccionControlFiscal,
   normalizarTipoExencion,
+  parsearFormatosControlFiscal,
   puedeInvocarImprentaDigital,
   resolverBaseIgtfFacturaUsd,
   resolverProvidenciaFacturacionVigente,
+  validarFormatoControlFiscal,
   validarIgtfNotaCredito,
   type TipoExencion,
 } from "../reglas-fiscales";
-import { PROVEEDOR_TFHKA, leerConfigImprentaCompleta, validarUrlPdfSegura } from "../imprenta-cg";
+import { PROVEEDOR_CG, PROVEEDOR_TFHKA, leerConfigImprentaCompleta, validarDocumentoIdentidadCg, validarUrlPdfSegura } from "../imprenta-cg";
 import { descargarPdfTfhka } from "../imprenta-tfhka";
 import { validarTasaFiscalVigente } from "../tasa-bcv";
 
@@ -160,7 +165,22 @@ type Linea = {
 };
 type Fila = Record<string, any>;
 
-const COLUMNAS_SIN_COSTO = `id, tipo, es_nota_credito, COALESCE(es_nota_debito, 0) AS es_nota_debito, factura_afectada_id, motivo_nc, estado, modo, numero, control_interno, control_fiscal, fiscal_serial, medio,
+async function validarRifParaCgSiAplica(
+  db: D1Database,
+  envObj: Record<string, unknown>,
+  medio: string | null | undefined,
+  modo: string | null | undefined,
+  rif: string | null | undefined
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!puedeInvocarImprentaDigital(medio, modo)) return { ok: true };
+  const cfg = await leerConfigImprentaCompleta(db, envObj).catch(() => null);
+  if (!cfg || cfg.proveedor_tipo !== PROVEEDOR_CG) return { ok: true };
+  const val = validarDocumentoIdentidadCg(String(rif ?? ""));
+  if (!val.ok) return { ok: false, error: val.error };
+  return { ok: true };
+}
+
+const COLUMNAS_SIN_COSTO = `id, tipo, es_nota_credito, COALESCE(es_nota_debito, 0) AS es_nota_debito, factura_afectada_id, motivo_nc, estado, modo, numero, control_interno, control_fiscal, control_fiscal_registrado_en, entregado_en, fiscal_serial, medio,
   presupuesto_id, cliente_id, cliente_rif, cliente_nombre, cliente_direccion, cliente_whatsapp, cliente_email, nota, fecha_emision, emitido_en,
   tasa_e8, tasa_cargada_en, subtotal_usd, iva_usd, aplica_igtf, igtf_alicuota_cent, igtf_base_usd, igtf_usd, total_usd,
   subtotal_bs, iva_bs, igtf_base_bs, igtf_bs, total_bs, parametros_json, emisor_json, anulado_en, motivo_anulacion, creado_en, condicion, dias_credito, vence_el`;
@@ -360,6 +380,7 @@ const insertarLineas = (c: Ctx, id: number, lineas: Linea[], montos: { monto_usd
 documentos.get("/", async (c) => {
   const q = texto(c.req.query("q"), 60), like = `%${comodin(q)}%`, tipo = texto(c.req.query("tipo"), 16);
   const estado = texto(c.req.query("estado"), 16).toUpperCase();
+  const sinControl = c.req.query("sin_control") === "1";
   const mes = texto(c.req.query("mes"), 7);
   const desde = texto(c.req.query("desde"), 10);
   const hasta = texto(c.req.query("hasta"), 10);
@@ -383,6 +404,9 @@ documentos.get("/", async (c) => {
   ];
   const binds: (string | number)[] = [q, like, like, like];
 
+  if (sinControl) {
+    conds.push(`d.tipo = 'FACTURA' AND d.estado = 'EMITIDO' AND (d.control_fiscal IS NULL OR TRIM(d.control_fiscal) = '')`);
+  }
   if (["BORRADOR", "EMITIDO", "ANULADO", "FACTURADO"].includes(estado)) {
     conds.push(`d.estado = ?`);
     binds.push(estado);
@@ -402,7 +426,7 @@ documentos.get("/", async (c) => {
 
   binds.push(limite + 1, offset);
   const { results } = await c.env.DB.prepare(
-    `SELECT d.id, d.tipo, d.es_nota_credito, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.factura_afectada_id, d.motivo_nc, d.estado, d.modo, d.numero, d.control_interno,
+    `SELECT d.id, d.tipo, d.es_nota_credito, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.factura_afectada_id, d.motivo_nc, d.estado, d.modo, d.numero, d.control_interno, d.control_fiscal, d.control_fiscal_registrado_en, d.medio,
             COALESCE(d.cliente_nombre, c.nombre_apellido) AS cliente,
             d.fecha_emision, d.aplica_igtf, d.igtf_usd, d.igtf_bs, d.total_usd, d.total_bs, d.creado_en, d.vence_el, d.condicion,
             (SELECT fa.numero FROM documentos fa WHERE fa.id = d.factura_afectada_id) AS factura_afectada_numero,
@@ -504,6 +528,59 @@ documentos.get("/:id", async (c) => {
     : 0;
   const igtfBaseDisponibleUsd = Math.max(0, baseIgtfOrigUsd - baseIgtfReversadaUsd);
   const guiaDoc = esFacturaBase ? extraerGuiaParametros(r.doc.parametros_json) : null;
+  const docNumPad = String(r.doc.numero ?? 0).padStart(8, "0");
+  const [fmtCtrlRow, histCtrlRes, correoAudRow] = await Promise.all([
+    db
+      .prepare(`SELECT valor FROM parametros_fiscales WHERE clave = 'control_fiscal_formatos' ORDER BY vigente_desde DESC LIMIT 1`)
+      .first<{ valor?: string }>()
+      .catch(() => null),
+    db
+      .prepare(
+        `SELECT h.id, h.control_anterior, h.control_nuevo, h.motivo, h.corregido_por, h.corregido_en,
+                COALESCE(u.nombre, '') AS corregido_por_nombre
+         FROM control_fiscal_historial h LEFT JOIN usuarios u ON u.id = h.corregido_por
+         WHERE h.documento_id = ? ORDER BY h.id DESC`
+      )
+      .bind(id)
+      .all<Fila>()
+      .catch(() => ({ results: [] as Fila[] })),
+    r.doc.tipo === "FACTURA" && r.doc.estado === "EMITIDO" && r.doc.control_fiscal
+      ? db
+          .prepare(
+            `SELECT 1 AS x FROM auditoria
+             WHERE accion = 'DOC_CORREO' AND creado_en >= COALESCE(?, ?) AND detalle LIKE ?
+             LIMIT 1`
+          )
+          .bind(r.doc.emitido_en ?? r.doc.creado_en, r.doc.creado_en, `%${docNumPad}%`)
+          .first<{ x: number }>()
+          .catch(() => null)
+      : Promise.resolve(null),
+  ]);
+  const pagosVigentesN = results.filter((p) => p.estado === "VIGENTE").length;
+  const rolEsAdminCtrl = esSuperAdmin(u.rol, u.email, envObj) || u.rol === "ADMIN" || u.rol === "SUPER_ADMIN";
+  const evalCtrlEdit =
+    r.doc.tipo === "FACTURA"
+      ? evaluarVentanaCorreccionControlFiscal({
+          medio: r.doc.medio,
+          estado: r.doc.estado,
+          control_fiscal: r.doc.control_fiscal,
+          control_fiscal_registrado_en: r.doc.control_fiscal_registrado_en,
+          entregado_en: r.doc.entregado_en,
+          tiene_pago_vigente: pagosVigentesN > 0,
+          tiene_envio_correo: Boolean(correoAudRow),
+          rol: u.rol,
+          es_super: rolEsAdminCtrl,
+        })
+      : {
+          puede_corregir: false,
+          motivo_bloqueo: "Solo facturas emitidas admiten corrección del N.º de control.",
+          expira_en: null,
+          dentro_ventana: false,
+          entregado: false,
+        };
+  const horasRestantesCtrl = evalCtrlEdit.expira_en
+    ? Math.max(0, Math.ceil((Date.parse(evalCtrlEdit.expira_en) - Date.now()) / 3_600_000))
+    : 0;
   return c.json({
     ok: true, documento: r.doc, lineas: lineasConDev, impuestos: r.impuestos,
     pagos: results, notas_credito: notasCredito, notas_debito: notasDebito, factura_afectada: facturaAfectada,
@@ -512,6 +589,15 @@ documentos.get("/:id", async (c) => {
     pagado_usd: pagadoTotal, acreditado_nc_usd: acreditadoNc,
     igtf_base_disponible_usd: igtfBaseDisponibleUsd,
     saldo_usd: r.doc.estado === "BORRADOR" || r.doc.es_nota_credito ? null : Math.max((r.doc.total_usd ?? 0) - pagadoTotal, 0),
+    control_fiscal_formatos: parsearFormatosControlFiscal(fmtCtrlRow?.valor),
+    control_fiscal_historial: histCtrlRes.results,
+    control_fiscal_edit: {
+      ...evalCtrlEdit,
+      autorizado_rol: rolEsAdminCtrl,
+      permitida: evalCtrlEdit.puede_corregir && rolEsAdminCtrl,
+      motivo: evalCtrlEdit.motivo_bloqueo,
+      horas_restantes: horasRestantesCtrl,
+    },
     anulacion: {
       permitida: evalAnul.permitida,
       codigo: evalAnul.codigo,
@@ -642,6 +728,11 @@ documentos.post("/:id/emitir", async (c) => {
   }
   const cli = await db.prepare(`SELECT rif_cedula, nombre_apellido, direccion, whatsapp, email FROM clientes WHERE id = ?`).bind(doc.cliente_id).first<Fila>();
   if (!cli) return falla(c, 400, "El cliente ya no existe.");
+  const esFactura = doc.tipo === "FACTURA";
+  if (esFactura && doc.modo === "REAL") {
+    const valRifCg = await validarRifParaCgSiAplica(db, c.env as unknown as Record<string, unknown>, perfil?.medio_facturacion, doc.modo, cli.rif_cedula);
+    if (!valRifCg.ok) return falla(c, 400, valRifCg.error);
+  }
 
   const fecha = fechaCaracas(), params = await parametrosVigentes(db, fecha);
   const alicuotaIgtf = Number(params.igtf_alicuota_cent ?? 300) || 300;
@@ -650,7 +741,7 @@ documentos.post("/:id/emitir", async (c) => {
   try { calc = calcular(lineas as Linea[], tasa, { aplica_igtf: !!doc.aplica_igtf, igtf_alicuota_cent: alicuotaIgtf, igtf_base_usd: baseIgtfGuardada }); }
   catch (e) { return falla(c, 400, (e as Error).message); }
 
-  const esFactura = doc.tipo === "FACTURA", vence = esFactura ? (doc.condicion === "CREDITO" ? masDias(fecha, Number(doc.dias_credito)) : fecha) : null;
+  const vence = esFactura ? (doc.condicion === "CREDITO" ? masDias(fecha, Number(doc.dias_credito)) : fecha) : null;
   let guiaVinculada = esFactura ? extraerGuiaParametros(doc.parametros_json) : null;
   if (esFactura && "guia_despacho_id" in bEmitir) {
     const resG = await resolverGuiaDespacho(db, String(doc.modo), bEmitir.guia_despacho_id);
@@ -869,6 +960,8 @@ documentos.post("/:id/devolver", async (c) => {
   }
   const imprentaEnPruebasNc = valAmbNc.forzado_pruebas;
   const imprentaSinConfigurarNc = valAmbNc.forzado_sin_configurar;
+  const valRifCgNc = await validarRifParaCgSiAplica(db, c.env as unknown as Record<string, unknown>, medioNcEfectivo, F.modo, F.cliente_rif);
+  if (!valRifCgNc.ok) return falla(c, 400, valRifCgNc.error);
 
   const fecha = fechaCaracas(), params = await parametrosVigentes(db, fecha);
   const aplicaIgtfPedido = b.aplica_igtf === undefined ? !!F.aplica_igtf : (b.aplica_igtf === true || b.aplica_igtf === 1 || b.aplica_igtf === "1" || b.aplica_igtf === "on");
@@ -1176,6 +1269,8 @@ documentos.post("/:id/nota-debito", async (c) => {
   }
   const imprentaEnPruebasNd = valAmbNd.forzado_pruebas;
   const imprentaSinConfigurarNd = valAmbNd.forzado_sin_configurar;
+  const valRifCgNd = await validarRifParaCgSiAplica(db, c.env as unknown as Record<string, unknown>, medioNdEfectivo, F.modo, F.cliente_rif);
+  if (!valRifCgNd.ok) return falla(c, 400, valRifCgNd.error);
 
   const tasa = b.usar_tasa_factura === true ? Number(F.tasa_e8) : (tasaActual && !Number.isNaN(tasaActual) ? tasaActual : Number(F.tasa_e8));
   const aplicaIgtf = b.aplica_igtf !== undefined
@@ -1510,10 +1605,11 @@ async function clonar(c: Ctx, origenId: number, tipo: "FACTURA" | "PRESUPUESTO",
 }
 
 documentos.post("/:id/fiscal", async (c) => {
-  const id = idParam(c), b = await leerJson(c), db = c.env.DB, u = c.get("usuario");
+  const id = idParam(c), b = await leerJson(c), db = c.env.DB, u = c.get("usuario"), envObj = c.env as unknown as Record<string, unknown>;
   const d = await db
     .prepare(
-      `SELECT id, tipo, es_nota_credito, COALESCE(es_nota_debito, 0) AS es_nota_debito, modo, estado, medio, control_fiscal,
+      `SELECT id, tipo, es_nota_credito, COALESCE(es_nota_debito, 0) AS es_nota_debito, modo, estado, medio,
+              control_fiscal, control_fiscal_registrado_en, entregado_en, emitido_en, creado_en,
               numero, control_interno, fecha_emision, cliente_rif, cliente_nombre, cliente_email, cliente_direccion, cliente_whatsapp,
               nota, motivo_nc, parametros_json,
               subtotal_bs, iva_bs, COALESCE(igtf_base_bs, 0) AS igtf_base_bs, COALESCE(igtf_bs, 0) AS igtf_bs, total_bs,
@@ -1525,9 +1621,108 @@ documentos.post("/:id/fiscal", async (c) => {
   if (!d) return falla(c, 404, "Documento no encontrado.");
   if (d.tipo !== "FACTURA" || d.estado !== "EMITIDO") return falla(c, 409, "El número de control se registra en una factura o nota de crédito emitida y vigente.");
   if (!d.medio) return falla(c, 409, "Este documento se emitió antes de definir el medio de facturación.");
-  if (d.control_fiscal) return falla(c, 409, "Este documento ya tiene su número de control definitivo asignado; no se puede cambiar.");
 
   const numeroManual = texto(b.numero, 30).toUpperCase();
+  const corregir = b.corregir === true || b.corregir === 1 || b.corregir === "1";
+
+  // Corrección de N.º de control dentro de ventana de 24h (solo APP_SENIAT, ADMIN/SUPER_ADMIN y sin entrega al cliente)
+  if (d.control_fiscal) {
+    if (!corregir) {
+      return falla(c, 409, "Este documento ya tiene su número de control definitivo asignado; no se puede cambiar.");
+    }
+    const esAdminCtrl = esSuperAdmin(u.rol, u.email, envObj) || u.rol === "ADMIN" || u.rol === "SUPER_ADMIN";
+    if (!esAdminCtrl) {
+      return falla(c, 403, "Solo un Administrador puede corregir el número de control dentro de las primeras 24 horas.");
+    }
+    const docNumPad = String(d.numero ?? 0).padStart(8, "0");
+    const [pagoVigRow, correoAudRow, fmtRow, existentesRes] = await Promise.all([
+      db.prepare(`SELECT COUNT(*) AS n FROM pagos WHERE documento_id = ? AND estado = 'VIGENTE'`).bind(id).first<{ n: number }>().catch(() => ({ n: 0 })),
+      db
+        .prepare(
+          `SELECT 1 AS x FROM auditoria
+           WHERE accion = 'DOC_CORREO' AND creado_en >= COALESCE(?, ?) AND detalle LIKE ?
+           LIMIT 1`
+        )
+        .bind(d.emitido_en ?? d.creado_en, d.creado_en, `%${docNumPad}%`)
+        .first<{ x: number }>()
+        .catch(() => null),
+      db
+        .prepare(`SELECT valor FROM parametros_fiscales WHERE clave = 'control_fiscal_formatos' ORDER BY vigente_desde DESC LIMIT 1`)
+        .first<{ valor?: string }>()
+        .catch(() => null),
+      db
+        .prepare(
+          `SELECT id, numero, control_fiscal FROM documentos
+           WHERE modo = ? AND tipo = 'FACTURA' AND id <> ? AND control_fiscal IS NOT NULL AND TRIM(control_fiscal) <> ''
+           ORDER BY id DESC LIMIT 200`
+        )
+        .bind(d.modo, id)
+        .all<{ id: number; numero: number | null; control_fiscal: string | null }>()
+        .catch(() => ({ results: [] as { id: number; numero: number | null; control_fiscal: string | null }[] })),
+    ]);
+    const evalWin = evaluarVentanaCorreccionControlFiscal({
+      medio: d.medio,
+      estado: d.estado,
+      control_fiscal: d.control_fiscal,
+      control_fiscal_registrado_en: d.control_fiscal_registrado_en,
+      entregado_en: d.entregado_en,
+      tiene_pago_vigente: (Number(pagoVigRow?.n ?? 0) || 0) > 0,
+      tiene_envio_correo: Boolean(correoAudRow),
+      rol: u.rol,
+      es_super: esAdminCtrl,
+    });
+    if (!evalWin.puede_corregir) {
+      return c.json(
+        {
+          ok: false,
+          error: evalWin.motivo_bloqueo || "No es posible corregir el número de control.",
+          codigo: evalWin.entregado ? "CONTROL_FISCAL_ENTREGADO" : "CONTROL_FISCAL_VENTANA_CERRADA",
+        },
+        409
+      );
+    }
+    const motivoCorr = texto(b.motivo, 300);
+    if (motivoCorr.length < 5) {
+      return falla(c, 400, "Escribe el motivo de la corrección del número de control (mínimo 5 letras).");
+    }
+    const valFmt = validarFormatoControlFiscal(numeroManual, fmtRow?.valor ?? CONTROL_FISCAL_FORMATOS_DEFECTO);
+    if (!valFmt.ok) return falla(c, 400, valFmt.error);
+    if (numeroManual === String(d.control_fiscal).trim().toUpperCase()) {
+      return falla(c, 400, "El nuevo número de control debe ser distinto al actual.");
+    }
+    const existentes = existentesRes.results;
+    if (existentes.some((e) => String(e.control_fiscal || "").trim().toUpperCase() === numeroManual)) {
+      return falla(c, 409, "Ese número de control ya está registrado en otro documento.");
+    }
+    const advertencias = evaluarSaltoSecuenciaControlFiscal(numeroManual, existentes, id);
+    const controlAnterior = String(d.control_fiscal);
+    try {
+      const r = await db.batch([
+        db
+          .prepare(`UPDATE documentos SET control_fiscal = ? WHERE id = ? AND estado = 'EMITIDO' AND control_fiscal = ?`)
+          .bind(numeroManual, id, controlAnterior),
+        db
+          .prepare(
+            `INSERT INTO control_fiscal_historial (documento_id, control_anterior, control_nuevo, motivo, corregido_por, corregido_en)
+             VALUES (?, ?, ?, ?, ?, datetime('now'))`
+          )
+          .bind(id, controlAnterior, numeroManual, motivoCorr, u.id),
+      ]);
+      if (!r[0]?.meta?.changes) {
+        return falla(c, 409, "No se pudo actualizar el número de control porque el documento cambió o venció la ventana de 24 horas.");
+      }
+    } catch (e) {
+      const msg = String(e);
+      if (/UNIQUE/i.test(msg)) return falla(c, 409, "Ese número de control ya está registrado en otro documento.");
+      if (/Documento emitido|inmutable/i.test(msg)) {
+        return falla(c, 409, "La ventana de 24 horas venció o el documento ya fue entregado; las correcciones posteriores requieren Nota de Crédito.");
+      }
+      throw e;
+    }
+    await auditar(c, u.id, "CONTROL_FISCAL_CORREGIDO", `${id} ${controlAnterior} -> ${numeroManual} (${motivoCorr})`);
+    return c.json({ ok: true, control_fiscal: numeroManual, corregido: true, control_anterior: controlAnterior, advertencias });
+  }
+
   const esImprentaReal = d.medio === "IMPRENTA_DIGITAL" && d.modo === "REAL";
 
   // Candado legal estricto SNAT/2024/000102: en Imprenta Digital + REAL JAMÁS se admite ingreso o edición manual del N.º de Control.
@@ -1547,7 +1742,7 @@ documentos.post("/:id/fiscal", async (c) => {
     }
     const valAmbRetry = await validarAmbienteImprentaParaEmisionReal(
       db,
-      c.env as unknown as Record<string, unknown>,
+      envObj,
       d.medio,
       d.modo,
       u,
@@ -1556,6 +1751,8 @@ documentos.post("/:id/fiscal", async (c) => {
     if (!valAmbRetry.ok) {
       return c.json({ ok: false, error: valAmbRetry.error, codigo: valAmbRetry.codigo, puede_forzar: valAmbRetry.puede_forzar }, valAmbRetry.status);
     }
+    const valRifRetry = await validarRifParaCgSiAplica(db, envObj, d.medio, d.modo, d.cliente_rif);
+    if (!valRifRetry.ok) return falla(c, 400, valRifRetry.error);
     let facAfectadaNum: number | null = null;
     let facAfectadaFecha: string | null = null;
     let facAfectadaMontoBs: number | null = null;
@@ -1572,7 +1769,7 @@ documentos.post("/:id/fiscal", async (c) => {
       if (d.es_nota_credito && fa && Number(d.total_usd) === Number(fa.total_usd)) esNcTotalRetry = true;
     }
     const guiaFiscal = !d.es_nota_credito && !d.es_nota_debito ? extraerGuiaParametros(d.parametros_json) : null;
-    const resImp = await solicitarControlImprentaDigital(db, c.env as unknown as Record<string, unknown>, {
+    const resImp = await solicitarControlImprentaDigital(db, envObj, {
       documento_id: id,
       tipo_documento: d.es_nota_credito ? "NOTA_CREDITO" : d.es_nota_debito ? "NOTA_DEBITO" : "FACTURA",
       modo: String(d.modo ?? "REAL"),
@@ -1627,9 +1824,37 @@ documentos.post("/:id/fiscal", async (c) => {
     });
   }
 
-  if (!/^[0-9A-Z][0-9A-Z-]{0,29}$/.test(numeroManual)) return falla(c, 400, "Escribe el número de control (ejemplo: 00-00000001).");
+  const [fmtRow, existentesRes] = await Promise.all([
+    db
+      .prepare(`SELECT valor FROM parametros_fiscales WHERE clave = 'control_fiscal_formatos' ORDER BY vigente_desde DESC LIMIT 1`)
+      .first<{ valor?: string }>()
+      .catch(() => null),
+    db
+      .prepare(
+        `SELECT id, numero, control_fiscal FROM documentos
+         WHERE modo = ? AND tipo = 'FACTURA' AND id <> ? AND control_fiscal IS NOT NULL AND TRIM(control_fiscal) <> ''
+         ORDER BY id DESC LIMIT 200`
+      )
+      .bind(d.modo, id)
+      .all<{ id: number; numero: number | null; control_fiscal: string | null }>()
+      .catch(() => ({ results: [] as { id: number; numero: number | null; control_fiscal: string | null }[] })),
+  ]);
+  const valFmt = validarFormatoControlFiscal(numeroManual, fmtRow?.valor ?? CONTROL_FISCAL_FORMATOS_DEFECTO);
+  if (!valFmt.ok) return falla(c, 400, valFmt.error);
+  const existentes = existentesRes.results;
+  if (existentes.some((e) => String(e.control_fiscal || "").trim().toUpperCase() === numeroManual)) {
+    return falla(c, 409, "Ese número de control ya está registrado en otro documento.");
+  }
+  const advertencias = evaluarSaltoSecuenciaControlFiscal(numeroManual, existentes, id);
   try {
-    const r = await db.prepare(`UPDATE documentos SET control_fiscal = ? WHERE id = ? AND control_fiscal IS NULL AND estado = 'EMITIDO'`).bind(numeroManual, id).run();
+    const r = await db
+      .prepare(
+        `UPDATE documentos
+         SET control_fiscal = ?, control_fiscal_registrado_en = COALESCE(control_fiscal_registrado_en, datetime('now'))
+         WHERE id = ? AND control_fiscal IS NULL AND estado = 'EMITIDO'`
+      )
+      .bind(numeroManual, id)
+      .run();
     if (!r.meta.changes) return falla(c, 409, "Este documento ya tiene su número de control asignado; no se puede cambiar.");
     await db.prepare(`DELETE FROM integraciones WHERE clave = ?`).bind(`imprenta_pendiente_${id}`).run().catch(() => {});
   } catch (e) {
@@ -1637,7 +1862,7 @@ documentos.post("/:id/fiscal", async (c) => {
     throw e;
   }
   await auditar(c, u.id, "FISCAL_REGISTRAR", `${id} ${d.medio} ${numeroManual}`);
-  return c.json({ ok: true, control_fiscal: numeroManual });
+  return c.json({ ok: true, control_fiscal: numeroManual, advertencias });
 });
 
 documentos.post("/:id/convertir", async (c) => {
@@ -1913,6 +2138,7 @@ documentos.post("/:id/enviar-correo", async (c) => {
     adjuntos: pdfBase64 ? [{ filename: nombrePdf, content: pdfBase64 }] : undefined,
   });
   if (!res.ok) return falla(c, 400, res.error);
+  await db.prepare(`UPDATE documentos SET entregado_en = COALESCE(entregado_en, datetime('now')) WHERE id = ?`).bind(id).run().catch(() => {});
   await auditar(c, u.id, "DOC_CORREO", `${tituloDoc} ${nroDoc} [${pdfOrigen}] -> ${res.demo_redirigido_a || destino}`);
   return c.json({
     ok: true,

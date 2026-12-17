@@ -1,21 +1,21 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261214v613";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261214v613";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261214v613";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261214v613";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261214v613";
-import { vistaClientes } from "./clientes.js?v=20261214v613";
-import { vistaCatalogo } from "./catalogo.js?v=20261214v613";
-import { vistaFactura } from "./factura.js?v=20261214v613";
-import { vistaGuias } from "./guias.js?v=20261214v613";
-import { vistaContingencia } from "./contingencia.js?v=20261214v613";
-import { vistaPagos } from "./pagos.js?v=20261214v613";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261214v613";
-import { vistaInformes } from "./informes.js?v=20261214v613";
-import { generarQrSvg } from "./qr.js?v=20261214v613";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261214v613";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261214v613";
-import { vistaInquilinos } from "./inquilinos.js?v=20261214v613";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261216v614";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261216v614";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261216v614";
+import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261216v614";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261216v614";
+import { vistaClientes } from "./clientes.js?v=20261216v614";
+import { vistaCatalogo } from "./catalogo.js?v=20261216v614";
+import { vistaFactura } from "./factura.js?v=20261216v614";
+import { vistaGuias } from "./guias.js?v=20261216v614";
+import { vistaContingencia } from "./contingencia.js?v=20261216v614";
+import { vistaPagos } from "./pagos.js?v=20261216v614";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261216v614";
+import { vistaInformes } from "./informes.js?v=20261216v614";
+import { generarQrSvg } from "./qr.js?v=20261216v614";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261216v614";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261216v614";
+import { vistaInquilinos } from "./inquilinos.js?v=20261216v614";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -68,9 +68,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.13 + EXENET)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (FacturaYa v6.0.13 con identidad armonizada EXENET, lista para GitHub/Workers) y <b>exenetve-pages.zip</b> (web independiente EXENET lista para arrastrar a Cloudflare Pages en <code>exenetve.facturayave.com</code>):</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.13)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.14 + EXENET)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (FacturaYa v6.0.14 con identidad armonizada EXENET, lista para GitHub/Workers) y <b>exenetve-pages.zip</b> (web independiente EXENET lista para arrastrar a Cloudflare Pages en <code>exenetve.facturayave.com</code>):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.14)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
@@ -775,6 +775,7 @@ function vistaInicio() {
     ${n.medio_facturacion === "IMPRENTA_DIGITAL" && estado.modo !== "PRACTICA" && n.imprenta_configurada === false ? `<section class="aviso-anulado" id="inicio-aviso-imprenta-sin-config" data-destino="#/ajustes">⚠️ <b>IMPRENTA DIGITAL SIN CONFIGURAR:</b> Tu empresa opera en Modo Real con Imprenta Digital, pero faltan las credenciales de Producción. Configúrala y prueba la conexión en Ajustes antes de emitir facturas reales.</section>` : ""}
     ${n.imprenta_en_pruebas && estado.modo !== "PRACTICA" ? `<section class="aviso-anulado" id="inicio-aviso-imprenta-pruebas" data-destino="#/ajustes">⚠️ <b>IMPRENTA DIGITAL EN AMBIENTE PRUEBAS:</b> Tu empresa opera en Modo Real, pero la Imprenta Digital apunta a Pruebas/Calidad. La emisión real está bloqueada hasta configurarla en <b>Producción</b> y verificar conexión en Ajustes.</section>` : ""}
     ${(estado.contingencia_pdf_pendientes || 0) > 0 ? `<section class="aviso-control" id="inicio-aviso-contingencia-pdf" data-destino="#/contingencia">📋 <b>CONTINGENCIA SNAT/2026/00093:</b> Tienes <b>${estado.contingencia_pdf_pendientes}</b> documento(s) de talonario físico con envío de PDF electrónico pendiente (plazo hasta el día siguiente). Toca aquí para gestionar.</section>` : ""}
+    ${(estado.facturas_sin_control || 0) > 0 && puede("caja") ? `<section class="aviso-control" id="inicio-aviso-sin-control" data-destino="#/factura?sin_control=1">⏳ <b>FACTURAS SIN N.º DE CONTROL:</b> Tienes <b>${estado.facturas_sin_control}</b> factura(s) emitida(s) pendiente(s) de registrar su N.º de control fiscal. Toca aquí para verlas.</section>` : ""}
     <div class="inicio-resumen">
       <section class="tarjeta tasa ${semTasa.clase}" id="inicio-tasa-card" data-tasa-estado="${semTasa.estado}">
         <div id="tasa-vista">
@@ -1338,14 +1339,16 @@ async function ruta() {
     fijarPermisos(estado.permisos);
     if (estado.restaurando && !puede("admin")) return pantallaOcupado(ruta);
     if (estado.usuario.debe_cambiar_clave) return vistaCambiarClave(estado, { forzado: true, alTerminar: ruta });
-    const [seccion, id, extra] = location.hash.replace(/^#\/?/, "").split("/");
+    const [hashPath, hashQuery = ""] = location.hash.replace(/^#\/?/, "").split("?");
+    const [seccion, id, extra] = hashPath.split("/");
+    const queryParams = new URLSearchParams(hashQuery);
     if (estado.restaurando && seccion !== "restaurar") return vistaRestaurar(estado, ruta);
     if (seccion === "restaurar") { if (puede("admin") && !estado?.demo?.activo) vistaRestaurar(estado, ruta); else vistaInicio(); }
     else if (seccion === "inquilinos") { if (puede("super")) await vistaInquilinos(id, { estado, URL_PORTAL_OFICIAL, infoRegimen, opcionesRegimenHtml, copiarTextoSeguro, optimizarLogo, vistaInicio, ruta }); else vistaInicio(); }
     else if (seccion === "ajustes") vistaAjustes();
     else if (seccion === "usuarios") { if (puede("admin")) await vistaUsuarios(estado); else vistaInicio(); }
     else if (seccion === "clientes") await vistaClientes(estado, id);
-    else if (seccion === "factura") await vistaFactura(estado, id, extra);
+    else if (seccion === "factura") await vistaFactura(estado, id, extra, { sinControl: queryParams.get("sin_control") === "1" });
     else if (seccion === "guias") await vistaGuias(estado, id, extra);
     else if (seccion === "contingencia") await vistaContingencia(estado);
     else if (seccion === "pagos") await vistaPagos(estado, id, extra);

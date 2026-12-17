@@ -620,7 +620,7 @@ export function diagnosticarErrorBuild(textoLog: string): { codigo: string; resu
     return {
       codigo: "ERROR_TYPESCRIPT",
       resumen: m ? m[1] : "Error de tipos TypeScript durante la compilación.",
-      sugerencia: "Si menciona src/d1.ts, exclúyelo en tsconfig.json (\"exclude\": [\"src/d1.ts\"]) o bórralo del repo de producción.",
+      sugerencia: "Ejecuta `npx tsc --noEmit` en local para identificar el archivo y línea exacta con error de tipos antes de subir a main.",
     };
   }
   if (/Authentication error|Invalid.*token|HTTP 40[13]/i.test(raw)) {

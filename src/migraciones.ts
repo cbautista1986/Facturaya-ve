@@ -1253,6 +1253,90 @@ export const MIGRACIONES: Migracion[] = [
         ('ORDEN_ENTREGA:PRACTICA', 0), ('ORDEN_ENTREGA:REAL', 0)`,
     ],
   },
+  {
+    id: "0031_ajustes_v6_14",
+    sql: [
+      `ALTER TABLE documentos ADD COLUMN control_fiscal_registrado_en TEXT`,
+      `ALTER TABLE documentos ADD COLUMN entregado_en TEXT`,
+      `INSERT OR IGNORE INTO parametros_fiscales (clave, vigente_desde, valor, nota)
+       VALUES ('control_fiscal_formatos', '2026-01-01', '^\\d{2}-\\d{8}$', 'Lista configurable (una expresión regular por línea) de formatos válidos para N.º de control manual APP_SENIAT')`,
+      `CREATE TABLE IF NOT EXISTS control_fiscal_historial (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        documento_id INTEGER NOT NULL REFERENCES documentos(id),
+        control_anterior TEXT NOT NULL,
+        control_nuevo TEXT NOT NULL,
+        motivo TEXT NOT NULL,
+        corregido_por INTEGER REFERENCES usuarios(id),
+        corregido_en TEXT NOT NULL DEFAULT (datetime('now'))
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_ctrl_fiscal_hist_doc ON control_fiscal_historial (documento_id, id DESC)`,
+      `CREATE TRIGGER IF NOT EXISTS ctrl_fiscal_hist_no_borrar BEFORE DELETE ON control_fiscal_historial
+        BEGIN SELECT RAISE(ABORT, 'El historial de correcciones del N.º de control es inmutable y solo admite inserciones.'); END`,
+      `CREATE TRIGGER IF NOT EXISTS ctrl_fiscal_hist_no_cambiar BEFORE UPDATE ON control_fiscal_historial
+        BEGIN SELECT RAISE(ABORT, 'El historial de correcciones del N.º de control es inmutable y no se puede editar.'); END`,
+      `DROP TRIGGER IF EXISTS doc_inmutable`,
+      `CREATE TRIGGER IF NOT EXISTS doc_inmutable BEFORE UPDATE ON documentos
+        WHEN old.modo = 'REAL' AND old.estado <> 'BORRADOR' AND (
+          old.estado = 'ANULADO'
+          OR new.estado NOT IN ('EMITIDO', 'FACTURADO', 'ANULADO')
+          OR (old.estado = 'FACTURADO' AND new.estado <> 'FACTURADO')
+          OR new.tipo IS NOT old.tipo
+          OR new.es_nota_credito IS NOT old.es_nota_credito
+          OR new.es_nota_debito IS NOT old.es_nota_debito
+          OR new.factura_afectada_id IS NOT old.factura_afectada_id
+          OR new.motivo_nc IS NOT old.motivo_nc
+          OR new.modo IS NOT old.modo
+          OR new.numero IS NOT old.numero
+          OR new.control_interno IS NOT old.control_interno
+          OR new.presupuesto_id IS NOT old.presupuesto_id
+          OR new.cliente_id IS NOT old.cliente_id
+          OR new.cliente_rif IS NOT old.cliente_rif
+          OR new.cliente_nombre IS NOT old.cliente_nombre
+          OR new.cliente_direccion IS NOT old.cliente_direccion
+          OR new.cliente_whatsapp IS NOT old.cliente_whatsapp
+          OR new.cliente_email IS NOT old.cliente_email
+          OR new.nota IS NOT old.nota
+          OR new.fecha_emision IS NOT old.fecha_emision
+          OR new.emitido_en IS NOT old.emitido_en
+          OR new.tasa_e8 IS NOT old.tasa_e8
+          OR new.tasa_cargada_en IS NOT old.tasa_cargada_en
+          OR new.subtotal_usd IS NOT old.subtotal_usd
+          OR new.iva_usd IS NOT old.iva_usd
+          OR new.aplica_igtf IS NOT old.aplica_igtf
+          OR new.igtf_alicuota_cent IS NOT old.igtf_alicuota_cent
+          OR new.igtf_base_usd IS NOT old.igtf_base_usd
+          OR new.igtf_usd IS NOT old.igtf_usd
+          OR new.total_usd IS NOT old.total_usd
+          OR new.subtotal_bs IS NOT old.subtotal_bs
+          OR new.iva_bs IS NOT old.iva_bs
+          OR new.igtf_base_bs IS NOT old.igtf_base_bs
+          OR new.igtf_bs IS NOT old.igtf_bs
+          OR new.total_bs IS NOT old.total_bs
+          OR new.costo_total_usd IS NOT old.costo_total_usd
+          OR new.parametros_json IS NOT old.parametros_json
+          OR new.emisor_json IS NOT old.emisor_json
+          OR new.creado_en IS NOT old.creado_en
+          OR new.creado_por IS NOT old.creado_por
+          OR new.condicion IS NOT old.condicion
+          OR new.dias_credito IS NOT old.dias_credito
+          OR new.vence_el IS NOT old.vence_el
+          OR new.medio IS NOT old.medio
+          OR (new.entregado_en IS NOT old.entregado_en AND old.entregado_en IS NOT NULL)
+          OR (new.control_fiscal_registrado_en IS NOT old.control_fiscal_registrado_en AND old.control_fiscal_registrado_en IS NOT NULL)
+          OR (new.control_fiscal IS NOT old.control_fiscal AND NOT (
+            (old.control_fiscal IS NULL AND old.medio IS NOT NULL)
+            OR (
+              old.medio = 'APP_SENIAT'
+              AND old.control_fiscal IS NOT NULL
+              AND old.control_fiscal_registrado_en IS NOT NULL
+              AND old.entregado_en IS NULL
+              AND datetime(old.control_fiscal_registrado_en, '+24 hours') >= datetime('now')
+            )
+          ))
+          OR (new.fiscal_serial IS NOT old.fiscal_serial AND (old.fiscal_serial IS NOT NULL OR old.medio NOT IN ('MAQUINA_FISCAL', 'IMPRENTA_DIGITAL'))))
+        BEGIN SELECT RAISE(ABORT, 'Documento emitido: no se puede modificar, solo anular.'); END`,
+    ],
+  },
 ];
 
 const dbsMigradasEnIsolate = new WeakSet<D1Database>();

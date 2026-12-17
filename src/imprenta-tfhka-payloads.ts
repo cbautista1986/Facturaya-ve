@@ -494,14 +494,22 @@ export function construirDocumentoElectronicoTfhka(
     ValorTotalImp: formatearCentavosCg(x.iva_usd),
   }));
 
-  const baseIgtfBs =
-    payload.igtf_base_bs !== undefined && Math.round(Number(payload.igtf_base_bs) || 0) > 0
-      ? Math.min(totalConIvaBs, Math.round(Number(payload.igtf_base_bs)))
-      : totalConIvaBs;
-  const baseIgtfUsd =
-    payload.igtf_base_usd !== undefined && Math.round(Number(payload.igtf_base_usd) || 0) > 0
-      ? Math.min(totalConIvaUsd, Math.round(Number(payload.igtf_base_usd)))
-      : totalConIvaUsd;
+  const rawBaseIgtfBs = Math.max(0, Math.round(Number(payload.igtf_base_bs ?? 0) || 0));
+  const rawBaseIgtfUsd = Math.max(0, Math.round(Number(payload.igtf_base_usd ?? 0) || 0));
+  const derivedBaseIgtfBs =
+    rawBaseIgtfBs > 0
+      ? rawBaseIgtfBs
+      : rawBaseIgtfUsd > 0 && tasaSegura > 0
+        ? usdABs(rawBaseIgtfUsd, tasaSegura)
+        : totalConIvaBs;
+  const derivedBaseIgtfUsd =
+    rawBaseIgtfUsd > 0
+      ? rawBaseIgtfUsd
+      : rawBaseIgtfBs > 0 && tasaSegura > 0
+        ? Number((BigInt(rawBaseIgtfBs) * 100_000_000n + BigInt(Math.floor(tasaSegura / 2))) / BigInt(tasaSegura))
+        : totalConIvaUsd;
+  const baseIgtfBs = Math.min(totalConIvaBs, derivedBaseIgtfBs);
+  const baseIgtfUsd = Math.min(totalConIvaUsd, derivedBaseIgtfUsd);
 
   if (igtfBs > 0) {
     impuestosSubtotalBs.push({
@@ -843,7 +851,7 @@ export function construirComprobanteRetencionIvaTfhka(
       NumeroLinea: String(idx + 1),
       FechaDocumento: formatearFechaTfhka(det.fecha_documento ?? input.factura_fecha),
       TipoDocumento: tipoDocDet,
-      SerieDocumento: limpiarTextoTfhka(det.serie_documento ?? input.factura_serie, 10, serieLimpia),
+      SerieDocumento: limpiarTextoTfhka(det.serie_documento ?? input.factura_serie, 10, ""),
       NumeroDocumento: numeroDocumentoTfhka(det.numero_documento ?? input.factura_numero),
       NumeroControl: limpiarTextoTfhka(det.numero_control ?? input.factura_control, 30, "00-00000001"),
       TipoTransaccion: det.tipo_transaccion ?? "01",
@@ -918,6 +926,7 @@ export type PayloadRetencionIslrTfhka = {
   factura_numero: number | string;
   factura_control: string;
   factura_serie?: string;
+  factura_tipo_documento?: "01" | "02" | "03";
   monto_total_bs: number;
   base_imponible_bs: number;
   porcentaje_retencion_cent: number; // ej: 200 -> 2% -> "0.0200", 150 -> "0.0150", 456 -> "0.0456"
@@ -980,8 +989,8 @@ export function construirComprobanteRetencionIslrTfhka(
         {
           NumeroLinea: "1",
           FechaDocumento: formatearFechaTfhka(input.factura_fecha),
-          TipoDocumento: "01",
-          SerieDocumento: limpiarTextoTfhka(input.factura_serie, 10, serieLimpia),
+          TipoDocumento: input.factura_tipo_documento === "02" || input.factura_tipo_documento === "03" ? input.factura_tipo_documento : "01",
+          SerieDocumento: limpiarTextoTfhka(input.factura_serie, 10, ""),
           NumeroDocumento: numeroDocumentoTfhka(input.factura_numero),
           NumeroControl: limpiarTextoTfhka(input.factura_control, 30, "00-00000001"),
           MontoTotal: formatearCentavosCg(input.monto_total_bs),

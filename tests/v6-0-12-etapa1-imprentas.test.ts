@@ -133,12 +133,13 @@ async function prepararEmpresaCg() {
   return { db, env, jar };
 }
 
-test("v6.0.12 Etapa 1 (1): CG tipoImpuesto N para NO_SUJETA (Factura, NC Parcial, ND), E para EXENTA/EXONERADA y TFHKA mantiene E", () => {
+test("v6.0.12 Etapa 1 (1): CG tipoImpuesto N para NO_SUJETA con CG_PAYLOAD_V2 (V1 mantiene E), E para EXENTA/EXONERADA y TFHKA mantiene E", () => {
   assert.equal(alicuotaATipoImpuestoCg(0), "E");
   assert.equal(alicuotaATipoImpuestoCg(0, "EXENTA"), "E");
   assert.equal(alicuotaATipoImpuestoCg(0, "EXONERADA"), "E");
-  assert.equal(alicuotaATipoImpuestoCg(0, "NO_SUJETA"), "N");
-  assert.equal(alicuotaATipoImpuestoCg(1600, "NO_SUJETA"), "G");
+  assert.equal(alicuotaATipoImpuestoCg(0, "NO_SUJETA"), "E");
+  assert.equal(alicuotaATipoImpuestoCg(0, "NO_SUJETA", true), "N");
+  assert.equal(alicuotaATipoImpuestoCg(1600, "NO_SUJETA", true), "G");
   assert.equal(codigoProductoCg(7, 1, "N"), "PROD-7-N");
 
   const facPayload = basePayload({
@@ -148,7 +149,14 @@ test("v6.0.12 Etapa 1 (1): CG tipoImpuesto N para NO_SUJETA (Factura, NC Parcial
       { orden: 3, catalogo_id: 13, descripcion: "Equipo decreto", cantidad_milli: 1000, precio_usd: 100, alicuota_cent: 0, tipo_exencion: "EXONERADA" },
     ],
   });
-  const facCg = construirPayloadFacturaCg(facPayload, "A");
+  // V1 por defecto: NO_SUJETA va como "E"
+  const facCgV1 = construirPayloadFacturaCg(facPayload, "A");
+  const prodsFacV1 = (facCgV1.facturas as any[])[0].productos;
+  assert.equal(prodsFacV1[0].tipoImpuesto, "E");
+  assert.equal(prodsFacV1[0].codigoProducto, "PROD-11-E");
+
+  // V2 activo: NO_SUJETA va como "N"
+  const facCg = construirPayloadFacturaCg(facPayload, "A", { v2: true });
   const prodsFac = (facCg.facturas as any[])[0].productos;
   assert.equal(prodsFac[0].tipoImpuesto, "N");
   assert.equal(prodsFac[0].codigoProducto, "PROD-11-N");
@@ -157,7 +165,7 @@ test("v6.0.12 Etapa 1 (1): CG tipoImpuesto N para NO_SUJETA (Factura, NC Parcial
   assert.equal(prodsFac[2].tipoImpuesto, "E");
   assert.equal(prodsFac[2].codigoProducto, "PROD-13-E");
 
-  const ncCg = construirPayloadNcParcialCg({ ...facPayload, numero: 2, factura_afectada_numero: 1 });
+  const ncCg = construirPayloadNcParcialCg({ ...facPayload, numero: 2, factura_afectada_numero: 1 }, { v2: true });
   assert.equal((ncCg.productos as any[])[0].codigo, "PROD-11-N");
   assert.equal((ncCg.productos as any[])[1].codigo, "PROD-12-E");
 
@@ -168,7 +176,7 @@ test("v6.0.12 Etapa 1 (1): CG tipoImpuesto N para NO_SUJETA (Factura, NC Parcial
     renglones: [
       { orden: 1, catalogo_id: 11, descripcion: "Flete no sujeto", cantidad_milli: 1000, precio_usd: 50, alicuota_cent: 0, tipo_exencion: "NO_SUJETA" },
     ],
-  });
+  }, { v2: true });
   assert.equal((ndCg.productos_nuevos as any[])[0].tipoImpuesto, "N");
 
   // TFHKA jamás debe recibir "N": siempre mapea IVA 0% NO_SUJETA a "E"
@@ -179,9 +187,11 @@ test("v6.0.12 Etapa 1 (1): CG tipoImpuesto N para NO_SUJETA (Factura, NC Parcial
   assert.equal(itemsTf[2].CodigoImpuesto, "E");
 });
 
-test("v6.0.12 Etapa 1 (2): CG order_payment_methods + mostrar_formas_de_pago en IGTF total, parcial y ND, y omisión sin IGTF", () => {
-  // Sin IGTF -> mostrar_formas_de_pago: 0 y sin order_payment_methods
-  const sinIgtf = construirPayloadFacturaCg(basePayload(), "A");
+test("v6.0.12 Etapa 1 (2): CG order_payment_methods + mostrar_formas_de_pago con CG_PAYLOAD_V2 en IGTF total, parcial y ND, y omisión en V1", () => {
+  // Sin IGTF -> mostrar_formas_de_pago: 0 en V2 y omitido en V1
+  const sinIgtfV1 = construirPayloadFacturaCg(basePayload(), "A");
+  assert.equal("mostrar_formas_de_pago" in (sinIgtfV1.facturas as any[])[0], false);
+  const sinIgtf = construirPayloadFacturaCg(basePayload(), "A", { v2: true });
   const fSin = (sinIgtf.facturas as any[])[0];
   assert.equal(fSin.mostrar_formas_de_pago, 0);
   assert.equal(fSin.order_payment_methods, undefined);
@@ -196,7 +206,10 @@ test("v6.0.12 Etapa 1 (2): CG order_payment_methods + mostrar_formas_de_pago en 
     total_usd: 17922,
     renglones: [{ orden: 1, catalogo_id: 5, descripcion: "Producto fraccionado", cantidad_milli: 1500, precio_usd: 10000, alicuota_cent: 1600 }],
   });
-  const cgTotal = construirPayloadFacturaCg(payloadTotal, "A");
+  const cgTotalV1 = construirPayloadFacturaCg(payloadTotal, "A");
+  assert.equal((cgTotalV1.facturas as any[])[0].order_payment_methods, undefined);
+
+  const cgTotal = construirPayloadFacturaCg(payloadTotal, "A", { v2: true });
   const fTot = (cgTotal.facturas as any[])[0];
   assert.equal(fTot.mostrar_formas_de_pago, 1);
   assert.deepEqual(fTot.order_payment_methods, [{ order_payment_method: "divisa", monto: "8700.00" }]);
@@ -204,7 +217,8 @@ test("v6.0.12 Etapa 1 (2): CG order_payment_methods + mostrar_formas_de_pago en 
   // IGTF Parcial (base divisa 3000.00 Bs, remanente 5700.00 Bs)
   const cgParcial = construirPayloadFacturaCg(
     { ...payloadTotal, igtf_base_bs: 300000, igtf_bs: 9000, total_bs: 879000, igtf_base_usd: 6000, igtf_usd: 180, total_usd: 17580 },
-    "A"
+    "A",
+    { v2: true }
   );
   const fParc = (cgParcial.facturas as any[])[0];
   assert.equal(fParc.mostrar_formas_de_pago, 1);
@@ -213,7 +227,7 @@ test("v6.0.12 Etapa 1 (2): CG order_payment_methods + mostrar_formas_de_pago en 
     { order_payment_method: "efectivo", monto: "5700.00" },
   ]);
 
-  // Nota de Débito con IGTF parcial también incluye order_payment_methods
+  // Nota de Débito con IGTF parcial también incluye order_payment_methods en V2
   const ndIgtf = construirPayloadNdCg({
     ...basePayload({ tipo_documento: "NOTA_DEBITO", numero: 4, factura_afectada_numero: 1 }),
     igtf_base_bs: 5000,
@@ -222,15 +236,15 @@ test("v6.0.12 Etapa 1 (2): CG order_payment_methods + mostrar_formas_de_pago en 
     igtf_base_usd: 100,
     igtf_usd: 3,
     total_usd: 235,
-  });
+  }, { v2: true });
   assert.deepEqual(ndIgtf.order_payment_methods, [
     { order_payment_method: "divisa", monto: "50.00" },
     { order_payment_method: "efectivo", monto: "66.00" },
   ]);
 });
 
-test("v6.0.12 Etapa 1 (3): CG desambiguación de productos repetidos, RIF 6-10 dígitos y saneamiento sucursal hasta 300 car.", () => {
-  // Desambiguación determinista <= 13 caracteres, sin espacios, preservando sufijo -G
+test("v6.0.12 Etapa 1 (3): CG desambiguación (V2), RIF 6-10 dígitos con rechazo estricto y saneamiento sucursal hasta 300 car.", () => {
+  // Desambiguación determinista <= 13 caracteres, sin espacios, preservando sufijo -G (solo en V2)
   const facDup = construirPayloadFacturaCg(
     basePayload({
       renglones: [
@@ -239,7 +253,8 @@ test("v6.0.12 Etapa 1 (3): CG desambiguación de productos repetidos, RIF 6-10 d
         { orden: 3, catalogo_id: 25, descripcion: "Servicio distinto", cantidad_milli: 1000, precio_usd: 100, alicuota_cent: 1600 },
       ],
     }),
-    "A"
+    "A",
+    { v2: true }
   );
   const prods = (facDup.facturas as any[])[0].productos;
   assert.equal(prods[0].codigoProducto, "PROD-25-G");
@@ -249,10 +264,11 @@ test("v6.0.12 Etapa 1 (3): CG desambiguación de productos repetidos, RIF 6-10 d
   // Descripción distinta mantiene mismo codigoProducto (permitido por CG cuando descripcionProducto difiere)
   assert.equal(prods[2].codigoProducto, "PROD-25-G");
 
-  // Documento identidad CG: rellena <6 dígitos y recorta >10 dígitos
+  // Documento identidad CG: rellena 4-5 dígitos y recorta >10 dígitos; rechaza formatos inválidos
   assert.equal(limpiarDocumentoIdentidadCg("V-1234"), "V001234");
   assert.equal(limpiarDocumentoIdentidadCg("J-123456789012"), "J1234567890");
   assert.equal(limpiarDocumentoIdentidadCg("C-88123"), "C088123");
+  assert.throws(() => limpiarDocumentoIdentidadCg("J-ABC12345"), /RIF del cliente inválido/);
 
   // Sucursal CG: elimina HTML y < >, mantiene #, °, &, tildes y ñ, mayúsculas, máx 300 caracteres
   const sucLarga = limpiarSucursalCg(`<b>Sucursal N° 2 & Peña</b> #10 ${"X".repeat(320)}`);
@@ -260,10 +276,13 @@ test("v6.0.12 Etapa 1 (3): CG desambiguación de productos repetidos, RIF 6-10 d
   assert.match(sucLarga, /^SUCURSAL N° 2 & PEÑA #10 X+/);
   assert.equal(/[<>]/.test(sucLarga), false);
 
-  const facConSuc = construirPayloadFacturaCg(basePayload(), "A", { sucursal: "<b>Sede Este #1</b>" });
+  const facConSucV1 = construirPayloadFacturaCg(basePayload(), "A", { sucursal: "<b>Sede Este #1</b>" });
+  assert.equal("sucursal" in (facConSucV1.facturas as any[])[0], false);
+
+  const facConSuc = construirPayloadFacturaCg(basePayload(), "A", { sucursal: "<b>Sede Este #1</b>", v2: true });
   assert.equal((facConSuc.facturas as any[])[0].sucursal, "SEDE ESTE #1");
 
-  const facSinSuc = construirPayloadFacturaCg(basePayload(), "A", { sucursal: "   " });
+  const facSinSuc = construirPayloadFacturaCg(basePayload(), "A", { sucursal: "   ", v2: true });
   assert.equal("sucursal" in (facSinSuc.facturas as any[])[0], false);
 });
 
@@ -302,7 +321,7 @@ test("v6.0.12 Etapa 1 (4): CG 403 SUSCRIPCION y query numeroDeFactura en get_lis
   assert.equal(r403.duplicada, false);
   assert.equal(r403.sin_cupo, false);
 
-  // b) enviarDocumentoCg propaga sin_suscripcion y NO reintenta get_list_invoices
+  // b) enviarDocumentoCg con CG_PAYLOAD_V2="1" propaga sin_suscripcion, envía sucursal y NO reintenta get_list_invoices
   const llamadasSuscripcion: string[] = [];
   const fetch403: typeof fetch = async (input, init) => {
     const u = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -320,7 +339,7 @@ test("v6.0.12 Etapa 1 (4): CG 403 SUSCRIPCION y query numeroDeFactura en get_lis
     }
     throw new Error(`No debió consultar ${u}`);
   };
-  const resSus = await enviarDocumentoCg(db, { MASTER_KEY: "llave_maestra_sintetica_cg" }, cfg, basePayload(), "idem-403", fetch403);
+  const resSus = await enviarDocumentoCg(db, { MASTER_KEY: "llave_maestra_sintetica_cg", CG_PAYLOAD_V2: "1" }, cfg, basePayload(), "idem-403", fetch403);
   assert.equal(resSus.ok, false);
   assert.equal(resSus.sin_suscripcion, true);
   assert.equal(llamadasSuscripcion.some((u) => u.includes("get_list_invoices")), false);

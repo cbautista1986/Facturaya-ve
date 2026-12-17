@@ -1,7 +1,7 @@
 // Pantalla de GUÍAS DE DESPACHO y ÓRDENES DE ENTREGA (Etapa 2 · v6.0.13)
-import { $, raiz, esc, bs, usd, api, aviso, campo, enviar, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261214v613";
-import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto } from "./dinero.js?v=20261214v613";
-import { construirPdfGuiaDespacho, nombrePdfGuiaDespacho } from "./pdf.js?v=20261214v613";
+import { $, raiz, esc, bs, usd, api, aviso, campo, enviar, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261216v614";
+import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto } from "./dinero.js?v=20261216v614";
+import { construirPdfGuiaDespacho, nombrePdfGuiaDespacho } from "./pdf.js?v=20261216v614";
 
 const etiquetaTipo = (t) => (t === "ORDEN_ENTREGA" ? "Orden de Entrega" : "Guía de Despacho");
 const nroGuia = (g) => `${g.tipo_entrega === "ORDEN_ENTREGA" ? "OE" : "GD"}-${String(Number(g.numero || 0)).padStart(8, "0")}`;

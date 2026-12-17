@@ -274,14 +274,21 @@ export function formatearCantidadMilliCg(cantidadMilli: number): string {
 
 export type TipoImpuestoCg = "G" | "R" | "A" | "E" | "N";
 
-export function alicuotaATipoImpuestoCg(alicuotaCent: number, tipoExencion?: string | null): TipoImpuestoCg {
+export function esCgPayloadV2(env?: Record<string, unknown> | null): boolean {
+  const val = String(env?.CG_PAYLOAD_V2 ?? "").trim().toLowerCase();
+  return val !== "0" && val !== "false" && val !== "no";
+}
+
+export function alicuotaATipoImpuestoCg(alicuotaCent: number, tipoExencion?: string | null, v2 = false): TipoImpuestoCg {
   const a = Math.round(Number(alicuotaCent) || 0);
   if (a === 1600) return "G";
   if (a === 800) return "R";
   if (a === 3100) return "A";
   if (a > 0) return "G";
-  const ex = String(tipoExencion ?? "").trim().toUpperCase();
-  if (ex === "NO_SUJETA" || ex === "N") return "N";
+  if (v2) {
+    const ex = String(tipoExencion ?? "").trim().toUpperCase();
+    if (ex === "NO_SUJETA" || ex === "N") return "N";
+  }
   return "E";
 }
 
@@ -301,26 +308,46 @@ export function codigoProductoCg(
   return `${`ITEM-${idx}`.slice(0, maxBase)}${sufijo}`;
 }
 
+export function validarDocumentoIdentidadCg(
+  rif: string
+): { ok: true; documento: string } | { ok: false; error: string } {
+  const bruto = String(rif ?? "").trim().toUpperCase();
+  if (!bruto) {
+    return {
+      ok: false,
+      error: "RIF del cliente inválido o vacío. Indica una cédula o RIF válido (ej. V-12345678 o J-12345678-9).",
+    };
+  }
+  // Acepta letra inicial opcional [A-Z] (validada contra VEJPGC) + separadores opcionales + solo dígitos (opcional un único guion verificador final).
+  const m = /^(?:([A-Z])[\s-]*)?(\d+(?:-\d+)?)$/.exec(bruto);
+  if (!m) {
+    return {
+      ok: false,
+      error: `RIF del cliente inválido ("${bruto.slice(0, 30)}"). Debe iniciar por V, E, P, J, G o C seguido solo de dígitos.`,
+    };
+  }
+  const letra = m[1] || "V";
+  if (!/^[VEJPGC]$/.test(letra)) {
+    return {
+      ok: false,
+      error: `RIF del cliente inválido ("${bruto.slice(0, 30)}"). La letra inicial debe ser V, E, P, J, G o C.`,
+    };
+  }
+  const digRaw = m[2].replace(/\D/g, "");
+  if (digRaw.length < 4 || digRaw.length > 12 || /^0+$/.test(digRaw)) {
+    return {
+      ok: false,
+      error: `RIF del cliente inválido ("${bruto.slice(0, 30)}"). Debe contener entre 4 y 12 dígitos no nulos.`,
+    };
+  }
+  const digs = digRaw.length < 6 ? digRaw.padStart(6, "0") : digRaw.slice(0, 10);
+  return { ok: true, documento: `${letra}${digs}` };
+}
+
 export function limpiarDocumentoIdentidadCg(rif: string): string {
-  const limpio = String(rif ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const mConLetra = /^([VEJPGC])(\d+)$/.exec(limpio);
-  if (mConLetra) {
-    const [, letra, digRaw] = mConLetra;
-    const digs = digRaw.length < 6 ? digRaw.padStart(6, "0") : digRaw.slice(0, 10);
-    return `${letra}${digs}`;
-  }
-  const mSoloDig = /^(\d+)$/.exec(limpio);
-  if (mSoloDig) {
-    const digRaw = mSoloDig[1];
-    const digs = digRaw.length < 6 ? digRaw.padStart(6, "0") : digRaw.slice(0, 10);
-    return `V${digs}`;
-  }
-  const soloDigs = limpio.replace(/\D/g, "");
-  if (soloDigs) {
-    const digs = soloDigs.length < 6 ? soloDigs.padStart(6, "0") : soloDigs.slice(0, 10);
-    return `V${digs}`;
-  }
-  return "V00000000";
+  const res = validarDocumentoIdentidadCg(rif);
+  if (!res.ok) throw new Error(res.error);
+  return res.documento;
 }
 
 export function numeroDocumentoCg(numero: number): string {
@@ -348,9 +375,11 @@ function desambiguarCodigoProductoCg(
   codigoBase: string,
   descripcion: string,
   tipoImpuesto: TipoImpuestoCg,
-  vistos: Set<string>
+  vistos: Set<string>,
+  v2 = false
 ): string {
   const baseLimpia = String(codigoBase ?? "").replace(/\s+/g, "").slice(0, 13) || "ITEM-1";
+  if (!v2) return baseLimpia;
   const descClave = String(descripcion ?? "").trim().toUpperCase();
   const claveInicial = `${baseLimpia}::${descClave}`;
   if (!vistos.has(claveInicial)) {
@@ -435,8 +464,9 @@ export function normalizarTelefonoCg(telRaw: unknown): string {
 export function construirPayloadFacturaCg(
   payload: PayloadImprentaDocumento,
   serie = "A",
-  opts?: { incluirDescripcion?: boolean; sucursal?: string | null }
+  opts?: { incluirDescripcion?: boolean; sucursal?: string | null; v2?: boolean }
 ): Record<string, unknown> {
+  const v2 = Boolean(opts?.v2);
   const numStr = numeroDocumentoCg(payload.numero);
   const serieLimpia = limpiarTextoCg(serie, 5, "A").toUpperCase();
   const rengs = payload.renglones ?? [];
@@ -451,9 +481,9 @@ export function construirPayloadFacturaCg(
     const cantMilli = Math.max(1, Math.round(Number(r.cantidad_milli ?? 1000) || 1000));
     const descBase = limpiarTextoCg(r.descripcion, 120, `Renglón ${i + 1}`);
     const desc = etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 120);
-    const tipoImp = alicuotaATipoImpuestoCg(alicCent, r.tipo_exencion);
+    const tipoImp = alicuotaATipoImpuestoCg(alicCent, r.tipo_exencion, v2);
     const codBase = codigoProductoCg(r.catalogo_id, r.orden ?? i + 1, tipoImp);
-    const codigoUnico = desambiguarCodigoProductoCg(codBase, desc, tipoImp, vistos);
+    const codigoUnico = desambiguarCodigoProductoCg(codBase, desc, tipoImp, vistos, v2);
     itemsParaTotal.push({
       precioBsCent,
       cantMilli,
@@ -471,9 +501,11 @@ export function construirPayloadFacturaCg(
     };
   });
 
-  const totalSinIgtfCg = calcularTotalSinIgtfCgCent(itemsParaTotal, Number(payload.subtotal_bs || 0), Number(payload.iva_bs || 0));
-  const formasPagoIgtf = construirFormasPagoIgtfCg(payload, totalSinIgtfCg);
-  const sucursalLimpia = limpiarSucursalCg(opts?.sucursal);
+  const totalSinIgtfCg = v2
+    ? calcularTotalSinIgtfCgCent(itemsParaTotal, Number(payload.subtotal_bs || 0), Number(payload.iva_bs || 0))
+    : 0;
+  const formasPagoIgtf = v2 ? construirFormasPagoIgtfCg(payload, totalSinIgtfCg) : null;
+  const sucursalLimpia = v2 ? limpiarSucursalCg(opts?.sucursal) : "";
 
   // Según doc oficial CG v14, `descripcionFactura` es opcional y falla con HTTP 400 si el comercio tiene Coletilla / Mensaje Fijo activo.
   // Solo la incluimos si el usuario escribió una nota explícita (y nunca si se reintenta por conflicto de Coletilla).
@@ -489,9 +521,9 @@ export function construirPayloadFacturaCg(
     telefonoCliente: normalizarTelefonoCg(payload.cliente_telefono),
     tasa_del_dia: formatearTasaCg(payload.tasa_e8),
     fecha_tasa: formatearFechaDdMmYyyy(payload.fecha_emision),
-    mostrar_formas_de_pago: formasPagoIgtf ? 1 : 0,
+    ...(v2 ? { mostrar_formas_de_pago: formasPagoIgtf ? 1 : 0 } : {}),
     productos,
-    ...(formasPagoIgtf ? { order_payment_methods: formasPagoIgtf } : {}),
+    ...(v2 && formasPagoIgtf ? { order_payment_methods: formasPagoIgtf } : {}),
   };
 
   return {
@@ -510,25 +542,38 @@ export function construirPayloadNcTotalCg(payload: PayloadImprentaDocumento): Re
   };
 }
 
-export function construirPayloadNcParcialCg(payload: PayloadImprentaDocumento): Record<string, unknown> {
+export function construirPayloadNcParcialCg(
+  payload: PayloadImprentaDocumento,
+  opts?: { v2?: boolean }
+): Record<string, unknown> {
+  const v2 = Boolean(opts?.v2);
   const rengs = payload.renglones ?? [];
+  const vistos = new Set<string>();
   return {
     numeroFactura: numeroDocumentoCg(Number(payload.factura_afectada_numero ?? 0)),
     numeroNotaCredito: numeroDocumentoCg(payload.numero),
     descripcion: limpiarTextoCg(payload.motivo_nc || payload.nota, 50, "Devolución parcial de mercancía"),
-    productos: rengs.map((r, i) => ({
-      codigo: codigoProductoCg(
-        r.catalogo_id,
-        r.orden ?? i + 1,
-        r.alicuota_cent !== undefined ? alicuotaATipoImpuestoCg(Number(r.alicuota_cent), r.tipo_exencion) : undefined
-      ),
-      descripcion: limpiarTextoCg(r.descripcion, 120, `Renglón ${i + 1}`),
-      cantidad: formatearCantidadMilliCg(Number(r.cantidad_milli ?? 1000)),
-    })),
+    productos: rengs.map((r, i) => {
+      const tipoImp =
+        r.alicuota_cent !== undefined
+          ? alicuotaATipoImpuestoCg(Number(r.alicuota_cent), r.tipo_exencion, v2)
+          : undefined;
+      const desc = limpiarTextoCg(r.descripcion, 120, `Renglón ${i + 1}`);
+      const codBase = codigoProductoCg(r.catalogo_id, r.orden ?? i + 1, tipoImp);
+      return {
+        codigo: desambiguarCodigoProductoCg(codBase, desc, tipoImp ?? "G", vistos, v2),
+        descripcion: desc,
+        cantidad: formatearCantidadMilliCg(Number(r.cantidad_milli ?? 1000)),
+      };
+    }),
   };
 }
 
-export function construirPayloadNdCg(payload: PayloadImprentaDocumento): Record<string, unknown> {
+export function construirPayloadNdCg(
+  payload: PayloadImprentaDocumento,
+  opts?: { v2?: boolean }
+): Record<string, unknown> {
+  const v2 = Boolean(opts?.v2);
   const rengs = payload.renglones ?? [];
   const tasaSeguraNd = Math.max(0, Math.round(Number(payload.tasa_e8) || 0));
   const vistos = new Set<string>();
@@ -541,9 +586,9 @@ export function construirPayloadNdCg(payload: PayloadImprentaDocumento): Record<
     const cantMilli = Math.max(1, Math.round(Number(r.cantidad_milli ?? 1000) || 1000));
     const descBase = limpiarTextoCg(r.descripcion, 120, `Recargo ${i + 1}`);
     const desc = etiquetaExencionImprenta(descBase, alicCent, r.tipo_exencion, 120);
-    const tipoImp = alicuotaATipoImpuestoCg(alicCent, r.tipo_exencion);
+    const tipoImp = alicuotaATipoImpuestoCg(alicCent, r.tipo_exencion, v2);
     const codBase = `ND-${payload.numero}-${i + 1}`.slice(0, 13);
-    const codigoUnico = desambiguarCodigoProductoCg(codBase, desc, tipoImp, vistos);
+    const codigoUnico = desambiguarCodigoProductoCg(codBase, desc, tipoImp, vistos, v2);
     itemsParaTotal.push({
       precioBsCent,
       cantMilli,
@@ -559,8 +604,10 @@ export function construirPayloadNdCg(payload: PayloadImprentaDocumento): Record<
     };
   });
 
-  const totalSinIgtfCg = calcularTotalSinIgtfCgCent(itemsParaTotal, Number(payload.subtotal_bs || 0), Number(payload.iva_bs || 0));
-  const formasPagoIgtf = construirFormasPagoIgtfCg(payload, totalSinIgtfCg);
+  const totalSinIgtfCg = v2
+    ? calcularTotalSinIgtfCgCent(itemsParaTotal, Number(payload.subtotal_bs || 0), Number(payload.iva_bs || 0))
+    : 0;
+  const formasPagoIgtf = v2 ? construirFormasPagoIgtfCg(payload, totalSinIgtfCg) : null;
 
   return {
     numeroFactura: numeroDocumentoCg(Number(payload.factura_afectada_numero ?? 0)),
@@ -569,7 +616,7 @@ export function construirPayloadNdCg(payload: PayloadImprentaDocumento): Record<
     tasa_del_dia: formatearTasaCg(payload.tasa_e8),
     fecha_tasa: formatearFechaDdMmYyyy(payload.fecha_emision),
     productos_nuevos: productosNuevos,
-    ...(formasPagoIgtf ? { order_payment_methods: formasPagoIgtf } : {}),
+    ...(v2 && formasPagoIgtf ? { order_payment_methods: formasPagoIgtf } : {}),
   };
 }
 
@@ -913,6 +960,14 @@ export type PayloadRetencionImprenta = {
   monto_retenido_bs: number;
   codigo_concepto?: string | null;
   concepto_pago?: string | null;
+  detalles?: {
+    monto_total_bs: number;
+    monto_exento_bs: number;
+    base_imponible_bs: number;
+    alicuota_iva_cent: number;
+    monto_iva_bs: number;
+    monto_retenido_bs: number;
+  }[];
 };
 
 export type PayloadGuiaImprenta = {
@@ -1050,15 +1105,16 @@ export function construirPayloadAnulacionRetencionCg(
 }
 
 function construirProductosGuiaCg(
-  renglones: PayloadGuiaImprenta["renglones"]
+  renglones: PayloadGuiaImprenta["renglones"],
+  v2 = false
 ): Record<string, unknown>[] {
   const vistos = new Set<string>();
   return renglones.map((r, i) => {
     const alicCent = Math.max(0, Math.round(Number(r.alicuota_cent ?? 0) || 0));
-    const tipoImp = alicuotaATipoImpuestoCg(alicCent, r.tipo_exencion);
+    const tipoImp = alicuotaATipoImpuestoCg(alicCent, r.tipo_exencion, v2);
     const codRaw = r.codigo ? String(r.codigo).trim().replace(/\s+/g, "").slice(0, 13) : codigoProductoCg(r.catalogo_id, i + 1, tipoImp);
     const desc = limpiarTextoCg(r.descripcion, 120, `Artículo ${i + 1}`);
-    const codUnico = desambiguarCodigoProductoCg(codRaw, desc, tipoImp, vistos);
+    const codUnico = desambiguarCodigoProductoCg(codRaw, desc, tipoImp, vistos, v2);
     const precioBs = Math.max(1, Math.round(Number(r.precio_bs_cent ?? 100) || 100));
     return {
       codigoProducto: codUnico,
@@ -1102,8 +1158,10 @@ function construirTransporteGuiaCg(p: PayloadGuiaImprenta): {
 
 export function construirPayloadGuiaDespachoCg(
   p: PayloadGuiaImprenta,
-  serie = "A"
+  serie = "A",
+  opts?: { v2?: boolean }
 ): { ruta: string; body: Record<string, unknown> } {
+  const v2 = Boolean(opts?.v2);
   const serieLimpia = limpiarTextoCg(serie, 5, "A").toUpperCase();
   const transp = construirTransporteGuiaCg(p);
   const completo = !!(transp.empleados && transp.vehiculo);
@@ -1116,7 +1174,7 @@ export function construirPayloadGuiaDespachoCg(
     telefonoCliente: normalizarTelefonoCg(p.cliente_telefono),
     origen: limpiarTextoCg(p.origen, 200, "Depósito Principal"),
     destino: limpiarTextoCg(p.destino, 200, p.cliente_direccion || "Dirección del Cliente"),
-    productos: construirProductosGuiaCg(p.renglones),
+    productos: construirProductosGuiaCg(p.renglones, v2),
     ...(completo ? transp : {}),
   };
   return {
@@ -1131,8 +1189,10 @@ export function construirPayloadGuiaDespachoCg(
 
 export function construirPayloadOrdenEntregaCg(
   p: PayloadGuiaImprenta,
-  serie = "A"
+  serie = "A",
+  opts?: { v2?: boolean }
 ): { ruta: string; body: Record<string, unknown> } {
+  const v2 = Boolean(opts?.v2);
   const serieLimpia = limpiarTextoCg(serie, 5, "A").toUpperCase();
   const transp = construirTransporteGuiaCg(p);
   if (p.factura_afectada_numero) {
@@ -1161,7 +1221,7 @@ export function construirPayloadOrdenEntregaCg(
     telefonoCliente: normalizarTelefonoCg(p.cliente_telefono),
     origen: limpiarTextoCg(p.origen, 200, "Depósito Principal"),
     destino: limpiarTextoCg(p.destino, 200, p.cliente_direccion || "Dirección del Cliente"),
-    productos: construirProductosGuiaCg(p.renglones),
+    productos: construirProductosGuiaCg(p.renglones, v2),
     ...(transp.empleados ? { empleados: transp.empleados } : {}),
     ...(transp.vehiculo ? { vehiculo: transp.vehiculo } : {}),
   };

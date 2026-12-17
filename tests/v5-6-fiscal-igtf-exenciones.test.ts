@@ -513,7 +513,9 @@ test("v5.6.1 Separación fiscal IVA 0% (Exento / Exonerado / No Sujeto): Catálo
     renglones: detFac.json!.lineas,
     impuestos: detFac.json!.impuestos,
   };
-  const cg = construirPayloadFacturaCg(payloadImp) as any;
+  const cgV1 = construirPayloadFacturaCg(payloadImp) as any;
+  assert.deepEqual(cgV1.facturas[0].productos.map((p: any) => p.tipoImpuesto), ["E", "E", "E", "G"]);
+  const cg = construirPayloadFacturaCg(payloadImp, "A", { v2: true }) as any;
   const tiposCg = cg.facturas[0].productos.map((p: any) => p.tipoImpuesto);
   assert.deepEqual(tiposCg, ["E", "E", "N", "G"]);
 

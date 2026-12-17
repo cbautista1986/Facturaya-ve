@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.11`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.14`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -28,7 +28,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
 1. **Aritmética monetaria en centavos enteros (`BigInt`):** Todos los montos en Bolívares y Dólares, el sustraendo ISLR y las tasas BCV (`tasa_e8`, escala $10^8$) se procesan y almacenan exclusivamente como enteros exactos. Jamás se usa aritmética de punto flotante en cálculos monetarios ni en impuestos.
 2. **Inmutabilidad fiscal a nivel de base de datos (Modo Real):** 18 *triggers* nativos de SQLite bloquean cualquier `UPDATE` o `DELETE` sobre documentos, renglones, impuestos, pagos, compras, comprobantes de retención practicados (`retenciones_compras`) y movimientos de stock emitidos en Modo Real (incluyendo el congelamiento de `igtf_base_usd` e `igtf_base_bs`). Las correcciones solo proceden vía anulación justificada, Nota de Crédito o Nota de Débito.
 3. **Correlativos atómicos y guardas anti-concurrencia:** Los contadores de Facturas, NC, ND, Presupuestos, Control Interno, Recibos y Comprobantes de Retención (`AAAAMMSSSSSSSS`) se incrementan dentro del mismo `db.batch()` atómico de emisión, junto con verificaciones SQL que impiden devoluciones o reversiones de IGTF superiores al disponible original.
-4. **Migraciones estrictamente acumulativas:** El esquema evoluciona mediante **29 migraciones numeradas (`0001` a `0029_snat_2026_00093_y_ut_v5_11`)** aplicadas de forma idempotente sin alterar migraciones desplegadas previamente; soporta alícuotas de IVA `0%`, `8%`, `16%` y `31%` (adicional/suntuario), clasifica históricos al 0% como `EXENTA`, compras previas como `FACTURA` con crédito fiscal `TOTAL` y evita duplicados de retenciones vigentes mediante índice único parcial.
+4. **Migraciones estrictamente acumulativas:** El esquema evoluciona mediante **31 migraciones numeradas (`0001` a `0031_ajustes_v6_14`)** aplicadas de forma idempotente sin alterar migraciones desplegadas previamente; soporta alícuotas de IVA `0%`, `8%`, `16%` y `31%` (adicional/suntuario), clasifica históricos al 0% como `EXENTA`, compras previas como `FACTURA` con crédito fiscal `TOTAL` y evita duplicados de retenciones vigentes mediante índice único parcial.
 5. **Separación de inventario y gastos operativos:** Las facturas de proveedores combinan productos de Kardex (con costo promedio ponderado) y gastos operativos o servicios que alimentan el Libro de Compras sin distorsionar existencias.
 6. **Aislamiento de costos y RBAC en servidor:** Roles **Súper Admin**, **Administrador** (sin censura dentro de su negocio), **Supervisor** (operación diaria sin modificar ajustes fiscales, APIs ni ver costos/ganancias), **Cajero** (facturación y cobros), **Bodega** (productos, compras e inventario) y **Contador** (solo lectura con acceso al costo contable en Inventario Valorizado y Compras, sin acceso a Ganancias ni edición) validados en cada petición. `CAJERO` y `SUPERVISOR` jamás reciben costos ni ganancias desde SQL ni a través del filtro central `sinCostos()`.
 7. **Guardia de tasa manual en pagos en Bolívares:** Si una tasa tecleada manualmente difiere más del margen configurable (`MAX_DESVIACION_TASA_PAGO_PCT`, 5% por defecto) respecto a `perfil_emisor.tasa_bcv`, el servidor responde `409 TASA_DISTINTA` y exige confirmación auditada de un Administrador (`TASA_PAGO_DISTINTA_OVERRIDE`).
@@ -72,7 +72,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
 Consulta `.env.example` para ver el listado de variables de entorno admitidas (sin valores reales):
 - Requeridos en producción: `MASTER_KEY` y `SUPER_ADMIN_EMAIL`.
 - Rotación sin pérdida de acceso: `MASTER_KEY_ANTERIOR` (opcional, permite descifrar credenciales previas y validar firmas de respaldos antiguos mientras se recifran).
-- Opcionales según integraciones activas: claves de proveedores de correo y sus secretos de webhook, `TURNSTILE_SECRET_KEY`, `PBKDF2_ITERACIONES` y `WHATSAPP_CONTACTO`.
+- Opcionales según integraciones activas: claves de proveedores de correo y sus secretos de webhook, `TURNSTILE_SECRET_KEY`, `PBKDF2_ITERACIONES`, `WHATSAPP_CONTACTO` y `CG_PAYLOAD_V2` (**activa por defecto** según especificación oficial CG v14; definir `"0"` solo para forzar el esquema legado V1).
 
 ### Medición real de CPU en Cloudflare (`wrangler tail`) y ajuste de `PBKDF2_ITERACIONES`
 - Con `MODO_PLAN_FREE = "1"` el sistema usa **50.000 iteraciones PBKDF2** (medido en pruebas: **8,6 ms de mediana y 12,7 ms de p95** en `POST /api/login` frente al límite de 10 ms del plan gratuito; el panel de Súper Admin muestra las iteraciones vigentes).
@@ -107,13 +107,26 @@ npx wrangler dev --local --port 8787
 3. Revisar en Súper Admin el informe **«Empresas afectadas»** antes de desplegar para confirmar que ningún cliente en `REAL` + `IMPRENTA_DIGITAL` siga en `PRUEBAS` o sin credenciales de Producción.
 4. Confirmar con tu contador el catálogo ISLR (16 conceptos Decreto 1.808), la descarga TXT/XML en el validador del SENIAT y activar **Workers Paid** apenas incorpores clientes pagos.
 
+### Checklist técnico verificado para Producción (TFHKA v2.2 y CG v14)
+Tanto **The Factory HKA** (API Emisión v2 `IT-21-01-01 V02` · `emisionv2.thefactoryhka.com.ve` / `demoemisionv2.thefactoryhka.com.ve`) como **CG La Imprenta Digital** (API v14 · `produccion.cgimprenta.digital` / `calidad.cgimprenta.digital`) cuentan con validación estructural completa contra especificaciones oficiales y esquemas JSON del proveedor:
+
+1. **The Factory HKA (`THE_FACTORY_HKA`):**
+   - **Retención de IVA (`05`) multi-alícuota:** Compras con renglones gravados (16%/8%/31%) y exentos (0%) envían múltiples líneas en `DetallesRetencion` con aritmética entera exacta y `TotalBaseImponible` consistente.
+   - **Retención de IVA (`05`) negativa sobre Nota de Crédito:** Envío de `EsNegativo: true`, `TipoDocumento: "02"` y `InfoAdicionalItem: [{ Campo: "Fafectada", Valor: ... }]`.
+   - **Retención de ISLR (`06`) con y sin sustraendo:** Persona Natural con sustraendo (`TipoComprobante: "2"`, 4 decimales en `PorcentajeRetencion`, ausencia de campos `[0128]` como `TotalIVA`/`TotalRetenido`/`MontoExento`/`Porcentaje`), Persona Jurídica sin sustraendo (`TipoComprobante: "1"`), `TipoDocumento` real (`01`/`02`/`03`) y sin copiar la serie del comprador a `SerieDocumento` del proveedor.
+   - **Factura con IGTF 3% parcial y total:** Pago mixto (`FormasPago` `09` USD + `02` VES), derivación exacta Bs/USD cuando se informa `igtf_base_usd`, y `TransaccionId` alfanumérico (regla `[1002]`).
+   - **Guía de Despacho / Orden de Entrega (`04`):** Emisión y descarga de PDF oficial vía `DescargaArchivo`.
+2. **CG La Imprenta Digital (`CG_IMPRENTA`, `CG_PAYLOAD_V2` activo por defecto):**
+   - **Reglas CG v14 activas por defecto (`CG_PAYLOAD_V2`):** Mapeo tributario **`"N"` (Monto No Sujeto)** y **`"E"` (Exento / Exonerado)**, desambiguación determinista `D2`/`D3` (incluyendo Notas de Crédito parciales), campo `sucursal` hasta 300 caracteres y `mostrar_formas_de_pago` + `order_payment_methods` (`divisa` + `efectivo`) en IGTF parcial/total. (Configurable con `CG_PAYLOAD_V2="0"` para revertir al legado V1).
+   - **Validación previa de RIF:** Rechazo `HTTP 400` antes de invocar la red ante RIF inválido sin consumir cupo en CG.
+
 ---
 
 ## 6. Protección de Datos ante Actualizaciones y Errores
 
 Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni altera las bases de datos de los clientes** (facturas, notas de crédito/débito, clientes, compras, pagos ni retenciones):
 1. **Separación total código vs. datos:** El despliegue actualiza únicamente el Worker y los archivos estáticos; las bases Cloudflare D1 (`facturacion_ve_db` y bases dedicadas `DB_n`) y el bucket Cloudflare R2 permanecen intactos en servicios independientes.
-2. **Migraciones acumulativas y atómicas:** Cada migración (`0001`..`0029`) solo agrega estructuras nuevas con valores por defecto retrocompatibles y se ejecuta en bloque todo-o-nada (`db.batch`). Si ocurre un error, SQLite revierte el cambio automáticamente sin tocar datos previos.
+2. **Migraciones acumulativas y atómicas:** Cada migración (`0001`..`0031`) solo agrega estructuras nuevas con valores por defecto retrocompatibles y se ejecuta en bloque todo-o-nada (`db.batch`). Si ocurre un error, SQLite revierte el cambio automáticamente sin tocar datos previos.
 3. **Inmutabilidad a nivel de base de datos:** 18 *triggers* nativos en SQLite impiden cualquier borrado o modificación destructiva sobre registros emitidos en Modo Real.
 4. **Respaldo y recuperación multicapa:** Respaldo automático diario `.json.gz` firmado en R2 (30 días), archivo fiscal mensual de conservación a 10 años, *snapshots* con reversión para bindings de Cloudflare y soporte nativo de recuperación punto-en-el-tiempo (*Time Travel*, 30 días) de Cloudflare D1.
 
@@ -149,6 +162,11 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.14` (2026-12-16 / 2026-12-17) — Hardening `control_fiscal`, Conectores CG v14 / TFHKA v2.2 Listos para Producción y Limpieza `src/d1.ts`
+- **Hardening del N.º de Control manual en «Sistema Digital SENIAT» (`src/migraciones.ts`, `src/reglas-fiscales.ts`, `src/rutas/documentos.ts`, `src/rutas/sistema.ts`, `public/factura.js`, `public/app.js`, `public/medio.js`):** Nueva migración acumulativa **`0031_ajustes_v6_14`** con tabla *append-only* `control_fiscal_historial` (y *triggers* de inmutabilidad), columna `entregado_en` y recreación de `doc_inmutable` permitiendo una única ventana de corrección controlada de **24 horas** solo para `ADMIN`/`SUPER_ADMIN` cuando no haya entrega de PDF ni pagos vigentes (con auditoría `CONTROL_FISCAL_CORREGIDO`). Validación de formato contra lista configurable `control_fiscal_formatos` en `parametros_fiscales` (por defecto `^\d{2}-\d{8}$`, rechazo `HTTP 400`), entrada doble con vista previa ampliada, alertas no bloqueantes de saltos de secuencia, filtro/pestaña **«Facturas sin N.º de control»** y contador/aviso clickable en Inicio (`facturas_sin_control`).
+- **Conectores CG La Imprenta Digital v14 y The Factory HKA v2.2 listos para producción (`src/imprenta-cg-payloads.ts`, `src/imprenta-tfhka-payloads.ts`, `src/imprenta-tfhka.ts`, `src/rutas/compras.ts`, `src/rutas/documentos.ts`):** Activa **`CG_PAYLOAD_V2` por defecto** (`"N"`, desambiguación `D2`/`D3` también en NC parcial, `sucursal`, `order_payment_methods` / `mostrar_formas_de_pago`; apagable con `CG_PAYLOAD_V2="0"`), rechaza RIFs malformados con `HTTP 400` y 0 llamadas a CG, sincroniza `igtf_base_bs`/`igtf_base_usd` en enteros exactos para TFHKA, emite `DetallesRetencion` multi-alícuota/exento en retenciones IVA Tipo `05`, corrige `TipoDocumento` en retenciones ISLR Tipo `06` sin copiar `imprenta_serie` del comprador a `SerieDocumento` del proveedor.
+- **Guía de 4 pasos `APP_SENIAT` y limpieza de `src/d1.ts` (`public/medio.js`, `server.ts`, `src/cloudflare-api.ts`):** Muestra flujo explícito de 4 pasos al elegir «Sistema Digital SENIAT» (aclarando que el PDF sin N.º de Control es **de referencia**) y elimina `src/d1.ts` dejando únicamente `tests/d1.ts` para pruebas locales.
 
 ### `v6.0.11` (2026-12-13) — Saneamiento del Manual Público, Fuente Única HTML → PDF y Cierres Menores
 - **Eliminación de pantallas de Súper Admin en el manual público (`public/manual-img/`, `public/manual.html`):** Se recapturaron las Fig. 1, 17, 19 y 20 iniciando sesión con una cuenta `ADMIN` de empresa cliente (sin barra Súper Admin, sin *«Mis Inquilinos»*, sin *«Panel Global de Correos»* ni *«Reiniciar base de datos de fábrica»*), con prueba automatizada anti-fuga (`tests/v6-0-11-manual-y-cierre.test.ts`).

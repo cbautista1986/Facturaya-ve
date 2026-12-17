@@ -96,7 +96,18 @@ export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
         OR new.dias_credito IS NOT old.dias_credito
         OR new.vence_el IS NOT old.vence_el
         OR new.medio IS NOT old.medio
-        OR (new.control_fiscal IS NOT old.control_fiscal AND (old.control_fiscal IS NOT NULL OR old.medio IS NULL))
+        OR (new.entregado_en IS NOT old.entregado_en AND old.entregado_en IS NOT NULL)
+        OR (new.control_fiscal_registrado_en IS NOT old.control_fiscal_registrado_en AND old.control_fiscal_registrado_en IS NOT NULL)
+        OR (new.control_fiscal IS NOT old.control_fiscal AND NOT (
+          (old.control_fiscal IS NULL AND old.medio IS NOT NULL)
+          OR (
+            old.medio = 'APP_SENIAT'
+            AND old.control_fiscal IS NOT NULL
+            AND old.control_fiscal_registrado_en IS NOT NULL
+            AND old.entregado_en IS NULL
+            AND datetime(old.control_fiscal_registrado_en, '+24 hours') >= datetime('now')
+          )
+        ))
         OR (new.fiscal_serial IS NOT old.fiscal_serial AND (old.fiscal_serial IS NOT NULL OR old.medio NOT IN ('MAQUINA_FISCAL', 'IMPRENTA_DIGITAL'))))
       BEGIN SELECT RAISE(ABORT, 'Documento emitido: no se puede modificar, solo anular.'); END`,
   },
@@ -289,7 +300,8 @@ function triggerNecesitaReparacion(
   tieneV34: boolean,
   tieneV56 = false,
   tieneV58 = false,
-  tieneEtapa2 = false
+  tieneEtapa2 = false,
+  tieneV614 = false
 ): boolean {
   if (!sqlActual) return true;
   if (tieneV34) {
@@ -311,6 +323,14 @@ function triggerNecesitaReparacion(
     if (
       nombre === "retencion_compra_inmutable" &&
       (!sqlActual.includes("control_fiscal") || !sqlActual.includes("fiscal_serial"))
+    ) {
+      return true;
+    }
+  }
+  if (tieneV614) {
+    if (
+      nombre === "doc_inmutable" &&
+      (!sqlActual.includes("entregado_en") || !sqlActual.includes("control_fiscal_registrado_en"))
     ) {
       return true;
     }
@@ -359,8 +379,9 @@ export async function diagnosticarInquilino(
   const tieneV56 = hechas.has("0024_igtf_parcial_y_exenciones_iva");
   const tieneV58 = hechas.has("0026_v5_8_fiscal_avanzado");
   const tieneEtapa2 = hechas.has("0030_etapa2_retenciones_guias_contingencia_v6_13");
+  const tieneV614 = hechas.has("0031_ajustes_v6_14");
   const triggersFaltantes = TRIGGERS_INMUTABILIDAD.map((t) => t.nombre).filter((n) =>
-    triggerNecesitaReparacion(n, triggersPresentes.get(n), tieneV34, tieneV56, tieneV58, tieneEtapa2)
+    triggerNecesitaReparacion(n, triggersPresentes.get(n), tieneV34, tieneV56, tieneV58, tieneEtapa2, tieneV614)
   );
   if (triggersFaltantes.length > 0) {
     problemas.push({
@@ -663,8 +684,9 @@ export async function repararInquilino(
   const tieneV56 = despuesMig.has("0024_igtf_parcial_y_exenciones_iva");
   const tieneV58 = despuesMig.has("0026_v5_8_fiscal_avanzado");
   const tieneEtapa2 = despuesMig.has("0030_etapa2_retenciones_guias_contingencia_v6_13");
+  const tieneV614 = despuesMig.has("0031_ajustes_v6_14");
   const triggersAReparar = TRIGGERS_INMUTABILIDAD.filter((t) =>
-    triggerNecesitaReparacion(t.nombre, presentes.get(t.nombre), tieneV34, tieneV56, tieneV58, tieneEtapa2)
+    triggerNecesitaReparacion(t.nombre, presentes.get(t.nombre), tieneV34, tieneV56, tieneV58, tieneEtapa2, tieneV614)
   );
   if (triggersAReparar.length) {
     const pasosTriggers: D1PreparedStatement[] = [];
@@ -743,7 +765,7 @@ export async function repararInquilino(
 
 const TABLAS_EXPORTAR = [
   "ajustes", "auditoria", "catalogo", "clientes", "compra_impuestos", "compras",
-  "contadores", "contingencia_documentos", "documento_impuestos", "documento_renglones", "documentos", "emisor_logos",
+  "contadores", "contingencia_documentos", "control_fiscal_historial", "documento_impuestos", "documento_renglones", "documentos", "emisor_logos",
   "guias_despacho", "medio_historial", "metodos_cobro", "movimientos_stock", "pagos", "perfil_emisor", "proveedores",
   "retenciones_compras",
 ];
@@ -786,6 +808,8 @@ export async function generarRespaldoNegocio(
         return db.prepare(`SELECT * FROM documento_renglones WHERE documento_id IN (SELECT id FROM documentos WHERE substr(COALESCE(fecha_emision, creado_en), 1, 4) = ?)`).bind(anioStr);
       case "documento_impuestos":
         return db.prepare(`SELECT * FROM documento_impuestos WHERE documento_id IN (SELECT id FROM documentos WHERE substr(COALESCE(fecha_emision, creado_en), 1, 4) = ?)`).bind(anioStr);
+      case "control_fiscal_historial":
+        return db.prepare(`SELECT * FROM control_fiscal_historial WHERE documento_id IN (SELECT id FROM documentos WHERE substr(COALESCE(fecha_emision, creado_en), 1, 4) = ?)`).bind(anioStr);
       case "guias_despacho":
         return db.prepare(`SELECT * FROM guias_despacho WHERE substr(COALESCE(fecha_emision, creado_en), 1, 4) = ?`).bind(anioStr);
       case "contingencia_documentos":
@@ -1012,7 +1036,7 @@ export function crearHasherSha256Streaming(): HasherSha256Streaming {
 
 const TABLAS_CON_ID = new Set([
   "auditoria", "catalogo", "clientes", "compra_impuestos", "compras",
-  "contingencia_documentos", "documento_impuestos", "documento_renglones", "documentos", "guias_despacho",
+  "contingencia_documentos", "control_fiscal_historial", "documento_impuestos", "documento_renglones", "documentos", "guias_despacho",
   "medio_historial", "movimientos_stock", "pagos", "perfil_emisor", "proveedores", "retenciones_compras", "usuarios",
 ]);
 const PAGE_SIZE_RESPALDO = 2000;

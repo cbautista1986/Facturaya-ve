@@ -500,26 +500,71 @@ async function intentarEmitirRetencionImprenta(
     .first<Fila>();
   if (!ret) return { ok: false, retencion: null, error: "Comprobante de retención no encontrado." };
 
-  const [impsRes, serieRow] = await Promise.all([
-    db
-      .prepare(`SELECT alicuota_cent, base_bs, iva_bs FROM compra_impuestos WHERE compra_id = ? ORDER BY iva_bs DESC`)
-      .bind(ret.compra_id)
-      .all<{ alicuota_cent: number; base_bs: number; iva_bs: number }>()
-      .catch(() => ({ results: [] as { alicuota_cent: number; base_bs: number; iva_bs: number }[] })),
-    db
-      .prepare(`SELECT valor FROM integraciones WHERE clave = 'imprenta_serie' LIMIT 1`)
-      .first<{ valor?: string }>()
-      .catch(() => null),
-  ]);
+  const impsRes = await db
+    .prepare(`SELECT alicuota_cent, base_bs, iva_bs FROM compra_impuestos WHERE compra_id = ? ORDER BY iva_bs DESC`)
+    .bind(ret.compra_id)
+    .all<{ alicuota_cent: number; base_bs: number; iva_bs: number }>()
+    .catch(() => ({ results: [] as { alicuota_cent: number; base_bs: number; iva_bs: number }[] }));
 
   const montoExentoBs = impsRes.results
     .filter((x) => Number(x.alicuota_cent) === 0)
+    .reduce((s, x) => s + (Number(x.base_bs ?? 0) || 0), 0);
+  const baseGravadaBs = impsRes.results
+    .filter((x) => Number(x.alicuota_cent) > 0)
     .reduce((s, x) => s + (Number(x.base_bs ?? 0) || 0), 0);
   const alicPrincipal = impsRes.results.find((x) => Number(x.alicuota_cent) > 0)?.alicuota_cent ?? 1600;
   const sinDerechoBs =
     ret.compra_tipo_credito_fiscal === "SIN_DERECHO"
       ? Number(ret.compra_subtotal_bs ?? 0) || 0
       : montoExentoBs;
+
+  const esRetIva = ret.tipo_impuesto !== "ISLR";
+  const pctRetCent = Math.max(0, Math.round(Number(ret.porcentaje_cent ?? 0) || 0));
+  const totalRetenidoBs = Math.max(0, Math.round(Number(ret.monto_retenido_bs ?? 0) || 0));
+  let detallesRetIva:
+    | {
+        monto_total_bs: number;
+        monto_exento_bs: number;
+        base_imponible_bs: number;
+        alicuota_iva_cent: number;
+        monto_iva_bs: number;
+        monto_retenido_bs: number;
+      }[]
+    | undefined;
+  if (esRetIva && impsRes.results.length > 1) {
+    detallesRetIva = impsRes.results.map((banda) => {
+      const alic = Math.max(0, Math.round(Number(banda.alicuota_cent ?? 0) || 0));
+      const base = Math.max(0, Math.round(Number(banda.base_bs ?? 0) || 0));
+      const iva = Math.max(0, Math.round(Number(banda.iva_bs ?? 0) || 0));
+      if (alic === 0) {
+        return {
+          monto_total_bs: base,
+          monto_exento_bs: base,
+          base_imponible_bs: 0,
+          alicuota_iva_cent: 0,
+          monto_iva_bs: 0,
+          monto_retenido_bs: 0,
+        };
+      }
+      const retenido = Math.floor((iva * pctRetCent + 5000) / 10000);
+      return {
+        monto_total_bs: base + iva,
+        monto_exento_bs: 0,
+        base_imponible_bs: base,
+        alicuota_iva_cent: alic,
+        monto_iva_bs: iva,
+        monto_retenido_bs: retenido,
+      };
+    });
+    const sumaRet = detallesRetIva.reduce((s, d) => s + d.monto_retenido_bs, 0);
+    const diffRet = totalRetenidoBs - sumaRet;
+    if (diffRet !== 0) {
+      const idxMayor = detallesRetIva.findIndex((d) => d.alicuota_iva_cent > 0 && d.monto_iva_bs > 0);
+      if (idxMayor >= 0) {
+        detallesRetIva[idxMayor].monto_retenido_bs = Math.max(0, detallesRetIva[idxMayor].monto_retenido_bs + diffRet);
+      }
+    }
+  }
 
   const resImp = await emitirRetencionImprentaDigital(db, envObj, {
     retencion_id: Number(ret.id),
@@ -536,11 +581,11 @@ async function intentarEmitirRetencionImprenta(
     compra_numero: String(ret.factura_numero),
     compra_control: ret.control_numero ?? null,
     compra_factura_afectada: ret.compra_factura_afectada ?? null,
-    compra_serie: String(serieRow?.valor ?? "").trim() || null,
+    compra_serie: null,
     monto_total_bs: Number(ret.compra_total_bs ?? 0) || 0,
     monto_exento_bs: montoExentoBs,
     compra_sin_derecho_bs: sinDerechoBs,
-    base_imponible_bs: Number(ret.base_imponible_bs ?? 0) || 0,
+    base_imponible_bs: esRetIva && montoExentoBs > 0 && baseGravadaBs > 0 ? baseGravadaBs : Number(ret.base_imponible_bs ?? 0) || 0,
     alicuota_iva_cent: Number(alicPrincipal) || 1600,
     porcentaje_retencion_cent: Number(ret.porcentaje_cent ?? 0) || 0,
     monto_iva_bs: Number(ret.iva_compra_bs ?? 0) || 0,
@@ -548,6 +593,7 @@ async function intentarEmitirRetencionImprenta(
     monto_retenido_bs: Number(ret.monto_retenido_bs ?? 0) || 0,
     codigo_concepto: ret.concepto_codigo ?? null,
     concepto_pago: ret.concepto_descripcion ?? null,
+    ...(detallesRetIva ? { detalles: detallesRetIva } : {}),
   });
 
   const enviadoEn = new Date().toISOString();

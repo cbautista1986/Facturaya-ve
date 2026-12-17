@@ -815,3 +815,235 @@ export function sumarBasesUnicasPorFactura(
   }
   return { base_imponible_bs: baseBs, base_imponible_usd: baseUsd };
 }
+
+// ============================================================================
+// CONTROL FISCAL MANUAL (APP_SENIAT): FORMATOS CONFIGURABLES, SECUENCIA Y VENTANA 24H (v6.0.14)
+// ============================================================================
+
+export const CONTROL_FISCAL_FORMATOS_DEFECTO = ["^\\d{2}-\\d{8}$"] as const;
+export const MS_VENTANA_CORRECCION_CONTROL_FISCAL = 86_400_000;
+
+export function parsearFormatosControlFiscal(valor: unknown): string[] {
+  let brutos: string[] = [];
+  if (Array.isArray(valor)) {
+    brutos = valor.map((x) => String(x ?? "").trim());
+  } else if (typeof valor === "string") {
+    const t = valor.trim();
+    if (t.startsWith("[") && t.endsWith("]")) {
+      try {
+        const parsed = JSON.parse(t);
+        if (Array.isArray(parsed)) brutos = parsed.map((x) => String(x ?? "").trim());
+      } catch {
+        brutos = t.split(/\r?\n/).map((x) => x.trim());
+      }
+    } else {
+      brutos = t.split(/\r?\n/).map((x) => x.trim());
+    }
+  }
+  const vistos = new Set<string>();
+  const validos: string[] = [];
+  for (const pat of brutos) {
+    if (!pat || pat.length > 80 || vistos.has(pat)) continue;
+    try {
+      new RegExp(pat);
+      vistos.add(pat);
+      validos.push(pat);
+      if (validos.length >= 10) break;
+    } catch {
+      // Ignorar patrones mal formados guardados manualmente
+    }
+  }
+  return validos.length > 0 ? validos : [...CONTROL_FISCAL_FORMATOS_DEFECTO];
+}
+
+export function validarFormatoControlFiscal(
+  numero: string,
+  formatosRaw?: unknown
+): { ok: true; normalizado: string; patrones: string[] } | { ok: false; error: string; patrones: string[] } {
+  const normalizado = String(numero ?? "").trim().toUpperCase();
+  const patrones = parsearFormatosControlFiscal(formatosRaw);
+  if (!normalizado || normalizado.length > 30 || !/^[0-9A-Z-]+$/.test(normalizado)) {
+    return {
+      ok: false,
+      error: `El número de control «${normalizado || "(vacío)"}» tiene caracteres inválidos (ejemplo esperado: 00-00000001).`,
+      patrones,
+    };
+  }
+  const coincide = patrones.some((pat) => {
+    try {
+      return new RegExp(pat).test(normalizado);
+    } catch {
+      return false;
+    }
+  });
+  if (!coincide) {
+    return {
+      ok: false,
+      error: `El número de control «${normalizado}» no coincide con los formatos autorizados (${patrones.join(" · ")}). Ejemplo: 00-00000001.`,
+      patrones,
+    };
+  }
+  return { ok: true, normalizado, patrones };
+}
+
+export function evaluarSaltoSecuenciaControlFiscal(
+  nuevoControl: string,
+  existentes: ReadonlyArray<{ id?: number | null; numero?: number | null; control_fiscal: string | null }>,
+  excluirDocumentoId?: number | null
+): string[] {
+  const norm = String(nuevoControl ?? "").trim().toUpperCase();
+  const mNuevo = /^(.*?)(\d+)$/.exec(norm);
+  if (!mNuevo) return [];
+  const prefNuevo = mNuevo[1];
+  const sufijoNuevo = mNuevo[2];
+  const valNuevo = Number(sufijoNuevo);
+  if (!Number.isSafeInteger(valNuevo)) return [];
+
+  const advertencias: string[] = [];
+  let maxMismoPrefijo = -1;
+  let maxControlStr = "";
+  let distintoPrefijoMatch: string | null = null;
+
+  for (const item of existentes) {
+    if (excluirDocumentoId && Number(item.id ?? 0) === Number(excluirDocumentoId)) continue;
+    const cf = String(item.control_fiscal ?? "").trim().toUpperCase();
+    if (!cf || cf === norm) continue;
+    const m = /^(.*?)(\d+)$/.exec(cf);
+    if (!m) continue;
+    if (m[2] === sufijoNuevo && m[1] !== prefNuevo && !distintoPrefijoMatch) {
+      distintoPrefijoMatch = cf;
+    }
+    if (m[1] === prefNuevo) {
+      const n = Number(m[2]);
+      if (Number.isSafeInteger(n) && n > maxMismoPrefijo) {
+        maxMismoPrefijo = n;
+        maxControlStr = cf;
+      }
+    }
+  }
+
+  if (distintoPrefijoMatch) {
+    advertencias.push(
+      `La terminación numérica «${sufijoNuevo}» ya existe en otro documento con distinto prefijo (${distintoPrefijoMatch}). Verifica que no sea un error de serie.`
+    );
+  }
+  if (maxMismoPrefijo >= 0) {
+    if (valNuevo > maxMismoPrefijo + 1) {
+      advertencias.push(
+        `Posible salto en la secuencia de números de control: el último registrado fue ${maxControlStr} y estás ingresando ${norm}.`
+      );
+    } else if (valNuevo < maxMismoPrefijo) {
+      advertencias.push(
+        `El número de control ${norm} es menor al último correlativo registrado (${maxControlStr}).`
+      );
+    }
+  }
+  return advertencias;
+}
+
+function parsearFechaUtcControlFiscalMs(raw: unknown): number {
+  const s = String(raw ?? "").trim();
+  if (!s) return Number.NaN;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)) {
+    return Date.parse(`${s.replace(" ", "T")}Z`);
+  }
+  return Date.parse(s);
+}
+
+export function evaluarVentanaCorreccionControlFiscal(params: {
+  medio?: string | null;
+  estado?: string | null;
+  control_fiscal?: string | null;
+  control_fiscal_registrado_en?: string | null;
+  entregado_en?: string | null;
+  tiene_pago_vigente?: boolean;
+  tiene_envio_correo?: boolean;
+  rol?: string | null;
+  es_super?: boolean;
+  ahora_ms?: number;
+}): {
+  puede_corregir: boolean;
+  motivo_bloqueo: string | null;
+  expira_en: string | null;
+  dentro_ventana: boolean;
+  entregado: boolean;
+} {
+  const entregado = Boolean(params.entregado_en || params.tiene_pago_vigente || params.tiene_envio_correo);
+  if (!params.control_fiscal) {
+    return {
+      puede_corregir: false,
+      motivo_bloqueo: "Este documento aún no tiene N.º de control registrado.",
+      expira_en: null,
+      dentro_ventana: false,
+      entregado,
+    };
+  }
+  if (params.medio !== "APP_SENIAT") {
+    return {
+      puede_corregir: false,
+      motivo_bloqueo: "Solo los documentos emitidos en Sistema Digital SENIAT admiten corrección manual del N.º de control.",
+      expira_en: null,
+      dentro_ventana: false,
+      entregado,
+    };
+  }
+  if (params.estado !== "EMITIDO") {
+    return {
+      puede_corregir: false,
+      motivo_bloqueo: "Solo los documentos emitidos y vigentes admiten corrección del N.º de control.",
+      expira_en: null,
+      dentro_ventana: false,
+      entregado,
+    };
+  }
+  if (entregado) {
+    return {
+      puede_corregir: false,
+      motivo_bloqueo: "Este documento ya fue entregado al cliente (PDF enviado o con pago registrado). Por normativa SENIAT debes emitir una Nota de Crédito.",
+      expira_en: null,
+      dentro_ventana: false,
+      entregado: true,
+    };
+  }
+  const regMs = parsearFechaUtcControlFiscalMs(params.control_fiscal_registrado_en);
+  if (!Number.isFinite(regMs)) {
+    return {
+      puede_corregir: false,
+      motivo_bloqueo: "Este documento fue registrado sin ventana de edición; para corregir su N.º de control emite una Nota de Crédito.",
+      expira_en: null,
+      dentro_ventana: false,
+      entregado: false,
+    };
+  }
+  const expiraMs = regMs + MS_VENTANA_CORRECCION_CONTROL_FISCAL;
+  const expiraIso = new Date(expiraMs).toISOString();
+  const ahoraMs = Number.isFinite(params.ahora_ms) ? Number(params.ahora_ms) : Date.now();
+  if (ahoraMs > expiraMs) {
+    return {
+      puede_corregir: false,
+      motivo_bloqueo: "Venció la ventana de 24 horas para corregir el N.º de control. Por normativa SENIAT debes emitir una Nota de Crédito.",
+      expira_en: expiraIso,
+      dentro_ventana: false,
+      entregado: false,
+    };
+  }
+  const rol = String(params.rol ?? "").toUpperCase();
+  const esAdmin = Boolean(params.es_super) || rol === "ADMIN" || rol === "SUPER_ADMIN";
+  if (!esAdmin) {
+    return {
+      puede_corregir: false,
+      motivo_bloqueo: "Solo un Administrador puede corregir el N.º de control dentro de las primeras 24 horas.",
+      expira_en: expiraIso,
+      dentro_ventana: true,
+      entregado: false,
+    };
+  }
+  return {
+    puede_corregir: true,
+    motivo_bloqueo: null,
+    expira_en: expiraIso,
+    dentro_ventana: true,
+    entregado: false,
+  };
+}
+

@@ -23,12 +23,6 @@ export interface D1Database {
   batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
 }
 
-declare global {
-  // Expose D1Database & D1PreparedStatement globally so existing src/*.ts files compile without @cloudflare/workers-types
-  type D1Database = import("./d1").D1Database;
-  type D1PreparedStatement = import("./d1").D1PreparedStatement;
-}
-
 const RETORNA_FILAS = /^\s*(SELECT|PRAGMA)\b/i;
 const TIENE_RETURNING = /\bRETURNING\b/i;
 

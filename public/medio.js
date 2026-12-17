@@ -1,5 +1,5 @@
 // Tarjeta MODALIDAD DE FACTURACIÓN DIGITAL + CG La Imprenta Digital (SNAT/INTI/012) + Visor de Plan y Consumo.
-import { $, esc, api, aviso, campo, enviar, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261214v613";
+import { $, esc, api, aviso, campo, enviar, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261216v614";
 
 const dia = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(d);
 const fechaDoc = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
@@ -209,6 +209,16 @@ export async function enlazarMedio(alCambiar) {
       ${campo("medio_clave", "🔒 Tu contraseña", "", "password", 'required autocomplete="current-password"')}
       <label class="opcion"><input type="checkbox" id="medio-confirmo"> ☑️ Estoy seguro de cambiar la modalidad de facturación digital (define si los números de control fiscal se asignan vía Sistema Digital SENIAT o vía Imprenta Digital Autorizada).</label>
       ${ERROR}<button class="boton chico" type="submit" id="medio-ir" disabled>${medio === "SIN_DEFINIR" ? "Guardar modalidad" : "Cambiar modalidad"}</button></form>
+    <section class="aviso-control" id="guia-app-seniat" ${medio === "APP_SENIAT" || medio === "SIN_DEFINIR" ? "" : "hidden"} style="margin-top:12px">
+      <strong>📱 Guía rápida · Sistema Digital SENIAT (4 pasos)</strong>
+      <ol style="margin:8px 0 8px 18px;padding:0;line-height:1.5">
+        <li><b>Emite en FacturaYa:</b> registra la venta para generar el control interno y actualizar inventario y libros.</li>
+        <li><b>Emite la factura en el sistema del SENIAT con los mismos datos:</b> usa el botón «📋 Copiar resumen fiscal SENIAT» del detalle.</li>
+        <li><b>Copia el N.º de Control al registro de FacturaYa:</b> abre la factura en FacturaYa e ingresa dos veces el N.º de Control oficial del SENIAT.</li>
+        <li><b>Entrega al cliente el documento del SENIAT:</b> ese comprobante oficial es el válido ante el cliente.</li>
+      </ol>
+      <p style="margin:0">⚠️ <b>Importante:</b> El PDF de FacturaYa sin N.º de Control es <b>únicamente de referencia</b> (uso interno).</p>
+    </section>
     ${medio === "IMPRENTA_DIGITAL" ? `<hr>
       ${renderVisorImprentaHtml(imprenta_estado)}
       ${imprenta.clave_configurada && !esProdInicial ? `<section class="aviso-anulado" id="imp-aviso-pruebas" style="margin:10px 0">⚠️ <b>IMPRENTA EN AMBIENTE PRUEBAS:</b> Tu empresa opera en <b>Modo Real</b>, pero la Imprenta Digital está configurada en <b>Calidad / Pruebas</b>. La emisión real está bloqueada hasta cambiar a <b>Producción</b> y verificar la conexión abajo.</section>` : ""}
@@ -292,7 +302,49 @@ export async function enlazarMedio(alCambiar) {
           </form>
           <div id="imp-cert-res" hidden style="margin-top:12px"></div>
         </details>` : ""}` : `<p class="pista" style="margin-top:10px">🔌 <b>¿Quieres conectar The Factory HKA Venezuela, C.A. o CG La Imprenta Digital, C.A.?</b> Cambia primero la modalidad arriba a <b>Imprenta Digital Autorizada (API)</b> para abrir el formulario de credenciales, el contador de folios y el botón de prueba.</p>`}
+    ${puede("admin") || puede("super") ? `<hr><section id="card-control-fiscal-formatos">
+      <h3>🔢 Formatos válidos de N.º de Control manual (APP_SENIAT)</h3>
+      <p class="suave">Expresiones regulares admitidas al registrar manualmente el N.º de Control (una por línea; por defecto <code>^\\d{2}-\\d{8}$</code>, ej.: <code>00-00000001</code>). Máximo 10 formatos.</p>
+      <form id="form-control-formatos">
+        <label for="ctrl_formatos">Formatos permitidos (regex, uno por línea)</label>
+        <textarea id="ctrl_formatos" name="formatos" rows="3" maxlength="900" required placeholder="^\\d{2}-\\d{8}$">^\\d{2}-\\d{8}$</textarea>
+        ${ERROR}
+        <div class="dos-botones">
+          <button type="button" class="boton chico contorno-azul" id="ctrl-formatos-defecto">Restaurar por defecto</button>
+          <button type="submit" class="boton chico verde" id="ctrl-formatos-guardar">Guardar formatos</button>
+        </div>
+      </form>
+    </section>` : ""}
     ${historial.length ? `<small class="suave">Historial: ${historial.map((h) => `${esc(String(h.cambiado_en).slice(0, 10))}: ${esc(NOMBRE_MEDIO[h.medio_anterior] ?? h.medio_anterior)} → ${esc(NOMBRE_MEDIO[h.medio_nuevo] ?? h.medio_nuevo)}${h.por ? ` (${esc(h.por)})` : ""}`).join(" · ")}</small>` : ""}`;
+
+  const selMedioEl = $("#medio");
+  const guiaSeniatEl = $("#guia-app-seniat");
+  const sincronizarGuiaSeniat = () => {
+    if (!guiaSeniatEl) return;
+    guiaSeniatEl.hidden = !(medio === "APP_SENIAT" || selMedioEl?.value === "APP_SENIAT");
+  };
+  selMedioEl?.addEventListener("change", sincronizarGuiaSeniat);
+  sincronizarGuiaSeniat();
+
+  if ($("#form-control-formatos")) {
+    let formatosDefecto = "^\\d{2}-\\d{8}$";
+    api("sistema/parametros-fiscales")
+      .then((pf) => {
+        if (pf?.defecto) formatosDefecto = String(pf.defecto);
+        const ta = $("#ctrl_formatos");
+        if (ta && pf?.control_fiscal_formatos_raw) ta.value = String(pf.control_fiscal_formatos_raw);
+      })
+      .catch(() => {});
+    $("#ctrl-formatos-defecto")?.addEventListener("click", () => {
+      const ta = $("#ctrl_formatos");
+      if (ta) ta.value = formatosDefecto;
+    });
+    enviar($("#form-control-formatos"), async (d) => {
+      const r = await api("sistema/parametros-fiscales/control-fiscal-formatos", "PUT", { formatos: d.formatos });
+      if ($("#ctrl_formatos") && r?.control_fiscal_formatos_raw) $("#ctrl_formatos").value = r.control_fiscal_formatos_raw;
+      aviso("Formatos de N.º de Control guardados ✅");
+    });
+  }
 
   $("#medio-confirmo").addEventListener("change", () => { $("#medio-ir").disabled = !$("#medio-confirmo").checked; });
   $("#imp-confirmo")?.addEventListener("change", () => { actualizarBotonImp(); });

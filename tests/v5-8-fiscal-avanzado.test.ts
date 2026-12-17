@@ -130,8 +130,10 @@ test("v5.8 (4.1 Opción A): Imprentas CG y TFHKA distinguen EXONERADA y NO_SUJET
     impuestos: [{ alicuota_cent: 0, base_usd: 30000, iva_usd: 0, base_bs: 1500000, iva_bs: 0 }],
   };
 
-  // CG Factura
-  const cg = construirPayloadFacturaCg(doc, "A") as { facturas: Array<{ productos: Array<Record<string, unknown>> }> };
+  // CG Factura (V1 por defecto mantiene E; V2 habilita N)
+  const cgV1 = construirPayloadFacturaCg(doc, "A") as { facturas: Array<{ productos: Array<Record<string, unknown>> }> };
+  assert.equal(cgV1.facturas[0].productos[2].tipoImpuesto, "E");
+  const cg = construirPayloadFacturaCg(doc, "A", { v2: true }) as { facturas: Array<{ productos: Array<Record<string, unknown>> }> };
   const prods = cg.facturas[0].productos;
   assert.equal(prods[0].tipoImpuesto, "E");
   assert.equal(prods[0].descripcionProducto, "Consulta Médica");
@@ -145,8 +147,10 @@ test("v5.8 (4.1 Opción A): Imprentas CG y TFHKA distinguen EXONERADA y NO_SUJET
   assert.equal(prods[2].descripcionProducto, "Reembolso Gastos [NO SUJETA]");
   assert.match(String(prods[2].product_note), /NO SUJETA/i);
 
-  // CG Nota de Débito
-  const cgNd = construirPayloadNdCg({ ...doc, tipo_documento: "NOTA_DEBITO", factura_afectada_numero: 101 }) as { productos_nuevos: Array<Record<string, unknown>> };
+  // CG Nota de Débito (V1 por defecto mantiene E; V2 habilita N)
+  const cgNdV1 = construirPayloadNdCg({ ...doc, tipo_documento: "NOTA_DEBITO", factura_afectada_numero: 101 }) as { productos_nuevos: Array<Record<string, unknown>> };
+  assert.equal(cgNdV1.productos_nuevos[2].tipoImpuesto, "E");
+  const cgNd = construirPayloadNdCg({ ...doc, tipo_documento: "NOTA_DEBITO", factura_afectada_numero: 101 }, { v2: true }) as { productos_nuevos: Array<Record<string, unknown>> };
   assert.equal(cgNd.productos_nuevos[1].tipoImpuesto, "E");
   assert.equal(cgNd.productos_nuevos[1].descripcionProducto, "Maquinaria Decreto 4944 [EXONERADA]");
   assert.equal(cgNd.productos_nuevos[2].tipoImpuesto, "N");

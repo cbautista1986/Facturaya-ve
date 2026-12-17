@@ -513,6 +513,7 @@ app.get("/api/estado", async (c) => {
     c.env.DB.prepare(`SELECT valor FROM ajustes WHERE clave = 'modo' LIMIT 1`),
     c.env.DB.prepare(`SELECT clave, valor FROM parametros_fiscales WHERE clave IN ('providencia_facturacion_vigente', 'providencia_facturacion_entrada_vigor') ORDER BY vigente_desde DESC`),
     c.env.DB.prepare(`SELECT clave, valor FROM integraciones WHERE clave IN ('imprenta_ambiente', 'imprenta_url', 'imprenta_usuario', 'imprenta_clave', 'imprenta_proveedor_tipo')`),
+    c.env.DB.prepare(`SELECT modo, COUNT(*) AS n FROM documentos WHERE tipo = 'FACTURA' AND estado = 'EMITIDO' AND (control_fiscal IS NULL OR TRIM(control_fiscal) = '') GROUP BY modo`),
   ];
   const idxFacturasReales = esSuper ? stmtsDb.length : -1;
   if (esSuper) {
@@ -607,6 +608,8 @@ app.get("/api/estado", async (c) => {
         impAmbiente !== "PRODUCCION"
     );
   }
+  const filasSinControl = (batchDbRes?.[4]?.results ?? []) as Array<{ modo?: string; n?: number }>;
+  const facturasSinControl = Number(filasSinControl.find((x) => x.modo === modoAhora)?.n ?? 0) || 0;
   const facturasRealesN =
     idxFacturasReales >= 0 ? Number((batchDbRes?.[idxFacturasReales]?.results?.[0] as { n?: number } | undefined)?.n ?? 0) : 0;
   const filaTotpAdmin =
@@ -648,6 +651,7 @@ app.get("/api/estado", async (c) => {
     restaurando: restaurandoAhora,
     negocio, regimen: reglasRegimen(tipoContrib), tiene_documentos_igtf: tieneDocumentosIgtf, modo: modoAhora,
     contingencia_pdf_pendientes: contingenciaPdfPendientes,
+    facturas_sin_control: facturasSinControl,
     modo_plan_free: esModoPlanFree(envObj),
     providencia_vigente: providenciaVigente,
     inquilino_actual: inqCod,

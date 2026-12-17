@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261214v613";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261214v613";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261214v613";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261214v613";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261216v614";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261216v614";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261216v614";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261216v614";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -73,12 +73,17 @@ function tasaInfo(estado) {
 }
 
 let tab = "FACTURA"; // FACTURA | PRESUPUESTO | NOTA_CREDITO | NOTA_DEBITO
+let soloSinControl = false;
 
-export async function vistaFactura(estado, id, extra) {
+export async function vistaFactura(estado, id, extra, opts = {}) {
   if (id === "nuevo") return editor(estado, null, extra === "PRESUPUESTO" ? "PRESUPUESTO" : "FACTURA");
   if (id) {
     try { return extra === "editar" ? await editor(estado, await cargarBorrador(id)) : await ver(estado, id); }
     catch (e) { aviso(e.message); location.hash = "#/factura"; return; }
+  }
+  if (opts && typeof opts.sinControl === "boolean") {
+    soloSinControl = opts.sinControl;
+    if (soloSinControl) tab = "FACTURA";
   }
   lista(estado);
 }
@@ -98,11 +103,12 @@ const fila = (x) => {
   const nom = nombreDe(x);
   const titulo = x.numero == null ? `${nom} (borrador)` : `${nom} ${numeroDoc(x)}`;
   const refAf = (x.es_nota_credito || x.es_nota_debito) && x.factura_afectada_numero != null ? ` · Afecta Factura ${String(x.factura_afectada_numero).padStart(8, "0")}` : "";
+  const sinControl = x.tipo === "FACTURA" && !x.es_nota_credito && !x.es_nota_debito && x.estado === "EMITIDO" && x.modo === "REAL" && !x.control_fiscal;
   return `<article class="fila" data-id="${x.id}">
     <div class="dato"><strong>${esc(titulo)}</strong>
       <small class="suave">${esc(x.cliente ?? "Sin cliente")}${x.fecha_emision ? " · " + fechaDoc(x.fecha_emision) : ""}${esc(refAf)}</small>
       <small class="suave">${usd(x.total_usd)}${x.total_bs != null ? ` · Bs. ${bs(x.total_bs / 100)}` : ""}${x.aplica_igtf ? " · IGTF 3%" : ""}${x.tipo === "FACTURA" && !x.es_nota_credito && x.estado === "EMITIDO" && x.total_usd - x.pagado_usd > 0 ? ` · Saldo ${usd(x.total_usd - x.pagado_usd)}` : ""}</small></div>
-    <span class="insignia ${color}">${txt}</span>${x.modo === "PRACTICA" ? `<span class="insignia" title="Práctica">🧪</span>` : ""}</article>`;
+    ${sinControl ? `<span class="insignia ambar">Sin N.º de control</span>` : ""}<span class="insignia ${color}">${txt}</span>${x.modo === "PRACTICA" ? `<span class="insignia" title="Práctica">🧪</span>` : ""}</article>`;
 };
 
 function lista(estado) {
@@ -120,6 +126,7 @@ function lista(estado) {
     <div class="filtros-barra">
       <input id="buscar" type="search" placeholder="🔎 Buscar por cliente, RIF o número" aria-label="Buscar" autocomplete="off">
       <input id="filtro-mes" class="filtro-mes" type="month" aria-label="Filtrar por mes" title="Filtrar por período mensual">
+      <button type="button" class="chip ${soloSinControl ? "activo" : ""}" id="filtro-sin-control" ${tab !== "FACTURA" ? "hidden" : ""}>⏳ Sin N.º de control</button>
     </div>
     <div id="lista" class="lista"><p class="suave">Cargando…</p></div>
     <div id="paginacion-doc" class="dos-botones" style="margin-top:8px" hidden></div>
@@ -130,10 +137,13 @@ function lista(estado) {
     if (!$("#buscar")) return;
     const q = $("#buscar").value;
     const mes = $("#filtro-mes")?.value || "";
+    const sinCtrlParam = soloSinControl && tab === "FACTURA" ? "&sin_control=1" : "";
     try {
-      const { documentos, hay_mas } = await api(`documentos?tipo=${tab}&q=${encodeURIComponent(q)}&mes=${encodeURIComponent(mes)}&pagina=${pagina}&limite=${limite}`);
+      const { documentos, hay_mas } = await api(`documentos?tipo=${tab}&q=${encodeURIComponent(q)}&mes=${encodeURIComponent(mes)}${sinCtrlParam}&pagina=${pagina}&limite=${limite}`);
       const caja = $("#lista"), pagCaja = $("#paginacion-doc"); if (!caja) return;
-      const vacioTxt = tab === "NOTA_CREDITO"
+      const vacioTxt = soloSinControl && tab === "FACTURA"
+        ? "Todas las facturas emitidas ya tienen su N.º de control registrado ✅."
+        : tab === "NOTA_CREDITO"
         ? "No hay notas de crédito emitidas. Para crear una devolución, abre la factura original y toca «↩️ Devolver (Nota de crédito)»."
         : tab === "NOTA_DEBITO"
         ? "No hay notas de débito emitidas. Para registrar un recargo o ajuste posterior, abre la factura original y toca «📈 Emitir Nota de débito»."
@@ -156,8 +166,18 @@ function lista(estado) {
       }
     } catch (e) { if ($("#lista")) $("#lista").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
   };
-  raiz.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
-    tab = b.dataset.t; pagina = 0; raiz.querySelectorAll(".chip").forEach((x) => x.classList.toggle("activo", x === b)); cargar();
+  const btnSinCtrl = $("#filtro-sin-control");
+  btnSinCtrl?.addEventListener("click", () => {
+    soloSinControl = !soloSinControl;
+    pagina = 0;
+    btnSinCtrl.classList.toggle("activo", soloSinControl);
+    cargar();
+  });
+  raiz.querySelectorAll(".chip[data-t]").forEach((b) => b.addEventListener("click", () => {
+    tab = b.dataset.t; pagina = 0;
+    raiz.querySelectorAll(".chip[data-t]").forEach((x) => x.classList.toggle("activo", x === b));
+    if (btnSinCtrl) btnSinCtrl.hidden = tab !== "FACTURA";
+    cargar();
   }));
   let espera;
   $("#buscar").addEventListener("input", () => { clearTimeout(espera); pagina = 0; espera = setTimeout(cargar, 250); });
@@ -474,9 +494,9 @@ const seccionPagos = (D, pagos, notasCredito, notasDebito, pagado, acreditadoNc,
   ${pagos.map((p) => `<div class="reng-ver ${p.estado === "ANULADO" ? "apagado" : ""}" data-recibo="${p.id}"><div><b>Recibo ${numeroRecibo(p.numero)}</b>${p.estado === "ANULADO" ? " · anulado" : ""}<br>
     <small class="suave">${esc(metodoNombre(p.metodo))} · ${p.moneda === "BS" ? "Bs. " + bs(p.monto_recibido / 100) : usd(p.monto_recibido)} · ${fechaDoc(p.fecha_pago)}</small></div><b>${usd(p.monto_usd)}</b></div>`).join("")}</section>`;
 
-async function ver(estado, id) {
+async function ver(estado, id, advertenciasPrevias = []) {
   const datos = await api(`documentos/${encodeURIComponent(id)}`);
-  const { documento: D, lineas, impuestos, pagos = [], notas_credito = [], notas_debito = [], factura_afectada: FA = null, imprenta_envio: impEnv = null, guia_despacho: guiaDoc = null, pagado_usd = 0, acreditado_nc_usd = 0, saldo_usd = null, igtf_base_disponible_usd = null } = datos;
+  const { documento: D, lineas, impuestos, pagos = [], notas_credito = [], notas_debito = [], factura_afectada: FA = null, imprenta_envio: impEnv = null, guia_despacho: guiaDoc = null, pagado_usd = 0, acreditado_nc_usd = 0, saldo_usd = null, igtf_base_disponible_usd = null, control_fiscal_formatos: formatosControl = ["^\\d{2}-\\d{8}$"], control_fiscal_historial: historialControl = [], control_fiscal_edit: editControl = null } = datos;
   const pdfOficialCg = impEnv?.pdf_url && /^https:\/\/[a-z0-9]/i.test(String(impEnv.pdf_url).trim()) ? String(impEnv.pdf_url).trim() : "";
   const [estTxt, estColor] = ESTADOS[D.estado], emitido = D.estado !== "BORRADOR", esNc = !!D.es_nota_credito, esNd = !!D.es_nota_debito, reglas = JSON.parse(D.parametros_json || "{}");
   const tipoContrib = estado?.negocio?.tipo_contribuyente || "ORDINARIO";
@@ -588,6 +608,9 @@ async function ver(estado, id) {
       <div class="tot grande"><span>${D.aplica_igtf && D.igtf_usd > 0 ? "TOTAL + IGTF" : "TOTAL"}</span><b>${usd(D.total_usd)}</b></div>
       ${emitido ? `<div class="tot"><span>Total en Bs.</span><b>Bs. ${bs(D.total_bs / 100)}</b></div>` : `<small class="suave">Los montos en Bs. se fijan al emitir a la tasa BCV vigente.</small>`}
       ${D.costo_total_usd ? `<small class="ganancia-txt">🔒 Ganancia: ${usd(D.subtotal_usd - D.costo_total_usd)} (solo la ves tú)</small>` : ""}</section>
+    <section class="aviso-control" id="fiscal-advertencias" ${Array.isArray(advertenciasPrevias) && advertenciasPrevias.length ? "" : "hidden"}>
+      ${(Array.isArray(advertenciasPrevias) ? advertenciasPrevias : []).map((a) => `<div>⚠️ ${esc(a)}</div>`).join("")}
+    </section>
     ${pideFiscal ? `<section class="tarjeta"><span class="etiqueta">🔢 ${esAppSeniat ? `CONTROL INTERNO Y N.º FISCAL SENIAT (${esc(etqProv)})` : "N.º DE CONTROL FISCAL (IMPRENTA DIGITAL)"}</span>
       ${imprentaPendiente
         ? `<p class="suave">Correlativo interno: <b>${esc(nroControlMostrar)}</b>. Por normativa <b>${esc(etqProv)}</b>, en modalidad Imprenta Digital el N.º de Control <b>no se escribe ni edita manualmente</b>: se obtiene exclusivamente desde la API de tu Imprenta Digital.</p>
@@ -596,10 +619,31 @@ async function ver(estado, id) {
              <a class="boton chico contorno-azul" href="#/ajustes" style="text-align:center;text-decoration:none">⚙️ Ir a Conciliar en Ajustes</a>
            </div>`
         : `<p class="suave">${esAppSeniat
-            ? `Control interno asignado: <b>${esc(nroControlMostrar)}</b>. Usa este documento como control interno inmediato y copia el resumen fiscal en la App del SENIAT; cuando el SENIAT te emita el comprobante oficial, registra aquí el N.º de Control definitivo:`
+            ? `Control interno asignado: <b>${esc(nroControlMostrar)}</b>. Emite la factura en el portal del SENIAT y registra aquí el N.º de Control oficial escribiéndolo <b>dos veces</b> (formatos válidos: ${formatosControl.map((f) => `<code>${esc(f)}</code>`).join(" · ")}):`
             : `Correlativo interno: <b>${esc(nroControlMostrar)}</b>. Registra un N.º de Control de prueba:`}</p>
-           <form id="fiscal-form">${campo("numero", "N.º de Control definitivo", nroControlMostrar, "text", 'required maxlength="30" autocomplete="off"')}
+           <div class="codigo" id="fiscal-preview" aria-live="polite">—</div>
+           <form id="fiscal-form">
+             ${campo("numero", "N.º de Control definitivo (ej.: 00-00000001)", "", "text", 'required maxlength="30" autocomplete="off" placeholder="00-00000001"')}
+             ${campo("numero_confirm", "Confirma el N.º de Control (escríbelo de nuevo)", "", "text", 'required maxlength="30" autocomplete="off" placeholder="Repite el N.º de Control"')}
              ${ERROR}<button class="boton chico" type="submit">GUARDAR N.º DE CONTROL</button></form>`}
+    </section>` : ""}
+    ${D.tipo === "FACTURA" && D.estado === "EMITIDO" && D.control_fiscal && (editControl?.permitida || historialControl.length > 0 || ((puede("admin") || puede("super")) && D.medio === "APP_SENIAT" && editControl?.motivo)) ? `<section class="tarjeta" id="card-control-fiscal-historial">
+      <span class="etiqueta">🛠️ CONTROL FISCAL Y AUDITORÍA (VENTANA 24H)</span>
+      ${editControl?.permitida ? `<p class="pista">Puedes corregir este N.º de Control dentro de las primeras 24 horas mientras el documento no haya sido entregado ni pagado (${Math.max(1, Math.floor(Number(editControl.horas_restantes) || 0))}h restantes). Formatos: ${formatosControl.map((f) => `<code>${esc(f)}</code>`).join(" · ")}</p>
+        <div class="codigo" id="fiscal-corr-preview" aria-live="polite">${esc(D.control_fiscal)}</div>
+        <form id="fiscal-corregir-form">
+          ${campo("numero_corr", "Nuevo N.º de Control", "", "text", 'required maxlength="30" autocomplete="off" placeholder="00-00000001"')}
+          ${campo("numero_corr_confirm", "Confirma el nuevo N.º de Control", "", "text", 'required maxlength="30" autocomplete="off" placeholder="Repite el nuevo N.º de Control"')}
+          ${campo("motivo_corr", "Motivo de la corrección (mínimo 5 letras)", "", "text", 'required minlength="5" maxlength="300" autocomplete="off" placeholder="Ej: Error de transcripción en el N.º del SENIAT"')}
+          ${ERROR}<button class="boton chico ambar" type="submit">CORREGIR N.º DE CONTROL</button>
+        </form>` : ((puede("admin") || puede("super")) && D.medio === "APP_SENIAT" && editControl?.motivo ? `<p class="pista" id="fiscal-correccion-bloqueada">🔒 ${esc(editControl.motivo)}</p>` : "")}
+      ${historialControl.length ? `<div id="control-fiscal-historial" style="margin-top:10px">
+        <strong style="font-size:13px">Historial de correcciones:</strong>
+        ${historialControl.map((h) => `<div class="reng" style="padding:8px 10px">
+          <div><code>${esc(h.control_anterior)}</code> → <code>${esc(h.control_nuevo)}</code></div>
+          <small class="suave">${esc(h.motivo)}${h.corregido_por_nombre ? ` · ${esc(h.corregido_por_nombre)}` : ""}${h.corregido_en ? ` · ${esc(String(h.corregido_en).slice(0, 16))}` : ""}</small>
+        </div>`).join("")}
+      </div>` : ""}
     </section>` : ""}
     ${emitido && !esNc && (D.tipo === "FACTURA" || pagos.length > 0) ? seccionPagos(D, pagos, notas_credito, notas_debito, pagado_usd, acreditado_nc_usd, saldo_usd) : ""}
     ${D.nota ? `<section class="tarjeta"><span class="etiqueta">📝 NOTA</span><p>${esc(D.nota)}</p></section>` : ""}
@@ -915,10 +959,47 @@ async function ver(estado, id) {
     aviso(`N.º de Control asignado por Imprenta Digital: ${r.control_fiscal} ✅`);
     await ver(estado, id);
   }));
-  if ($("#fiscal-form")) enviar($("#fiscal-form"), async (d) => {
-    await api(`documentos/${id}/fiscal`, "POST", { numero: d.numero });
-    aviso("N.º de Control guardado ✅"); await ver(estado, id);
-  });
+  const coincideFormatoControl = (val) => {
+    const limpio = String(val || "").trim().toUpperCase();
+    for (const pat of formatosControl) {
+      try { if (new RegExp(pat, "i").test(limpio)) return true; } catch {}
+    }
+    return false;
+  };
+  if ($("#fiscal-form")) {
+    const inpNum = $("#numero"), prevNum = $("#fiscal-preview");
+    inpNum?.addEventListener("input", () => {
+      if (prevNum) prevNum.textContent = String(inpNum.value || "").trim().toUpperCase() || "—";
+    });
+    enviar($("#fiscal-form"), async (d) => {
+      const n1 = String(d.numero || "").trim().toUpperCase();
+      const n2 = String(d.numero_confirm || "").trim().toUpperCase();
+      if (n1 !== n2) throw new Error("Los dos números de control no coinciden. Verifica antes de guardar.");
+      if (!coincideFormatoControl(n1)) {
+        throw new Error(`El N.º de control «${n1}» no coincide con los formatos permitidos (${formatosControl.join(" | ")}).`);
+      }
+      const r = await api(`documentos/${id}/fiscal`, "POST", { numero: n1 });
+      aviso(r?.advertencias?.length ? "N.º de Control guardado ⚠️ Revisa el aviso de secuencia." : "N.º de Control guardado ✅");
+      await ver(estado, id, r?.advertencias || []);
+    });
+  }
+  if ($("#fiscal-corregir-form")) {
+    const inpCorr = $("#numero_corr"), prevCorr = $("#fiscal-corr-preview");
+    inpCorr?.addEventListener("input", () => {
+      if (prevCorr) prevCorr.textContent = String(inpCorr.value || "").trim().toUpperCase() || D.control_fiscal || "—";
+    });
+    enviar($("#fiscal-corregir-form"), async (d) => {
+      const n1 = String(d.numero_corr || "").trim().toUpperCase();
+      const n2 = String(d.numero_corr_confirm || "").trim().toUpperCase();
+      if (n1 !== n2) throw new Error("Los dos números de control nuevos no coinciden.");
+      if (!coincideFormatoControl(n1)) {
+        throw new Error(`El N.º de control «${n1}» no coincide con los formatos permitidos (${formatosControl.join(" | ")}).`);
+      }
+      const r = await api(`documentos/${id}/fiscal`, "POST", { numero: n1, corregir: true, motivo: d.motivo_corr });
+      aviso(r?.advertencias?.length ? "N.º de Control corregido ⚠️ Revisa el aviso de secuencia." : "N.º de Control corregido ✅");
+      await ver(estado, id, r?.advertencias || []);
+    });
+  }
   if ($("#correo-form")) enviar($("#correo-form"), async (v) => {
     let payloadCorreo = { email: v.email_destino };
     if (!esImprentaSellada) {

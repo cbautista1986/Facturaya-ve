@@ -31,6 +31,7 @@ export const PLAN: Plan[] = [
   { tabla: "proveedores", tipo: "insertar" },
   { tabla: "catalogo", tipo: "insertar" },
   { tabla: "documentos", tipo: "insertar", modo: true, usuarios: ["creado_por", "anulado_por"], sumas: ["total_usd", "total_bs"] },
+  { tabla: "control_fiscal_historial", tipo: "insertar", usuarios: ["corregido_por"] },
   { tabla: "documento_renglones", tipo: "insertar", sumas: ["monto_usd", "monto_bs"] },
   { tabla: "documento_impuestos", tipo: "insertar", sumas: ["base_bs", "iva_bs"] },
   { tabla: "guias_despacho", tipo: "insertar", modo: true, usuarios: ["creado_por", "anulado_por"] },

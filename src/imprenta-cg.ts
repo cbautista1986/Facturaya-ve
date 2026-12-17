@@ -9,7 +9,9 @@ import {
   CG_IMPRENTA_RAZON_SOCIAL,
   CG_IMPRENTA_AUTORIZACION,
   ambitoFiscalImprenta,
+  esCgPayloadV2,
   validarUrlImprentaSegura,
+  validarDocumentoIdentidadCg,
   normalizarHostCg,
   validarUrlPdfSegura,
   numeroDocumentoCg,
@@ -569,23 +571,37 @@ export async function enviarDocumentoCg(
   idempotencyKey: string,
   fetchFn: typeof fetch = fetch
 ): Promise<ResultadoEnvioImprenta> {
+  const valClienteRif = validarDocumentoIdentidadCg(payload.cliente_rif);
+  if (!valClienteRif.ok) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: cfg.proveedor || "CG La Imprenta Digital",
+      proveedor_tipo: PROVEEDOR_CG,
+      error: valClienteRif.error,
+      idempotency_key: idempotencyKey,
+    };
+  }
+
+  const v2 = esCgPayloadV2(env);
   let ruta = "api/Invoice/add_list_invoice";
   let body: Record<string, unknown>;
 
   if (payload.tipo_documento === "FACTURA") {
     ruta = "api/Invoice/add_list_invoice";
-    body = construirPayloadFacturaCg(payload, cfg.serie, { sucursal: cfg.sucursal });
+    body = construirPayloadFacturaCg(payload, cfg.serie, { sucursal: cfg.sucursal, v2 });
   } else if (payload.tipo_documento === "NOTA_CREDITO") {
     if (payload.es_nc_total) {
       ruta = "api/Invoice/add_credit_note";
       body = construirPayloadNcTotalCg(payload);
     } else {
       ruta = "api/Invoice/add_credit_note_with_products";
-      body = construirPayloadNcParcialCg(payload);
+      body = construirPayloadNcParcialCg(payload, { v2 });
     }
   } else {
     ruta = "api/Invoice/add_debit_note";
-    body = construirPayloadNdCg(payload);
+    body = construirPayloadNdCg(payload, { v2 });
   }
 
   let res = await peticionAutenticadaCg(db, env, cfg, ruta, { method: "POST", body, timeoutMs: 25_000 }, fetchFn);
@@ -634,7 +650,7 @@ export async function enviarDocumentoCg(
 
   // Si la empresa tiene Coletilla / Mensaje Fijo en CG y enviamos `descripcionFactura`, reintentar automáticamente sin ese campo
   if ((!res.ok || !parsed.ok) && parsed.coletilla_conflicto && payload.tipo_documento === "FACTURA") {
-    const bodySinDesc = construirPayloadFacturaCg(payload, cfg.serie, { incluirDescripcion: false, sucursal: cfg.sucursal });
+    const bodySinDesc = construirPayloadFacturaCg(payload, cfg.serie, { incluirDescripcion: false, sucursal: cfg.sucursal, v2 });
     const resRetry = await peticionAutenticadaCg(db, env, cfg, ruta, { method: "POST", body: bodySinDesc, timeoutMs: 25_000 }, fetchFn);
     if (!resRetry.error) {
       res = resRetry;
@@ -692,7 +708,8 @@ export async function enviarDocumentoCg(
       db
         .prepare(
           `UPDATE documentos
-           SET control_fiscal = ?, fiscal_serial = COALESCE(fiscal_serial, ?)
+           SET control_fiscal = ?, fiscal_serial = COALESCE(fiscal_serial, ?),
+               control_fiscal_registrado_en = COALESCE(control_fiscal_registrado_en, datetime('now'))
            WHERE id = ? AND control_fiscal IS NULL AND estado = 'EMITIDO'`
         )
         .bind(parsed.control_fiscal, ambitoFiscal, payload.documento_id),
@@ -905,7 +922,8 @@ export async function conciliarDocumentosCg(
       const rUpd = await db
         .prepare(
           `UPDATE documentos
-           SET control_fiscal = ?, fiscal_serial = COALESCE(fiscal_serial, ?)
+           SET control_fiscal = ?, fiscal_serial = COALESCE(fiscal_serial, ?),
+               control_fiscal_registrado_en = COALESCE(control_fiscal_registrado_en, datetime('now'))
            WHERE id = ? AND control_fiscal IS NULL AND estado = 'EMITIDO'`
         )
         .bind(hit.control, ambitoFiscal, d.id)
@@ -1509,11 +1527,22 @@ export async function enviarRetencionCg(
   proveedor_tipo: TipoProveedorImprenta;
   error?: string;
 }> {
+  const provNombre = cfg.proveedor || "CG La Imprenta Digital";
+  const valSujetoRif = validarDocumentoIdentidadCg(payload.sujeto_rif);
+  if (!valSujetoRif.ok) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: provNombre,
+      proveedor_tipo: PROVEEDOR_CG,
+      error: valSujetoRif.error,
+    };
+  }
   const esIslr = payload.tipo_retencion === "ISLR";
   const ruta = esIslr ? "api/Invoice/add_retention_islr" : "api/Invoice/add_retention_iva";
   const body = esIslr ? construirPayloadRetencionIslrCg(payload) : construirPayloadRetencionIvaCg(payload);
   const res = await peticionAutenticadaCg(db, env, cfg, ruta, { method: "POST", body, timeoutMs: 25_000 }, fetchFn);
-  const provNombre = cfg.proveedor || "CG La Imprenta Digital";
   if (res.error) {
     return {
       ok: false,
@@ -1587,12 +1616,37 @@ export async function enviarGuiaOOrdenCg(
   proveedor_tipo: TipoProveedorImprenta;
   error?: string;
 }> {
+  const provNombre = cfg.proveedor || "CG La Imprenta Digital";
+  const valClienteRif = validarDocumentoIdentidadCg(payload.cliente_rif);
+  if (!valClienteRif.ok) {
+    return {
+      ok: false,
+      control_fiscal: null,
+      pdf_url: null,
+      proveedor: provNombre,
+      proveedor_tipo: PROVEEDOR_CG,
+      error: valClienteRif.error,
+    };
+  }
+  if (payload.conductor_rif && String(payload.conductor_rif).trim()) {
+    const valCondRif = validarDocumentoIdentidadCg(payload.conductor_rif);
+    if (!valCondRif.ok) {
+      return {
+        ok: false,
+        control_fiscal: null,
+        pdf_url: null,
+        proveedor: provNombre,
+        proveedor_tipo: PROVEEDOR_CG,
+        error: valCondRif.error,
+      };
+    }
+  }
+  const v2 = esCgPayloadV2(env);
   const req =
     payload.tipo === "ORDEN_ENTREGA"
-      ? construirPayloadOrdenEntregaCg(payload, cfg.serie)
-      : construirPayloadGuiaDespachoCg(payload, cfg.serie);
+      ? construirPayloadOrdenEntregaCg(payload, cfg.serie, { v2 })
+      : construirPayloadGuiaDespachoCg(payload, cfg.serie, { v2 });
   const res = await peticionAutenticadaCg(db, env, cfg, req.ruta, { method: "POST", body: req.body, timeoutMs: 25_000 }, fetchFn);
-  const provNombre = cfg.proveedor || "CG La Imprenta Digital";
   if (res.error) {
     return {
       ok: false,

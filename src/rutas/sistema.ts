@@ -9,7 +9,7 @@ import { fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquili
 import { invalidarCacheMigraciones, migrar } from "../migraciones";
 import { emailSuperAdminConfig, esSuperAdmin } from "../permisos";
 import { sha256, verificarClave } from "../seguridad";
-import { resolverProvidenciaFacturacionVigente } from "../reglas-fiscales";
+import { CONTROL_FISCAL_FORMATOS_DEFECTO, parsearFormatosControlFiscal, resolverProvidenciaFacturacionVigente } from "../reglas-fiscales";
 import { generarRespaldoNegocio, obtenerFirmaCoberturaReal } from "../salud-bd";
 import {
   PROVEEDOR_CG,
@@ -89,6 +89,7 @@ sistema.post("/salir-en-vivo", async (c) => {
     db.prepare(`DELETE FROM compras WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM documento_impuestos WHERE documento_id IN (SELECT id FROM documentos WHERE modo = 'PRACTICA')`),
     db.prepare(`DELETE FROM documento_renglones WHERE documento_id IN (SELECT id FROM documentos WHERE modo = 'PRACTICA')`),
+    db.prepare(`DELETE FROM control_fiscal_historial WHERE documento_id IN (SELECT id FROM documentos WHERE modo = 'PRACTICA')`),
     db.prepare(`UPDATE documentos SET presupuesto_id = NULL, factura_afectada_id = NULL WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM documentos WHERE modo = 'PRACTICA'`),
     db.prepare(`UPDATE contadores SET valor = 0 WHERE clave LIKE '%:PRACTICA'`),
@@ -140,6 +141,59 @@ sistema.get("/medio", async (c) => {
     imprenta: await leerImprenta(db, envObj),
     imprenta_estado: estadoImp,
     providencia_vigente: resolverProvidenciaFacturacionVigente(fechaCaracas(), provParamVal, provEntradaVigor),
+  });
+});
+
+sistema.get("/parametros-fiscales", async (c) => {
+  const db = c.env.DB;
+  const fila = await db
+    .prepare(`SELECT valor, vigente_desde, nota FROM parametros_fiscales WHERE clave = 'control_fiscal_formatos' ORDER BY vigente_desde DESC LIMIT 1`)
+    .first<{ valor?: string; vigente_desde?: string; nota?: string }>()
+    .catch(() => null);
+  const raw = String(fila?.valor ?? "").trim() || CONTROL_FISCAL_FORMATOS_DEFECTO;
+  return c.json({
+    ok: true,
+    control_fiscal_formatos_raw: raw,
+    control_fiscal_formatos: parsearFormatosControlFiscal(raw),
+    defecto: CONTROL_FISCAL_FORMATOS_DEFECTO,
+  });
+});
+
+sistema.put("/parametros-fiscales/control-fiscal-formatos", async (c) => {
+  const db = c.env.DB, yo = c.get("usuario"), b = await leerJson(c);
+  const entrada = b.formatos ?? b.valor ?? b.control_fiscal_formatos;
+  const candidatos: string[] = Array.isArray(entrada)
+    ? entrada.map((x) => String(x ?? "").trim()).filter(Boolean)
+    : String(entrada ?? "")
+        .split(/\r?\n/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+  if (!candidatos.length) {
+    return falla(c, 400, "Escribe al menos una expresión regular válida para el N.º de control (ej.: ^\\d{2}-\\d{8}$).");
+  }
+  if (candidatos.length > 10) {
+    return falla(c, 400, "Máximo 10 formatos permitidos.");
+  }
+  for (const pat of candidatos) {
+    if (pat.length > 80) return falla(c, 400, `El patrón «${pat.slice(0, 30)}...» excede los 80 caracteres.`);
+    try {
+      new RegExp(pat, "i");
+    } catch {
+      return falla(c, 400, `La expresión regular «${pat}» no es válida.`);
+    }
+  }
+  const valorFinal = candidatos.join("\n");
+  await db.batch([
+    db.prepare(`DELETE FROM parametros_fiscales WHERE clave = 'control_fiscal_formatos'`),
+    db
+      .prepare(`INSERT INTO parametros_fiscales (clave, vigente_desde, valor, nota) VALUES ('control_fiscal_formatos', '2026-01-01', ?, ?)`)
+      .bind(valorFinal, "Lista configurable (una expresión regular por línea) de formatos válidos para N.º de control manual APP_SENIAT"),
+  ]);
+  await auditar(c, yo.id, "PARAMETROS_FISCALES_EDITAR", `control_fiscal_formatos=${candidatos.join(" | ")}`);
+  return c.json({
+    ok: true,
+    control_fiscal_formatos_raw: valorFinal,
+    control_fiscal_formatos: candidatos,
   });
 });
 
@@ -458,7 +512,7 @@ export async function solicitarControlImprentaDigital(
       db
         .prepare(
           `UPDATE documentos
-           SET control_fiscal = ?, fiscal_serial = COALESCE(fiscal_serial, ?)
+           SET control_fiscal = ?, control_fiscal_registrado_en = COALESCE(control_fiscal_registrado_en, datetime('now')), fiscal_serial = COALESCE(fiscal_serial, ?)
            WHERE id = ? AND control_fiscal IS NULL AND estado = 'EMITIDO'`
         )
         .bind(rawCtrl, ambitoFiscal, payload.documento_id),
@@ -1840,12 +1894,13 @@ sistema.post("/reiniciar-fabrica", async (c) => {
     "retencion_compra_no_borrar", "retencion_compra_inmutable",
     "guia_no_borrar", "guia_inmutable",
     "contingencia_no_borrar", "contingencia_inmutable",
+    "ctrl_fiscal_hist_no_borrar", "ctrl_fiscal_hist_no_cambiar",
   ];
   await db.batch(triggersConocidos.map((t) => db.prepare(`DROP TRIGGER IF EXISTS ${t}`))).catch(() => {});
   const ordenTablas = [
     "pagos", "movimientos_stock", "retenciones_compras", "compra_impuestos", "compras", "compras_vieja",
     "guias_despacho", "contingencia_documentos",
-    "documento_impuestos", "documento_renglones", "documentos", "catalogo", "clientes", "proveedores",
+    "control_fiscal_historial", "documento_impuestos", "documento_renglones", "documentos", "catalogo", "clientes", "proveedores",
     "imprenta_envios", "imprenta_plan_recargas", "correo_envios",
     "medio_historial", "metodos_cobro", "integraciones", "parametros_fiscales", "contadores", "ajustes",
     "verificaciones", "auditoria", "intentos_login", "sesiones", "usuarios", "emisor_logos", "perfil_emisor", "_migraciones",

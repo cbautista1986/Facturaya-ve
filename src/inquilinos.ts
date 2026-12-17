@@ -44,6 +44,7 @@ export const TABLAS_INQUILINO = [
   "retenciones_compras",
   "guias_despacho",
   "contingencia_documentos",
+  "control_fiscal_historial",
 ] as const;
 
 export const TRIGGERS_CONOCIDOS_INQUILINO = [
@@ -73,6 +74,8 @@ export const TRIGGERS_CONOCIDOS_INQUILINO = [
   "guia_inmutable",
   "contingencia_no_borrar",
   "contingencia_inmutable",
+  "ctrl_fiscal_hist_no_borrar",
+  "ctrl_fiscal_hist_no_cambiar",
 ] as const;
 
 export const OBJETOS_ESQUEMA_INQUILINO = [
@@ -114,6 +117,7 @@ export const OBJETOS_ESQUEMA_INQUILINO = [
   "idx_cont_talonario",
   "idx_cont_fecha",
   "idx_cont_pendiente_pdf",
+  "idx_ctrl_fiscal_hist_doc",
 ] as const;
 
 const REGEX_OBJETOS = new RegExp(`\\b(${[...OBJETOS_ESQUEMA_INQUILINO].sort((a, b) => b.length - a.length).join("|")})\\b`, "g");
@@ -1250,6 +1254,7 @@ export const TABLAS_DATOS_INQUILINO = [
   "documentos",
   "documento_renglones",
   "documento_impuestos",
+  "control_fiscal_historial",
   "guias_despacho",
   "contingencia_documentos",
   "pagos",

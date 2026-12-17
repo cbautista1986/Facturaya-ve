@@ -80,11 +80,20 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
   assert.match(manualHtml, /integración con .*The Factory HKA.*CG La Imprenta Digital/s);
   assert.match(manualHtml, /certificada en el ambiente de pruebas del proveedor/);
 
-  assert.match(manualHtml, /Edición 13-dic-2026 · v6\.0\.11/);
+  assert.match(manualHtml, /Edición 17-dic-2026 · v6\.0\.14/);
   assert.match(
     manualHtml,
     /Esta edición cita SNAT\/2011\/0071 y SNAT\/2024\/000102 vigentes hasta la entrada en vigor de la SNAT\/2026\/00093 \(fecha a confirmar, ≈ 19-abr-2027\); revise la edición vigente\./
   );
+
+  // Cobertura Etapa 1-3 y v6.0.14 en el manual público
+  assert.match(manualHtml, /Sistema Digital SENIAT \(4 pasos\)/);
+  assert.match(manualHtml, /únicamente <strong>de referencia<\/strong>/);
+  assert.match(manualHtml, /Sin N\.º de control/);
+  assert.match(manualHtml, /ventana de 24 horas/);
+  assert.match(manualHtml, /Guías de Despacho y Órdenes de Entrega/);
+  assert.match(manualHtml, /Contingencia con Talonario Físico \(SNAT\/2026\/00093\)/);
+  assert.match(manualHtml, /PDF Imprenta Oficial/);
 
   assert.match(manualHtml, /mes en curso, o quincena en curso si eres Contribuyente Especial/);
   assert.match(manualHtml, /Art\. 128 Ley del BCV \(por confirmar\)/);
@@ -115,11 +124,14 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
         `Manual-FacturaYa-VE.pdf no debe contener «${prohibido}»`
       );
     }
-    assert.match(pdfTxt, /13-dic-2026/i);
-    assert.match(pdfTxt, /v6\.0\.11/i);
+    assert.match(pdfTxt, /17-dic-2026/i);
+    assert.match(pdfTxt, /v6\.0\.14/i);
     assert.match(pdfTxt, /quincena en curso/i);
     assert.match(pdfTxt, /especificación del SENIAT/i);
     assert.match(pdfTxt, /por confirmar/i);
+    assert.match(pdfTxt, /Guías de Despacho/i);
+    assert.match(pdfTxt, /Contingencia con Talonario Físico/i);
+    assert.match(pdfTxt, /Sistema Digital SENIAT \(4 pasos\)/i);
   }
 
   // Versión 6.0.14 sincronizada en metadatos y módulos JS

@@ -1,191 +1,208 @@
-# CONTEXTO TÉCNICO MAESTRO — ECOSISTEMA EXENET & FACTURAYA VENEZUELA (`v6.0.4`)
+# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v6.0.14` (Etapa 3 cerrada)
 
-> **Propósito de este documento:** Entregar a cualquier arquitecto de software o asistente de IA (Claude, Gemini, ChatGPT, Cursor, etc.) el contexto **completo, exacto y cronológico** desde el día 1 hasta el estado actual de producción (`v6.0.4` + web corporativa **EXENET**), con todas las decisiones de negocio, arquitectura, reglas fiscales inquebrantables, historial de cambios, despliegue y errores ya resueltos.
+> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v6.0.14` + Etapa 3** (17–18 dic 2026), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
 
 ---
 
-## 1. Resumen Ejecutivo del Ecosistema
+## 0. INSTRUCCIONES PARA LA IA SUPERVISORA (CLAUDE / GEMINI)
 
-El proyecto comprende **dos activos web independientes pero comercialmente enlazados**, propiedad de **Cristian Bautista Meier** (Venezuela):
+Cuando leas este dossier para auditar el repositorio (`https://github.com/cbautista1986/Facturaya-ve.git`):
+1. **No inventes verificación en vivo:** Ninguna IA tuvo acceso a credenciales productivas reales de The Factory HKA, CG La Imprenta Digital, Cloudflare Account del dueño ni al validador oficial del portal SENIAT. Distingue siempre entre lo verificado en código/SQLite/workerd local y lo que requiere prueba real externa.
+2. **Respeta el contrato fiscal inquebrantable (Sección 4):** Nunca propongas usar punto flotante (`number` con decimales) para dinero, tasas o impuestos, nunca propongas editar/borrar documentos emitidos en `REAL`, ni modificar migraciones ya desplegadas (`0001`–`0031`).
+3. **Qué espera el dueño de ti como supervisor:**
+   - Detectar posibles **riesgos fiscales, legales, de seguridad o de escala** que se nos hayan escapado entre `v6.0.12`, `v6.0.13`, `v6.0.14` y Etapa 3.
+   - Revisar especialmente la **estrategia de salida a producción** (con 20 primeros clientes hacia 100 clientes × 5 usuarios), el manejo de **Imprentas Digitales (CG v14 / TFHKA v2)** vs **Sistema Digital SENIAT (`APP_SENIAT`)**, el límite del plan gratuito de Cloudflare (`MODO_PLAN_FREE`) y las consultas pendientes con **contador** y **abogado**.
+   - Emitir **recomendaciones concretas y priorizadas** (Alta / Media / Baja) sin proponer reescrituras innecesarias sobre lo que ya funciona.
 
-| Proyecto | Dominio en Producción | Repositorio / Origen | Función |
+---
+
+## 1. IDENTIDAD DEL ECOSISTEMA Y MODELO DE NEGOCIO
+
+| Activo | Dominio | Repositorio / Origen | Rol comercial |
 | :--- | :--- | :--- | :--- |
-| **FacturaYa Venezuela** | `https://facturayave.com` | `https://github.com/cbautista1986/Facturaya-ve` *(Público, 130 archivos, `v6.0.4`)* | Plataforma SaaS multi-inquilino de facturación digital SENIAT, inventario, compras, retenciones IVA/ISLR y libros contables. |
-| **EXENET Venezuela** | `https://exenetve.facturayave.com` | Carpeta independiente `exenetve-site/` → empaquetada en `exenetve-pages.zip` (Cloudflare Workers & Pages Static Assets) | Web corporativa de servicios de infraestructura TI (redes Wi-Fi/VLANs/POS, soporte Windows/macOS, ciberseguridad/backups/VPN/Azure AD, CCTV IP) que además dirige prospectos hacia FacturaYa. |
+| **FacturaYa Venezuela** | `https://facturayave.com` | `https://github.com/cbautista1986/Facturaya-ve` *(Público, Worker `facturaya`, `workers_dev = false`)* | SaaS multi-inquilino de facturación digital SENIAT, inventario, compras, retenciones IVA/ISLR, guías de despacho, contingencia física y libros contables. |
+| **EXENET Venezuela** | `https://exenetve.facturayave.com` | Carpeta independiente `exenetve-site/` → `public/exenetve-pages.zip` (Cloudflare Assets) | Web corporativa de servicios TI (redes Wi-Fi/VLAN/POS, soporte Windows/macOS, servidores/backups/VPN, CCTV IP) que deriva prospectos hacia FacturaYa. |
 
-### Cómo se retroalimentan ambos sitios (tráfico cruzado sin perder foco)
-1. **Desde `exenetve.facturayave.com` → `facturayave.com`:**
-   - EXENET presenta a FacturaYa Venezuela como su plataforma propia de facturación digital SENIAT (sección `#facturaya` + enlaces en hero y footer) y ofrece contacto directo por WhatsApp (`+58 414-226-5423`, `https://wa.me/584142265423`).
-2. **Desde `facturayave.com` → `exenetve.facturayave.com`:**
-   - En la portada pública de FacturaYa (`public/app.js`, entre la banda CTA `#contacto` y el formulario de login `#acceso-empresa`) existe la sección ejecutiva `#ecosistema-exenet` (*"Respaldado por EXENET · Soluciones de Infraestructura e Ingeniería TI"*), que presenta los 4 pilares de servicio corporativo y enlaza exclusivamente a `https://exenetve.facturayave.com` — **sin quitar protagonismo a FacturaYa ni exponer teléfonos personales en el repositorio de FacturaYa**.
-
----
-
-## 2. Estado Actual Verificado (Producción & GitHub)
-
-- **FacturaYa Venezuela (`https://facturayave.com`):**
-  - Responde `HTTP/2 200` y `/api/estado` responde `HTTP 200` en Cloudflare Workers.
-  - Versión: **`6.0.4`** (`package.json` y `package-lock.json` sincronizados).
-  - Último commit en `main`: **`dfbe1ff`** (`Remove generated media artifacts`) precedido por **`c3da7ed`** (`Add EXENET ecosystem section`) y **`50f9198`** (`Add password visibility and update tooling`).
-  - **GitHub Actions (`CI — FacturaYa Venezuela`):** Verde (`success`) en Node 22:
-    - `node --check public/*.js` → **PASS**
-    - `npx tsc --noEmit` → **PASS**
-    - `npx tsx --test tests/*.test.ts` → **146 PASS / 0 FAIL / 3 SKIPPED** (`149` tests en `36` suites `.test.ts` + `tests/d1.ts`)
-    - `npx wrangler deploy --dry-run` → **PASS**
-  - **Estado del repositorio GitHub (`cbautista1986/Facturaya-ve`):**
-    - Visibilidad: **Público** (decisión explícita del dueño).
-    - Estructura exacta: **130 archivos totales**, `0` archivos de `.aistudio/`, `0` archivos temporales o sobrantes, **0 secretos** en el código (todos viven en Cloudflare *Variables and Secrets*).
-- **EXENET Corporativo (`https://exenetve.facturayave.com`):**
-  - Responde `HTTP/2 200` desde Cloudflare Static Assets.
-  - Sitio estático puro (HTML5 + CSS3 + JS mínimo para menú móvil), con cabecera de seguridad estricta (`_headers` con HSTS, CSP, `X-Frame-Options: DENY`), modo claro/oscuro automático, 5 fotografías reales en `img/` y logo oficial `logo-exenet.png`.
+- **Titular / Autor:** Cristian Augusto Bautista Meier (`cbautista1986@gmail.com`).
+- **Mercado objetivo:** Emprendedores, profesionales independientes y PYMEs en Venezuela (contribuyentes **Formales**, **Ordinarios** y **Especiales / SPE**) que necesitan control administrativo, inventario y cumplimiento SENIAT sin depender de impresoras fiscales costosas.
+- **Modelo comercial SaaS:**
+  - Promoción inicial **USD 5/mes** los primeros **3 meses** y **USD 10/mes** a partir del mes 4 (referencia BCV). *(Nota para supervisor: revisar con abogado si un primer mes prorrateado cuenta como Mes 1 del período promocional).*
+  - Cobros mensuales SaaS gestionados dentro de la plataforma (`src/suscripciones.ts`), acceso de solo lectura para Contadores y entorno Demo efímero aislado (`DB_DEMO`) para prospectos.
+- **Canales públicos del sistema:** soporte `soporte@facturayave.com`, pagos `pagos@facturayave.com`, horario 8:00 AM – 8:00 PM todos los días, WhatsApp comercial inyectado solo vía secreto `WHATSAPP_CONTACTO` en Cloudflare (jamás hardcodeado en el repo de FacturaYa).
 
 ---
 
-## 3. Cronología Completa de lo Construido y Corregido en Esta Etapa
+## 2. ESTADO ACTUAL VERIFICADO (`v6.0.14` + Etapa 3)
 
-### Fase A — Construcción de la Web Corporativa EXENET (`exenetve.facturayave.com`)
-1. **Arquitectura separada:** Se creó el sitio completamente desacoplado de FacturaYa dentro de `exenetve-site/` (8 archivos en total + subcarpeta `img/`), empaquetado en `public/exenetve-pages.zip` (~3,2 MB) para alojarlo gratis en Cloudflare Workers/Pages Static Assets bajo el subdominio `exenetve.facturayave.com`, sin tocar el Worker ni las bases D1 de FacturaYa.
-2. **Identidad y diseño:**
-   - Paleta oficial EXENET: Petróleo oscuro `#04161E` / `#06202B`, Azul corporativo `#0077B6`, Cyan circuito `#28C8F6` (acento en dark mode), Verde WhatsApp `#15803D`.
-   - Tipografía: `Plus Jakarta Sans` (títulos) + `DM Sans` (lectura).
-   - Modo oscuro nativo vía `prefers-color-scheme: dark` (sin librerías ni trackers).
-3. **Iteración de UX tras revisión en vivo del usuario:**
-   - Se eliminó una tarjeta duplicada de FacturaYa en el pie/bloque inferior.
-   - Se eliminó un botón blanco innecesario de "Copiar" y un formulario/preparador de mensajes de WhatsApp considerado poco útil.
-   - Se enriqueció la página con fotografía real de infraestructura (`hero-infra.jpg`, `redes-pos.jpg`, `ciberseguridad.jpg`, `cctv-soporte.jpg`, `facturaya-pos.jpg`), banda de métricas (`Factor EXENET`: 10+ años, CompTIA A+, >90% SLA), 4 bloques de servicios, spotlight de FacturaYa, sección de **Sectores** atendidos, **Metodología ITIL/ISO**, **Preguntas frecuentes** y botón flotante + CTAs directos a WhatsApp (`https://wa.me/584142265423`).
-4. **Despliegue en Cloudflare:** Se guió paso a paso la subida del ZIP mediante **Cloudflare Workers & Pages → Upload assets** y la vinculación del dominio personalizado `exenetve.facturayave.com` (CNAME/Custom Domain automático en la zona `facturayave.com`).
-
-### Fase B — Diagnóstico de Login y Despliegue Fallido en FacturaYa
-1. **Problema reportado en FacturaYa (Android Chrome):** Al intentar iniciar sesión tras recibir una clave temporal o cambiar clave, el navegador mostraba error aunque el usuario escribiera los datos correctos.
-   - **Causa raíz:** Android Chrome rellenaba o insertaba espacios/caracteres en campos sin botón de visibilidad, y en el modal de cambio forzado de contraseña el navegador aplicaba autocompletado de contraseña guardada sobre el campo de clave temporal.
-   - **Solución implementada:**
-     - En `public/comun.js` y `public/estilos.css`: se añadió botón accesible **`👁️ / 🙈`** (`data-ver-clave` / `.btn-ver-clave`) en **todos** los campos `password` generados con `campo()` (login, cambio de contraseña, creación de usuario, instalador inicial, modal de clave forzada).
-     - En `public/usuarios.js`: el campo de clave temporal en el cambio forzado usa `autocomplete="one-time-code"` + `autocapitalize="characters"` y ejecuta `.trim()` sobre `actual` antes de enviarlo al backend.
-2. **Fallo del commit `ac8b8fd` en GitHub Actions:**
-   - **Causa raíz:** El ZIP anterior había incluido el `package.json` del entorno preview (que contiene React/Express/Vite para el servidor de vista previa) junto con el `package-lock.json` de producción (`sistema-facturacion-ve`), haciendo fallar `npm ci`. Además arrastraba carpetas internas de preview (`.aistudio/`).
-   - **Solución definitiva:** Se fijó la regla estricta de empaquetado de `facturaya-ve-github.zip` (ver Sección 7) inyectando el `package.json` y `tsconfig.json` exactos de producción sincronizados con `package-lock.json` y excluyendo todo archivo de preview. Validado en vivo desde el commit `50f9198` (GitHub CI + Cloudflare Workers Builds en verde).
-
-### Fase C — Armonización Visual EXENET + Bloque Corporativo en FacturaYa
-1. **Paleta armonizada (`public/estilos.css`):**
-   - Se actualizó el color primario de acción de FacturaYa a la marca EXENET (`--azul: #0077B6`, `--azul-acento: #28C8F6` en modo oscuro, fondos `--fondo: #0B1620`, `--tarjeta: #13222E`), manteniendo **100% intactos** los colores semánticos funcionales de la app (`--verde: #1E8E3E` pagos/ganancia, `--morado: #7627BB` servicios, `--ambar: #E37400` pendientes, `--rojo: #D93025` alertas/anulados).
-2. **Bloque Corporativo EXENET en Portada (`public/app.js` + `public/estilos.css`):**
-   - Ubicado como `<section class="portada-exenet" id="ecosistema-exenet">` entre `#contacto` (CTA comercial principal de FacturaYa) y `#acceso-empresa` (login de empresas).
-   - Estructura responsive 1 → 2 → 4 columnas (`.portada-exenet-grid`) con soporte claro/oscuro, 4 tarjetas de servicio (`01 Redes y conectividad comercial`, `02 Soporte especializado`, `03 Ciberseguridad y continuidad`, `04 Seguridad electrónica IP`), sello corporativo (`EXENET Venezuela · 10+ años · CompTIA A+ · >90% SLA`) y CTA `Conocer servicios de EXENET →` apuntando a `https://exenetve.facturayave.com`.
-   - Verificado en navegador real (Desktop claro 1440×900, Desktop oscuro 1440×900 y Móvil 390×844) sin desbordes ni errores de consola.
-
-### Fase D — Limpieza y Auditoría del Repositorio GitHub
-1. Al revisar `https://github.com/cbautista1986/Facturaya-ve` se detectaron 11 archivos temporales dentro de `.aistudio/artifacts/...`.
-2. El usuario eliminó `.aistudio/` en el commit **`dfbe1ff`** (`Remove generated media artifacts`), dejando exactamente los **130 archivos legítimos** de producción.
-3. **Auditoría sobre "huellas de IA" en el código:**
-   - No existe ninguna mención a IA/modelos/prompts ni en el código ni en los textos públicos.
-   - Técnicamente el código tiene nivel de ingeniería senior (enteros `BigInt`, 18 triggers, AES-256-GCM, TOTP, streaming R2).
-   - Solo quedan 4 detalles puramente estilísticos (no urgentes y opcionales si alguna vez se audita el código fuente): (a) etiquetas de versión/sección en ~215 comentarios internos (`// v5.7 (3.2): ...`), (b) archivos de test nombrados por versión (`v5-6-*.test.ts`), (c) tono enciclopédico del `README.md`, y (d) uso frecuente de emojis (`✅`, `⚠️`, `🔒`, `🚀`) en avisos UI.
+- **Versión sincronizada:** **`6.0.14`** en `package.json`, `package-lock.json`, `public/index.html` (`?v=20261216v614` y Schema.org `softwareVersion`), `public/sw.js` (`facturaya-shell-v614`), `public/manual.html` y `public/Manual-FacturaYa-VE.pdf` (`Edición 17-dic-2026 · v6.0.14`), y `README.md`.
+- **Resultados de verificación local tras la actualización integral de cierre (`v6.0.14` + Etapa 3):**
+  - `node --check public/*.js` → **PASS** (0 errores de sintaxis en 23 JS).
+  - `npx tsc --noEmit` → **PASS** (0 errores TypeScript).
+  - `npx tsx --test tests/*.test.ts` → **194 subtests: 191 PASS · 0 FAIL · 3 SKIPPED** *(los 3 omitidos son benchmarks opt-in por variable de entorno)*. Incluye extracción real de texto de `public/Manual-FacturaYa-VE.pdf` (`2346.8 KB`) con **Ghostscript (`gs`)** y verificación visual headless Chromium de `public/manual.html` (0 errores de consola).
+  - `npx wrangler deploy --dry-run` → **PASS** (`1498.36 KiB` / `328.13 KiB` gzip, 141 assets en `public/`).
+- **Estado verificado del repositorio público en GitHub (`cbautista1986/Facturaya-ve`):**
+  - Tras resolver la eliminación previa de `src/d1.ts` (commit `e238a97`) y fusionar la actualización (`ddc866e`, 17-dic-2026), tanto **`CI — FacturaYa Venezuela`** como **`Workers Builds: facturaya`** pasaron en verde (**`success`**).
+  - Esta entrega final actualiza `public/manual.html`, `public/Manual-FacturaYa-VE.pdf`, `README.md`, `.env.example` y `CONTEXTO_MAESTRO_EXENET_FACTURAYA.md` dentro de `public/facturaya-ve-github.zip` (listo para subir directo sin pendientes).
 
 ---
 
-## 4. Arquitectura Técnica de FacturaYa Venezuela (`v6.0.4`)
+## 3. STACK TECNOLÓGICO Y ARQUITECTURA EDGE
 
-### 4.1 Stack Tecnológico (Edge Serverless sin Build de Frontend)
-| Capa | Tecnología | Detalles clave |
+| Capa | Tecnología | Detalles clave verificados |
 | :--- | :--- | :--- |
-| **Backend / API** | **TypeScript + Hono v4** (`hono ^4.13.13`) | Cloudflare Workers (`compatibility_date = "2025-10-20"`), `[placement] mode = "smart"` para correr junto a D1. |
-| **Base de Datos** | **Cloudflare D1** (SQLite distribuido) | `DB` (`facturacion_ve_db`), `DB_DEMO` (`facturaya_demo_db`) aislada y efímera, más bases dedicadas por cliente creadas con `primary_location_hint: "enam"`. |
-| **Almacenamiento** | **Cloudflare R2** (`RESPALDOS_R2` → `facturaya-respaldos`) | Respaldos `.json.gz` en *streaming* multipart con firma `hmac:v2`, retención diaria 30 días y archivo fiscal mensual a 10 años. |
-| **Frontend SPA + PWA** | **JS nativo (ES Modules)** + HTML5 + CSS3 | Servido gratis por Cloudflare Assets (`public/`, `run_worker_first = ["/api/*"]`). `pdf-lib.min.js` local en `public/vendor/`, Service Worker `public/sw.js` (*Network-First*, nunca cachea `/api/*`). |
-| **Imprentas Digitales** | **The Factory HKA** + **CG La Imprenta Digital** | Conectores API certificados + modalidad **Sistema Digital SENIAT** (`APP_SENIAT`). |
-| **Correo Transaccional** | **Brevo → Resend → Zoho ZeptoMail** | Failover automático, cuotas diarias UTC, *circuit breakers*, `Message-ID` RFC 5322, `Idempotency-Key` y webhooks autenticados. |
-| **Seguridad Edge** | Turnstile + CSP estricta + HSTS + 2FA TOTP | AES-256-GCM (con rotación `MASTER_KEY_ANTERIOR`), PBKDF2-SHA256 + *pepper* HMAC (`pbkdf2p$`), CSRF por `Origin`/`Sec-Fetch-Site`. |
-| **Pruebas y CI** | `node:test` + `tsx` + `tsc --noEmit` + GitHub Actions | Node 22, SQLite en memoria (`tests/d1.ts`), verificación `node --check public/*.js`, 146 pruebas en verde y `wrangler deploy --dry-run`. |
-
-### 4.2 Modo Plan Free vs Workers Paid (`MODO_PLAN_FREE` en `wrangler.toml`)
-- **`MODO_PLAN_FREE = "1"` (activo actualmente):** optimizado para operar dentro de Cloudflare Workers Free (10 ms CPU / 50 lecturas D1 por invocación):
-  - Cron nocturno `*/2 6-7 * * *` (**2:00 – 3:58 AM VET**, 60 turnos/noche de 2 min) protegido por candado exclusivo atómico (TTL 90 s) y cursor persistente por fases: `EMPRESAS` (1 empresa/turno) → `COBRO_SAAS` (días 1–3, hasta 2/turno, **sin** suspensión automática) → `PROMOCION_MENSUAL` R2 (hasta 8/turno con 0 lecturas D1) → `CIERRE` (poda R2 + correo resumen). Al completar el día, los turnos sobrantes salen en <5 ms.
-  - Cron diurno `0 12,17,22 * * *` (**8:00 AM / 1:00 PM / 6:00 PM VET**): solo actualiza tasa BCV oficial global y limpia demos expiradas. Prohibido correr mantenimiento pesado entre 6:00 AM y 9:00 PM VET.
-- **`MODO_PLAN_FREE = "0"` (Workers Paid):** habilita lotes de 25 empresas y cobros SaaS de hasta 40/turno encadenados.
+| **Backend / API** | **TypeScript + Hono v4** (`hono ^4.13.23`) | Cloudflare Workers (`compatibility_date = "2025-10-20"`), `[placement] mode = "smart"` para co-localizar Worker y D1. Cero código de preview en producción. |
+| **Base de Datos** | **Cloudflare D1** (SQLite distribuido) | Base principal `facturacion_ve_db` (`DB`), base demo efímera `facturaya_demo_db` (`DB_DEMO`), bases dedicadas por inquilino (`DB_n`) creadas con `primary_location_hint: "enam"` (menor latencia hacia Venezuela) o modo `PREFIJO` si se alcanza límite de bases. |
+| **Almacenamiento / Respaldos** | **Cloudflare R2** (`RESPALDOS_R2` → `facturaya-respaldos`) | Respaldos `.json.gz` en *streaming* multipart con firma `hmac:v2`, protección anti *zip-bomb* (`MAX_BYTES_RESPALDO_MB = 50`), retención diaria 30 días, archivo fiscal mensual 10 años y archivado de logs >12 meses. |
+| **Frontend SPA + PWA** | **ES Modules nativos**, HTML5, CSS3 | Servido gratis vía Cloudflare Assets (`public/`, `run_worker_first = ["/api/*"]`), caché Edge 30 días en `/vendor/*`, `/img/*`, `*.png/ico/svg`. `pdf-lib.min.js` local en `public/vendor/`, Service Worker `public/sw.js` (*Network-First*, jamás cachea `/api/*`). |
+| **Manual Oficial** | Fuente única HTML → PDF (`npm run manual:pdf`) | `public/manual.html` + 20 capturas en `public/manual-img/` (capturadas con cuenta ADMIN, cero pantallas de Súper Admin) → genera `public/Manual-FacturaYa-VE.pdf` (`2,3 MB`) con Chromium headless y se valida texto por `gs` en CI. |
+| **Imprentas Digitales** | **CG La Imprenta Digital (v14)** + **The Factory HKA (v2.2)** | Conectores productivos listos + modalidad **Sistema Digital SENIAT (`APP_SENIAT`)**. |
+| **Correo Transaccional** | **Brevo → Resend → Zoho ZeptoMail** | Failover automático multi-proveedor, cuotas UTC (`300 / 100 / 10.000`), *circuit breakers*, `Message-ID` RFC 5322, `Idempotency-Key`, bloqueos por HMAC-SHA256 y webhooks fail-closed. |
+| **Seguridad Edge** | Turnstile + CSP estricta + HSTS + 2FA TOTP | AES-256-GCM (`MASTER_KEY` + rotación `MASTER_KEY_ANTERIOR`), PBKDF2-SHA256 + *pepper* HMAC (`pbkdf2p$`), CSRF (`Origin`/`Referer` + `Sec-Fetch-Site`), 2FA RFC 6238 con 8 códigos de respaldo (solo `ADMIN` y `SUPER_ADMIN`). |
+| **CI / Pruebas** | `node:test` + `tsx` + `tsc --noEmit` + Wrangler | Node 22 (`.github/workflows/ci.yml`), SQLite nativo `node:sqlite` encapsulado **únicamente** en `tests/d1.ts` (prohibido en `src/`), `node --check public/*.js`, 194 pruebas y `wrangler deploy --dry-run`. |
 
 ---
 
-## 5. Reglas Contables, Fiscales y Técnicas INQUEBRANTABLES
+## 4. CONTRATO INQUEBRANTABLE (7 REGLAS DE ORO DEL REPO)
 
-> **CONTRATO OBLIGATORIO PARA CUALQUIER IA:** Violar cualquiera de estas reglas rompe el cumplimiento tributario en Venezuela o la integridad del repositorio.
-
-1. **Aritmética Monetaria en Enteros Exactos (`BigInt` / Centavos):**
+1. **Aritmética monetaria exclusivamente en enteros (`BigInt` / centavos):**
    - Montos USD y Bs en **centavos enteros** (`$15,00 = 1500`).
-   - Tasas BCV en escala $10^8$ (`tasa_e8`, ej. `43,1234 = 4312340000`).
+   - Tasas BCV en escala $10^8$ (`tasa_e8`, ej. `Bs. 43,1234 = 4312340000`).
    - Cantidades en milésimas (`cantidad_milli`, `1 = 1000`). Alícuotas en centésimas (`16% = 1600`, `3% = 300`).
-   - **Prohibido usar punto flotante** en dinero, impuestos, prorrata o sustraendos (`tests/v5-9-optimizacion-y-proteccion.test.ts` audita todo `src/` estáticamente).
-2. **Inmutabilidad Fiscal en Modo Real (18 Triggers SQLite):**
-   - Documentos, renglones, impuestos, pagos, compras, movimientos de stock y retenciones emitidos en `modo = 'REAL'` **jamás se editan ni borran**. Solo proceden anulación justificada, `NC` o `ND`.
-3. **Correlativos Atómicos Sin Saltos:**
-   - Contadores de Facturas, NC, ND, Presupuestos, Control Interno, Recibos y Retenciones (`AAAAMMSSSSSSSS`) se incrementan dentro del mismo `db.batch()` atómico. Jamás se reutilizan anulados.
-4. **Migraciones Estrictamente Acumulativas (Append-Only):**
-   - **Jamás modificar migraciones `0001` a `0029`**. Cualquier cambio de esquema requiere una nueva migración (`0030_...`) al final de `src/migraciones.ts` con valores por defecto retrocompatibles.
-5. **RBAC y Aislamiento de Costos en Servidor (`src/permisos.ts`):**
+   - **Prohibido usar punto flotante** en cálculos monetarios, impuestos, prorrata o sustraendos (`tests/v5-9-optimizacion-y-proteccion.test.ts` audita estáticamente todo `src/`).
+2. **Inmutabilidad fiscal en `modo = 'REAL'` mediante 24 Triggers SQLite:**
+   - Todo registro emitido en `REAL` (documentos, renglones, impuestos, pagos, compras, impuestos de compra, movimientos de stock, retenciones practicadas, guías de despacho, registros de contingencia e historial de correcciones de control fiscal) es **inmutable**.
+   - **Lista exacta de los 24 triggers:** `doc_no_borrar`, `doc_inmutable`, `documento_renglones_{insert,update,delete}_emitido`, `documento_impuestos_{insert,update,delete}_emitido`, `pago_no_borrar`, `pago_inmutable`, `compra_no_borrar`, `compra_inmutable`, `compra_impuestos_no_borrar`, `compra_impuestos_no_cambiar`, `mov_no_borrar`, `mov_no_cambiar`, `retencion_compra_no_borrar`, `retencion_compra_inmutable`, `guia_no_borrar`, `guia_inmutable`, `contingencia_no_borrar`, `contingencia_inmutable`, `ctrl_fiscal_hist_no_borrar`, `ctrl_fiscal_hist_no_cambiar`.
+   - Excepción controlada y auditada: corrección del `control_fiscal` manual en `APP_SENIAT` **solo** por `ADMIN`/`SUPER_ADMIN` dentro de las primeras **24 horas**, siempre que el documento no haya sido enviado por correo ni tenga pagos registrados, dejando fila inmutable en `control_fiscal_historial`.
+3. **Correlativos atómicos sin saltos ni duplicados:**
+   - Facturas, NC, ND, Presupuestos, Control Interno, Recibos, Guías (`GD-`/`OE-`) y Comprobantes de Retención (`AAAAMMSSSSSSSS`) se incrementan dentro del mismo `db.batch()` atómico. Nunca se reutilizan números anulados.
+4. **Migraciones estrictamente acumulativas (Append-Only):**
+   - **31 migraciones numeradas** (`0001_base` hasta `0031_ajustes_v6_14`). Jamás modificar migraciones anteriores; cualquier cambio futuro debe ir en `0032_...` en `src/migraciones.ts`.
+5. **RBAC y aislamiento de costos en servidor (`src/permisos.ts`):**
    - Roles: `SUPER_ADMIN`, `ADMIN`, `SUPERVISOR`, `CAJERO`, `BODEGA`, `CONTADOR`.
-   - `CAJERO` y `SUPERVISOR` jamás reciben costos ni ganancias (ni en SQL ni en JSON gracias a `sinCostos()`). `CONTADOR` es estrictamente solo lectura.
-6. **NO TOCAR el conector de CG La Imprenta Digital sin motivo explícito:**
-   - `src/imprenta-cg.ts` y `src/imprenta-cg-payloads.ts` ya superaron certificación en vivo en Calidad (13/13 OK). Preservar intactos. *(TFHKA `src/imprenta-tfhka*.ts` también certificado 21/21 en Demo).*
-7. **Cero Secretos o Datos Personales Reales en el Repo Público de FacturaYa:**
-   - Nunca hardcodear API keys, contraseñas, teléfonos personales ni RIFs reales en `src/`, `tests/`, `public/` o `wrangler.toml`. Todo secreto va en Cloudflare *Variables and Secrets*.
+   - `CAJERO` y `SUPERVISOR` jamás reciben costos ni ganancias (ni en SQL ni en JSON vía `sinCostos()`). `CONTADOR` es solo lectura (accede a libros, retenciones, compras y costo contable en Inventario Valorizado, sin Ganancias ni edición).
+6. **Pruebas sin dependencia de runtime local en `src/`:**
+   - `src/d1.ts` fue eliminado permanentemente; `node:sqlite` solo vive en `tests/d1.ts`.
+7. **Privacidad y cero secretos en el repositorio público:**
+   - Ninguna API key, contraseña, teléfono real ni RIF personal existe en `src/`, `tests/`, `public/` ni `wrangler.toml`. El módulo `v6.0.10` también impide filtrar nombre o código interno de otra empresa al rechazar credenciales de imprenta duplicadas (`HTTP 409`).
 
 ---
 
-## 6. Marco Normativo Tributario Venezolano Implementado
+## 5. CRONOLOGÍA COMPLETA HASTA `v6.0.14` (INCLUYENDO ETAPAS 1, 2 Y 3)
 
-Soporta los 3 regímenes de `perfil_emisor.tipo_contribuyente`: **`FORMAL`** (exento Art. 8 LIVA, leyenda legal), **`ORDINARIO`** (IVA 16%/8%/31%/0%) y **`ESPECIAL` / SPE** (IVA + IGTF 3% + Agente Retención IVA/ISLR).
-
-- **SNAT/2026/00093** *(Gaceta 43.484 · 21-oct-2026)*: Libre elección Imprenta Digital / Sistema Digital SENIAT / Máquina Fiscal, hora exacta VET en vistas y PDFs, parámetro `providencia_facturacion_vigente` (migración `0029`).
-- **SNAT/2024/000102**: Conectores HKA y CG, N.º Control, QR legal, candado de entrega en `REAL` hasta sellar `control_fiscal`, distinción `[EXONERADA]` / `[NO SUJETA]` manteniendo código `E`.
-- **SNAT/2011/0071**: Facturas, NC, ND, presupuestos y leyenda Contribuyente Formal.
-- **SNAT/2022/000013 (IGTF 3%)**: Exclusivo SPE. Soporta IGTF 3% total o parcial en pagos mixtos (`igtf_base_usd`, `igtf_base_bs`), NC proporcional con tope SQL anti-exceso, Forma 99032 y división `FormasPago` (`09` USD + `02` VES) en TFHKA.
-- **Art. 128 Ley BCV**: Expresión dual obligatoria (Bs + USD) con tasa congelada, prioridad `bcv.org.ve`, cross-check (>0.5%), guardia anti-anomalía (>15%), feriados bancarios, bloqueo HTTP `409` en `REAL` si la tasa venció y guardia de desviación en pagos Bs (`MAX_DESVIACION_TASA_PAGO_PCT`, default 5%).
-- **Arts. 70/72 RLIVA · Arts. 27, 34, 61 LIVA**: Alícuotas `0%/8%/16%/31%`, separación 0% (Exenta/Exonerada/No Sujeta), Libro de Ventas, Libro de Compras (NC/ND proveedor, crédito `TOTAL` / `PRORRATA` Art. 34 / `SIN_DERECHO`, Planilla DUA), Resumen IVA, Alcaldía, PDF y CSV/Excel.
-- **SNAT/2025/000054 (Retención IVA)**: Agente 75%/100%, correlativo `AAAAMMSSSSSSSS`, bloqueo quincena cerrada, comprobante PDF y **TXT oficial SENIAT (16 columnas tabuladas con expansión multi-alícuota)**.
-- **Decreto 1.808 · SNAT/2025/000048 (ISLR y UT)**: Catálogo de 16 conceptos Decreto 1.808, Unidad Tributaria configurable sembrada en **Bs. 43,00** desde `2025-06-02` (Gaceta 43.140), cálculo exacto del sustraendo PN en `BigInt`, comprobante PDF y **XML oficial SENIAT**.
-
----
-
-## 7. Inventario Exacto de Archivos (130 en GitHub + Sitio EXENET)
-
-### 7.1 FacturaYa en GitHub (`cbautista1986/Facturaya-ve` — Exactamente 130 archivos)
-- **Raíz (7):** `.env.example`, `.gitignore`, `README.md`, `package.json`, `package-lock.json`, `tsconfig.json`, `wrangler.toml`
-- **CI (1):** `.github/workflows/ci.yml`
-- **Backend `src/` (41 módulos en GitHub — excluye `src/d1.ts` que es solo local/tests):**
-  - Núcleo (`27`): `cifrado.ts`, `cloudflare-api.ts`, `comun.ts`, `correo-plataforma.ts`, `correo.ts`, `demo.ts`, `env.d.ts`, `imprenta-cg-payloads.ts` *(NO TOCAR)*, `imprenta-cg.ts` *(NO TOCAR)*, `imprenta-tfhka-payloads.ts`, `imprenta-tfhka.ts`, `index.ts`, `inquilinos.ts`, `mantenimiento.ts`, `migraciones.ts` *(29 migraciones + 18 triggers)*, `permisos.ts`, `recifrado.ts`, `regimen.ts`, `reglas-fiscales.ts`, `respaldos-r2.ts`, `salud-bd.ts`, `seguridad-red.ts`, `seguridad.ts`, `stock.ts`, `suscripciones.ts`, `tasa-bcv.ts`, `totp.ts`.
-  - Routers `src/rutas/` (`14`): `catalogo.ts`, `clientes.ts`, `compras.ts`, `correos.ts`, `demo.ts`, `documentos.ts`, `existencias.ts`, `informes.ts`, `inquilinos.ts`, `pagos.ts`, `proveedores.ts`, `restaurar.ts`, `sistema.ts`, `usuarios.ts`.
-- **Frontend `public/` (44 archivos de producción):**
-  - Estáticos/PWA/Legal (`24`): `index.html`, `terminos.html`, `privacidad.html`, `estilos.css`, `_headers`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `logo-oficial.png`, `favicon-32x32.png`, `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `pwa-192x192.png`, `pwa-512x512.png`, `pwa-maskable-512x512.png`, `og-facturaya.png`, `og-facturaya.svg`, `img/home-*.jpg` (`4` fotos), `vendor/pdf-lib.min.js`, `vendor/LEEME.txt`.
-  - JavaScript (`20` — `19` módulos ES + Service Worker `sw.js`): `app.js`, `catalogo.js`, `clientes.js`, `compras.js`, `comun.js`, `correos.js`, `dinero.js`, `factura.js`, `informe-tabla.js`, `informes.js`, `inquilinos.js`, `medio.js`, `pagos.js`, `pdf.js`, `pwa.js`, `qr.js`, `restaurar-nucleo.js`, `restaurar.js`, `sw.js`, `usuarios.js`.
-- **Pruebas `tests/` (37 archivos):** `d1.ts` + 36 suites `*.test.ts` (146 pass, 0 fail, 3 skipped).
-- **Total verificado en GitHub (`7 + 1 + 41 + 44 + 37`):** **130 archivos exactos**.
-
-### 7.2 Base de Datos D1 (44 Tablas, 18 Triggers, 29 Migraciones)
-- **Tablas por Inquilino (`28`):** `_migraciones`, `ajustes`, `auditoria`, `catalogo`, `clientes`, `compra_impuestos`, `compras`, `contadores`, `correo_envios`, `documento_impuestos`, `documento_renglones`, `documentos`, `emisor_logos`, `imprenta_envios`, `imprenta_plan_recargas`, `integraciones`, `intentos_login`, `medio_historial`, `metodos_cobro`, `movimientos_stock`, `pagos`, `parametros_fiscales`, `perfil_emisor`, `proveedores`, `retenciones_compras`, `sesiones`, `usuarios`, `verificaciones`.
-- **Tablas Globales de Plataforma en D1 Principal (`16`):** `_mt_cobros_saas`, `_mt_correos_alertas`, `_mt_correos_bloqueos`, `_mt_correos_circuito`, `_mt_correos_indice`, `_mt_correos_limites`, `_mt_correos_uso`, `_mt_demo_estado`, `_mt_directorio`, `_mt_inquilinos`, `_mt_llave_plataforma`, `_mt_mantenimiento_estado`, `_mt_mantenimiento_logs`, `_mt_rate_limit`, `_mt_super_vista`, `_mt_tasa_bcv_global`.
-- **Los 18 Triggers de Inmutabilidad (Modo Real):** `doc_no_borrar`, `doc_inmutable`, `documento_renglones_{insert,update,delete}_emitido`, `documento_impuestos_{insert,update,delete}_emitido`, `pago_no_borrar`, `pago_inmutable`, `compra_no_borrar`, `compra_inmutable`, `compra_impuestos_no_borrar`, `compra_impuestos_no_cambiar`, `mov_no_borrar`, `mov_no_cambiar`, `retencion_compra_no_borrar`, `retencion_compra_inmutable`.
-- **Las 29 Migraciones (`src/migraciones.ts`):** `0001_base` hasta `0029_snat_2026_00093_y_ut_v5_11` (append-only, idempotentes).
-
-### 7.3 Sitio Corporativo EXENET (`exenetve-site/` → `exenetve-pages.zip`)
-- `index.html`, `styles.css`, `app.js`, `_headers`, `robots.txt`, `sitemap.xml`, `logo-exenet.png`
-- `img/`: `hero-infra.jpg`, `redes-pos.jpg`, `ciberseguridad.jpg`, `cctv-soporte.jpg`, `facturaya-pos.jpg`
+| Versión / Hito | Cambios principales implementados y verificados |
+| :--- | :--- |
+| **`v5.4` → `v5.11.1`** | Motor entero `BigInt`, 18 triggers iniciales, IGTF 3% parcial/total, categorías 0% (Exenta/Exonerada/No Sujeta), Libro de Compras (NC/ND proveedor, Prorrata Art. 34, DUA), Retenciones IVA (TXT 16 cols) e ISLR (UT Bs. 43,00 + XML + sustraendo PN), 2FA TOTP, R2 *streaming* `hmac:v2`, failover de correo, hora VET `SNAT/2026/00093`, conectores CG (13/13 Calidad) y TFHKA (21/21 Demo). |
+| **`v6.0.0` → `v6.0.5`** | Privacidad del Súper Admin en cuentas de inquilinos, dirección opcional en clientes al detal, enfriamiento global BCV 10 min, unificación `?v=` en ES Modules, **`MODO_PLAN_FREE = "1"`** (cron nocturno por fases cada 2 min `*/2 6-7 * * *`, PBKDF2 50k iteraciones ≈ 8,6 ms CPU), eliminación de datos personales, sitio corporativo **EXENET** (`exenetve-site/`), páginas legales `/terminos.html` y `/privacidad.html` sin JS inline, vista `👁️` en contraseñas. |
+| **`v6.0.6` → `v6.0.10`** | Validación de ambiente↔URL en Imprentas, unicidad criptográfica de credenciales (`_mt_imprenta_unicidad`), botón **Probar API de Producción (sin crear factura)**, bloqueo `409 IMPRENTA_EN_PRUEBAS` y `409 IMPRENTA_NO_CONFIGURADA` en `REAL`, informe `/api/inquilinos/empresas-afectadas`, conmutador **Free ↔ Paid** con verificación Cloudflare API + rollback + aviso límite de gasto, y eliminación de fuga de nombres en duplicados. |
+| **`v6.0.11`** | Auditoría y limpieza del Manual Ilustrado (cero terminología de Súper Admin, 4 capturas rehechas como ADMIN, citas «por confirmar», quincena para Especiales, fuente única HTML → PDF con Chromium + Ghostscript), identificación legal del titular en Términos/Privacidad y `LICENSE`. |
+| **Etapa 1 (`v6.0.12`)** | Alineación de payloads de Imprentas: CG v14 (`"N"` No Sujeto, `"E"` Exento/Exonerado, `sucursal` 300 chars, `order_payment_methods` divisas+efectivo, desambiguación `D2`/`D3` en NC parciales) y TFHKA v2 (`05` IVA multi-banda/exentos y NC negativa, `06` ISLR 4 decimales/`TipoComprobante`/regla `[0128]`), `imprenta_aviso` en NC/ND. |
+| **Etapa 2 (`v6.0.13`)** | **Migración `0030`:** 1) **Retenciones IVA/ISLR vía Imprenta Digital** (emisión, reintento, PDF oficial, anulación); 2) **Guías de Despacho y Órdenes de Entrega** (`#/guias`, `/api/guias`, vinculación opcional a factura, datos de ruta/conductor/vehículo, sellado en imprenta y PDF); 3) **Módulo de Contingencia SNAT/2026/00093** (`#/contingencia`, `/api/contingencia`, talonario físico sin alterar correlativos digitales, suma en Libro de Ventas/IVA y alerta/seguimiento de PDF hasta el día siguiente). |
+| **`v6.0.14` (`PROMPT_AJUSTES_v6.0.13`)** | **Migración `0031`:** 1) Endurecimiento de `control_fiscal` manual en `APP_SENIAT` (regex configurables en `parametros_fiscales`, default `^\d{2}-\d{8}$`, doble escritura + vista previa, aviso de salto de secuencia, ventana de corrección 24h auditada en `control_fiscal_historial` y filtro/banner «Facturas sin N.º de control»); 2) **Guía rápida de 4 pasos** para `APP_SENIAT` y aclaración de PDF *de referencia*; 3) Eliminación de `src/d1.ts`; 4) Validación estricta HTTP 400 de RIF en CG sin mutar letras inválidas; 5) Activación por defecto de fixes CG v14 (`CG_PAYLOAD_V2` opt-out con `"0"`) y correcciones TFHKA (derivación exacta `igtf_base_usd` + `TipoDocumento` real sin copiar serie del comprador). |
+| **Etapa 3 (cierre `v6.0.14`)** | Actualización integral de `public/manual.html`, `tests/v6-0-11-manual-y-cierre.test.ts` y `public/Manual-FacturaYa-VE.pdf` (`Edición 17-dic-2026 · v6.0.14`), incorporando **Cap. 10 (Guías y Contingencia)** y cobertura completa de funciones de usuario (PWA instalable, recuperación/👁️/2FA 8 códigos, presupuestos→factura, Contado/Crédito, recibos por correo/anulación, Ajustar UT/ISLR manual, quincenas e ISLR en informes, gestión completa de usuarios y Modalidad Digital) sin terminología de Súper Admin; además de sincronización de `README.md` (24 triggers, 194 subtests, Etapas 1–3), `.env.example` y este Dossier Maestro. |
 
 ---
 
-## 8. Reglas Críticas de Empaquetado y Despliegue (Evitar Errores Previos)
+## 6. MARCO NORMATIVO VENEZOLANO IMPLEMENTADO Y PUNTOS «POR CONFIRMAR»
 
-### Al actualizar **FacturaYa Venezuela** (`facturaya-ve-github.zip` → GitHub Desktop → Cloudflare Workers)
-1. **NUNCA** incluir en el ZIP archivos exclusivos del entorno AI Studio preview:
-   - Excluir: `.aistudio/`, `server.ts`, `src/d1.ts`, `metadata.json`, `bun.lock`, `exenetve-site/`, `public/assets/`, `public/*.zip`, `CONTEXTO_MAESTRO_EXENET_FACTURAYA.md`, `node_modules/`, `.playwright-cli/`, `dist/`.
-2. **SIEMPRE** inyectar en el ZIP el **`package.json` de producción** (`"name": "sistema-facturacion-ve"`, `"version": "6.0.4"`, con `hono`, `@hono/node-server`, `@types/node`, `tsx`, `typescript`) y el **`tsconfig.json` de producción** (`"include": ["src"]`), exactamente sincronizados con `package-lock.json` para que `npm ci` pase en GitHub Actions y Cloudflare Workers Builds.
-3. Antes de entregar cualquier ZIP de FacturaYa, validarlo en carpeta limpia `/tmp/...` con:
-   ```bash
-   npm ci --no-audit --no-fund
-   for f in public/*.js; do node --check "$f"; done
-   npx tsc --noEmit
-   npx tsx --test tests/*.test.ts
-   ```
-4. **Flujo del usuario al descomprimir en PC:** Cuando se eliminen carpetas/archivos, recordarle borrarlos manualmente en su carpeta local (o reemplazar sin mezclar carpetas viejas) antes de hacer commit & push en GitHub Desktop.
+### 6.1 Lo implementado en código
+El sistema adapta UI, validaciones, PDFs y libros a `FORMAL` (Art. 8 LIVA), `ORDINARIO` y `ESPECIAL` (SPE):
+- **SNAT/2026/00093** *(Gaceta 43.484 · 21-oct-2026)*: hora exacta VET, `Guías / Entregas`, `Contingencia` con talonario físico, etiqueta normativa dinámica por fecha (`providencia_facturacion_vigente` + fecha transición estimada `2027-04-19`).
+- **SNAT/2024/000102** y **SNAT/2011/0071**: conectores CG y TFHKA, `APP_SENIAT`, N.º Control, QR, leyenda Contribuyente Formal, candado de entrega en `IMPRENTA_DIGITAL`.
+- **SNAT/2022/000013 (IGTF 3%)**: exclusivo SPE, soporta 3% total o parcial en pagos mixtos (`igtf_base_usd`, `igtf_base_bs`), NC proporcional con tope SQL, Forma 99032 y división `FormasPago`.
+- **Art. 128 Ley BCV**: doble expresión Bs + USD, tasa congelada, prioridad `bcv.org.ve`, cross-check `>0.5%`, guardia anomalía `>15%`, feriados, bloqueo `409` ante tasa vencida en `REAL` y guardia en pagos Bs (`MAX_DESVIACION_TASA_PAGO_PCT = 5`).
+- **Arts. 70/72 RLIVA · Arts. 27, 34, 61 LIVA**: alícuotas `0%/8%/16%/31%`, separación `EXENTA` / `EXONERADA` / `NO_SUJETA`, Libro de Ventas (tasa del día por defecto o histórica en NC), Libro de Compras (NC/ND proveedor, `TOTAL` / `PRORRATA` Art. 34 / `SIN_DERECHO`, DUA), Resumen IVA y Alcaldía.
+- **SNAT/2025/000054 (Retención IVA)** y **Decreto 1.808 · SNAT/2025/000048 (ISLR y UT)**:
+  - Retención IVA 75%/100%, correlativo `AAAAMMSSSSSSSS`, bloqueo quincena cerrada y **TXT IVA (16 columnas tabuladas con expansión multi-alícuota)**.
+  - Catálogo ampliado de **16 conceptos Decreto 1.808** con validación estricta por defecto contra tarifa oficial (permite excepción explícita con `porcentaje_manual: true`), **Unidad Tributaria configurable** sembrada en **Bs. 43,00 desde `2025-06-02`**, sustraendo PN automático en `BigInt`, **XML ISLR** y sellado vía Imprenta Digital.
 
-### Al actualizar **EXENET Corporativo** (`exenetve-pages.zip` → Cloudflare Workers & Pages)
-1. Empaquetar únicamente el contenido de `exenetve-site/` (de modo que `index.html` quede en la **raíz del ZIP**, no dentro de una subcarpeta).
-2. El usuario sube el ZIP en **Cloudflare Dashboard → Workers & Pages → proyecto `exenetve` → Deployments / Create deployment (Upload assets)**; el subdominio `https://exenetve.facturayave.com` se actualiza sin tocar `facturayave.com`.
+### 6.2 Puntos externos pendientes de validación humana (NO código)
+1. **Con el Contador Público del negocio:**
+   - Confirmar que los 16 códigos/porcentajes del catálogo ISLR (Decreto 1.808) coincidan con la tabla oficial aplicable.
+   - Descargar un **TXT IVA** y un **XML ISLR** reales y validarlos directamente en el portal del SENIAT antes de la primera declaración formal.
+   - Confirmar las 4 referencias normativas marcadas explícitamente como **`por confirmar`** en el manual/código:
+     - `Art. 128 Ley del BCV` (texto y alcance vigente para doble expresión).
+     - `Art. 37 Providencia SNAT/2011/0071` (anulación conservando original/copias y aplicación mensual vs quincenal SPE).
+     - `Providencia SNAT/2022/000013` y `Forma 99032` (vigencia y formulario quincenal IGTF 3%).
+     - Fecha definitiva de entrada en vigor de `SNAT/2026/00093` tras los 180 días de adecuación (~`19-abr-2027`).
+   - Definir si algún cliente SPE exige emitir por separado el **Certificado de Débito Fiscal Exonerado** (no implementado como módulo independiente).
+2. **Con un Abogado Mercantil / Tributario en Venezuela:**
+   - Dar visto bueno definitivo a `public/terminos.html` y `public/privacidad.html` (ya completos con titular `Cristian Augusto Bautista Meier` y jurisdicción Estado Miranda, 0 `[COMPLETAR]`), límites de responsabilidad fiscal y política de prórroga del mes 1 promocional.
+3. **Consultas / Pruebas en Vivo con Proveedores:**
+   - Ejecutar prueba real de emisión/anulación/retención/guía en cuentas de **Producción** de **CG La Imprenta Digital** y **The Factory HKA** al contratar el primer plan productivo (el cupo Calidad 50/50 del entorno de pruebas CG estaba agotado y `CG_PAYLOAD_V2` está activado por defecto para soportar `"N"`, `sucursal` y `order_payment_methods`).
+
+---
+
+## 7. MAPA COMPLETO DEL CÓDIGO, BASE DE DATOS Y API (`v6.0.14`)
+
+### 7.1 Inventario de Archivos del Repositorio
+- **Raíz (9):** `.env.example`, `.gitignore`, `CONTEXTO_MAESTRO_EXENET_FACTURAYA.md` *(incluido fuera de `public/` para lectura directa de Claude/Gemini en GitHub sin exponerse en `facturayave.com`)*, `LICENSE`, `README.md`, `package.json`, `package-lock.json`, `tsconfig.json`, `wrangler.toml` *(nota: `server.ts`, `metadata.json` y `bun.lock` pertenecen únicamente al entorno de preview local)*.
+- **CI (1):** `.github/workflows/ci.yml` (`node --check public/*.js` → `tsc --noEmit` → `tsx --test tests/*.test.ts` → `wrangler deploy --dry-run`).
+- **Scripts (1):** `scripts/generar-manual-pdf.mjs` (Chromium headless HTML → PDF).
+- **Backend `src/` (27 módulos núcleo + 16 routers en `src/rutas/` = 43 archivos TS):**
+  - *Núcleo (`src/`):* `cifrado.ts`, `cloudflare-api.ts`, `comun.ts`, `correo-plataforma.ts`, `correo.ts`, `demo.ts`, `env.d.ts`, `imprenta-cg-payloads.ts`, `imprenta-cg.ts`, `imprenta-tfhka-payloads.ts`, `imprenta-tfhka.ts`, `index.ts`, `inquilinos.ts`, `mantenimiento.ts`, `migraciones.ts`, `permisos.ts`, `recifrado.ts`, `regimen.ts`, `reglas-fiscales.ts`, `respaldos-r2.ts`, `salud-bd.ts`, `seguridad-red.ts`, `seguridad.ts`, `stock.ts`, `suscripciones.ts`, `tasa-bcv.ts`, `totp.ts`.
+  - *Routers (`src/rutas/`):* `catalogo.ts`, `clientes.ts`, `compras.ts`, `contingencia.ts`, `correos.ts`, `demo.ts`, `documentos.ts`, `existencias.ts`, `guias.ts`, `informes.ts`, `inquilinos.ts`, `pagos.ts`, `proveedores.ts`, `restaurar.ts`, `sistema.ts`, `usuarios.ts`.
+- **Frontend `public/`:**
+  - *22 ES Modules + SW:* `app.js`, `catalogo.js`, `clientes.js`, `compras.js`, `comun.js`, `contingencia.js`, `correos.js`, `dinero.js`, `factura.js`, `guias.js`, `informe-tabla.js`, `informes.js`, `inquilinos.js`, `manual.js`, `medio.js`, `pagos.js`, `pdf.js`, `pwa.js`, `qr.js`, `restaurar-nucleo.js`, `restaurar.js`, `sw.js`, `usuarios.js` (23 archivos `.js`).
+  - *Estáticos/PWA/Manual/Legal:* `index.html`, `manual.html`, `Manual-FacturaYa-VE.pdf`, `manual-img/*` (20 PNGs), `terminos.html`, `privacidad.html`, `estilos.css`, `_headers`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `vendor/pdf-lib.min.js`, iconos e imágenes `img/home-*.jpg`.
+- **Pruebas `tests/` (47 archivos):** `d1.ts` + 46 suites `*.test.ts`.
+- **Sitio EXENET (`exenetve-site/`, 7 archivos raíz + `img/`):** separado en `public/exenetve-pages.zip`.
+
+### 7.2 Esquema de Base de Datos (D1 / SQLite)
+- **31 Migraciones Acumulativas (`0001_base` … `0031_ajustes_v6_14`):**
+  - `0001`–`0029` (base, BCV, clientes, documentos, pagos, existencias, compras Bs, usuarios/roles, medio, imprenta, IGTF/NC, ficha RIF, retenciones IVA, escala Pro `v4.0`, blindaje `v4.1`, 2FA `v4.3`, tipo contribuyente `v4.6`, correo historial `v4.7`, CG `v5.1`, TFHKA `v5.2`, único ámbito `v5.2.1`, IGTF parcial/exenciones `v5.6`, índices `v5.7`, fiscal avanzado `v5.8`, estabilización `v5.10`, UT ISLR `v5.10.2`, `SNAT/2026/00093` `v5.11`).
+  - `0030_etapa2_retenciones_guias_contingencia_v6_13`: agrega campos de Imprenta a `retenciones_compras`, tablas `guias_despacho` y `contingencia_documentos`, más triggers `guia_*` y `contingencia_*`.
+  - `0031_ajustes_v6_14`: añade formato configurable `control_fiscal_formatos` en `parametros_fiscales`, tabla `control_fiscal_historial` con triggers de inmutabilidad `ctrl_fiscal_hist_*` y trigger actualizado `doc_inmutable` permitiendo editar `control_fiscal` solo dentro de la ventana controlada de 24h en `APP_SENIAT`.
+- **Tablas por Inquilino (31):** `_migraciones`, `ajustes`, `auditoria`, `catalogo`, `clientes`, `compra_impuestos`, `compras`, `contadores`, `contingencia_documentos`, `control_fiscal_historial`, `correo_envios`, `documento_impuestos`, `documento_renglones`, `documentos`, `emisor_logos`, `guias_despacho`, `imprenta_envios`, `imprenta_plan_recargas`, `integraciones`, `intentos_login`, `medio_historial`, `metodos_cobro`, `movimientos_stock`, `pagos`, `parametros_fiscales`, `perfil_emisor`, `proveedores`, `retenciones_compras`, `sesiones`, `usuarios`, `verificaciones`.
+- **Tablas Globales de Plataforma en `DB` principal (`17` tablas `_mt_*`):** `_mt_cobros_saas`, `_mt_correos_alertas`, `_mt_correos_bloqueos`, `_mt_correos_circuito`, `_mt_correos_indice`, `_mt_correos_limites`, `_mt_correos_uso`, `_mt_demo_estado`, `_mt_directorio`, `_mt_imprenta_unicidad`, `_mt_inquilinos`, `_mt_llave_plataforma`, `_mt_mantenimiento_estado`, `_mt_mantenimiento_logs`, `_mt_rate_limit`, `_mt_super_vista`, `_mt_tasa_bcv_global`.
+
+### 7.3 Superficie Completa de Endpoints (`/api/*`)
+- **Directos en `src/index.ts`:** `GET /api/contacto/whatsapp`, `GET /api/estado` *(paralelizado)*, `POST /api/instalar`, `POST /api/login`, `POST /api/recuperar`, `POST /api/recuperar-correo`, `POST /api/logout`, `PUT /api/config`, `PUT /api/config/regimen`, `GET /api/sistema/tasa-bcv/config`, `POST /api/sistema/tasa-bcv/feriados`, `POST /api/sistema/tasa-bcv/aprobar-pendiente`, `POST /api/sistema/tasa-bcv/sincronizar`, `GET /api/imprenta/visor`.
+- **Routers montados:**
+  - `/api/documentos`: CRUD borradores, `resumen`, `/:id/emitir`, `/:id/devolver` (NC), `/:id/nota-debito` (ND), `/:id/anular`, `/:id/fiscal` *(creación y corrección 24h)*, `/:id/convertir`, `/:id/copiar`, `/:id/enviar-correo`, `/:id/imprenta-pdf`.
+  - `/api/pagos`: `por-cobrar`, `resumen`, `metodos`, `PUT /metodos/:metodo`, CRUD pagos mixtos, `/:id/enviar-correo`, `/:id/anular`.
+  - `/api/compras`: `catalogo-islr`, `PUT /unidad-tributaria`, CRUD compras, `/:id/retenciones`, `/retenciones/:retId/imprenta-reintentar`, `/retenciones/:retId/imprenta-pdf`, `/retenciones/:retId/anular`, `/:id/anular`.
+  - `/api/guias`: listar, detalle, emitir, `/:id/imprenta-reintentar`, `/:id/imprenta-pdf`, `/:id/anular`.
+  - `/api/contingencia`: listar, registrar talonario, `/:id/marcar-pdf-enviado`, `/:id/anular`.
+  - `/api/informes`: `ventas`, `compras`, `resumen-iva`, `igtf`, `cierre-caja`, `ganancias`, `por-cobrar`, `inventario`, `islr`, `retenciones-compras`, `retenciones-compras/txt-iva`, `retenciones-compras/xml-islr`, `POST /enviar-cierre`.
+  - `/api/clientes`, `/api/proveedores`, `/api/catalogo`, `/api/existencias` (`alertas`, `/:id/movimientos`, `carga`, `ajuste`).
+  - `/api/usuarios` + `/api/cuenta` (gestión empleados, reset clave, cambio clave, código recuperación, 2FA `estado`/`iniciar`/`activar`/`desactivar`).
+  - `/api/sistema`: `salir-en-vivo`, `medio`, `parametros-fiscales`, `PUT /parametros-fiscales/control-fiscal-formatos`, `imprenta` (`estado`, `recarga`, `probar`, `conciliar`, `numeraciones`, `certificar-tfhka`, `certificar-cg`), `correo` (`probar`), `reiniciar-fabrica`, `respaldo`, y `/api/sistema/restaurar` (`plan`, `validar-archivo`, `estado`, `iniciar`, `lote`, `terminar`, `cancelar`).
+  - `/api/correos` + `/api/correo/eventos/:proveedor` (webhooks, historial, panel global, bloqueos, circuitos, límites).
+  - `/api/demo`: estado, `crear`, `extender`, `cerrar`.
+  - `/api/inquilinos`: alta/estado/migración/cambio de empresa, `empresas-afectadas`, suscripciones/cobros SaaS, Cloudflare API (`estado`, `config`, `wrangler-toml`, `crear-bd`, `eliminar-bd`, `sincronizar-bindings`, `bindings-snapshots`, `bindings-revertir`, `builds`, `rollback`, `plan-cloudflare/verificar`, `plan-cloudflare/switch`), `salud`, `reparar`, `respaldo-maestro`, `respaldos-r2`, `mantenimiento`.
+
+---
+
+## 8. OPERACIÓN EN CLOUDFLARE: PLAN FREE VS WORKERS PAID, CARGA Y DESPLIEGUE
+
+- **Configuración actual (`wrangler.toml`):** `MODO_PLAN_FREE = "1"`, cron nocturno `*/2 6-7 * * *` (2:00–3:58 AM VET, 60 turnos/noche con candado atómico por fases y 1 empresa/turno en Free) y cron diurno `0 12,17,22 * * *` (8 AM / 1 PM / 6 PM VET, solo tasa BCV global y limpieza `DB_DEMO`).
+- **Métricas medidas de CPU y carga:**
+  - `POST /api/login` con 50.000 iteraciones PBKDF2 mide **8,6 ms mediana / 12,7 ms p95** frente al límite de 10 ms de Cloudflare Workers Free (configurable por secreto `PBKDF2_ITERACIONES`, nunca `< 30000`).
+  - Con `MODO_PLAN_FREE = "0"` (**Workers Paid $5/mes**): sube PBKDF2 a 100.000 iteraciones, desbloquea informes >62 días, permite lotes nocturnos de 25 empresas y cobros SaaS de hasta 40/turno encadenados, y soporta hasta 50.000 bases D1.
+  - Prueba de carga simulada previa con 100 empresas × 5 usuarios (500 concurrentes, 12.800 peticiones): **0 errores HTTP, 0 duplicados, <3% consultas a la base principal**.
+
+### Hallazgos y puntos de atención para que Claude / Gemini evalúen y recomienden:
+1. **Bindings `DB_n` vs despliegues continuos (`wrangler.toml`):** `wrangler.toml` solo declara `DB` y `DB_DEMO` (por privacidad de inquilinos). Los `DB_n` se vinculan por Cloudflare API y existe respaldo/reversión de snapshots en Súper Admin, pero **conviene verificar en Cloudflare real** que *Workers Builds* (deploy automático desde GitHub) no desvincule `DB_n` añadidos por API en cada push a `main` (o cómo sincronizarlos automáticamente tras cada deploy).
+2. **Transición obligatoria a Workers Paid al abrir a clientes pagos:** En Plan Free (`10 ms CPU` / `50 subrequests` / límite de lecturas D1 diarias), un pico de logins simultáneos o emisiones con Imprenta Digital podría rozar el límite. Evaluar el umbral exacto (ej. a partir de 3–5 clientes pagos o primera emisión en Producción con Imprenta).
+3. **Alineación `.env.example` resuelta:** El comentario de `CG_PAYLOAD_V2` en `.env.example` ya quedó sincronizado con `wrangler.toml` y `src/imprenta-cg-payloads.ts` (**activa por defecto** en `v6.0.14`, definir `"0"` para forzar legado V1).
+4. **Residuos no críticos en `public/`:** `public/exenetve-pages.zip` (~3,1 MiB) y `public/facturaya-ve-github.zip` (~12,0 MiB) están dentro de `public/` como entregables de descarga para el dueño; recordar **NO subir `public/facturaya-ve-github.zip` ni `public/exenetve-pages.zip` ni `public/assets/aistudio/`** al repositorio público de GitHub (el ZIP ya los excluye al empaquetar, pero hay que vigilarlo en subidas manuales).
+5. **Estrategia comercial ante el anuncio del SENIAT (10-oct-2026) y `SNAT/2026/00093`:** Cómo posicionar FacturaYa (gestión integral: inventario, compras, cuentas por cobrar, retenciones, libros, guías, contingencia + puente hacia HKA/CG) frente a la futura app oficial del SENIAT para pequeños contribuyentes y frente a la fecha límite de adecuación (~19-abr-2027).
+
+---
+
+## 9. SECRETOS DE PRODUCCIÓN (SOLO EN CLOUDFLARE DASHBOARD)
+
+- **Obligatorios:** `MASTER_KEY`, `SUPER_ADMIN_EMAIL`.
+- **Rotación segura:** `MASTER_KEY_ANTERIOR` *(opcional durante rotación)*.
+- **Opcional / Integraciones:** `TURNSTILE_SECRET_KEY`, `WHATSAPP_CONTACTO`, `PRINCIPAL_D1_UUID`, `BREVO_API_KEY`, `RESEND_API_KEY`, `ZEPTOMAIL_API_KEY`, `BREVO_WEBHOOK_SECRET`, `RESEND_WEBHOOK_SECRET`, `ZEPTOMAIL_WEBHOOK_SECRET`, `PBKDF2_ITERACIONES`, `MAX_DESVIACION_TASA_PAGO_PCT`, `MAX_BYTES_RESPALDO_MB`, `CG_PAYLOAD_V2` (`"0"` solo para forzar legado V1), más credenciales de Cloudflare API ingresadas vía panel Súper Admin cifradas con `AES-256-GCM`.
+
+---
+
+## 10. GUÍA DE PREGUNTAS PARA PEDIRLE RECOMENDACIONES A CLAUDE + GEMINI
+
+Cuando compartas este archivo con Claude (como segundo supervisor junto a Gemini), pídele que responda concretamente a estos 5 ejes:
+1. **Auditoría de riesgo residual `v6.0.12`–`v6.0.14`:** Revisando el flujo de `APP_SENIAT` (ventana 24h), `guias_despacho`, `contingencia_documentos`, `retenciones_compras` en Imprenta y `CG_PAYLOAD_V2` activo por defecto, ¿ves alguna vulnerabilidad lógica, caso borde contable o inconsistencia en `24 triggers` / `31 migraciones`?
+2. **Estrategia de lanzamiento de 0 → 20 → 100 clientes:** ¿Es mejor arrancar los primeros 5 clientes en `APP_SENIAT` o directo con TFHKA/CG Producción? ¿En qué momento exacto conviene activar `MODO_PLAN_FREE = "0"` (Workers Paid)?
+3. **Verificación de `DB_n` con *Cloudflare Workers Builds*:** Riesgos de mantener `DB_n` fuera de `wrangler.toml` cuando Cloudflare reconstruye el Worker automáticamente desde GitHub, y mejor práctica para blindarlo.
+4. **Checklist final antes de llevarlo al Contador y Abogado:** Confirmar si falta algún libro, columna, retención o cláusula legal clave bajo normativa venezolana 2026–2027.
+5. **Revisión de la arquitectura Android / PWA:** Confirmar si conviene publicar primero en Google Play mediante **TWA (Trusted Web Activity)** sobre la PWA ya existente o planificar endpoints móviles dedicados en `v6.1+`.

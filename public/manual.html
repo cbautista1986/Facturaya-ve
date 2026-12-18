@@ -832,6 +832,7 @@
             </table>
             <div class="regla-box"><strong>Regla BCV vigente:</strong> Si la tasa BCV está vencida en Modo Real, el sistema bloquea la emisión de facturas para protegerte de inconsistencias ante el SENIAT. Actualízala en Ajustes antes de facturar.</div>
             <div class="nota-box"><strong>Accesos directos y avisos automáticos:</strong> Debajo de los accesos principales encuentras los botones <strong>🚚 Guías / Entregas</strong> y <strong>📋 Contingencia</strong>. Además, si tienes <em>Facturas sin N.º de control</em> o documentos de talonario físico con PDF electrónico pendiente, el panel muestra un aviso interactivo en la parte superior para abrirlos con un toque.</div>
+            <div class="nota-box"><strong>Acceso, App instalable (PWA) y recuperación de clave:</strong> En la pantalla de ingreso dispones del botón <strong>👁️ (Ver)</strong> en cualquier contraseña, verificación en 2 pasos (2FA) opcional para Administradores y recuperación de acceso por correo al Administrador o con tu <strong>Código maestro de recuperación</strong> (de un solo uso). Para usar FacturaYa como aplicación independiente en teléfono o computadora, toca <strong>📲 Instalar App</strong> en la portada o usa <em>Instalar aplicación / Agregar a pantalla principal</em> en tu navegador.</div>
           </div>
         </div>
       </article>
@@ -925,7 +926,7 @@
               <tbody>
                 <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Botón ＋ (Nuevo)</span></td><td>Inicia una nueva Factura o un nuevo Presupuesto según la pestaña donde estés parado.</td></tr>
                 <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Facturas</span></td><td>Lista tus facturas emitidas y borradores, mostrando estado de cobro (<em>Por cobrar</em>, <em>Abonada</em>, <em>Pagada</em> o <em>Vencida</em>).</td></tr>
-                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Presupuestos</span></td><td>Muestra cotizaciones comerciales sin validez fiscal. Al abrir un presupuesto emitido puedes convertirlo en Factura con un solo toque.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Presupuestos</span></td><td>Muestra cotizaciones comerciales sin validez fiscal. Al abrir un presupuesto emitido puedes convertirlo en Factura con un solo toque conservando cliente, renglones y trazabilidad del presupuesto de origen.</td></tr>
                 <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Notas de crédito / débito</span></td><td>Consulta las notas emitidas y qué factura original afectaron (desliza las pestañas a la izquierda para ver Notas de débito).</td></tr>
                 <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">Buscador, Mes y Filtro «Sin N.º de control»</span></td><td>Filtra por cliente, RIF o correlativo, acota por mes o activa el chip <strong>⏳ Sin N.º de control</strong> para ubicar al instante facturas emitidas bajo Sistema Digital SENIAT pendientes de transcripción. Encima tienes los accesos rápidos a <strong>🚚 Guías / Entregas</strong> y <strong>📋 Contingencia</strong>.</td></tr>
                 <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">Tarjeta de factura</span></td><td>Abre el detalle completo del documento para registrar su N.º de Control, descargar PDF, cobrar, copiar, emitir nota o enviar por correo/WhatsApp.</td></tr>
@@ -954,7 +955,7 @@
                 <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">🏷️ Del inventario</span></td><td>Abre tu catálogo para añadir productos (descuenta existencias al emitir) o servicios con su IVA ya configurado.</td></tr>
                 <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">🛠️ Servicio al momento</span></td><td>Agrega un concepto libre al instante (junto con <strong>📦 Producto al vuelo</strong>), eligiendo cantidad, precio USD e IVA (16%, 8%, 31% o 0%).</td></tr>
                 <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">Moneda de cobro e IGTF 3%</span></td><td>Visible para Contribuyentes Especiales (SPE). Elige Bolívares (0% IGTF) o Divisas / Pago Mixto (3% IGTF). Si es pago mixto, escribe solo la porción pagada en divisas para calcular IGTF parcial exacto.</td></tr>
-                <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">EMITIR FACTURA</span></td><td>Asigna correlativo atómico SENIAT, congela tasa BCV y hora exacta VET (SNAT/2026/00093) y sella el documento en la Imprenta Digital si está conectada.</td></tr>
+                <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">EMITIR FACTURA</span></td><td>Asigna correlativo atómico SENIAT, congela tasa BCV y hora exacta VET (SNAT/2026/00093) y sella el documento en la Imprenta Digital si está conectada. Antes de emitir puedes definir condición de pago (<strong>Contado</strong> o <strong>Crédito</strong> a N días con fecha de vencimiento) y descuento comercial.</td></tr>
                 <tr><td><span class="pin-num">7</span></td><td><span class="btn-nombre">Guardar borrador</span></td><td>Guarda la factura sin asignarle número fiscal todavía para revisarla o editarla más tarde.</td></tr>
               </tbody>
             </table>
@@ -1017,7 +1018,7 @@
                 <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Devolución total</span></td><td>Llena automáticamente todos los renglones con el 100% de las cantidades disponibles por devolver.</td></tr>
                 <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Poner en 0 (elegir parcial)</span></td><td>Deja todas las cantidades en cero para que indiques manualmente solo los productos devueltos.</td></tr>
                 <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Cantidad a devolver</span></td><td>Escribe cuánto regresa al inventario en ese renglón; el resumen inferior recalcula subtotal, IVA y saldo al instante.</td></tr>
-                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Criterio tasa BCV</span></td><td>Elige entre la tasa BCV del día actual (estándar SENIAT) o la tasa histórica de la factura original.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Criterio tasa BCV</span></td><td>Elige entre la tasa BCV del día actual (estándar SENIAT) o la tasa histórica exacta de la factura original para preservar equivalencias de devolución.</td></tr>
                 <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">Incluir reverso IGTF (3%)</span></td><td>En facturas con IGTF, reversa automáticamente la proporción pagada en divisas (o un monto manual dentro del tope legal disponible).</td></tr>
                 <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">EMITIR NOTA DE CRÉDITO</span></td><td>Escribe un motivo de al menos 5 letras y emite el documento correlativo <code>NC-</code>, reingresando el stock de inmediato.</td></tr>
               </tbody>
@@ -1104,6 +1105,7 @@
                 <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">REGISTRAR PAGO</span></td><td>Usa el botón verde <em>Cobrar el saldo completo</em> si liquidan todo de una vez, o escribe el abono parcial, agrega la referencia bancaria y registra el recibo correlativo <code>REC-</code>.</td></tr>
               </tbody>
             </table>
+            <div class="nota-box"><strong>Recibos PDF, correo y anulación controlada:</strong> Al abrir cualquier recibo emitido en la pestaña <em>Cobros</em> puedes descargarlo o compartirlo en PDF, enviarlo con <strong>✉️ Enviar recibo por correo (PDF)</strong>, notificar por WhatsApp o anularlo con motivo justificado (si el documento no está bloqueado por período fiscal cerrado).</div>
           </div>
         </div>
 
@@ -1207,6 +1209,7 @@
                 <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">EMITIR COMPROBANTE</span></td><td>Genera el correlativo oficial <code>AAAAMMSSSSSSSS</code> sin saltos ni duplicados y lo suma al TXT/XML SENIAT.</td></tr>
               </tbody>
             </table>
+            <div class="nota-box"><strong>Unidad Tributaria y excepción de tasa ISLR:</strong> Si la Unidad Tributaria (sembrada a Bs. 43,00) cambia oficialmente, el Administrador puede tocar <strong>Ajustar UT</strong> dentro del formulario. Cuando tu contador autorice una excepción justificada fuera de la tarifa estándar del Decreto 1.808, también puedes ingresar el porcentaje ISLR manual.</div>
           </div>
         </div>
 
@@ -1265,7 +1268,7 @@
                 <tr><td><span class="pin-num">7</span></td><td><span class="btn-nombre">Enviar Libros Contables del Mes</span></td><td>Elige el mes (ej. mes anterior) y envía los 4 archivos CSV listos al Administrador y Contadores (o al correo que indiques).</td></tr>
               </tbody>
             </table>
-            <div class="nota-box"><strong>Informes gerenciales adicionales:</strong> Justo debajo del bloque IGTF encuentras <em>Ganancias</em> (exclusivo Administrador), <em>Cuentas por cobrar</em> e <em>Inventario valorizado</em> (acceso permitido también al Contador en solo lectura para valorar costos).</div>
+            <div class="nota-box"><strong>Informes adicionales y consultas por quincena:</strong> Debajo del bloque principal encuentras el reporte detallado de <strong>ISLR</strong>, <em>Ganancias</em> (exclusivo Administrador), <em>Cuentas por cobrar</em> e <em>Inventario valorizado</em> (permitido al Contador en solo lectura para valorar costos). Si consultas un período muy extenso en días o volumen de documentos, aparecen botones de acceso rápido para dividir el mes en <strong>Primera quincena</strong> y <strong>Segunda quincena</strong> sin reescribir fechas.</div>
           </div>
         </div>
       </article>
@@ -1296,7 +1299,7 @@
                 <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Modo de actualización BCV</span></td><td>Alterna entre <strong>Automático</strong> (toma la tasa oficial de <code>bcv.org.ve</code> sin duplicar consultas) y <strong>Manual</strong> (escribes la tasa oficial vigente cuando lo necesites).</td></tr>
                 <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Sincronizar con BCV ahora</span></td><td>Consulta inmediatamente el portal oficial del Banco Central de Venezuela y actualiza la tasa vigente.</td></tr>
                 <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Guardar Tasa</span></td><td>Aplica el modo o valor manual elegido para las nuevas facturas (nunca altera documentos ya emitidos).</td></tr>
-                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Datos Fiscales, RIF y Logo</span></td><td>Debajo de esta tarjeta puedes subir tu logo PNG/JPG (se optimiza automáticamente para PDF), editar razón social, RIF, domicilio fiscal y representante legal, o cambiar entre Contribuyente Formal, Ordinario y Especial confirmando con tu contraseña.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Datos Fiscales, RIF y Logo</span></td><td>Debajo de esta tarjeta puedes subir tu logo PNG/JPG (se optimiza automáticamente para PDF), editar razón social, RIF, domicilio fiscal y representante legal, o cambiar tu <strong>Condición Fiscal / Tipo de Contribuyente</strong> (Formal, Ordinario o Especial) confirmando con tu contraseña.</td></tr>
               </tbody>
             </table>
           </div>
@@ -1317,8 +1320,8 @@
             <table class="tabla-botones">
               <thead><tr><th>N.°</th><th>Botón o selector</th><th>Función exacta</th></tr></thead>
               <tbody>
-                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Administrar usuarios y claves</span></td><td>Crea cuentas para <strong>Administrador</strong>, <strong>Supervisor</strong>, <strong>Cajero</strong> (no ve costos ni ganancias), <strong>Bodega</strong> y <strong>Contador</strong> (solo lectura de libros y retenciones). En la sección superior de Ajustes el Administrador también puede activar <strong>2FA</strong> (Google Authenticator / Authy).</td></tr>
-                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Modalidad Digital (Cambiar a)</span></td><td>Elige entre <strong>Sistema Digital SENIAT</strong> o <strong>Imprenta Digital Autorizada (API)</strong> (integración con <em>The Factory HKA</em> y <em>CG La Imprenta Digital</em>, certificada en el ambiente de pruebas del proveedor, con visor de cupo disponible, campo opcional de <em>Sucursal</em>, botón <strong>Probar API de Producción (sin crear factura)</strong>, conciliación automática y configuración de formatos regex válidos de N.º de Control).</td></tr>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Administrar usuarios y claves</span></td><td>Crea cuentas para <strong>Administrador</strong>, <strong>Supervisor</strong>, <strong>Cajero</strong> (no ve costos ni ganancias), <strong>Bodega</strong> y <strong>Contador</strong> (solo lectura de libros, compras, retenciones e inventario valorizado). Desde cada ficha puedes <strong>Cambiar rol</strong>, asignar <strong>🔑 Cambiar clave</strong>, generar <strong>⚡ Clave temporal</strong> de un solo uso o <strong>Desactivar / Reactivar</strong> el acceso sin perder historial. En Ajustes también activas <strong>2FA</strong> (Google Authenticator / Authy con <strong>8 códigos de respaldo</strong>) y regeneras tu <strong>Código maestro de recuperación</strong>.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Modalidad Digital (Cambiar a)</span></td><td>Elige entre <strong>Sistema Digital SENIAT</strong> o <strong>Imprenta Digital Autorizada (API)</strong> (integración con <em>The Factory HKA</em> y <em>CG La Imprenta Digital</em>, certificada en el ambiente de pruebas del proveedor, con visor de cupo disponible, campo opcional de <em>Sucursal</em>, casilla opcional <em>Reservar numeración previa</em> cuando HKA lo exija, botón <strong>Probar API de Producción (sin crear factura)</strong>, herramienta <strong>Conciliar</strong> y formatos regex válidos de N.º de Control).</td></tr>
               </tbody>
             </table>
             <div class="nota-box">

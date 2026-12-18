@@ -31,7 +31,7 @@ const MIME: Record<string, string> = {
 
 const DESCARGAS_CF_PERMITIDAS: Record<string, string> = {
   "facturaya-ve-github.zip": path.join(PUBLIC_DIR, "facturaya-ve-github.zip"),
-  "exenetve-pages.zip": path.join(PUBLIC_DIR, "exenetve-pages.zip"),
+  "exenetve-pages.zip": path.join(process.cwd(), "exenetve-pages.zip"),
   "tasa-bcv.ts": path.join(SRC_DIR, "tasa-bcv.ts"),
   "mantenimiento.ts": path.join(SRC_DIR, "mantenimiento.ts"),
   "respaldos-r2.ts": path.join(SRC_DIR, "respaldos-r2.ts"),
@@ -62,7 +62,8 @@ function servirArchivoSeguro(rutaArchivo: string, nombreDescarga?: string): Resp
   const enPublic = resuelto.startsWith(PUBLIC_DIR + path.sep);
   const enSrc = resuelto.startsWith(SRC_DIR + path.sep);
   const enExenet = resuelto.startsWith(EXENET_DIR + path.sep);
-  if ((!enPublic && !enSrc && !enExenet) || !fs.existsSync(resuelto) || !fs.statSync(resuelto).isFile()) {
+  const esExenetZip = resuelto === path.resolve(process.cwd(), "exenetve-pages.zip");
+  if ((!enPublic && !enSrc && !enExenet && !esExenetZip) || !fs.existsSync(resuelto) || !fs.statSync(resuelto).isFile()) {
     return new Response("No encontrado", { status: 404 });
   }
   const ext = path.extname(resuelto).toLowerCase();
@@ -126,6 +127,6 @@ serve(
     },
   },
   (info) => {
-    console.log(`FacturaYa Venezuela v6.0.11 (preview local) escuchando en http://0.0.0.0:${info.port}`);
+    console.log(`FacturaYa Venezuela v6.0.15 (preview local) escuchando en http://0.0.0.0:${info.port}`);
   }
 );

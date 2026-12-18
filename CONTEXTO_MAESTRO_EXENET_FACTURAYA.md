@@ -21,7 +21,7 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 | Activo | Dominio | Repositorio / Origen | Rol comercial |
 | :--- | :--- | :--- | :--- |
 | **FacturaYa Venezuela** | `https://facturayave.com` | `https://github.com/cbautista1986/Facturaya-ve` *(Público, Worker `facturaya`, `workers_dev = false`)* | SaaS multi-inquilino de facturación digital SENIAT, inventario, compras, retenciones IVA/ISLR, guías de despacho, contingencia física y libros contables. |
-| **EXENET Venezuela** | `https://exenetve.facturayave.com` | Carpeta independiente `exenetve-site/` → `public/exenetve-pages.zip` (Cloudflare Assets) | Web corporativa de servicios TI (redes Wi-Fi/VLAN/POS, soporte Windows/macOS, servidores/backups/VPN, CCTV IP) que deriva prospectos hacia FacturaYa. |
+| **EXENET Venezuela** | `https://exenetve.facturayave.com` | Carpeta independiente `exenetve-site/` → `exenetve-pages.zip` en raíz (preview local, fuera de `public/`) | Web corporativa de servicios TI (redes Wi-Fi/VLAN/POS, soporte Windows/macOS, servidores/backups/VPN, CCTV IP) que deriva prospectos hacia FacturaYa. |
 
 - **Titular / Autor:** Cristian Augusto Bautista Meier (`cbautista1986@gmail.com`).
 - **Mercado objetivo:** Emprendedores, profesionales independientes y PYMEs en Venezuela (contribuyentes **Formales**, **Ordinarios** y **Especiales / SPE**) que necesitan control administrativo, inventario y cumplimiento SENIAT sin depender de impresoras fiscales costosas.
@@ -38,8 +38,8 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 - **Resultados de verificación local tras el cierre de `v6.0.15`:**
   - `node --check public/*.js` + `python3 -m py_compile scripts/prueba_e2e_workerd_facturaya.py` → **PASS** (0 errores de sintaxis).
   - `npx tsc --noEmit` → **PASS** (0 errores TypeScript).
-  - `npx tsx --test tests/*.test.ts` → **197 subtests: 194 PASS · 0 FAIL · 3 SKIPPED** *(incluye `tests/v6-0-15-tasa-manual-y-e2e.test.ts` con pruebas unitarias BigInt, permisos por rol/alertas/auditoría en `PUT /api/config`, extracción real de `public/Manual-FacturaYa-VE.pdf` (`2350.7 KB`) con **Ghostscript (`gs`)** y prueba anti-producción del script E2E local)*.
-  - `npx wrangler deploy --dry-run` → **PASS** (`1510.03 KiB` / `330.99 KiB` gzip, 144 assets en `public/`, sin `src/d1.ts`).
+  - `npx tsx --test tests/*.test.ts` → **201 subtests: 198 PASS · 0 FAIL · 3 SKIPPED** *(incluye `tests/v6-0-15-tasa-manual-y-e2e.test.ts` y `tests/v6-0-15-guia-formalizacion.test.ts` con validación CSP, ausencia de versión del sistema en la guía, extracción real de ambos PDFs con **Ghostscript (`gs`)** y prueba anti-producción del script E2E local)*.
+  - `npx wrangler deploy --dry-run` → **PASS** (`1510.03 KiB` / `330.99 KiB` gzip, sin `src/d1.ts` ni `exenetve-pages.zip` en `public/`).
 - **Estado verificado del repositorio público en GitHub (`cbautista1986/Facturaya-ve`):**
   - El commit `1622473` en `main` (`v6.0.14`) cerró en verde las Etapas 1–3 y las Tareas 2–3 de `PROMPT_AJUSTES_v6.0.14`.
   - Esta entrega **`v6.0.15`** completa las dos tareas faltantes de `PROMPT_AJUSTES_v6.0.14` (validación/auditoría/alerta de tasa BCV manual + aviso en UI, y script E2E local `scripts/prueba_e2e_workerd_facturaya.py`), manteniendo **`CG_PAYLOAD_V2` activo por defecto** (con opt-out `"0"`) según tu instrucción previa de producción sin comunicación en vivo con CG/HKA.
@@ -54,11 +54,11 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 | **Base de Datos** | **Cloudflare D1** (SQLite distribuido) | Base principal `facturacion_ve_db` (`DB`), base demo efímera `facturaya_demo_db` (`DB_DEMO`), bases dedicadas por inquilino (`DB_n`) creadas con `primary_location_hint: "enam"` (menor latencia hacia Venezuela) o modo `PREFIJO` si se alcanza límite de bases. |
 | **Almacenamiento / Respaldos** | **Cloudflare R2** (`RESPALDOS_R2` → `facturaya-respaldos`) | Respaldos `.json.gz` en *streaming* multipart con firma `hmac:v2`, protección anti *zip-bomb* (`MAX_BYTES_RESPALDO_MB = 50`), retención diaria 30 días, archivo fiscal mensual 10 años y archivado de logs >12 meses. |
 | **Frontend SPA + PWA** | **ES Modules nativos**, HTML5, CSS3 | Servido gratis vía Cloudflare Assets (`public/`, `run_worker_first = ["/api/*"]`), caché Edge 30 días en `/vendor/*`, `/img/*`, `*.png/ico/svg`. `pdf-lib.min.js` local en `public/vendor/`, Service Worker `public/sw.js` (*Network-First*, jamás cachea `/api/*`). |
-| **Manual Oficial** | Fuente única HTML → PDF (`npm run manual:pdf`) | `public/manual.html` + 20 capturas en `public/manual-img/` (capturadas con cuenta ADMIN, cero pantallas de Súper Admin) → genera `public/Manual-FacturaYa-VE.pdf` (`2,3 MB`) con Chromium headless y se valida texto por `gs` en CI. |
+| **Manual y Guía** | Fuente única HTML → PDF (`npm run manual:pdf` / `npm run guia:pdf`) | `public/manual.html` + 20 capturas → `public/Manual-FacturaYa-VE.pdf` (`2,3 MB`), más la **Guía de Formalización para Emprendedores** atemporal (`public/guia-formalizacion.html`, `public/guia-formalizacion.js`, 4 ilustraciones en `public/guia-img/` → `public/Guia-Formalizacion-FacturaYa-VE.pdf`, `2,7 MB`, 15 págs., sin versión del programa). |
 | **Imprentas Digitales** | **CG La Imprenta Digital (v14)** + **The Factory HKA (v2.2)** | Conectores productivos listos + modalidad **Sistema Digital SENIAT (`APP_SENIAT`)**. |
 | **Correo Transaccional** | **Brevo → Resend → Zoho ZeptoMail** | Failover automático multi-proveedor, cuotas UTC (`300 / 100 / 10.000`), *circuit breakers*, `Message-ID` RFC 5322, `Idempotency-Key`, bloqueos por HMAC-SHA256 y webhooks fail-closed. |
 | **Seguridad Edge** | Turnstile + CSP estricta + HSTS + 2FA TOTP | AES-256-GCM (`MASTER_KEY` + rotación `MASTER_KEY_ANTERIOR`), PBKDF2-SHA256 + *pepper* HMAC (`pbkdf2p$`), CSRF (`Origin`/`Referer` + `Sec-Fetch-Site`), 2FA RFC 6238 con 8 códigos de respaldo (solo `ADMIN` y `SUPER_ADMIN`). |
-| **CI / Pruebas** | `node:test` + `tsx` + `tsc --noEmit` + Wrangler | Node 22 (`.github/workflows/ci.yml`), SQLite nativo `node:sqlite` encapsulado **únicamente** en `tests/d1.ts` (prohibido en `src/`), `node --check public/*.js`, 197 subtests y `wrangler deploy --dry-run`. |
+| **CI / Pruebas** | `node:test` + `tsx` + `tsc --noEmit` + Wrangler | Node 22 (`.github/workflows/ci.yml`), SQLite nativo `node:sqlite` encapsulado **únicamente** en `tests/d1.ts` (prohibido en `src/`), `node --check public/*.js`, 201 subtests y `wrangler deploy --dry-run`. |
 
 ---
 
@@ -143,10 +143,10 @@ El sistema adapta UI, validaciones, PDFs y libros a `FORMAL` (Art. 8 LIVA), `ORD
   - *Núcleo (`src/`):* `cifrado.ts`, `cloudflare-api.ts`, `comun.ts`, `correo-plataforma.ts`, `correo.ts`, `demo.ts`, `env.d.ts`, `imprenta-cg-payloads.ts`, `imprenta-cg.ts`, `imprenta-tfhka-payloads.ts`, `imprenta-tfhka.ts`, `index.ts`, `inquilinos.ts`, `mantenimiento.ts`, `migraciones.ts`, `permisos.ts`, `recifrado.ts`, `regimen.ts`, `reglas-fiscales.ts`, `respaldos-r2.ts`, `salud-bd.ts`, `seguridad-red.ts`, `seguridad.ts`, `stock.ts`, `suscripciones.ts`, `tasa-bcv.ts`, `totp.ts`.
   - *Routers (`src/rutas/`):* `catalogo.ts`, `clientes.ts`, `compras.ts`, `contingencia.ts`, `correos.ts`, `demo.ts`, `documentos.ts`, `existencias.ts`, `guias.ts`, `informes.ts`, `inquilinos.ts`, `pagos.ts`, `proveedores.ts`, `restaurar.ts`, `sistema.ts`, `usuarios.ts`.
 - **Frontend `public/`:**
-  - *22 ES Modules + SW:* `app.js`, `catalogo.js`, `clientes.js`, `compras.js`, `comun.js`, `contingencia.js`, `correos.js`, `dinero.js`, `factura.js`, `guias.js`, `informe-tabla.js`, `informes.js`, `inquilinos.js`, `manual.js`, `medio.js`, `pagos.js`, `pdf.js`, `pwa.js`, `qr.js`, `restaurar-nucleo.js`, `restaurar.js`, `sw.js`, `usuarios.js` (23 archivos `.js`).
-  - *Estáticos/PWA/Manual/Legal:* `index.html`, `manual.html`, `Manual-FacturaYa-VE.pdf`, `manual-img/*` (20 PNGs), `terminos.html`, `privacidad.html`, `estilos.css`, `_headers`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `vendor/pdf-lib.min.js`, iconos e imágenes `img/home-*.jpg`.
-- **Pruebas `tests/` (48 archivos):** `d1.ts` + 47 suites `*.test.ts`.
-- **Sitio EXENET (`exenetve-site/`, 7 archivos raíz + `img/`):** separado en `public/exenetve-pages.zip`.
+  - *22 ES Modules + SW + Guía:* `app.js`, `catalogo.js`, `clientes.js`, `compras.js`, `comun.js`, `contingencia.js`, `correos.js`, `dinero.js`, `factura.js`, `guia-formalizacion.js`, `guias.js`, `informe-tabla.js`, `informes.js`, `inquilinos.js`, `manual.js`, `medio.js`, `pagos.js`, `pdf.js`, `pwa.js`, `qr.js`, `restaurar-nucleo.js`, `restaurar.js`, `sw.js`, `usuarios.js` (24 archivos `.js`).
+  - *Estáticos/PWA/Manual/Guía/Legal:* `index.html`, `manual.html`, `Manual-FacturaYa-VE.pdf`, `manual-img/*` (20 PNGs), `guia-formalizacion.html`, `Guia-Formalizacion-FacturaYa-VE.pdf`, `guia-img/*` (4 JPGs), `terminos.html`, `privacidad.html`, `estilos.css`, `_headers`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `vendor/pdf-lib.min.js`, iconos e imágenes `img/home-*.jpg`.
+- **Pruebas `tests/` (49 archivos):** `d1.ts` + 48 suites `*.test.ts`.
+- **Sitio EXENET (`exenetve-site/`, 7 archivos raíz + `img/`):** empaquetado en `exenetve-pages.zip` en la raíz (fuera de `public/` para no exponerse en `facturayave.com`).
 
 ### 7.2 Esquema de Base de Datos (D1 / SQLite)
 - **31 Migraciones Acumulativas (`0001_base` … `0031_ajustes_v6_14`):**

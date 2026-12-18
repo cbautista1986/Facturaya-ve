@@ -50,7 +50,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
-- **Frontend SPA + PWA:** JavaScript modular estándar (22 módulos ES nativos en `public/`, incluidos `guias.js` y `contingencia.js`, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel, Manual Ilustrado de Usuario (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf` regenerado desde HTML vía `npm run manual:pdf`) y Service Worker *Network-First* (`facturaya-shell-v615`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (22 módulos ES nativos en `public/`, incluidos `guias.js` y `contingencia.js`, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel, Manual Ilustrado de Usuario (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf` vía `npm run manual:pdf`), **Guía de Formalización para Emprendedores** atemporal sin versión de programa (`public/guia-formalizacion.html`, `public/guia-formalizacion.js`, `public/guia-img/*` y `public/Guia-Formalizacion-FacturaYa-VE.pdf` vía `npm run guia:pdf`) y Service Worker *Network-First* (`facturaya-shell-v615`) que jamás cachea rutas `/api/*`.
 
 ---
 
@@ -134,7 +134,7 @@ Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni alter
 
 ## 7. Pruebas Automatizadas e Integración Continua (CI)
 
-El repositorio cuenta con **191 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`; **194 subtests en total**) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
+El repositorio cuenta con **198 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`; **201 subtests en total**) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
 
 ```bash
 npm ci
@@ -144,10 +144,11 @@ RUN_PRESUPUESTO_GRATIS=1 npx tsx --test tests/prueba_*_plan_gratuito.test.ts
 npx wrangler deploy --dry-run
 ```
 
-Para regenerar `public/Manual-FacturaYa-VE.pdf` directamente desde `public/manual.html` (fuente única HTML → PDF con Chromium headless, sin dependencias de producción):
+Para regenerar `public/Manual-FacturaYa-VE.pdf` y/o `public/Guia-Formalizacion-FacturaYa-VE.pdf` directamente desde sus fuentes HTML (Chromium headless, sin dependencias de producción):
 
 ```bash
-npm run manual:pdf
+npm run manual:pdf   # regenera Manual-FacturaYa-VE.pdf y Guia-Formalizacion-FacturaYa-VE.pdf
+npm run guia:pdf     # regenera únicamente Guia-Formalizacion-FacturaYa-VE.pdf
 ```
 
 ### Batería E2E local contra Worker real (`workerd` + D1/R2 locales)
@@ -175,6 +176,7 @@ Cobertura verificada:
 - **Validación de plausibilidad en Tasa BCV Manual (`src/reglas-fiscales.ts`, `src/index.ts`, `public/app.js`, `.env.example`):** `evaluarPlausibilidadTasaManual()` en aritmética entera exacta `BigInt` valida la nueva tasa manual contra la tasa vigente de `perfil_emisor` y la tasa oficial global (`_mt_tasa_bcv_global`, expuesta en `GET /api/estado`). Desviaciones `> 15%` (`MAX_DESVIACION_TASA_MANUAL_PCT`) devuelven `HTTP 409 TASA_FUERA_DE_RANGO` salvo `confirmar_tasa_distinta: true` de `ADMIN`/`SUPER_ADMIN`; el `SUPERVISOR` recibe `403` si intenta forzar y `409` sin confirmar; valores extremos `< 1/10×` o `> 10×` quedan bloqueados incluso con confirmación de `ADMIN` (solo `SUPER_ADMIN`). En `public/app.js`, el formulario muestra la advertencia en vivo `«La nueva tasa difiere X % de la anterior»` antes de guardar.
 - **Auditoría exacta y alerta por correo (`src/index.ts`):** Cada cambio en `tasa_bcv` o `tasa_bcv_modo` registra `TASA_BCV_CAMBIO` con valor anterior, nuevo, modo, usuario, rol y porcentaje de desviación; cuando quien realiza el ajuste es un `SUPERVISOR`, notifica por correo electrónico al `ADMIN` de la empresa y al `SUPER_ADMIN` respetando cuotas de plataforma.
 - **Batería E2E reutilizable para `workerd` (`scripts/prueba_e2e_workerd_facturaya.py`, `README.md`, `public/manual.html`, `public/Manual-FacturaYa-VE.pdf`):** Incorpora el script Python 3 sin dependencias externas para validar seguridad HTTP, RBAC, ciclo de ventas, concurrencia, contingencia, guías, respaldos, plausibilidad de tasa y formato `control_fiscal` contra `wrangler dev --local` (con bloqueo estricto contra ejecución en producción), junto con actualización de `public/manual.html` y regeneración de `public/Manual-FacturaYa-VE.pdf` (`Edición 18-dic-2026 · v6.0.15`).
+- **Guía de Formalización para Emprendedores (`public/guia-formalizacion.html`, `public/guia-formalizacion.js`, `public/guia-img/*`, `public/Guia-Formalizacion-FacturaYa-VE.pdf`, `tests/v6-0-15-guia-formalizacion.test.ts`):** Guía financiera y legal interactiva **sin número de versión del sistema** (edición atemporal `2026`) con lista de arranque persistente, selector de contribuyente (`Formal` / `Ordinario` / `Especial`), simulador de pago mixto con IGTF 3%, asistente *¿Anular o Nota de Crédito?* + diagrama SVG en español, matriz de 4 escenarios y versión PDF de 15 páginas (con equivalentes estáticos imprimibles). Enlazada en el pie de portada, en **Ajustes → Soporte** y en `public/manual.html`. Además se reubicó `exenetve-pages.zip` fuera de `public/` para evitar su publicación accidental en Cloudflare Assets.
 
 ### `v6.0.14` (2026-12-16 / 2026-12-18) — Hardening `control_fiscal`, Conectores CG v14 / TFHKA v2.2 Listos para Producción, Limpieza `src/d1.ts` y Manual Completo (Etapa 3)
 - **Hardening del N.º de Control manual en «Sistema Digital SENIAT» (`src/migraciones.ts`, `src/reglas-fiscales.ts`, `src/rutas/documentos.ts`, `src/rutas/sistema.ts`, `public/factura.js`, `public/app.js`, `public/medio.js`):** Nueva migración acumulativa **`0031_ajustes_v6_14`** con tabla *append-only* `control_fiscal_historial` (y *triggers* de inmutabilidad), columna `entregado_en` y recreación de `doc_inmutable` permitiendo una única ventana de corrección controlada de **24 horas** solo para `ADMIN`/`SUPER_ADMIN` cuando no haya entrega de PDF ni pagos vigentes (con auditoría `CONTROL_FISCAL_CORREGIDO`). Validación de formato contra lista configurable `control_fiscal_formatos` en `parametros_fiscales` (por defecto `^\d{2}-\d{8}$`, rechazo `HTTP 400`), entrada doble con vista previa ampliada, alertas no bloqueantes de saltos de secuencia, filtro/pestaña **«Facturas sin N.º de control»** y contador/aviso clickable en Inicio (`facturas_sin_control`).

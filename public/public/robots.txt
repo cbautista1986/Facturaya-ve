@@ -1,6 +1,0 @@
-User-agent: *
-Allow: /
-Allow: /api/estado
-Disallow: /api/
-
-Sitemap: https://facturayave.com/sitemap.xml

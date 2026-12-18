@@ -45,5 +45,11 @@
 /manual-img/*
   Cache-Control: public, max-age=2592000
 
+/guia-formalizacion.html
+  Cache-Control: no-cache
+
+/guia-img/*
+  Cache-Control: public, max-age=2592000
+
 /*.pdf
   Cache-Control: public, max-age=0, must-revalidate

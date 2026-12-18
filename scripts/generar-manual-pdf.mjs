@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * Genera `public/Manual-FacturaYa-VE.pdf` directamente desde `public/manual.html`
- * usando Chromium headless vía DevTools Protocol (WebSocket nativo de Node 22),
- * sin añadir ninguna dependencia de producción ni de desarrollo.
+ * Genera `public/Manual-FacturaYa-VE.pdf` y `public/Guia-Formalizacion-FacturaYa-VE.pdf`
+ * directamente desde sus archivos HTML usando Chromium headless vía DevTools Protocol
+ * (WebSocket nativo de Node 22), sin añadir dependencias de producción ni desarrollo.
  *
  * Uso:
- *   npm run manual:pdf
+ *   npm run manual:pdf              # Genera ambos PDFs
+ *   npm run guia:pdf                # Genera solo Guia-Formalizacion-FacturaYa-VE.pdf
+ *   node scripts/generar-manual-pdf.mjs --solo-manual
  *   MANUAL_PDF_BROWSER=/ruta/a/chromium node scripts/generar-manual-pdf.mjs
  */
 
@@ -17,8 +19,21 @@ import path from "node:path";
 
 const RAIZ = path.resolve(import.meta.dirname, "..");
 const PUBLIC_DIR = path.join(RAIZ, "public");
-const MANUAL_HTML = path.join(PUBLIC_DIR, "manual.html");
-const MANUAL_PDF = path.join(PUBLIC_DIR, "Manual-FacturaYa-VE.pdf");
+
+const TODOS_LOS_DOCS = [
+  {
+    clave: "manual",
+    html: path.join(PUBLIC_DIR, "manual.html"),
+    urlPath: "/manual.html",
+    pdf: path.join(PUBLIC_DIR, "Manual-FacturaYa-VE.pdf"),
+  },
+  {
+    clave: "guia",
+    html: path.join(PUBLIC_DIR, "guia-formalizacion.html"),
+    urlPath: "/guia-formalizacion.html",
+    pdf: path.join(PUBLIC_DIR, "Guia-Formalizacion-FacturaYa-VE.pdf"),
+  },
+];
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -53,7 +68,7 @@ function buscarNavegador() {
   }
 
   throw new Error(
-    "No se encontró Chromium/chrome-headless-shell instalado. Define MANUAL_PDF_BROWSER=/ruta/al/binario o abre /manual.html en Chrome y usa Imprimir -> Guardar como PDF."
+    "No se encontró Chromium/chrome-headless-shell instalado. Define MANUAL_PDF_BROWSER=/ruta/al/binario o abre la página HTML en Chrome y usa Imprimir -> Guardar como PDF."
   );
 }
 
@@ -142,14 +157,24 @@ async function cdpClient(wsUrl) {
   };
 }
 
+function seleccionarDocs() {
+  const args = new Set(process.argv.slice(2));
+  if (args.has("--solo-guia")) return TODOS_LOS_DOCS.filter((d) => d.clave === "guia");
+  if (args.has("--solo-manual")) return TODOS_LOS_DOCS.filter((d) => d.clave === "manual");
+  return TODOS_LOS_DOCS;
+}
+
 async function main() {
-  if (!fs.existsSync(MANUAL_HTML)) {
-    throw new Error(`No existe ${MANUAL_HTML}`);
+  const docs = seleccionarDocs();
+  for (const doc of docs) {
+    if (!fs.existsSync(doc.html)) {
+      throw new Error(`No existe ${doc.html}`);
+    }
   }
+
   const browser = buscarNavegador();
   const { server, puerto } = await iniciarServidorEstatico();
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "fy-manual-pdf-"));
-  const tmpPdf = `${MANUAL_PDF}.tmp`;
 
   const proc = spawn(
     browser,
@@ -166,6 +191,7 @@ async function main() {
   );
 
   let client = null;
+  const tmps = [];
   try {
     const browserWsUrl = await new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error("Timeout esperando DevTools de Chromium.")), 15_000);
@@ -197,31 +223,36 @@ async function main() {
       mobile: false,
     });
 
-    const loaded = client.once("Page.loadEventFired");
-    await client.send("Page.navigate", { url: `http://127.0.0.1:${puerto}/manual.html` });
-    await loaded;
+    for (const doc of docs) {
+      const tmpPdf = `${doc.pdf}.tmp`;
+      tmps.push(tmpPdf);
 
-    // Esperar a que todas las imágenes locales terminen de decodificarse
-    await client.send("Runtime.evaluate", {
-      awaitPromise: true,
-      expression: `Promise.all(Array.from(document.images).map((img) => img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r; })))`,
-    });
-    await new Promise((r) => setTimeout(r, 250));
+      const loaded = client.once("Page.loadEventFired");
+      await client.send("Page.navigate", { url: `http://127.0.0.1:${puerto}${doc.urlPath}` });
+      await loaded;
 
-    const pdf = await client.send("Page.printToPDF", {
-      printBackground: true,
-      preferCSSPageSize: true,
-      displayHeaderFooter: false,
-    });
-    const buf = Buffer.from(pdf.data, "base64");
-    if (buf.length < 50_000 || buf.subarray(0, 5).toString() !== "%PDF-") {
-      throw new Error(`El PDF generado parece inválido (${buf.length} bytes).`);
+      // Esperar a que todas las imágenes locales terminen de decodificarse
+      await client.send("Runtime.evaluate", {
+        awaitPromise: true,
+        expression: `Promise.all(Array.from(document.images).map((img) => img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r; })))`,
+      });
+      await new Promise((r) => setTimeout(r, 250));
+
+      const pdf = await client.send("Page.printToPDF", {
+        printBackground: true,
+        preferCSSPageSize: true,
+        displayHeaderFooter: false,
+      });
+      const buf = Buffer.from(pdf.data, "base64");
+      if (buf.length < 50_000 || buf.subarray(0, 5).toString() !== "%PDF-") {
+        throw new Error(`El PDF generado parece inválido para ${doc.clave} (${buf.length} bytes).`);
+      }
+      fs.writeFileSync(tmpPdf, buf);
+      fs.renameSync(tmpPdf, doc.pdf);
+      console.log(
+        `PDF generado desde ${path.relative(RAIZ, doc.html)} -> ${path.relative(RAIZ, doc.pdf)} (${(buf.length / 1024).toFixed(1)} KB)`
+      );
     }
-    fs.writeFileSync(tmpPdf, buf);
-    fs.renameSync(tmpPdf, MANUAL_PDF);
-    console.log(
-      `PDF generado desde ${path.relative(RAIZ, MANUAL_HTML)} -> ${path.relative(RAIZ, MANUAL_PDF)} (${(buf.length / 1024).toFixed(1)} KB)`
-    );
   } finally {
     try {
       client?.close();
@@ -240,7 +271,9 @@ async function main() {
         resolve();
       }
     });
-    if (fs.existsSync(tmpPdf)) fs.rmSync(tmpPdf, { force: true });
+    for (const tmpPdf of tmps) {
+      if (fs.existsSync(tmpPdf)) fs.rmSync(tmpPdf, { force: true });
+    }
     try {
       fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     } catch {}

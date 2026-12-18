@@ -1,0 +1,1993 @@
+<!doctype html>
+<html lang="es-VE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B2732">
+  <title>Guía de Formalización para Emprendedores — FacturaYa Venezuela</title>
+  <meta name="description" content="Guía financiera y legal interactiva en lenguaje sencillo para empresas recién creadas en Venezuela: tipos de contribuyente, facturación, anulación vs. Nota de Crédito, retenciones IVA/ISLR, IGTF 3%, libros y calendario SENIAT.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://facturayave.com/guia-formalizacion.html">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261123v501">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261123v501">
+  <style>
+    :root {
+      --papel: #FBF9F5;
+      --superficie: #FFFFFF;
+      --superficie-calida: #F4F0E8;
+      --tinta: #141C21;
+      --tinta-suave: #4C5B64;
+      --borde: #E2DDD2;
+      --borde-fuerte: #C8C0B0;
+      --marino: #0B2732;
+      --teal: #006874;
+      --teal-claro: #E6F3F5;
+      --ambar: #D97706;
+      --ambar-suave: #FEF6E7;
+      --verde: #166534;
+      --verde-suave: #ECFDF3;
+      --rojo: #991B1B;
+      --rojo-suave: #FEF2F2;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--papel);
+      color: var(--tinta);
+      line-height: 1.65;
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, h4 {
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--marino);
+      line-height: 1.22;
+      text-wrap: balance;
+      margin-top: 0;
+    }
+    a { color: var(--teal); }
+    code, .mono, .num {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.9em;
+    }
+    .tabla-num { font-variant-numeric: tabular-nums; }
+
+    /* Barra superior de 3 zonas en una sola línea */
+    .topbar {
+      background: var(--marino);
+      color: #FFFFFF;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 13px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 28px;
+    }
+    .topbar-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: #FFFFFF;
+      text-decoration: none;
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-weight: 700;
+      font-size: 1.02rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .topbar-brand img { border-radius: 50%; display: block; }
+    .topbar-nav {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+    .topbar-nav a {
+      color: rgba(255, 255, 255, 0.86);
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+      padding: 5px 0;
+      border-bottom: 1px solid transparent;
+      transition: color 0.16s ease, border-color 0.16s ease;
+    }
+    .topbar-nav a:hover,
+    .topbar-nav a:focus-visible {
+      color: #FFFFFF;
+      border-bottom-color: #FFFFFF;
+      outline: none;
+    }
+    .topbar-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 9px 17px;
+      border-radius: 10px;
+      background: #FFFFFF;
+      color: var(--marino);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.16s ease, transform 0.16s ease;
+    }
+    .topbar-cta:hover,
+    .topbar-cta:focus-visible {
+      background: var(--teal-claro);
+      transform: translateY(-1px);
+      outline: none;
+    }
+
+    /* Portada editorial */
+    .hero {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 40px 24px 32px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+      gap: 36px;
+      align-items: center;
+      border-bottom: 1px solid var(--borde);
+    }
+    .hero-etiqueta {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--teal);
+      margin-bottom: 10px;
+    }
+    .hero h1 {
+      font-size: clamp(2rem, 3.6vw, 2.85rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      margin-bottom: 14px;
+    }
+    .hero-sub {
+      font-size: 1.05rem;
+      color: var(--tinta-suave);
+      margin: 0 0 22px;
+      max-width: 58ch;
+    }
+    .hero-acciones {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.93rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--borde-fuerte);
+      background: var(--superficie);
+      color: var(--marino);
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+    .btn:hover, .btn:focus-visible {
+      border-color: var(--marino);
+      background: var(--superficie-calida);
+      outline: none;
+    }
+    .btn-primario {
+      background: var(--marino);
+      border-color: var(--marino);
+      color: #FFFFFF;
+    }
+    .btn-primario:hover, .btn-primario:focus-visible {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #FFFFFF;
+    }
+    .btn-teal {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #FFFFFF;
+    }
+    .btn-teal:hover, .btn-teal:focus-visible {
+      background: var(--marino);
+      border-color: var(--marino);
+      color: #FFFFFF;
+    }
+    .btn-chico {
+      padding: 7px 12px;
+      font-size: 0.84rem;
+      border-radius: 8px;
+    }
+    .hero-meta {
+      font-size: 0.86rem;
+      color: var(--tinta-suave);
+      margin: 0;
+    }
+    .hero-figura {
+      margin: 0;
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(11, 39, 50, 0.08);
+    }
+    .hero-figura img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+    }
+    .hero-figura figcaption {
+      padding: 11px 16px;
+      font-size: 0.83rem;
+      color: var(--tinta-suave);
+      background: var(--superficie);
+      border-top: 1px solid var(--borde);
+    }
+
+    /* Layout con índice lateral */
+    .layout {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 32px 24px 64px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 36px;
+      align-items: start;
+    }
+    .sidebar-toc {
+      position: sticky;
+      top: 76px;
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .toc-titulo {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--tinta-suave);
+      margin: 0 0 12px;
+    }
+    .buscador-box {
+      margin-bottom: 14px;
+    }
+    .buscador-box label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--tinta-suave);
+      margin-bottom: 5px;
+    }
+    .buscador-input {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--borde-fuerte);
+      font-family: inherit;
+      font-size: 0.88rem;
+      color: var(--tinta);
+      background: var(--papel);
+    }
+    .buscador-input:focus {
+      outline: 2px solid var(--teal);
+      border-color: var(--teal);
+      background: #FFFFFF;
+    }
+    .buscador-estado {
+      font-size: 0.78rem;
+      color: var(--tinta-suave);
+      margin: 6px 0 0;
+      min-height: 1.2em;
+    }
+    .toc-lista {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .toc-lista a {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 0.88rem;
+      color: var(--tinta);
+      line-height: 1.3;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .toc-lista a:hover,
+    .toc-lista a.activo {
+      background: var(--teal-claro);
+      color: var(--marino);
+      font-weight: 600;
+    }
+    .toc-num {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--teal);
+      flex-shrink: 0;
+    }
+    .toc-pie {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--borde);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.83rem;
+    }
+    .toc-pie a {
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    /* Capítulos */
+    .contenido {
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+      min-width: 0;
+    }
+    .capitulo {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 18px;
+      padding: 32px;
+      scroll-margin-top: 78px;
+    }
+    .capitulo[hidden] { display: none; }
+    .cap-cab {
+      padding-bottom: 18px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid var(--borde);
+    }
+    .cap-kicker {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--teal);
+      margin-bottom: 6px;
+    }
+    .capitulo h2 {
+      font-size: clamp(1.45rem, 2.3vw, 1.9rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+    .cap-intro {
+      color: var(--tinta-suave);
+      margin: 0;
+      max-width: 66ch;
+    }
+    .cap-figura {
+      margin: 0 0 22px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--borde);
+      background: var(--papel);
+    }
+    .cap-figura img {
+      display: block;
+      width: 100%;
+      max-height: 360px;
+      object-fit: cover;
+    }
+    .cap-figura figcaption {
+      padding: 9px 14px;
+      font-size: 0.82rem;
+      color: var(--tinta-suave);
+      background: var(--superficie-calida);
+      border-top: 1px solid var(--borde);
+    }
+
+    /* Aviso legal y bloques editoriales sin bordes laterales gruesos */
+    .nota {
+      padding: 15px 18px;
+      border-radius: 12px;
+      border: 1px solid var(--borde);
+      background: var(--superficie-calida);
+      font-size: 0.94rem;
+      margin: 18px 0;
+    }
+    .nota strong { color: var(--marino); }
+    .nota-ambar {
+      background: var(--ambar-suave);
+      border-color: #F3D19B;
+    }
+    .nota-teal {
+      background: var(--teal-claro);
+      border-color: #B7DDE3;
+    }
+    .nota-verde {
+      background: var(--verde-suave);
+      border-color: #B7E4C7;
+    }
+    .nota-rojo {
+      background: var(--rojo-suave);
+      border-color: #FECACA;
+    }
+    .facturaya-box {
+      margin-top: 22px;
+      padding: 18px 20px;
+      border-radius: 14px;
+      background: var(--teal-claro);
+      border: 1px solid #B7DDE3;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+    .facturaya-icono {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--marino);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .facturaya-box p {
+      margin: 0;
+      font-size: 0.93rem;
+      color: var(--marino);
+    }
+    .facturaya-etiqueta {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--teal);
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    /* Checklist interactiva */
+    .checklist-cab {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .progreso-wrap {
+      flex: 1;
+      min-width: 220px;
+    }
+    .progreso-texto {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--marino);
+      margin-bottom: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .progreso-barra {
+      width: 100%;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--superficie-calida);
+      border: 1px solid var(--borde);
+      overflow: hidden;
+    }
+    .progreso-relleno {
+      height: 100%;
+      width: 0%;
+      background: var(--teal);
+      transition: width 0.25s ease;
+    }
+    .checklist {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .check-item {
+      border: 1px solid var(--borde);
+      border-radius: 12px;
+      padding: 13px 15px;
+      background: var(--papel);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .check-item.completado {
+      background: var(--verde-suave);
+      border-color: #B7E4C7;
+    }
+    .check-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      cursor: pointer;
+    }
+    .check-label input[type="checkbox"] {
+      width: 19px;
+      height: 19px;
+      margin-top: 2px;
+      accent-color: var(--teal);
+      flex-shrink: 0;
+    }
+    .check-tit {
+      display: block;
+      font-weight: 700;
+      color: var(--marino);
+      font-size: 0.96rem;
+    }
+    .check-item.completado .check-tit {
+      text-decoration: line-through;
+      color: var(--verde);
+    }
+    .check-desc {
+      display: block;
+      font-size: 0.89rem;
+      color: var(--tinta-suave);
+      margin-top: 2px;
+    }
+
+    /* Selector segmentado interactivo */
+    .segmentado {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 12px;
+      background: var(--superficie-calida);
+      border: 1px solid var(--borde);
+      margin-bottom: 18px;
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--tinta-suave);
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 700;
+      padding: 9px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .seg-btn[aria-selected="true"] {
+      background: var(--marino);
+      color: #FFFFFF;
+    }
+    .seg-btn:hover:not([aria-selected="true"]) {
+      color: var(--marino);
+      background: rgba(11, 39, 50, 0.06);
+    }
+    .regimen-panel {
+      border: 1px solid var(--borde);
+      border-radius: 14px;
+      padding: 20px;
+      background: var(--papel);
+      margin-bottom: 22px;
+    }
+    .regimen-panel h3 {
+      font-size: 1.25rem;
+      margin-bottom: 8px;
+    }
+    .regimen-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .mini-bloque {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 11px;
+      padding: 13px 15px;
+    }
+    .mini-bloque h4 {
+      font-size: 0.84rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--teal);
+      margin-bottom: 6px;
+    }
+    .mini-bloque p, .mini-bloque ul {
+      margin: 0;
+      font-size: 0.91rem;
+      color: var(--tinta);
+    }
+    .mini-bloque ul { padding-left: 18px; }
+
+    /* Tablas limpias */
+    .tabla-wrap {
+      overflow-x: auto;
+      margin: 18px 0;
+      border: 1px solid var(--borde);
+      border-radius: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      background: var(--superficie);
+    }
+    th, td {
+      padding: 11px 13px;
+      text-align: left;
+      border-bottom: 1px solid var(--borde);
+      vertical-align: top;
+    }
+    th {
+      background: var(--superficie-calida);
+      color: var(--marino);
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-weight: 700;
+      font-size: 0.84rem;
+    }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:nth-child(even) td { background: #FCFAF6; }
+    .marca-confirmar {
+      font-size: 0.79rem;
+      color: #92400E;
+      font-weight: 600;
+    }
+
+    /* Tarjetas de documentos */
+    .docs-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 18px 0;
+    }
+    .doc-card {
+      border: 1px solid var(--borde);
+      border-radius: 13px;
+      padding: 16px;
+      background: var(--papel);
+    }
+    .doc-card h3 {
+      font-size: 1.02rem;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .doc-codigo {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.76rem;
+      color: var(--teal);
+      font-weight: 600;
+    }
+    .doc-card p {
+      margin: 0 0 8px;
+      font-size: 0.9rem;
+      color: var(--tinta);
+    }
+    .doc-card p:last-child { margin-bottom: 0; }
+    .doc-ejemplo {
+      font-size: 0.85rem;
+      color: var(--tinta-suave);
+      padding-top: 8px;
+      border-top: 1px dashed var(--borde-fuerte);
+    }
+
+    /* Simulador interactivo de pago mixto */
+    .sim-caja {
+      border: 1px solid var(--borde-fuerte);
+      border-radius: 14px;
+      padding: 20px;
+      background: var(--papel);
+      margin-top: 18px;
+    }
+    .sim-caja h3 {
+      font-size: 1.08rem;
+      margin-bottom: 6px;
+    }
+    .sim-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 14px 0;
+    }
+    .campo-sim label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--marino);
+      margin-bottom: 5px;
+    }
+    .campo-sim input, .campo-sim select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--borde-fuerte);
+      font-family: inherit;
+      font-size: 0.93rem;
+      background: #FFFFFF;
+      color: var(--tinta);
+      font-variant-numeric: tabular-nums;
+    }
+    .sim-resultados {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .kpi {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 10px;
+      padding: 11px 12px;
+    }
+    .kpi-etiq {
+      font-size: 0.76rem;
+      color: var(--tinta-suave);
+      display: block;
+      margin-bottom: 3px;
+    }
+    .kpi-val {
+      font-family: "JetBrains Mono", monospace;
+      font-weight: 700;
+      font-size: 0.98rem;
+      color: var(--marino);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Asistente interactivo Anular vs NC */
+    .wizard {
+      border: 1px solid var(--borde-fuerte);
+      border-radius: 16px;
+      padding: 22px;
+      background: var(--papel);
+      margin: 18px 0 24px;
+    }
+    .wizard h3 {
+      font-size: 1.12rem;
+      margin-bottom: 4px;
+    }
+    .wizard-preguntas {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin: 16px 0;
+    }
+    .wiz-grupo {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 12px;
+      padding: 13px;
+    }
+    .wiz-grupo-tit {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--marino);
+      margin: 0 0 9px;
+      display: block;
+    }
+    .wiz-ops {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .wiz-btn {
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--borde);
+      background: var(--papel);
+      color: var(--tinta);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+    }
+    .wiz-btn[aria-pressed="true"] {
+      background: var(--marino);
+      border-color: var(--marino);
+      color: #FFFFFF;
+    }
+    .wiz-veredicto {
+      border-radius: 13px;
+      padding: 18px 20px;
+      border: 1px solid var(--borde-fuerte);
+      background: var(--superficie);
+    }
+    .wiz-veredicto.ok {
+      background: var(--verde-suave);
+      border-color: #86EFAC;
+    }
+    .wiz-veredicto.nc {
+      background: var(--ambar-suave);
+      border-color: #FCD34D;
+    }
+    .wiz-veredicto-tit {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--marino);
+      margin: 0 0 6px;
+    }
+    .wiz-veredicto p {
+      margin: 0 0 8px;
+      font-size: 0.93rem;
+    }
+    .wiz-veredicto p:last-child { margin-bottom: 0; }
+
+    /* Diagrama SVG en español */
+    .diagrama-svg-wrap {
+      border: 1px solid var(--borde);
+      border-radius: 14px;
+      background: var(--superficie);
+      padding: 16px;
+      margin: 18px 0 22px;
+      overflow-x: auto;
+    }
+    .diagrama-svg-wrap svg {
+      display: block;
+      width: 100%;
+      min-width: 620px;
+      height: auto;
+    }
+    .diagrama-cap {
+      margin: 10px 0 0;
+      font-size: 0.82rem;
+      color: var(--tinta-suave);
+      text-align: center;
+    }
+
+    /* Casos paso a paso */
+    .casos-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 18px 0;
+    }
+    .caso-card {
+      border: 1px solid var(--borde);
+      border-radius: 13px;
+      padding: 16px;
+      background: var(--papel);
+    }
+    .caso-num {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--teal);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .caso-card h3 {
+      font-size: 1.02rem;
+      margin: 4px 0 8px;
+    }
+    .caso-card p, .caso-card ul {
+      margin: 0 0 8px;
+      font-size: 0.9rem;
+    }
+    .caso-card ul { padding-left: 18px; }
+    .caso-card p:last-child, .caso-card ul:last-child { margin-bottom: 0; }
+
+    /* Tarjetas de 3 columnas (Retenciones e IGTF) */
+    .tres-col {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin: 16px 0;
+    }
+    .pilar-card {
+      border: 1px solid var(--borde);
+      border-radius: 13px;
+      padding: 17px;
+      background: var(--papel);
+    }
+    .pilar-card h3 {
+      font-size: 1.05rem;
+      margin-bottom: 6px;
+    }
+    .pilar-card p {
+      margin: 0 0 8px;
+      font-size: 0.9rem;
+    }
+    .pilar-card p:last-child { margin-bottom: 0; }
+
+    /* Ritmo mensual vs quincenal */
+    .ritmo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 16px 0 20px;
+    }
+    .ritmo-card {
+      border: 1px solid var(--borde);
+      border-radius: 13px;
+      padding: 16px;
+      background: var(--papel);
+    }
+    .ritmo-card h3 { font-size: 1rem; margin-bottom: 10px; }
+    .barra-mes {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .tramo {
+      background: var(--teal-claro);
+      border: 1px solid #B7DDE3;
+      border-radius: 8px;
+      padding: 8px 10px;
+      text-align: center;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--marino);
+    }
+    .tramo-unico {
+      grid-column: 1 / -1;
+      background: var(--superficie-calida);
+      border-color: var(--borde-fuerte);
+    }
+
+    /* Preguntas para el contador */
+    .preguntas-lista {
+      padding-left: 20px;
+      margin: 12px 0 0;
+    }
+    .preguntas-lista li {
+      margin-bottom: 10px;
+      font-size: 0.94rem;
+    }
+
+    /* Cierre promocional elegante */
+    .cierre-cta {
+      margin-top: 26px;
+      padding: 28px;
+      border-radius: 16px;
+      background: var(--marino);
+      color: #FFFFFF;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .cierre-cta h3 {
+      color: #FFFFFF;
+      font-size: 1.35rem;
+      margin-bottom: 6px;
+    }
+    .cierre-cta p {
+      margin: 0;
+      color: rgba(255, 255, 255, 0.86);
+      max-width: 58ch;
+      font-size: 0.95rem;
+    }
+    .cierre-botones {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .btn-blanco {
+      background: #FFFFFF;
+      border-color: #FFFFFF;
+      color: var(--marino);
+    }
+    .btn-blanco:hover {
+      background: var(--teal-claro);
+      border-color: var(--teal-claro);
+      color: var(--marino);
+    }
+    .btn-contorno-blanco {
+      background: transparent;
+      border-color: rgba(255, 255, 255, 0.45);
+      color: #FFFFFF;
+    }
+    .btn-contorno-blanco:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: #FFFFFF;
+      color: #FFFFFF;
+    }
+
+    /* Pie editorial */
+    .pie-guia {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 24px 40px;
+      border-top: 1px solid var(--borde);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 0.86rem;
+      color: var(--tinta-suave);
+    }
+    .pie-guia nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .pie-guia a {
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    /* Visibilidad exclusiva web vs impresión/PDF */
+    .solo-print { display: none; }
+
+    /* Responsive */
+    @media (max-width: 980px) {
+      .hero { grid-template-columns: 1fr; padding-top: 26px; }
+      .layout { grid-template-columns: 1fr; }
+      .sidebar-toc { position: static; }
+      .wizard-preguntas, .tres-col { grid-template-columns: 1fr; }
+      .sim-resultados { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .topbar-inner { padding: 12px 16px; gap: 14px; }
+      .topbar-nav { display: none; }
+      .hero, .layout { padding-left: 16px; padding-right: 16px; }
+      .capitulo { padding: 20px 18px; }
+      .regimen-grid, .docs-grid, .casos-grid, .ritmo-grid, .sim-grid { grid-template-columns: 1fr; }
+      .cierre-cta { padding: 22px 18px; }
+    }
+
+    /* Edición PDF / Impresión limpia */
+    @page {
+      size: letter;
+      margin: 14mm 13mm 15mm 13mm;
+    }
+    @media print {
+      body {
+        background: #FFFFFF;
+        color: #141C21;
+        font-size: 10.5pt;
+        line-height: 1.48;
+      }
+      .topbar, .sidebar-toc, .solo-web { display: none !important; }
+      .solo-print { display: block !important; }
+      .hero {
+        max-width: none;
+        padding: 0 0 18px;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 18px;
+        border-bottom: 2px solid var(--marino);
+        break-after: avoid;
+      }
+      .hero-figura { box-shadow: none; }
+      .hero-figura img { max-height: 210px; }
+      .layout {
+        max-width: none;
+        padding: 16px 0 0;
+        display: block;
+      }
+      .capitulo {
+        border: 1px solid #D5CFC2;
+        border-radius: 10px;
+        padding: 18px 20px;
+        margin-bottom: 18px;
+        break-inside: auto;
+      }
+      .capitulo[hidden] { display: block !important; }
+      .cap-cab, .cap-figura, .diagrama-svg-wrap, .nota, .facturaya-box, .caso-card, .pilar-card, .doc-card, .cierre-cta, .ritmo-card {
+        break-inside: avoid;
+      }
+      .cap-figura img { max-height: 230px; }
+      .check-item {
+        padding: 8px 11px;
+        background: #FFFFFF !important;
+        border-color: #D5CFC2 !important;
+        break-inside: avoid;
+      }
+      .check-label input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 14px;
+        height: 14px;
+        border: 1.4px solid #0B2732;
+        border-radius: 3px;
+        background: #FFFFFF;
+      }
+      .check-item.completado .check-tit { text-decoration: none; color: var(--marino); }
+      .tabla-wrap { overflow: visible; border-color: #C8C0B0; }
+      table { font-size: 9pt; }
+      th, td { padding: 7px 9px; }
+      .diagrama-svg-wrap svg { min-width: 0; width: 100%; }
+      .cierre-cta {
+        background: var(--superficie-calida) !important;
+        color: var(--marino) !important;
+        border: 1.5px solid var(--marino);
+      }
+      .cierre-cta h3, .cierre-cta p { color: var(--marino) !important; }
+      .btn-blanco, .btn-contorno-blanco {
+        display: none !important;
+      }
+      .pie-guia { max-width: none; padding: 14px 0 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="topbar-brand">
+        <img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="32" height="32">
+        <span>FacturaYa Venezuela</span>
+      </a>
+      <nav class="topbar-nav" aria-label="Secciones principales">
+        <a href="#cap-inicio">Inicio</a>
+        <a href="#cap-regimenes">Regímenes</a>
+        <a href="#cap-documentos">Documentos</a>
+        <a href="#cap-anulacion">Anulación y NC</a>
+        <a href="#cap-libros">Libros y calendario</a>
+      </nav>
+      <a href="/Guia-Formalizacion-FacturaYa-VE.pdf" class="topbar-cta" download="Guia-Formalizacion-FacturaYa-VE.pdf">Descargar PDF</a>
+    </div>
+  </header>
+
+  <section class="hero" aria-labelledby="titulo-guia">
+    <div>
+      <p class="hero-etiqueta">Guía financiera y legal para novatos · Edición actualizada · 2026</p>
+      <h1 id="titulo-guia">Ya creaste tu empresa en Venezuela: todo lo que necesitas saber para operar en regla</h1>
+      <p class="hero-sub">Una guía clara, práctica y sin rodeos para emprendedores, profesionales y comerciantes que ya tienen su RIF y quieren entender sus impuestos, facturas, anulaciones, retenciones y libros contables desde cero.</p>
+      <div class="hero-acciones solo-web">
+        <a href="#cap-inicio" class="btn btn-primario">Comenzar la lectura</a>
+        <a href="/Guia-Formalizacion-FacturaYa-VE.pdf" class="btn btn-teal" download="Guia-Formalizacion-FacturaYa-VE.pdf">Descargar versión PDF</a>
+        <button type="button" class="btn" id="btn-imprimir">Imprimir esta guía</button>
+      </div>
+      <p class="hero-meta">Lectura orientativa basada en normativa SENIAT vigente y en transición. No sustituye la asesoría personalizada de tu contador o abogado. <span class="solo-print"><br><strong>Versión interactiva web:</strong> https://facturayave.com/guia-formalizacion.html</span></p>
+    </div>
+    <figure class="hero-figura">
+      <img src="/guia-img/hero-formalizacion.jpg" alt="Emprendedor organizando la facturación y formalización de su negocio desde el teléfono y el computador">
+      <figcaption>Formalizar tu operación te abre puertas con clientes corporativos, bancos y proveedores, y te protege de sanciones innecesarias.</figcaption>
+    </figure>
+  </section>
+
+  <div class="layout">
+    <aside class="sidebar-toc" aria-label="Índice de la guía">
+      <div class="buscador-box">
+        <label for="buscador-guia">Buscar un tema o norma</label>
+        <input type="search" id="buscador-guia" class="buscador-input" placeholder="Ej.: IGTF, quincena, NC…">
+        <p class="buscador-estado" id="buscador-estado" aria-live="polite"></p>
+      </div>
+      <p class="toc-titulo">Contenido</p>
+      <ol class="toc-lista" id="toc-lista">
+        <li><a href="#cap-inicio"><span class="toc-num">01</span><span>Ya creé mi empresa, ¿qué sigue?</span></a></li>
+        <li><a href="#cap-regimenes"><span class="toc-num">02</span><span>Los 3 tipos de contribuyente</span></a></li>
+        <li><a href="#cap-documentos"><span class="toc-num">03</span><span>Documentos del día a día</span></a></li>
+        <li><a href="#cap-anulacion"><span class="toc-num">04</span><span>¿Anular o Nota de Crédito?</span></a></li>
+        <li><a href="#cap-retenciones"><span class="toc-num">05</span><span>Retenciones e IGTF 3%</span></a></li>
+        <li><a href="#cap-libros"><span class="toc-num">06</span><span>Libros, reportes y calendario</span></a></li>
+        <li><a href="#cap-leyes"><span class="toc-num">07</span><span>Leyes SENIAT y tu contador</span></a></li>
+      </ol>
+      <div class="toc-pie">
+        <a href="/Guia-Formalizacion-FacturaYa-VE.pdf" download="Guia-Formalizacion-FacturaYa-VE.pdf">Descargar edición PDF</a>
+        <a href="/manual.html">Ver Manual de uso del sistema</a>
+        <a href="/">Ir a FacturaYa Venezuela</a>
+      </div>
+    </aside>
+
+    <main class="contenido" id="guia-contenido">
+      <!-- CAPÍTULO 1 -->
+      <section class="capitulo" id="cap-inicio" data-capitulo="01">
+        <div class="cap-cab">
+          <div class="cap-kicker">Capítulo 01 · Primeros pasos</div>
+          <h2>Ya creé mi empresa, ¿ahora qué sigue?</h2>
+          <p class="cap-intro">Tener el acta constitutiva o el RIF es apenas el primer paso. Antes de emitir tu primera factura legal, conviene completar esta lista corta para arrancar con orden y sin tropiezos frente al SENIAT y tu alcaldía.</p>
+        </div>
+
+        <div class="checklist-cab solo-web">
+          <div class="progreso-wrap">
+            <div class="progreso-texto" id="check-progreso">0 de 8 pasos completados</div>
+            <div class="progreso-barra" aria-hidden="true">
+              <div class="progreso-relleno" id="check-barra"></div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-chico" id="check-reiniciar">Reiniciar lista</button>
+        </div>
+
+        <p class="solo-print" style="margin:0 0 10px;font-size:0.9rem;color:#4C5B64;"><strong>Lista imprimible de arranque:</strong> marca cada casilla a medida que avances con tu contador. Si prefieres guardar tu progreso en línea, usa la versión web en <em>facturayave.com/guia-formalizacion.html</em>.</p>
+
+        <ul class="checklist" id="checklist-arranque">
+          <li class="check-item" data-check-id="rif">
+            <label class="check-label">
+              <input type="checkbox">
+              <span>
+                <span class="check-tit">1. Verifica tu RIF vigente y domicilio fiscal exacto</span>
+                <span class="check-desc">Confirma razón social, número de RIF, actividad económica principal y dirección tal como aparecen en el portal del SENIAT. Ese domicilio se imprimirá en cada factura.</span>
+              </span>
+            </label>
+          </li>
+          <li class="check-item" data-check-id="regimen">
+            <label class="check-label">
+              <input type="checkbox">
+              <span>
+                <span class="check-tit">2. Confirma tu tipo de contribuyente con un contador</span>
+                <span class="check-desc">Identifica si operas como Formal (solo actividades exentas), Ordinario (el más común) o Especial / SPE (designado por el SENIAT). De esto dependen tus impuestos y plazos.</span>
+              </span>
+            </label>
+          </li>
+          <li class="check-item" data-check-id="alcaldia">
+            <label class="check-label">
+              <input type="checkbox">
+              <span>
+                <span class="check-tit">3. Tramita tu licencia municipal (Actividades Económicas)</span>
+                <span class="check-desc">Las alcaldías cobran un impuesto sobre tus ingresos brutos mensuales. Separar correctamente tus ventas te ahorra pagos de más y multas municipales.</span>
+              </span>
+            </label>
+          </li>
+          <li class="check-item" data-check-id="cuenta">
+            <label class="check-label">
+              <input type="checkbox">
+              <span>
+                <span class="check-tit">4. Abre cuentas bancarias y métodos de cobro del negocio</span>
+                <span class="check-desc">Separa tu dinero personal del dinero de la empresa (Pago Móvil, transferencia bancaria, punto de venta o medios en divisas autorizados).</span>
+              </span>
+            </label>
+          </li>
+          <li class="check-item" data-check-id="medio">
+            <label class="check-label">
+              <input type="checkbox">
+              <span>
+                <span class="check-tit">5. Elige tu medio de facturación legal</span>
+                <span class="check-desc">Según el régimen general de facturación (SNAT/2011/0071, SNAT/2024/000102 y la transición hacia SNAT/2026/00093, <span class="marca-confirmar">fecha exacta por confirmar</span>), puedes facturar por Imprenta Digital Autorizada, Sistema Digital SENIAT o Máquina Fiscal.</span>
+              </span>
+            </label>
+          </li>
+          <li class="check-item" data-check-id="contingencia">
+            <label class="check-label">
+              <input type="checkbox">
+              <span>
+                <span class="check-tit">6. Mantén un talonario físico de contingencia</span>
+                <span class="check-desc">Solicita a una imprenta autorizada un talonario preimpreso de respaldo para poder seguir facturando si se va la luz o se cae internet.</span>
+              </span>
+            </label>
+          </li>
+          <li class="check-item" data-check-id="bcv">
+            <label class="check-label">
+              <input type="checkbox">
+              <span>
+                <span class="check-tit">7. Acostúmbrate a usar siempre la Tasa BCV del día</span>
+                <span class="check-desc">Puedes fijar precios de referencia en divisas, pero cada factura legal en Venezuela se expresa en Bolívares usando la tasa oficial del Banco Central de Venezuela vigente para esa fecha.</span>
+              </span>
+            </label>
+          </li>
+          <li class="check-item" data-check-id="archivo">
+            <label class="check-label">
+              <input type="checkbox">
+              <span>
+                <span class="check-tit">8. Define cómo guardarás tus comprobantes y libros por 10 años</span>
+                <span class="check-desc">Facturas emitidas, anuladas, Notas de Crédito, compras, retenciones y libros contables deben conservarse ordenados para cualquier fiscalización futura.</span>
+              </span>
+            </label>
+          </li>
+        </ul>
+
+        <div class="nota nota-teal">
+          <strong>Consejo de oro para principiantes:</strong> aunque hoy factures poco o empieces por tu cuenta, llevar registros ordenados desde el primer mes evita dolores de cabeza cuando necesites un crédito bancario, venderle a una empresa grande o presentar tus declaraciones ante el SENIAT.
+        </div>
+
+        <div class="facturaya-box">
+          <div class="facturaya-icono" aria-hidden="true">F</div>
+          <div>
+            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
+            <p>Apenas cargas tu RIF y tu tipo de contribuyente, la plataforma adapta automáticamente tus impuestos, leyendas legales, tasa BCV diaria, correlativos sin saltos, contingencia física y respaldo de tus registros digitales para que no tengas que memorizar cada regla.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- CAPÍTULO 2 -->
+      <section class="capitulo" id="cap-regimenes" data-capitulo="02">
+        <div class="cap-cab">
+          <div class="cap-kicker">Capítulo 02 · Regímenes tributarios</div>
+          <h2>Los 3 tipos de contribuyente (sin enredos)</h2>
+          <p class="cap-intro">Imagina que el SENIAT clasifica a los negocios en tres categorías según lo que venden y su tamaño. Conocer en cuál estás cambia qué impuestos cobras, qué retenciones aplicas y cuándo cierras tus períodos fiscales.</p>
+        </div>
+
+        <figure class="cap-figura">
+          <img src="/guia-img/tres-regimenes.jpg" alt="Representación editorial de tres tipos de negocios venezolanos: profesional formal, comercio ordinario y gran distribuidora especial">
+          <figcaption>De izquierda a derecha: contribuyente Formal (exento), Ordinario (IVA regular) y Especial / SPE (IVA + IGTF + agente de retención).</figcaption>
+        </figure>
+
+        <!-- Selector interactivo solo en web -->
+        <div class="solo-web">
+          <div class="segmentado" role="tablist" aria-label="Selecciona un tipo de contribuyente">
+            <button type="button" class="seg-btn" role="tab" aria-selected="true" data-regimen="FORMAL">Formal</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-regimen="ORDINARIO">Ordinario</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-regimen="ESPECIAL">Especial (SPE)</button>
+          </div>
+          <div class="regimen-panel" id="regimen-detalle" role="tabpanel" aria-live="polite"></div>
+        </div>
+
+        <!-- Detalle completo visible en PDF -->
+        <div class="solo-print">
+          <div class="tres-col">
+            <div class="pilar-card">
+              <h3>1. Formal (el más simple)</h3>
+              <p><strong>Quién es:</strong> Personas o negocios con actividades exclusivamente exentas de IVA (por ejemplo, médicos, odontólogos u otros servicios exentos por ley).</p>
+              <p><strong>Cómo funciona:</strong> Vendes sin sumar IVA y tampoco descuentas crédito fiscal en tus compras. Tus facturas llevan la leyenda obligatoria <em>«CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL»</em>.</p>
+              <p><strong>Ejemplo:</strong> Una consulta de $40 se factura por $40 (equivalente en Bs a tasa BCV), sin IVA ni IGTF.</p>
+            </div>
+            <div class="pilar-card">
+              <h3>2. Ordinario (el más común)</h3>
+              <p><strong>Quién es:</strong> Tiendas, ferreterías, restaurantes, talleres, consultoras y comercios que venden bienes o servicios gravados con IVA.</p>
+              <p><strong>Cómo funciona:</strong> Actúas como puente del IVA: cobras IVA al vender (16%, 8% o 31%) y descuentas el IVA pagado en compras fiscales. Al cierre del mes pagas la diferencia. No cobras IGTF ni retienes IVA.</p>
+              <p><strong>Ejemplo:</strong> Vendes una camisa en $10 + $1,60 de IVA ($11,60). Si pagaste $0,80 de IVA en mercancía, tu neto a declarar al SENIAT es $0,80 ($1,60 menos $0,80).</p>
+            </div>
+            <div class="pilar-card">
+              <h3>3. Especial / SPE (el más estricto)</h3>
+              <p><strong>Quién es:</strong> Empresas designadas expresamente por el SENIAT por su volumen de operación <span class="marca-confirmar">(norma de designación SNAT/2026/00099 por confirmar)</span>.</p>
+              <p><strong>Cómo funciona:</strong> Hace todo lo del Ordinario y suma tres deberes: cobrar <strong>IGTF 3%</strong> en pagos en divisas (total o parcial), actuar como <strong>agente de retención de IVA</strong> (75% o 100%) y trabajar con <strong>cierres quincenales</strong>.</p>
+              <p><strong>Ejemplo:</strong> En una venta de $100 + $16 de IVA ($116) cobrada totalmente en efectivo USD, se adiciona $3,48 de IGTF 3%.</p>
+            </div>
+          </div>
+        </div>
+
+        <h3 style="font-size:1.12rem;margin:18px 0 8px;">Cuadro resumen comparativo</h3>
+        <div class="tabla-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Obligación / característica</th>
+                <th>Formal</th>
+                <th>Ordinario</th>
+                <th>Especial (SPE)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Cobra IVA en ventas (16%, 8%, 31%)</td>
+                <td>No (solo exento)</td>
+                <td>Sí</td>
+                <td>Sí</td>
+              </tr>
+              <tr>
+                <td>Aprovecha crédito fiscal en compras</td>
+                <td>No</td>
+                <td>Sí</td>
+                <td>Sí</td>
+              </tr>
+              <tr>
+                <td>Cobra IGTF 3% por pagos en divisas</td>
+                <td>No</td>
+                <td>No</td>
+                <td><strong>Sí</strong></td>
+              </tr>
+              <tr>
+                <td>Retiene IVA a proveedores (75% o 100%)</td>
+                <td>No</td>
+                <td>No</td>
+                <td><strong>Sí</strong></td>
+              </tr>
+              <tr>
+                <td>Retiene ISLR a proveedores (Decreto 1.808)</td>
+                <td>Confirmar con contador</td>
+                <td>Sí (cuando aplica)</td>
+                <td>Sí (cuando aplica)</td>
+              </tr>
+              <tr>
+                <td>Ventana para anular directo (sin pagos)</td>
+                <td>Mes en curso</td>
+                <td>Mes en curso</td>
+                <td><strong>Quincena en curso</strong></td>
+              </tr>
+              <tr>
+                <td>Nombre de su registro de ventas</td>
+                <td>Relación de Ventas</td>
+                <td>Libro de Ventas</td>
+                <td>Libro de Ventas</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="facturaya-box">
+          <div class="facturaya-icono" aria-hidden="true">F</div>
+          <div>
+            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
+            <p>Un contribuyente Formal jamás verá casillas de IVA ni IGTF que lo confundan; un Ordinario tendrá su IVA y retención de ISLR listos sin arriesgar cobros indebidos de IGTF; y un Especial contará automáticamente con control quincenal, IGTF 3% exacto (incluso en pagos mixtos) y comprobantes de retención IVA/ISLR.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- CAPÍTULO 3 -->
+      <section class="capitulo" id="cap-documentos" data-capitulo="03">
+        <div class="cap-cab">
+          <div class="cap-kicker">Capítulo 03 · Operación diaria</div>
+          <h2>Tus documentos del día a día (del presupuesto al cobro)</h2>
+          <p class="cap-intro">No todo papel que envías a un cliente es una factura. Conocer para qué sirve cada documento te ayuda a cobrar ordenado, respaldar mercancía en la calle y llevar compras y gastos sin mezclar conceptos.</p>
+        </div>
+
+        <figure class="cap-figura">
+          <img src="/guia-img/ciclo-documentos.jpg" alt="Flujo visual de los documentos comerciales: presupuesto, factura, entrega, pago y registro">
+          <figcaption>El ciclo sano de una venta: cotizas sin compromiso, facturas al cerrar la operación, respaldas el despacho si aplica y registras cada cobro.</figcaption>
+        </figure>
+
+        <div class="nota nota-teal">
+          <strong>Regla base de la Tasa BCV:</strong> en Venezuela toda factura legal debe mostrar sus montos en Bolívares usando la tasa oficial del Banco Central de Venezuela vigente ese día <span class="marca-confirmar">(referencia Art. 128 Ley del BCV, por confirmar en texto vigente)</span>. Si alguna vez necesitas corregir manualmente la tasa en un cobro o emisión, desconfía de cambios bruscos (variaciones mayores al ±15% suelen ser un error de tipeo).
+        </div>
+
+        <div class="docs-grid">
+          <article class="doc-card">
+            <h3><span>Presupuesto / Cotización</span><span class="doc-codigo">Sin validez fiscal</span></h3>
+            <p>Es una propuesta de precios para mostrar al cliente cuánto costaría su compra antes de decidirse. No genera impuestos ni descuenta inventario.</p>
+            <p class="doc-ejemplo"><strong>Ejemplo:</strong> envías una cotización por WhatsApp. Si el cliente no compra, no tienes que anular nada; si acepta, se convierte en factura con los mismos renglones.</p>
+          </article>
+
+          <article class="doc-card">
+            <h3><span>Factura legal</span><span class="doc-codigo">IMPRENTA / SENIAT</span></h3>
+            <p>Es el documento oficial que registra una venta real (de contado o a crédito). Una vez emitida, <strong>jamás se edita ni se borra</strong>.</p>
+            <p class="doc-ejemplo"><strong>Dos modalidades digitales:</strong> con <em>Imprenta Digital Autorizada</em> (The Factory HKA o CG), el N.º de Control y PDF oficial llegan automáticamente; con <em>Sistema Digital SENIAT</em>, transcribes el N.º de Control oficial (y solo cuentas con una ventana breve de 24 horas para corregir un error de tipeo antes de cobrarla o enviarla).</p>
+          </article>
+
+          <article class="doc-card">
+            <h3><span>Nota de Crédito (NC)</span><span class="doc-codigo">Resta / devuelve</span></h3>
+            <p>Documento fiscal vinculado a una factura emitida cuando hay una devolución total o parcial, rebaja o cancelación que ya no puede anularse directamente.</p>
+            <p class="doc-ejemplo"><strong>Ejemplo:</strong> vendiste 2 equipos y 1 salió defectuoso. Emitiendo una NC parcial por 1 unidad, la mercancía regresa al inventario y el impuesto se ajusta legalmente.</p>
+          </article>
+
+          <article class="doc-card">
+            <h3><span>Nota de Débito (ND)</span><span class="doc-codigo">Suma un recargo</span></h3>
+            <p>Lo opuesto a la NC: sirve para sumar un cargo adicional relacionado con una factura ya emitida (flete extra, ajuste de precio o intereses moratorios).</p>
+            <p class="doc-ejemplo"><strong>Ejemplo:</strong> facturaste mercancía y luego el cliente solicitó envío urgente por $30 adicionales. Emitir una ND vinculada suma esos $30 más sus impuestos correspondientes.</p>
+          </article>
+
+          <article class="doc-card">
+            <h3><span>Productos vs. Servicios</span><span class="doc-codigo">Catálogo</span></h3>
+            <p><strong>Productos</strong> son bienes físicos que se cuentan en depósito y llevan stock. <strong>Servicios</strong> son trabajos intangibles (consultas, instalaciones, asesorías) que no se agotan en un estante.</p>
+            <p class="doc-ejemplo"><strong>Ejemplo:</strong> un taller registra <em>Filtro de aceite</em> como producto (descuenta existencia) y <em>Mano de obra</em> como servicio (sin inventario físico).</p>
+          </article>
+
+          <article class="doc-card">
+            <h3><span>Compra vs. Gasto operativo</span><span class="doc-codigo">Crédito fiscal</span></h3>
+            <p>Ambas se anotan en tu Libro de Compras para aprovechar el IVA pagado (si eres Ordinario o Especial): la <strong>compra de mercancía</strong> suma stock y actualiza tu costo; el <strong>gasto operativo</strong> (luz, internet, alquiler, contador) no ensucia tu depósito.</p>
+            <p class="doc-ejemplo"><strong>Nota avanzada:</strong> si vendes productos gravados y exentos a la vez, tu contador puede aplicar <em>Prorrata de IVA</em> <span class="marca-confirmar">(Art. 34 LIVA, detalles por confirmar)</span>. También puedes registrar planillas de importación (DUA).</p>
+          </article>
+
+          <article class="doc-card">
+            <h3><span>Guía de Despacho y Orden de Entrega</span><span class="doc-codigo">GD- / OE-</span></h3>
+            <p>La <strong>Guía de Despacho (GD-)</strong> ampara el traslado físico de mercancía por carretera o entre almacenes (conductor, placa, ruta). La <strong>Orden o Nota de Entrega (OE-)</strong> deja constancia de que alguien recibió artículos físicos.</p>
+            <p class="doc-ejemplo"><strong>Importante:</strong> ninguna de las dos sustituye a la factura de venta cuando la ley obliga a facturar.</p>
+          </article>
+
+          <article class="doc-card">
+            <h3><span>Contingencia y Recibos de Cobro</span><span class="doc-codigo">Talonario / REC-</span></h3>
+            <p>El <strong>talonario físico de contingencia</strong> te rescata si se va la electricidad o internet; luego lo transcribes para que sume en tus libros sin dañar tus correlativos digitales. Los <strong>recibos (REC-)</strong> registran cada pago total o parcial (Pago Móvil, transferencia, efectivo o divisas) de facturas a crédito.</p>
+            <p class="doc-ejemplo"><strong>Regla práctica:</strong> guarda constancia bancaria de cada abono y de las retenciones que te entreguen tus clientes.</p>
+          </article>
+        </div>
+
+        <!-- Mini calculadora educativa en web -->
+        <div class="sim-caja solo-web" aria-label="Calculadora educativa de pago mixto e IGTF">
+          <h3>Pruébalo tú mismo: factura con pago mixto (IVA 16% + IGTF 3%)</h3>
+          <p style="margin:0;font-size:0.9rem;color:var(--tinta-suave);">Ejemplo práctico para entender cómo cambia el total si un cliente paga parte en Bolívares y parte en divisas cuando el negocio es Contribuyente Especial (SPE).</p>
+          <div class="sim-grid">
+            <div class="campo-sim">
+              <label for="sim-base">Base imponible (USD)</label>
+              <input type="number" id="sim-base" min="1" step="1" value="100">
+            </div>
+            <div class="campo-sim">
+              <label for="sim-divisas">Monto pagado en divisas (USD)</label>
+              <input type="number" id="sim-divisas" min="0" step="1" value="50">
+            </div>
+            <div class="campo-sim">
+              <label for="sim-regimen">Tipo de contribuyente</label>
+              <select id="sim-regimen">
+                <option value="ESPECIAL" selected>Especial (SPE · cobra IGTF 3%)</option>
+                <option value="ORDINARIO">Ordinario (IVA 16% · sin IGTF)</option>
+                <option value="FORMAL">Formal (exento · sin IVA ni IGTF)</option>
+              </select>
+            </div>
+          </div>
+          <div class="sim-resultados" id="sim-resultados">
+            <div class="kpi"><span class="kpi-etiq">Subtotal + IVA</span><span class="kpi-val" id="sim-sub-iva">$116,00</span></div>
+            <div class="kpi"><span class="kpi-etiq">Base IGTF (divisas)</span><span class="kpi-val" id="sim-igtf-base">$50,00</span></div>
+            <div class="kpi"><span class="kpi-etiq">IGTF 3%</span><span class="kpi-val" id="sim-igtf-val">$1,50</span></div>
+            <div class="kpi"><span class="kpi-etiq">Total a cobrar</span><span class="kpi-val" id="sim-total">$117,50</span></div>
+          </div>
+        </div>
+
+        <div class="nota solo-print">
+          <strong>Ejemplo resuelto de pago mixto (Contribuyente Especial):</strong> una venta con base de <strong>$100,00</strong> más IVA 16% (<strong>$16,00</strong>) suma <strong>$116,00</strong>. Si el cliente paga $66,00 por Pago Móvil en Bolívares y <strong>$50,00 en efectivo USD</strong>, el IGTF del 3% aplica únicamente sobre los $50,00 en divisas (<strong>$1,50</strong>), no sobre los $116,00 completos. Total final: <strong>$117,50</strong>.
+        </div>
+
+        <div class="facturaya-box">
+          <div class="facturaya-icono" aria-hidden="true">F</div>
+          <div>
+            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
+            <p>Todo cálculo de dinero, impuestos, IGTF parcial y conversión a Bolívares se procesa con precisión exacta de centavos (sin errores de redondeo). Además, el sistema alerta desviaciones inusuales si alguien intenta introducir una tasa manual distinta a la oficial del BCV y preserva tus correlativos ante cualquier contingencia.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- CAPÍTULO 4 -->
+      <section class="capitulo" id="cap-anulacion" data-capitulo="04">
+        <div class="cap-cab">
+          <div class="cap-kicker">Capítulo 04 · La regla de oro fiscal</div>
+          <h2>¿Anular factura o emitir Nota de Crédito?</h2>
+          <p class="cap-intro">Esta es la duda que más multas evita cuando se entiende bien. <strong>Anular</strong> deja sin efecto una factura recién hecha que aún no tiene cobros ni salió del período abierto. La <strong>Nota de Crédito</strong> es un documento fiscal nuevo que corrige o revierte una factura ya pagada o de un período cerrado.</p>
+        </div>
+
+        <!-- Asistente interactivo solo web -->
+        <div class="wizard solo-web" aria-label="Asistente para decidir entre anulación directa y Nota de Crédito">
+          <h3>Asistente rápido: ¿qué corresponde en tu caso?</h3>
+          <p style="margin:0;font-size:0.9rem;color:var(--tinta-suave);">Responde estas tres opciones para ver al instante el camino correcto y su base legal.</p>
+          <div class="wizard-preguntas">
+            <div class="wiz-grupo">
+              <span class="wiz-grupo-tit">1. ¿Ya recibiste pago o retención?</span>
+              <div class="wiz-ops">
+                <button type="button" class="wiz-btn" data-wiz="pago" data-val="NO" aria-pressed="true">No hay pagos ni retenciones</button>
+                <button type="button" class="wiz-btn" data-wiz="pago" data-val="SI" aria-pressed="false">Sí hay pago, abono o retención</button>
+              </div>
+            </div>
+            <div class="wiz-grupo">
+              <span class="wiz-grupo-tit">2. ¿En qué período estamos?</span>
+              <div class="wiz-ops">
+                <button type="button" class="wiz-btn" data-wiz="periodo" data-val="ABIERTO" aria-pressed="true">Mismo período abierto</button>
+                <button type="button" class="wiz-btn" data-wiz="periodo" data-val="CERRADO" aria-pressed="false">Período anterior ya cerrado</button>
+              </div>
+            </div>
+            <div class="wiz-grupo">
+              <span class="wiz-grupo-tit">3. Tu tipo de contribuyente</span>
+              <div class="wiz-ops">
+                <button type="button" class="wiz-btn" data-wiz="regimen" data-val="ORDINARIO" aria-pressed="true">Formal u Ordinario (mensual)</button>
+                <button type="button" class="wiz-btn" data-wiz="regimen" data-val="ESPECIAL" aria-pressed="false">Especial / SPE (quincenal)</button>
+              </div>
+            </div>
+          </div>
+          <div class="wiz-veredicto ok" id="wiz-veredicto" aria-live="polite"></div>
+        </div>
+
+        <!-- Diagrama de flujo SVG 100% en español (web + PDF) -->
+        <div class="diagrama-svg-wrap">
+          <svg viewBox="0 0 820 270" role="img" aria-labelledby="svg-titulo-flujo svg-desc-flujo">
+            <title id="svg-titulo-flujo">Diagrama de decisión: Anulación directa o Nota de Crédito</title>
+            <desc id="svg-desc-flujo">Si la factura no tiene pagos ni retenciones y pertenece al período abierto, puede anularse directamente si el medio lo permite; de lo contrario corresponde emitir una Nota de Crédito total o parcial.</desc>
+            <defs>
+              <marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 1 L9 5 L0 9 z" fill="#0B2732"/>
+              </marker>
+            </defs>
+
+            <!-- Nodo inicial -->
+            <rect x="18" y="96" width="166" height="72" rx="14" fill="#0B2732"/>
+            <text x="101" y="126" text-anchor="middle" fill="#FFFFFF" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="700">Necesitas corregir</text>
+            <text x="101" y="146" text-anchor="middle" fill="#E6F3F5" font-family="DM Sans, sans-serif" font-size="12">una factura emitida</text>
+
+            <!-- Flecha 1 -->
+            <line x1="184" y1="132" x2="232" y2="132" stroke="#0B2732" stroke-width="2" marker-end="url(#flecha)"/>
+
+            <!-- Pregunta 1 -->
+            <rect x="236" y="88" width="190" height="88" rx="14" fill="#E6F3F5" stroke="#006874" stroke-width="1.8"/>
+            <text x="331" y="116" text-anchor="middle" fill="#0B2732" font-family="Plus Jakarta Sans, sans-serif" font-size="12.5" font-weight="700">¿Tiene pagos, abonos,</text>
+            <text x="331" y="134" text-anchor="middle" fill="#0B2732" font-family="Plus Jakarta Sans, sans-serif" font-size="12.5" font-weight="700">retenciones o notas?</text>
+            <text x="331" y="156" text-anchor="middle" fill="#006874" font-family="DM Sans, sans-serif" font-size="11">Hecho económico ya ocurrido</text>
+
+            <!-- Rama Sí -> NC -->
+            <path d="M331 176 L331 224 L544 224" fill="none" stroke="#0B2732" stroke-width="2" marker-end="url(#flecha)"/>
+            <rect x="366" y="210" width="38" height="22" rx="6" fill="#FEF6E7" stroke="#D97706"/>
+            <text x="385" y="225" text-anchor="middle" fill="#92400E" font-family="DM Sans, sans-serif" font-size="11" font-weight="700">Sí</text>
+
+            <!-- Rama No -> Pregunta 2 -->
+            <line x1="426" y1="112" x2="474" y2="70" stroke="#0B2732" stroke-width="2" marker-end="url(#flecha)"/>
+            <rect x="424" y="69" width="38" height="22" rx="6" fill="#ECFDF3" stroke="#166534"/>
+            <text x="443" y="84" text-anchor="middle" fill="#166534" font-family="DM Sans, sans-serif" font-size="11" font-weight="700">No</text>
+
+            <!-- Pregunta 2 -->
+            <rect x="478" y="20" width="166" height="82" rx="14" fill="#E6F3F5" stroke="#006874" stroke-width="1.8"/>
+            <text x="561" y="47" text-anchor="middle" fill="#0B2732" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="700">¿Es del mismo período?</text>
+            <text x="561" y="66" text-anchor="middle" fill="#4C5B64" font-family="DM Sans, sans-serif" font-size="10.8">Mes (Formal/Ordinario)</text>
+            <text x="561" y="82" text-anchor="middle" fill="#4C5B64" font-family="DM Sans, sans-serif" font-size="10.8">Quincena (Especial/SPE)</text>
+
+            <!-- Rama Sí -> Anulada -->
+            <line x1="644" y1="61" x2="672" y2="61" stroke="#0B2732" stroke-width="2" marker-end="url(#flecha)"/>
+            <text x="657" y="51" text-anchor="middle" fill="#166534" font-family="DM Sans, sans-serif" font-size="10.5" font-weight="700">Sí</text>
+
+            <!-- Destino Anulada -->
+            <rect x="676" y="20" width="128" height="82" rx="14" fill="#ECFDF3" stroke="#166534" stroke-width="2"/>
+            <text x="740" y="51" text-anchor="middle" fill="#166534" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800">Anulación</text>
+            <text x="740" y="70" text-anchor="middle" fill="#14532D" font-family="DM Sans, sans-serif" font-size="11">Queda «Anulada»</text>
+            <text x="740" y="86" text-anchor="middle" fill="#14532D" font-family="DM Sans, sans-serif" font-size="10.5">y en Bs. 0,00</text>
+
+            <!-- Rama No de Pregunta 2 -> NC -->
+            <line x1="561" y1="102" x2="561" y2="172" stroke="#0B2732" stroke-width="2" marker-end="url(#flecha)"/>
+            <rect x="541" y="124" width="40" height="22" rx="6" fill="#FEF6E7" stroke="#D97706"/>
+            <text x="561" y="139" text-anchor="middle" fill="#92400E" font-family="DM Sans, sans-serif" font-size="11" font-weight="700">No</text>
+
+            <!-- Destino Nota de Crédito -->
+            <rect x="548" y="176" width="256" height="78" rx="14" fill="#FEF6E7" stroke="#D97706" stroke-width="2"/>
+            <text x="676" y="206" text-anchor="middle" fill="#92400E" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800">Emitir Nota de Crédito</text>
+            <text x="676" y="226" text-anchor="middle" fill="#78350F" font-family="DM Sans, sans-serif" font-size="11">Referencia la factura original</text>
+            <text x="676" y="242" text-anchor="middle" fill="#78350F" font-family="DM Sans, sans-serif" font-size="10.5">y se asienta en el período actual</text>
+          </svg>
+          <p class="diagrama-cap">Regla legal venezolana: jamás borres una factura ni reutilices su número. Si el medio fiscal no admite anulación directa (ej. máquina fiscal o documento ya contabilizado por el cliente), también corresponde Nota de Crédito.</p>
+        </div>
+
+        <h3 style="font-size:1.12rem;margin:18px 0 8px;">Matriz completa de los 4 escenarios</h3>
+        <div class="tabla-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Escenario</th>
+                <th>¿Se puede anular directo?</th>
+                <th>Documento legal correcto</th>
+                <th>Efecto en Libro de Ventas y declaración</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. Sin pago · Mismo período</strong><br><small>(mes, o quincena si eres SPE)</small></td>
+                <td><strong>Sí</strong> (si tu medio lo permite y no fue contabilizada por el cliente)</td>
+                <td><strong>Anulación directa</strong> (o Nota de Crédito total si ya salió de máquina fiscal o imprenta cerrada)</td>
+                <td>La fila queda en el libro como <em>Anulada</em> en Bs. 0,00 para conservar el correlativo sin saltos.</td>
+              </tr>
+              <tr>
+                <td><strong>2. Con pago · Mismo período</strong></td>
+                <td><strong>No</strong></td>
+                <td><strong>Nota de Crédito total</strong> referenciando la factura + devolución del dinero</td>
+                <td>Factura (+) y Nota de Crédito (−) salen en el mismo período y su IVA neto queda en cero.</td>
+              </tr>
+              <tr>
+                <td><strong>3. Sin pago · Período cerrado</strong></td>
+                <td><strong>No (prohibido)</strong></td>
+                <td><strong>Nota de Crédito total</strong> con fecha actual</td>
+                <td>La factura original quedó en su mes cerrado. La NC resta del débito fiscal del mes actual (LIVA Art. 36).</td>
+              </tr>
+              <tr>
+                <td><strong>4. Con pago · Período cerrado</strong></td>
+                <td><strong>No (prohibido)</strong></td>
+                <td><strong>Nota de Crédito total</strong> con fecha actual + devolución de fondos</td>
+                <td>No se presenta Declaración Sustitutiva para bajar impuestos (LIVA Art. 50). La NC ajusta el período actual.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="casos-grid">
+          <article class="caso-card">
+            <span class="caso-num">Caso 1</span>
+            <h3>Sin pago y mismo período abierto</h3>
+            <p>Emitiste hoy una factura con RIF o monto equivocado y el cliente aún no ha pagado ni la ha registrado.</p>
+            <ul>
+              <li>Si tu medio admite anulación directa, márcala como <strong>Anulada</strong> registrando el motivo y conserva el original y copias sin entregar <span class="marca-confirmar">(Art. 37 SNAT/2011/0071 por confirmar)</span>.</li>
+              <li>Si la venta sí va, emite una factura nueva con el correlativo siguiente.</li>
+            </ul>
+          </article>
+          <article class="caso-card">
+            <span class="caso-num">Caso 2</span>
+            <h3>Con pago y mismo período abierto</h3>
+            <p>El cliente pagó y días después (en el mismo mes o quincena) pide cancelación o devolución.</p>
+            <ul>
+              <li>Emite <strong>Nota de Crédito total</strong> vinculada al número, fecha, control y monto de la factura original.</li>
+              <li>Reintegra el dinero con soporte bancario amarrado a la NC. Si ya te retuvieron IVA y aún no ha sido enterado en la quincena, el cliente puede ajustar la retención (SNAT/2025/000054 Art. 11).</li>
+            </ul>
+          </article>
+          <article class="caso-card">
+            <span class="caso-num">Caso 3</span>
+            <h3>Sin pago y período anterior cerrado</h3>
+            <p>Facturaste a crédito en octubre, declaraste octubre y en noviembre el cliente desiste sin haber pagado.</p>
+            <ul>
+              <li><strong>Prohibido anular la factura vieja</strong> ni pedirla de vuelta para romperla.</li>
+              <li>Emite una <strong>Nota de Crédito total</strong> con fecha de noviembre; esta rebaja el IVA en el libro de noviembre sin hacer sustitutiva de octubre (LIVA Arts. 36 y 50).</li>
+            </ul>
+          </article>
+          <article class="caso-card">
+            <span class="caso-num">Caso 4</span>
+            <h3>Con pago y período anterior cerrado</h3>
+            <p>Facturaste y cobraste el mes pasado (posiblemente con retenciones o IGTF 3%) y hoy devuelven la mercancía.</p>
+            <ul>
+              <li>Emite <strong>Nota de Crédito total</strong> con fecha actual y devuelve el monto neto cobrado.</li>
+              <li>Los impuestos ya enterados al Tesoro Nacional (retención de IVA, retención de ISLR o IGTF 3%) <strong>no se borran retroactivamente</strong>: siguen su trámite de aprovechamiento o reintegro aparte.</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="nota nota-ambar">
+          <strong>Aclaración importante sobre reintegros ante el SENIAT:</strong> un sistema de facturación emite correctamente la Nota de Crédito, reversa el IGTF proporcional en tus registros y cuadra tu auxiliar de impuestos. Sin embargo, los <strong>trámites formales de reintegro ante el Tesoro Nacional</strong> (por ejemplo, IGTF 3% ya enterado conforme al Código Orgánico Tributario, créditos fiscales por retenciones de IVA acumuladas o acreditación anual de ISLR) los gestiona tu contador directamente ante el SENIAT, fuera del software.
+        </div>
+
+        <div class="facturaya-box">
+          <div class="facturaya-icono" aria-hidden="true">F</div>
+          <div>
+            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
+            <p>El sistema protege automáticamente las cuatro reglas: bloquea la anulación directa cuando hay pagos, retenciones, notas asociadas o cuando el período ya cerró (mensual para Formal/Ordinario y quincenal para Especial), guiándote de forma directa hacia la emisión de una Nota de Crédito legal con todos sus datos vinculados.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- CAPÍTULO 5 -->
+      <section class="capitulo" id="cap-retenciones" data-capitulo="05">
+        <div class="cap-cab">
+          <div class="cap-kicker">Capítulo 05 · Impuestos especiales en sencillo</div>
+          <h2>Retenciones e IGTF 3% explicados en cristiano</h2>
+          <p class="cap-intro">Cuando tu negocio compra servicios, le vende a empresas grandes o cobra en divisas siendo Especial, aparecen tres figuras que suelen asustar a quien empieza. Aquí las ves en lenguaje cotidiano.</p>
+        </div>
+
+        <div class="tres-col">
+          <article class="pilar-card">
+            <h3>Retención de IVA (75% o 100%)</h3>
+            <p><strong>Qué es:</strong> cuando un Contribuyente Especial le compra a un proveedor Ordinario, no le paga todo el IVA: le retiene el 75% (o el 100% en supuestos especiales), se lo entrega directamente al SENIAT y le da un comprobante.</p>
+            <p><strong>Regla clave:</strong> se rige por la <strong>Providencia SNAT/2025/000054</strong> (G.O. 43.171, vigente desde el 01/08/2025), que derogó la antigua SNAT/2015/0049. Su Art. 11 establece que los comprobantes se gestionan por <strong>quincena</strong> (días 1–15 y 16–fin de mes).</p>
+            <p><strong>Ejemplo sencillo:</strong> una factura trae $100 + $16 de IVA. Si te retienen el 75%, cobras $104 ($100 + $4) y recibes un comprobante de $12 que descuentas de tu IVA por pagar.</p>
+          </article>
+
+          <article class="pilar-card">
+            <h3>Retención de ISLR</h3>
+            <p><strong>Qué es:</strong> un adelanto del Impuesto Sobre la Renta al pagar ciertos servicios (honorarios profesionales, alquileres, comisiones, publicidad, entre otros).</p>
+            <p><strong>Referencia oficial:</strong> tabla del <strong>Decreto 1.808</strong> <span class="marca-confirmar">(confirma los 16 conceptos y porcentajes aplicables con tu contador)</span> y <strong>Unidad Tributaria (UT)</strong> vigente de referencia en <strong>Bs. 43,00</strong> (G.O. 43.140, 02/06/2025).</p>
+            <p><strong>Detalle importante:</strong> para personas naturales suele aplicar un <em>sustraendo</em> calculado con la UT vigente; al final del año fiscal acreditas todos tus comprobantes recibidos en tu declaración definitiva.</p>
+          </article>
+
+          <article class="pilar-card">
+            <h3>IGTF 3% (pagos en divisas)</h3>
+            <p><strong>Qué es:</strong> un 3% adicional que <strong>solo cobran los Contribuyentes Especiales (SPE)</strong> cuando el cliente paga en efectivo en divisas o medios extranjeros distintos a Bolívares <span class="marca-confirmar">(Providencia SNAT/2022/000013 por confirmar)</span>.</p>
+            <p><strong>Cuándo nace:</strong> nace el <strong>día del pago</strong> (no simplemente al emitir una factura a crédito) y se declara de forma <strong>quincenal</strong>.</p>
+            <p><strong>Pago mixto (IGTF parcial):</strong> si la factura es de $116 y el cliente paga $66 en Bolívares + $50 en efectivo USD, el 3% se calcula <strong>solo sobre los $50 en divisas</strong> ($1,50), nunca sobre la parte pagada en Bolívares.</p>
+          </article>
+        </div>
+
+        <div class="nota nota-verde">
+          <strong>Si te retuvieron IVA o ISLR como vendedor:</strong> ese comprobante <em>no es dinero perdido</em>. Guárdalo y regístralo correctamente junto al pago del cliente: funciona como un saldo a tu favor que se descuenta en tu declaración de IVA o de ISLR.
+        </div>
+
+        <div class="facturaya-box">
+          <div class="facturaya-icono" aria-hidden="true">F</div>
+          <div>
+            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
+            <p>Desde una misma factura de compra o gasto puedes emitir comprobantes numerados de retención IVA e ISLR (con cálculo de sustraendo y Unidad Tributaria configurable), impedir anulaciones accidentales cuando la quincena o el mes ya cerraron, y generar los archivos TXT de IVA (16 columnas) y XML de ISLR para revisarlos junto a tu contador antes de subirlos al SENIAT.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- CAPÍTULO 6 -->
+      <section class="capitulo" id="cap-libros" data-capitulo="06">
+        <div class="cap-cab">
+          <div class="cap-kicker">Capítulo 06 · Orden contable</div>
+          <h2>Libros contables, reportes y calendario fiscal</h2>
+          <p class="cap-intro">No necesitas ser contador para entender tus reportes básicos. Cada venta, compra, retención y cobro que registras ordenadamente construye solo los libros que te pedirá el SENIAT, tu alcaldía y tu propio control del negocio.</p>
+        </div>
+
+        <figure class="cap-figura">
+          <img src="/guia-img/calendario-libros.jpg" alt="Representación editorial de calendario fiscal, libros contables ordenados y archivos de respaldo">
+          <figcaption>Mantener tus libros actualizados semana a semana evita corridas de cierre y te da visibilidad real sobre las ganancias y cuentas por cobrar.</figcaption>
+        </figure>
+
+        <div class="ritmo-grid">
+          <div class="ritmo-card">
+            <h3>Ritmo mensual (Formal y Ordinario)</h3>
+            <div class="barra-mes">
+              <div class="tramo tramo-unico">Del día 1 al último día del mes · Un solo período fiscal</div>
+            </div>
+            <p style="margin:0;font-size:0.89rem;color:var(--tinta-suave);">Cierras el mes completo, consolidas tu Libro (o Relación) de Ventas, Libro de Compras y declaras según tu calendario tributario y municipal.</p>
+          </div>
+          <div class="ritmo-card">
+            <h3>Ritmo quincenal (Especial / SPE)</h3>
+            <div class="barra-mes">
+              <div class="tramo">1.ª quincena (1–15)</div>
+              <div class="tramo">2.ª quincena (16–fin)</div>
+            </div>
+            <p style="margin:0;font-size:0.89rem;color:var(--tinta-suave);">Tus retenciones de IVA, IGTF 3% y ventana para anulación directa se cierran cada quincena. Respeta el calendario oficial de Sujetos Pasivos Especiales que publica el SENIAT.</p>
+          </div>
+        </div>
+
+        <h3 style="font-size:1.12rem;margin:14px 0 8px;">¿Qué es cada reporte y quién lo necesita?</h3>
+        <div class="tabla-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Reporte o archivo</th>
+                <th>Para qué sirve en palabras sencillas</th>
+                <th>Formal</th>
+                <th>Ordinario</th>
+                <th>Especial</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Corte X y Cierre Diario Z</strong><br><small>(cuadre de caja)</small></td>
+                <td>En la práctica comercial, el <em>Corte X</em> revisa cómo va el día y el <em>Cierre Z</em> cuadra el total final por forma de pago. En FacturaYa ambos se consultan en un solo reporte combinado diario.</td>
+                <td>Sí</td>
+                <td>Sí</td>
+                <td>Sí</td>
+              </tr>
+              <tr>
+                <td><strong>Libro / Relación de Ventas</strong><br><small>(Art. 72 RLIVA)</small></td>
+                <td>Lista cronológica de facturas, Notas de Crédito, Notas de Débito, anuladas en Bs. 0,00, contingencias y retenciones sufridas.</td>
+                <td>Relación de Ventas</td>
+                <td>Libro de Ventas</td>
+                <td>Libro de Ventas</td>
+              </tr>
+              <tr>
+                <td><strong>Libro de Compras</strong><br><small>(Art. 70 RLIVA)</small></td>
+                <td>Resume compras de mercancía, gastos operativos, NC/ND de proveedores, importaciones DUA y tu crédito fiscal.</td>
+                <td>Opcional (control)</td>
+                <td>Sí</td>
+                <td>Sí</td>
+              </tr>
+              <tr>
+                <td><strong>Resumen IVA y Alcaldía</strong></td>
+                <td>Resta débitos menos créditos y retenciones para estimar el IVA y muestra tus ingresos brutos para el impuesto municipal.</td>
+                <td>Base Alcaldía</td>
+                <td>IVA + Alcaldía</td>
+                <td>IVA + Alcaldía</td>
+              </tr>
+              <tr>
+                <td><strong>TXT de Retención IVA</strong><br><small>(16 columnas)</small></td>
+                <td>Archivo plano para cargar en el portal SENIAT con las retenciones de IVA que le practicaste a tus proveedores.</td>
+                <td>No</td>
+                <td>No</td>
+                <td><strong>Sí</strong></td>
+              </tr>
+              <tr>
+                <td><strong>XML de Retención ISLR</strong></td>
+                <td>Archivo estructurado para declarar retenciones de ISLR practicadas. Siempre valídalo en el portal del SENIAT con tu contador.</td>
+                <td>Confirmar</td>
+                <td>Si retiene ISLR</td>
+                <td>Sí</td>
+              </tr>
+              <tr>
+                <td><strong>Auxiliar IGTF 3%</strong><br><small>(Forma 99032)</small></td>
+                <td>Detalla las bases cobradas en divisas (incluidos pagos mixtos parciales) y el 3% percibido por quincena <span class="marca-confirmar">(por confirmar)</span>.</td>
+                <td>No</td>
+                <td>No</td>
+                <td><strong>Sí</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Reportes gerenciales</strong><br><small>(no fiscales)</small></td>
+                <td>Ganancias reales (solo administración), cuentas por cobrar por antigüedad e inventario valorizado para tomar decisiones.</td>
+                <td>Sí</td>
+                <td>Sí</td>
+                <td>Sí</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="nota">
+          <strong>Archivo y respaldo por 10 años:</strong> la normativa tributaria exige conservar facturas, anuladas, Notas de Crédito y Débito, comprobantes de retención y libros contables hasta que prescriba la obligación tributaria. Mantén respaldos digitales ordenados y accesibles para tu contador.
+        </div>
+
+        <div class="facturaya-box">
+          <div class="facturaya-icono" aria-hidden="true">F</div>
+          <div>
+            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
+            <p>Tu contador puede entrar con acceso de solo lectura (sin tocar tus ventas ni ver márgenes internos de ganancia) o recibir automáticamente al cierre de cada mes el correo con los libros listos en CSV/Excel y PDF. Todo queda además respaldado en la nube para tu tranquilidad.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- CAPÍTULO 7 -->
+      <section class="capitulo" id="cap-leyes" data-capitulo="07">
+        <div class="cap-cab">
+          <div class="cap-kicker">Capítulo 07 · Referencia legal y asesoría</div>
+          <h2>Marco legal SENIAT y preguntas para tu contador</h2>
+          <p class="cap-intro">Esta guía resume normas tributarias venezolanas en lenguaje cotidiano. Donde una cita proviene de fuentes secundarias o se encuentra en período de adecuación, la señalamos honestamente como <strong>por confirmar</strong> para que la valides contra la Gaceta Oficial y el criterio de tu contador.</p>
+        </div>
+
+        <div class="tabla-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Norma o referencia</th>
+                <th>¿Qué regula en tu negocio?</th>
+                <th>Estado editorial</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>LIVA · Arts. 30, 36, 50 y 58</strong></td>
+                <td>Ajuste de débito fiscal, emisión obligatoria de NC/ND y prohibición de sustitutiva para bajar impuestos de un mes cerrado.</td>
+                <td>Referencia base</td>
+              </tr>
+              <tr>
+                <td><strong>LIVA · Art. 34</strong></td>
+                <td>Prorrata del crédito fiscal cuando mezclas ventas gravadas y exentas.</td>
+                <td><span class="marca-confirmar">Detalles por confirmar</span></td>
+              </tr>
+              <tr>
+                <td><strong>RLIVA · Arts. 11, 70 y 72</strong></td>
+                <td>Factura sustitutiva en el mismo período, Libro de Compras y Libro de Ventas.</td>
+                <td>Referencia base</td>
+              </tr>
+              <tr>
+                <td><strong>SNAT/2011/0071 y SNAT/2024/000102</strong></td>
+                <td>Requisitos de emisión de facturas, NC/ND, medios digitales y conservación de anuladas (Art. 37 de la 0071 por confirmar).</td>
+                <td>Vigentes durante transición</td>
+              </tr>
+              <tr>
+                <td><strong>SNAT/2026/00093</strong><br><small>(G.O. 43.484 · 21/10/2026)</small></td>
+                <td>Libre elección de medio (Imprenta Digital, Sistema Digital SENIAT o Máquina Fiscal), hora exacta VET, guías y contingencia con PDF al día siguiente.</td>
+                <td><span class="marca-confirmar">Fecha final de entrada en vigor por confirmar (≈ 19-abr-2027)</span></td>
+              </tr>
+              <tr>
+                <td><strong>SNAT/2025/000054</strong><br><small>(G.O. 43.171 · 16/07/2025)</small></td>
+                <td>Régimen vigente de retenciones de IVA (desde 01/08/2025) y regla quincenal del Art. 11 ante Notas de Crédito. <strong>Derogó la antigua SNAT/2015/0049.</strong></td>
+                <td>Vigente (sustituye a la 0049)</td>
+              </tr>
+              <tr>
+                <td><strong>SNAT/2022/000013 · Forma 99032</strong></td>
+                <td>Percepción del IGTF 3% en pagos en divisas para Sujetos Pasivos Especiales y su declaración quincenal.</td>
+                <td><span class="marca-confirmar">Texto oficial en Gaceta por confirmar</span></td>
+              </tr>
+              <tr>
+                <td><strong>Decreto 1.808 · SNAT/2025/000048</strong></td>
+                <td>Retenciones de ISLR y Unidad Tributaria de referencia en Bs. 43,00 (G.O. 43.140, 02/06/2025).</td>
+                <td><span class="marca-confirmar">Tabla de 16 códigos por confirmar con contador</span></td>
+              </tr>
+              <tr>
+                <td><strong>SNAT/2026/00084 · SNAT/2026/00099 · Art. 128 Ley BCV</strong></td>
+                <td>Referencia sobre homologación de software, designación de Especiales y expresión dual en Bolívares a tasa oficial BCV.</td>
+                <td><span class="marca-confirmar">Por confirmar en Gaceta Oficial</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="font-size:1.12rem;margin:20px 0 8px;">5 preguntas rápidas para tu primera reunión con el contador</h3>
+        <ol class="preguntas-lista">
+          <li><strong>Según mi actividad económica y mi volumen actual, ¿soy Formal, Ordinario o ya debo prever designación como Especial?</strong></li>
+          <li><strong>¿Qué medio de facturación me conviene más hoy</strong> (Imprenta Digital Autorizada, Sistema Digital SENIAT o Máquina Fiscal) <strong>y qué talonario de contingencia debo encargar?</strong></li>
+          <li><strong>Si emito una Nota de Crédito sobre una factura de un mes anterior, ¿deseas que use la tasa BCV del día o la tasa histórica de la factura original?</strong></li>
+          <li><strong>¿Alguno de mis pagos a proveedores (alquiler, honorarios, servicios) requiere retención de ISLR según el Decreto 1.808, y qué porcentaje exacto aplica?</strong></li>
+          <li><strong>¿Cuál es mi fecha exacta de declaración ante el SENIAT y la alcaldía cada mes (o quincena) y cómo prefieres recibir los libros?</strong></li>
+        </ol>
+
+        <div class="cierre-cta">
+          <div>
+            <h3>Lleva toda esta teoría a la práctica sin complicaciones</h3>
+            <p>FacturaYa Venezuela convierte las reglas de facturación dual a tasa BCV, control de anulaciones, Notas de Crédito, retenciones, IGTF 3% y libros contables en un flujo claro desde tu teléfono o computador. Diseñado en Venezuela para emprendedores y PYMEs, con respaldo de infraestructura EXENET.</p>
+          </div>
+          <div class="cierre-botones">
+            <a href="/" class="btn btn-blanco">Conocer FacturaYa Venezuela</a>
+            <a href="https://exenetve.facturayave.com" class="btn btn-contorno-blanco" target="_blank" rel="noopener noreferrer">Visitar EXENET</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="pie-guia">
+    <div>
+      <strong>© 2026 FacturaYa Venezuela</strong> · Respaldado por EXENET · Guía de Formalización para Emprendedores · Edición actualizada · 2026<br>
+      <small>Material educativo y referencial. Consulta siempre la Gaceta Oficial vigente y a tu contador público colegiado.</small>
+    </div>
+    <nav aria-label="Enlaces de la guía">
+      <a href="/">Ir a la plataforma</a>
+      <a href="/manual.html">Manual de uso</a>
+      <a href="/Guia-Formalizacion-FacturaYa-VE.pdf" download="Guia-Formalizacion-FacturaYa-VE.pdf">Descargar PDF</a>
+      <a href="/terminos.html">Términos de Uso</a>
+      <a href="/privacidad.html">Privacidad</a>
+    </nav>
+  </footer>
+
+  <script src="/guia-formalizacion.js" defer></script>
+</body>
+</html>

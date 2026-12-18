@@ -669,6 +669,7 @@ function vistaLogin() {
         <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
         <div class="portada-pie-enlaces">
           <a href="/manual.html" target="_blank" rel="noopener noreferrer">Manual ilustrado</a>
+          <a href="/guia-formalizacion.html" target="_blank" rel="noopener noreferrer">Guía de formalización</a>
           <a href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">EXENET · Infraestructura TI</a>
           <a href="/terminos.html">Términos de Uso</a>
           <a href="/privacidad.html">Privacidad</a>
@@ -978,6 +979,16 @@ function vistaAjustes() {
           <div class="soporte-item-acciones">
             <a class="boton chico contorno-azul" href="/manual.html" target="_blank" rel="noopener noreferrer">📖 Abrir manual</a>
             <a class="boton chico verde" href="/Manual-FacturaYa-VE.pdf" download="Manual-FacturaYa-VE.pdf">⬇️ PDF</a>
+          </div>
+        </div>
+        <div class="soporte-item">
+          <div class="soporte-item-info">
+            <div class="soporte-item-tit">🧭 Guía de formalización para novatos</div>
+            <div class="soporte-item-sub">Guía financiera y legal sencilla: regímenes SENIAT, anulación vs. Nota de Crédito, retenciones, IGTF y libros (web interactiva y PDF).</div>
+          </div>
+          <div class="soporte-item-acciones">
+            <a class="boton chico contorno-azul" href="/guia-formalizacion.html" target="_blank" rel="noopener noreferrer">📖 Abrir guía</a>
+            <a class="boton chico verde" href="/Guia-Formalizacion-FacturaYa-VE.pdf" download="Guia-Formalizacion-FacturaYa-VE.pdf">⬇️ PDF</a>
           </div>
         </div>
         <div class="soporte-item">

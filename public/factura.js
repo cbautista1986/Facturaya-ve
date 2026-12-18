@@ -530,8 +530,8 @@ async function ver(estado, id, advertenciasPrevias = []) {
         : !esNc && !esNd && tieneNcVigentes ? "Esta factura ya tiene Notas de Crédito aplicadas; no puede anularse directamente."
         : !esNc && !esNd && tieneNdVigentes ? "Esta factura ya tiene Notas de Débito asociadas; no puede anularse directamente."
         : mesCerrado ? (esNc || esNd
-          ? `Esta Nota de ${esNd ? "Débito" : "Crédito"} pertenece a un mes fiscal anterior. Según la normativa SENIAT no puede anularse directamente porque altera el Libro de Ventas cerrado.`
-          : "Esta factura pertenece a un mes fiscal anterior. Para no alterar el Libro de Ventas cerrado, debes emitir una Nota de Crédito.")
+          ? `Esta Nota de ${esNd ? "Débito" : "Crédito"} pertenece a ${esEspecial ? "una quincena fiscal anterior" : "un mes fiscal anterior"}. Según la normativa SENIAT no puede anularse directamente porque altera el Libro de Ventas cerrado.`
+          : `Esta factura pertenece a ${esEspecial ? "una quincena fiscal anterior" : "un mes fiscal anterior"}. Para no alterar el Libro de Ventas cerrado, debes emitir una Nota de Crédito.`)
         : (esNc || esNd) && esImprenta && D.control_fiscal ? "Esta Nota Fiscal ya cuenta con N.º de Control asignado por Imprenta Digital Autorizada: no puede anularse directamente."
         : null)
       : (tienePagosVigentes ? "Este presupuesto tiene abonos registrados: anula primero los abonos si deseas anularlo." : null);

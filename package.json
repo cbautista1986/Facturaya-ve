@@ -9,7 +9,8 @@
     "build": "tsc --noEmit",
     "tipos": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "manual:pdf": "node scripts/generar-manual-pdf.mjs"
+    "manual:pdf": "node scripts/generar-manual-pdf.mjs",
+    "guia:pdf": "node scripts/generar-manual-pdf.mjs --solo-guia"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

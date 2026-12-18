@@ -4,7 +4,7 @@ import { asegurarLlavePlataforma, cargarLlavesLegadas, descifrarSecreto, ErrorLl
 import { recifrarSecretosHeredados } from "./recifrado";
 import { migrar } from "./migraciones";
 import { claveFalsaPara, claveTemporal, codigoRecuperacion, esModoPlanFree, hashClave, necesitaRehashClave, normalizarCodigo, resolverIteracionesPbkdf2, sha256, tokenAleatorio, verificarClave } from "./seguridad";
-import { resolverProvidenciaFacturacionVigente } from "./reglas-fiscales";
+import { evaluarPlausibilidadTasaManual, formatearTasaE8, resolverMaxDesviacionTasaManualPct, resolverProvidenciaFacturacionVigente } from "./reglas-fiscales";
 import { NOMBRE_ROL, emailSuperAdminConfig, esSuperAdmin, permisosDe, permitido, sinCostos, tiene, veCostos } from "./permisos";
 import { enviarCorreo } from "./correo";
 import { aplicarOverridePlanEnv, asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, leerOverridePlanCacheado, obtenerDbInquilino, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
@@ -20,7 +20,7 @@ import {
   verificarLimiteIp,
   verificarTurnstile,
 } from "./seguridad-red";
-import { aRifSeniat } from "../public/dinero.js";
+import { aRifSeniat, aTasaE8 } from "../public/dinero.js";
 import {
   COOLDOWN_SYNC_BCV_MS,
   guardarConfigSemaforoBcv,
@@ -530,6 +530,7 @@ app.get("/api/estado", async (c) => {
     filaDemoGlobal,
     datosSuper,
     contPendRes,
+    tasaGlobalEstadoRow,
   ] = await Promise.all([
     c.env.DB.batch(stmtsDb).catch(() => null),
     estaRestaurandoCacheado(c.env.DB),
@@ -583,6 +584,12 @@ app.get("/api/estado", async (c) => {
     c.env.DB.prepare(`SELECT modo, COUNT(*) AS n FROM contingencia_documentos WHERE estado = 'EMITIDO' AND pdf_envio_estado = 'PENDIENTE' GROUP BY modo`)
       .all<{ modo?: string; n?: number }>()
       .catch(() => ({ results: [] as { modo?: string; n?: number }[] })),
+    negocio
+      ? rawDb
+          .prepare(`SELECT tasa_bcv FROM _mt_tasa_bcv_global WHERE id = 1`)
+          .first<{ tasa_bcv?: string | null }>()
+          .catch(() => null)
+      : Promise.resolve(null),
   ]);
 
   const tieneIgtfRow = batchDbRes?.[0]?.results?.[0] ?? null;
@@ -607,6 +614,8 @@ app.get("/api/estado", async (c) => {
         impConfigurada &&
         impAmbiente !== "PRODUCCION"
     );
+    negocio.tasa_bcv_global = tasaGlobalEstadoRow?.tasa_bcv ?? null;
+    negocio.tasa_manual_max_desviacion_pct = resolverMaxDesviacionTasaManualPct(envObj);
   }
   const filasSinControl = (batchDbRes?.[4]?.results ?? []) as Array<{ modo?: string; n?: number }>;
   const facturasSinControl = Number(filasSinControl.find((x) => x.modo === modoAhora)?.n ?? 0) || 0;
@@ -1159,9 +1168,11 @@ app.put("/api/config", async (c) => {
   const usuario = c.get("usuario"), b = await leerJson(c, 380_000);
   if (b.__demasiadoGrande) return falla(c, 413, "La configuración o el logo exceden el tamaño permitido.");
   const rawDb = c.get("rawDb") || c.env.DB, inqCod = c.get("inquilinoCodigo") || "principal";
-  const CAMPOS_TASA = new Set(["tasa_bcv", "tasa_bcv_modo"]);
+  const CAMPOS_TASA = new Set(["tasa_bcv", "tasa_bcv_modo", "confirmar_tasa_distinta"]);
   const envObjCfg = c.env as unknown as Record<string, unknown>;
-  if (!tiene(usuario.rol, "admin", usuario.email, envObjCfg) && (!tiene(usuario.rol, "tasa", usuario.email, envObjCfg) || Object.keys(b).some((k) => !CAMPOS_TASA.has(k))))
+  const esAdmin = tiene(usuario.rol, "admin", usuario.email, envObjCfg);
+  const esSuper = esSuperAdmin(usuario.rol, usuario.email, envObjCfg);
+  if (!esAdmin && (!tiene(usuario.rol, "tasa", usuario.email, envObjCfg) || Object.keys(b).some((k) => !CAMPOS_TASA.has(k))))
     return falla(c, 403, "Solo el administrador puede cambiar la configuración. Tú puedes actualizar la tasa BCV.");
   const CAMPOS_FISCALES = new Set([...OBLIGATORIOS, ...OPCIONALES, "logo_base64"]);
   const tocaFiscal = Object.keys(b).some((k) => CAMPOS_FISCALES.has(k));
@@ -1191,6 +1202,32 @@ app.put("/api/config", async (c) => {
     valores.push(logo || null);
     if (logo) logoNuevoGuardar = logo;
   }
+
+  const confirmaTasa =
+    b.confirmar_tasa_distinta === true ||
+    b.confirmar_tasa_distinta === "true" ||
+    b.confirmar_tasa_distinta === 1 ||
+    b.confirmar_tasa_distinta === "1" ||
+    b.confirmar_tasa_distinta === "on";
+  if (!esAdmin && confirmaTasa) {
+    return falla(c, 403, "El Supervisor no puede confirmar variaciones amplias de tasa BCV. Requiere autorización de un Administrador.");
+  }
+
+  const tocaTasa = "tasa_bcv" in b || "tasa_bcv_modo" in b;
+  const perfilAntes = tocaTasa
+    ? await c.env.DB
+        .prepare(`SELECT tasa_bcv, tasa_bcv_modo, nombre_razon_social, rif, email FROM perfil_emisor WHERE id = 1`)
+        .first<{ tasa_bcv?: number | string | null; tasa_bcv_modo?: string | null; nombre_razon_social?: string; rif?: string; email?: string | null }>()
+        .catch(() => null)
+    : null;
+  const globalTasaAntes =
+    tocaTasa
+      ? await rawDb
+          .prepare(`SELECT tasa_bcv FROM _mt_tasa_bcv_global WHERE id = 1`)
+          .first<{ tasa_bcv?: string | null }>()
+          .catch(() => null)
+      : null;
+
   let modoTasaNuevo: "AUTOMATICO" | "MANUAL" | null = null;
   if ("tasa_bcv_modo" in b) {
     const m = String(b.tasa_bcv_modo ?? "").trim().toUpperCase();
@@ -1201,9 +1238,83 @@ app.put("/api/config", async (c) => {
     sets.push("tasa_bcv_modo = ?");
     valores.push(m);
   }
+
+  let evalTasaPlaus: ReturnType<typeof evaluarPlausibilidadTasaManual> | null = null;
   if ("tasa_bcv" in b && modoTasaNuevo !== "AUTOMATICO") {
     const tasa = Number(String(b.tasa_bcv).replace(",", "."));
-    if (!Number.isFinite(tasa) || tasa <= 0 || tasa > 1e9) return falla(c, 400, "La tasa BCV debe ser un número mayor que 0.");
+    const tasaNuevaE8 = aTasaE8(b.tasa_bcv);
+    if (!Number.isFinite(tasa) || tasa <= 0 || tasa > 1e9 || !tasaNuevaE8 || Number.isNaN(tasaNuevaE8)) {
+      return falla(c, 400, "La tasa BCV debe ser un número mayor que 0.");
+    }
+    const tasaEmpE8Raw = perfilAntes?.tasa_bcv != null && Number(perfilAntes.tasa_bcv) > 0 ? aTasaE8(String(perfilAntes.tasa_bcv)) : null;
+    const tasaEmpE8 = tasaEmpE8Raw && !Number.isNaN(tasaEmpE8Raw) ? tasaEmpE8Raw : null;
+    const tasaGlobE8Raw = globalTasaAntes?.tasa_bcv ? aTasaE8(String(globalTasaAntes.tasa_bcv)) : null;
+    const tasaGlobE8 = tasaGlobE8Raw && !Number.isNaN(tasaGlobE8Raw) ? tasaGlobE8Raw : null;
+
+    const maxDesvPct = resolverMaxDesviacionTasaManualPct(envObjCfg);
+    evalTasaPlaus = evaluarPlausibilidadTasaManual({
+      nuevaTasaE8: tasaNuevaE8,
+      tasaEmpresaE8: tasaEmpE8,
+      tasaGlobalE8: tasaGlobE8,
+      maxDesviacionPct: maxDesvPct,
+    });
+
+    if (evalTasaPlaus.absurda && !esSuper) {
+      return c.json(
+        {
+          ok: false,
+          codigo: "TASA_FUERA_DE_RANGO",
+          absurda: true,
+          puede_forzar: false,
+          solo_super_admin: true,
+          desviacion_pct: evalTasaPlaus.desviacion_pct,
+          tolerancia_pct: evalTasaPlaus.tolerancia_pct,
+          tasa_anterior: tasaEmpE8 ? formatearTasaE8(tasaEmpE8) : null,
+          tasa_global: tasaGlobE8 ? formatearTasaE8(tasaGlobE8) : null,
+          tasa_nueva: formatearTasaE8(tasaNuevaE8),
+          error: `La tasa ingresada (${formatearTasaE8(tasaNuevaE8)} Bs/USD) es extrema respecto a la referencia (${formatearTasaE8(evalTasaPlaus.referencia_e8 || 0)} Bs/USD; rango permitido 1/10× a 10×). Solo el Súper Administrador puede forzar valores extremos.`,
+        },
+        409
+      );
+    }
+
+    if (evalTasaPlaus.absurda || evalTasaPlaus.fuera_de_rango) {
+      if (!esAdmin) {
+        return c.json(
+          {
+            ok: false,
+            codigo: "TASA_FUERA_DE_RANGO",
+            absurda: evalTasaPlaus.absurda,
+            puede_forzar: false,
+            desviacion_pct: evalTasaPlaus.desviacion_pct,
+            tolerancia_pct: evalTasaPlaus.tolerancia_pct,
+            tasa_anterior: tasaEmpE8 ? formatearTasaE8(tasaEmpE8) : null,
+            tasa_global: tasaGlobE8 ? formatearTasaE8(tasaGlobE8) : null,
+            tasa_nueva: formatearTasaE8(tasaNuevaE8),
+            error: `La nueva tasa difiere ${evalTasaPlaus.desviacion_pct.toFixed(2)}% de la tasa ${evalTasaPlaus.referencia_tipo === "OFICIAL_GLOBAL" ? "oficial BCV" : "anterior"} (${formatearTasaE8(evalTasaPlaus.referencia_e8 || 0)} Bs/USD, tope ±${evalTasaPlaus.tolerancia_pct}%). Un Supervisor no puede forzar cambios amplios de tasa; requiere confirmación de un Administrador.`,
+          },
+          409
+        );
+      }
+      if (!confirmaTasa) {
+        return c.json(
+          {
+            ok: false,
+            codigo: "TASA_FUERA_DE_RANGO",
+            absurda: evalTasaPlaus.absurda,
+            puede_forzar: true,
+            desviacion_pct: evalTasaPlaus.desviacion_pct,
+            tolerancia_pct: evalTasaPlaus.tolerancia_pct,
+            tasa_anterior: tasaEmpE8 ? formatearTasaE8(tasaEmpE8) : null,
+            tasa_global: tasaGlobE8 ? formatearTasaE8(tasaGlobE8) : null,
+            tasa_nueva: formatearTasaE8(tasaNuevaE8),
+            error: `La nueva tasa difiere ${evalTasaPlaus.desviacion_pct.toFixed(2)}% de la tasa ${evalTasaPlaus.referencia_tipo === "OFICIAL_GLOBAL" ? "oficial BCV" : "anterior"} (${formatearTasaE8(evalTasaPlaus.referencia_e8 || 0)} Bs/USD, tope ±${evalTasaPlaus.tolerancia_pct}%). Envía confirmar_tasa_distinta para aplicarla.`,
+          },
+          409
+        );
+      }
+    }
+
     sets.push("tasa_bcv = ?", "tasa_bcv_fecha = datetime('now')"); valores.push(tasa);
   }
   if ("tipo_contribuyente" in b || "igtf_activo" in b) {
@@ -1229,6 +1340,78 @@ app.put("/api/config", async (c) => {
       await rawDb.prepare(`UPDATE _mt_inquilinos SET nombre_negocio = ?, rif = ?, direccion = ?, telefono = ?, cedula_dueno = ?, zona_postal = ?, firma_personal = ? WHERE codigo = ?`)
         .bind(p.nombre_razon_social, p.rif, p.direccion_fiscal || "", p.telefono || "", p.representante_cedula || "", p.zona_postal || "", p.firma_personal || "", inqCod).run().catch(() => {});
       invalidarCacheInquilinos(rawDb);
+    }
+  }
+  if (tocaTasa) {
+    const perfilDespues = await c.env.DB
+      .prepare(`SELECT tasa_bcv, tasa_bcv_modo FROM perfil_emisor WHERE id = 1`)
+      .first<{ tasa_bcv?: number | string | null; tasa_bcv_modo?: string | null }>()
+      .catch(() => null);
+    const tasaAnteriorTexto = perfilAntes?.tasa_bcv != null && Number(perfilAntes.tasa_bcv) > 0 ? String(perfilAntes.tasa_bcv) : "0";
+    const tasaNuevaTexto = perfilDespues?.tasa_bcv != null && Number(perfilDespues.tasa_bcv) > 0 ? String(perfilDespues.tasa_bcv) : tasaAnteriorTexto;
+    const modoFinal = perfilDespues?.tasa_bcv_modo === "MANUAL" ? "MANUAL" : "AUTOMATICO";
+    await auditar(
+      c,
+      usuario.id,
+      "TASA_BCV_CAMBIO",
+      JSON.stringify({
+        anterior: tasaAnteriorTexto,
+        nueva: tasaNuevaTexto,
+        modo: modoFinal,
+        usuario_id: usuario.id,
+        usuario_email: usuario.email,
+        rol: esSuper ? "SUPER_ADMIN" : usuario.rol,
+        desv_pct: evalTasaPlaus?.desviacion_pct ?? 0,
+        forzado: Boolean(confirmaTasa && (evalTasaPlaus?.absurda || evalTasaPlaus?.fuera_de_rango)),
+      })
+    );
+    if (!esAdmin) {
+      const adminsRows = await c.env.DB
+        .prepare(`SELECT email FROM usuarios WHERE rol = 'ADMIN' AND activo = 1`)
+        .all<{ email: string }>()
+        .catch(() => ({ results: [] as { email: string }[] }));
+      const listaPara = new Set<string>();
+      for (const a of adminsRows.results) {
+        const em = String(a.email || "").trim().toLowerCase();
+        if (EMAIL.test(em)) listaPara.add(em);
+      }
+      const emailNeg = String(perfilAntes?.email || "").trim().toLowerCase();
+      if (EMAIL.test(emailNeg)) listaPara.add(emailNeg);
+      const emailSuper = emailSuperAdminConfig(envObjCfg);
+      const ccLista = emailSuper && EMAIL.test(emailSuper) && !listaPara.has(emailSuper) ? [emailSuper] : [];
+      if (!listaPara.size && emailSuper && EMAIL.test(emailSuper)) {
+        listaPara.add(emailSuper);
+      }
+      if (listaPara.size) {
+        const escHtmlCfg = (s: unknown) =>
+          String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] || ch);
+        const nomNeg = String(perfilAntes?.nombre_razon_social || inqCod);
+        const rifNeg = String(perfilAntes?.rif || "");
+        const desvStr = `${(evalTasaPlaus?.desviacion_pct ?? 0).toFixed(2)}%`;
+        await enviarCorreo(
+          c.env.DB,
+          { ...envObjCfg, __rawDb: rawDb, __inquilinoCodigo: inqCod },
+          {
+            para: [...listaPara],
+            ...(ccLista.length ? { cc: ccLista } : {}),
+            alcance: "INQUILINO",
+            tipo: "ALERTA",
+            asunto: `⚠️ Cambio de tasa BCV por Supervisor · ${nomNeg}`,
+            html: `<div style="font-family:system-ui,sans-serif;max-width:560px;margin:auto;border:1px solid #e2e8f0;border-radius:12px;padding:18px;color:#0f172a">
+              <h2 style="margin:0 0 8px;color:#b45309">⚠️ Aviso de cambio de tasa BCV por Supervisor</h2>
+              <p style="margin:0 0 12px">El usuario <b>${escHtmlCfg(usuario.nombre)}</b> (${escHtmlCfg(usuario.email)}, rol <b>${escHtmlCfg(usuario.rol)}</b>) actualizó la configuración de tasa BCV en <b>${escHtmlCfg(nomNeg)}</b>${rifNeg ? ` (${escHtmlCfg(rifNeg)})` : ""}:</p>
+              <ul style="margin:0 0 12px;padding-left:18px">
+                <li><b>Tasa anterior:</b> Bs. ${escHtmlCfg(tasaAnteriorTexto)}</li>
+                <li><b>Tasa nueva:</b> Bs. ${escHtmlCfg(tasaNuevaTexto)}</li>
+                <li><b>Modo:</b> ${escHtmlCfg(modoFinal)}</li>
+                <li><b>Variación:</b> ${escHtmlCfg(desvStr)}</li>
+              </ul>
+              <p style="margin:0;font-size:12px;color:#64748b">Si no reconoces este ajuste, revisa de inmediato Ajustes → Tasa BCV en FacturaYa Venezuela.</p>
+            </div>`,
+            texto: `Cambio de tasa BCV por Supervisor (${usuario.nombre} · ${usuario.email}) en ${nomNeg}: anterior Bs. ${tasaAnteriorTexto} -> nueva Bs. ${tasaNuevaTexto} (modo ${modoFinal}, variación ${desvStr}).`,
+          }
+        ).catch(() => null);
+      }
     }
   }
   await auditar(c, usuario.id, "CONFIG", Object.keys(b).join(","));

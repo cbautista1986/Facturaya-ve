@@ -1,6 +1,6 @@
-# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v6.0.14` (Etapa 3 cerrada)
+# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v6.0.15` (Etapa 3 + Ajustes v6.0.14 cerrados)
 
-> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v6.0.14` + Etapa 3** (17–18 dic 2026), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
+> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v6.0.15`** (18 dic 2026), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
 
 ---
 
@@ -32,17 +32,17 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 
 ---
 
-## 2. ESTADO ACTUAL VERIFICADO (`v6.0.14` + Etapa 3)
+## 2. ESTADO ACTUAL VERIFICADO (`v6.0.15`)
 
-- **Versión sincronizada:** **`6.0.14`** en `package.json`, `package-lock.json`, `public/index.html` (`?v=20261216v614` y Schema.org `softwareVersion`), `public/sw.js` (`facturaya-shell-v614`), `public/manual.html` y `public/Manual-FacturaYa-VE.pdf` (`Edición 17-dic-2026 · v6.0.14`), y `README.md`.
-- **Resultados de verificación local tras la actualización integral de cierre (`v6.0.14` + Etapa 3):**
-  - `node --check public/*.js` → **PASS** (0 errores de sintaxis en 23 JS).
+- **Versión sincronizada:** **`6.0.15`** en `package.json`, `package-lock.json`, `public/index.html` (`?v=20261218v615` y Schema.org `softwareVersion`), `public/sw.js` (`facturaya-shell-v615`), `public/manual.html` y `public/Manual-FacturaYa-VE.pdf` (`Edición 18-dic-2026 · v6.0.15`), y `README.md`.
+- **Resultados de verificación local tras el cierre de `v6.0.15`:**
+  - `node --check public/*.js` + `python3 -m py_compile scripts/prueba_e2e_workerd_facturaya.py` → **PASS** (0 errores de sintaxis).
   - `npx tsc --noEmit` → **PASS** (0 errores TypeScript).
-  - `npx tsx --test tests/*.test.ts` → **194 subtests: 191 PASS · 0 FAIL · 3 SKIPPED** *(los 3 omitidos son benchmarks opt-in por variable de entorno)*. Incluye extracción real de texto de `public/Manual-FacturaYa-VE.pdf` (`2346.8 KB`) con **Ghostscript (`gs`)** y verificación visual headless Chromium de `public/manual.html` (0 errores de consola).
-  - `npx wrangler deploy --dry-run` → **PASS** (`1498.36 KiB` / `328.13 KiB` gzip, 141 assets en `public/`).
+  - `npx tsx --test tests/*.test.ts` → **197 subtests: 194 PASS · 0 FAIL · 3 SKIPPED** *(incluye `tests/v6-0-15-tasa-manual-y-e2e.test.ts` con pruebas unitarias BigInt, permisos por rol/alertas/auditoría en `PUT /api/config`, extracción real de `public/Manual-FacturaYa-VE.pdf` (`2350.7 KB`) con **Ghostscript (`gs`)** y prueba anti-producción del script E2E local)*.
+  - `npx wrangler deploy --dry-run` → **PASS** (`1510.03 KiB` / `330.99 KiB` gzip, 144 assets en `public/`, sin `src/d1.ts`).
 - **Estado verificado del repositorio público en GitHub (`cbautista1986/Facturaya-ve`):**
-  - Tras resolver la eliminación previa de `src/d1.ts` (commit `e238a97`) y fusionar la actualización (`ddc866e`, 17-dic-2026), tanto **`CI — FacturaYa Venezuela`** como **`Workers Builds: facturaya`** pasaron en verde (**`success`**).
-  - Esta entrega final actualiza `public/manual.html`, `public/Manual-FacturaYa-VE.pdf`, `README.md`, `.env.example` y `CONTEXTO_MAESTRO_EXENET_FACTURAYA.md` dentro de `public/facturaya-ve-github.zip` (listo para subir directo sin pendientes).
+  - El commit `1622473` en `main` (`v6.0.14`) cerró en verde las Etapas 1–3 y las Tareas 2–3 de `PROMPT_AJUSTES_v6.0.14`.
+  - Esta entrega **`v6.0.15`** completa las dos tareas faltantes de `PROMPT_AJUSTES_v6.0.14` (validación/auditoría/alerta de tasa BCV manual + aviso en UI, y script E2E local `scripts/prueba_e2e_workerd_facturaya.py`), manteniendo **`CG_PAYLOAD_V2` activo por defecto** (con opt-out `"0"`) según tu instrucción previa de producción sin comunicación en vivo con CG/HKA.
 
 ---
 
@@ -58,7 +58,7 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 | **Imprentas Digitales** | **CG La Imprenta Digital (v14)** + **The Factory HKA (v2.2)** | Conectores productivos listos + modalidad **Sistema Digital SENIAT (`APP_SENIAT`)**. |
 | **Correo Transaccional** | **Brevo → Resend → Zoho ZeptoMail** | Failover automático multi-proveedor, cuotas UTC (`300 / 100 / 10.000`), *circuit breakers*, `Message-ID` RFC 5322, `Idempotency-Key`, bloqueos por HMAC-SHA256 y webhooks fail-closed. |
 | **Seguridad Edge** | Turnstile + CSP estricta + HSTS + 2FA TOTP | AES-256-GCM (`MASTER_KEY` + rotación `MASTER_KEY_ANTERIOR`), PBKDF2-SHA256 + *pepper* HMAC (`pbkdf2p$`), CSRF (`Origin`/`Referer` + `Sec-Fetch-Site`), 2FA RFC 6238 con 8 códigos de respaldo (solo `ADMIN` y `SUPER_ADMIN`). |
-| **CI / Pruebas** | `node:test` + `tsx` + `tsc --noEmit` + Wrangler | Node 22 (`.github/workflows/ci.yml`), SQLite nativo `node:sqlite` encapsulado **únicamente** en `tests/d1.ts` (prohibido en `src/`), `node --check public/*.js`, 194 pruebas y `wrangler deploy --dry-run`. |
+| **CI / Pruebas** | `node:test` + `tsx` + `tsc --noEmit` + Wrangler | Node 22 (`.github/workflows/ci.yml`), SQLite nativo `node:sqlite` encapsulado **únicamente** en `tests/d1.ts` (prohibido en `src/`), `node --check public/*.js`, 197 subtests y `wrangler deploy --dry-run`. |
 
 ---
 
@@ -87,7 +87,7 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 
 ---
 
-## 5. CRONOLOGÍA COMPLETA HASTA `v6.0.14` (INCLUYENDO ETAPAS 1, 2 Y 3)
+## 5. CRONOLOGÍA COMPLETA HASTA `v6.0.15` (INCLUYENDO ETAPAS 1, 2, 3 Y AJUSTES)
 
 | Versión / Hito | Cambios principales implementados y verificados |
 | :--- | :--- |
@@ -98,7 +98,8 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 | **Etapa 1 (`v6.0.12`)** | Alineación de payloads de Imprentas: CG v14 (`"N"` No Sujeto, `"E"` Exento/Exonerado, `sucursal` 300 chars, `order_payment_methods` divisas+efectivo, desambiguación `D2`/`D3` en NC parciales) y TFHKA v2 (`05` IVA multi-banda/exentos y NC negativa, `06` ISLR 4 decimales/`TipoComprobante`/regla `[0128]`), `imprenta_aviso` en NC/ND. |
 | **Etapa 2 (`v6.0.13`)** | **Migración `0030`:** 1) **Retenciones IVA/ISLR vía Imprenta Digital** (emisión, reintento, PDF oficial, anulación); 2) **Guías de Despacho y Órdenes de Entrega** (`#/guias`, `/api/guias`, vinculación opcional a factura, datos de ruta/conductor/vehículo, sellado en imprenta y PDF); 3) **Módulo de Contingencia SNAT/2026/00093** (`#/contingencia`, `/api/contingencia`, talonario físico sin alterar correlativos digitales, suma en Libro de Ventas/IVA y alerta/seguimiento de PDF hasta el día siguiente). |
 | **`v6.0.14` (`PROMPT_AJUSTES_v6.0.13`)** | **Migración `0031`:** 1) Endurecimiento de `control_fiscal` manual en `APP_SENIAT` (regex configurables en `parametros_fiscales`, default `^\d{2}-\d{8}$`, doble escritura + vista previa, aviso de salto de secuencia, ventana de corrección 24h auditada en `control_fiscal_historial` y filtro/banner «Facturas sin N.º de control»); 2) **Guía rápida de 4 pasos** para `APP_SENIAT` y aclaración de PDF *de referencia*; 3) Eliminación de `src/d1.ts`; 4) Validación estricta HTTP 400 de RIF en CG sin mutar letras inválidas; 5) Activación por defecto de fixes CG v14 (`CG_PAYLOAD_V2` opt-out con `"0"`) y correcciones TFHKA (derivación exacta `igtf_base_usd` + `TipoDocumento` real sin copiar serie del comprador). |
-| **Etapa 3 (cierre `v6.0.14`)** | Actualización integral de `public/manual.html`, `tests/v6-0-11-manual-y-cierre.test.ts` y `public/Manual-FacturaYa-VE.pdf` (`Edición 17-dic-2026 · v6.0.14`), incorporando **Cap. 10 (Guías y Contingencia)** y cobertura completa de funciones de usuario (PWA instalable, recuperación/👁️/2FA 8 códigos, presupuestos→factura, Contado/Crédito, recibos por correo/anulación, Ajustar UT/ISLR manual, quincenas e ISLR en informes, gestión completa de usuarios y Modalidad Digital) sin terminología de Súper Admin; además de sincronización de `README.md` (24 triggers, 194 subtests, Etapas 1–3), `.env.example` y este Dossier Maestro. |
+| **Etapa 3 (cierre `v6.0.14`)** | Actualización integral de `public/manual.html`, `tests/v6-0-11-manual-y-cierre.test.ts` y `public/Manual-FacturaYa-VE.pdf`, incorporando **Cap. 10 (Guías y Contingencia)** y cobertura completa de funciones de usuario (PWA instalable, recuperación/👁️/2FA 8 códigos, presupuestos→factura, Contado/Crédito, recibos por correo/anulación, Ajustar UT/ISLR manual, quincenas e ISLR en informes, gestión completa de usuarios y Modalidad Digital) sin terminología de Súper Admin; además de sincronización de `README.md`, `.env.example` y este Dossier Maestro. |
+| **`v6.0.15` (`PROMPT_AJUSTES_v6.0.14` completo)** | Cierre de Tareas 1 y 4: 1) Validación de plausibilidad en `BigInt` al guardar tasa BCV manual (`PUT /api/config`, umbral configurable `MAX_DESVIACION_TASA_MANUAL_PCT = 15%`, bloqueo absurdo `< 1/10` o `> 10×` exclusivo de `SUPER_ADMIN`), auditoría `TASA_BCV_CAMBIO` con anterior/nueva/modo/usuario/rol, correo de alerta a `ADMIN` + `SUPER_ADMIN` cuando un `SUPERVISOR` cambia la tasa, y aviso en vivo en `public/app.js` con confirmación explícita para `ADMIN`; 2) Script reutilizable local `scripts/prueba_e2e_workerd_facturaya.py` (bloqueado contra URLs no locales) y advertencia explícita en `README.md`; 3) Actualización de `public/manual.html` Cap. 9 (`Guardar Tasa`) y `public/Manual-FacturaYa-VE.pdf` (`Edición 18-dic-2026 · v6.0.15`). |
 
 ---
 
@@ -132,19 +133,19 @@ El sistema adapta UI, validaciones, PDFs y libros a `FORMAL` (Art. 8 LIVA), `ORD
 
 ---
 
-## 7. MAPA COMPLETO DEL CÓDIGO, BASE DE DATOS Y API (`v6.0.14`)
+## 7. MAPA COMPLETO DEL CÓDIGO, BASE DE DATOS Y API (`v6.0.15`)
 
 ### 7.1 Inventario de Archivos del Repositorio
 - **Raíz (9):** `.env.example`, `.gitignore`, `CONTEXTO_MAESTRO_EXENET_FACTURAYA.md` *(incluido fuera de `public/` para lectura directa de Claude/Gemini en GitHub sin exponerse en `facturayave.com`)*, `LICENSE`, `README.md`, `package.json`, `package-lock.json`, `tsconfig.json`, `wrangler.toml` *(nota: `server.ts`, `metadata.json` y `bun.lock` pertenecen únicamente al entorno de preview local)*.
 - **CI (1):** `.github/workflows/ci.yml` (`node --check public/*.js` → `tsc --noEmit` → `tsx --test tests/*.test.ts` → `wrangler deploy --dry-run`).
-- **Scripts (1):** `scripts/generar-manual-pdf.mjs` (Chromium headless HTML → PDF).
+- **Scripts (2):** `scripts/generar-manual-pdf.mjs` (Chromium headless HTML → PDF) y `scripts/prueba_e2e_workerd_facturaya.py` (E2E contra `wrangler dev` local, bloqueado contra producción).
 - **Backend `src/` (27 módulos núcleo + 16 routers en `src/rutas/` = 43 archivos TS):**
   - *Núcleo (`src/`):* `cifrado.ts`, `cloudflare-api.ts`, `comun.ts`, `correo-plataforma.ts`, `correo.ts`, `demo.ts`, `env.d.ts`, `imprenta-cg-payloads.ts`, `imprenta-cg.ts`, `imprenta-tfhka-payloads.ts`, `imprenta-tfhka.ts`, `index.ts`, `inquilinos.ts`, `mantenimiento.ts`, `migraciones.ts`, `permisos.ts`, `recifrado.ts`, `regimen.ts`, `reglas-fiscales.ts`, `respaldos-r2.ts`, `salud-bd.ts`, `seguridad-red.ts`, `seguridad.ts`, `stock.ts`, `suscripciones.ts`, `tasa-bcv.ts`, `totp.ts`.
   - *Routers (`src/rutas/`):* `catalogo.ts`, `clientes.ts`, `compras.ts`, `contingencia.ts`, `correos.ts`, `demo.ts`, `documentos.ts`, `existencias.ts`, `guias.ts`, `informes.ts`, `inquilinos.ts`, `pagos.ts`, `proveedores.ts`, `restaurar.ts`, `sistema.ts`, `usuarios.ts`.
 - **Frontend `public/`:**
   - *22 ES Modules + SW:* `app.js`, `catalogo.js`, `clientes.js`, `compras.js`, `comun.js`, `contingencia.js`, `correos.js`, `dinero.js`, `factura.js`, `guias.js`, `informe-tabla.js`, `informes.js`, `inquilinos.js`, `manual.js`, `medio.js`, `pagos.js`, `pdf.js`, `pwa.js`, `qr.js`, `restaurar-nucleo.js`, `restaurar.js`, `sw.js`, `usuarios.js` (23 archivos `.js`).
   - *Estáticos/PWA/Manual/Legal:* `index.html`, `manual.html`, `Manual-FacturaYa-VE.pdf`, `manual-img/*` (20 PNGs), `terminos.html`, `privacidad.html`, `estilos.css`, `_headers`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `vendor/pdf-lib.min.js`, iconos e imágenes `img/home-*.jpg`.
-- **Pruebas `tests/` (47 archivos):** `d1.ts` + 46 suites `*.test.ts`.
+- **Pruebas `tests/` (48 archivos):** `d1.ts` + 47 suites `*.test.ts`.
 - **Sitio EXENET (`exenetve-site/`, 7 archivos raíz + `img/`):** separado en `public/exenetve-pages.zip`.
 
 ### 7.2 Esquema de Base de Datos (D1 / SQLite)
@@ -194,7 +195,7 @@ El sistema adapta UI, validaciones, PDFs y libros a `FORMAL` (Art. 8 LIVA), `ORD
 
 - **Obligatorios:** `MASTER_KEY`, `SUPER_ADMIN_EMAIL`.
 - **Rotación segura:** `MASTER_KEY_ANTERIOR` *(opcional durante rotación)*.
-- **Opcional / Integraciones:** `TURNSTILE_SECRET_KEY`, `WHATSAPP_CONTACTO`, `PRINCIPAL_D1_UUID`, `BREVO_API_KEY`, `RESEND_API_KEY`, `ZEPTOMAIL_API_KEY`, `BREVO_WEBHOOK_SECRET`, `RESEND_WEBHOOK_SECRET`, `ZEPTOMAIL_WEBHOOK_SECRET`, `PBKDF2_ITERACIONES`, `MAX_DESVIACION_TASA_PAGO_PCT`, `MAX_BYTES_RESPALDO_MB`, `CG_PAYLOAD_V2` (`"0"` solo para forzar legado V1), más credenciales de Cloudflare API ingresadas vía panel Súper Admin cifradas con `AES-256-GCM`.
+- **Opcional / Integraciones:** `TURNSTILE_SECRET_KEY`, `WHATSAPP_CONTACTO`, `PRINCIPAL_D1_UUID`, `BREVO_API_KEY`, `RESEND_API_KEY`, `ZEPTOMAIL_API_KEY`, `BREVO_WEBHOOK_SECRET`, `RESEND_WEBHOOK_SECRET`, `ZEPTOMAIL_WEBHOOK_SECRET`, `PBKDF2_ITERACIONES`, `MAX_DESVIACION_TASA_PAGO_PCT`, `MAX_DESVIACION_TASA_MANUAL_PCT` (default `15`), `MAX_BYTES_RESPALDO_MB`, `CG_PAYLOAD_V2` (`"0"` solo para forzar legado V1), más credenciales de Cloudflare API ingresadas vía panel Súper Admin cifradas con `AES-256-GCM`.
 
 ---
 

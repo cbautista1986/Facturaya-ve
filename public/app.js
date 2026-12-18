@@ -1,21 +1,21 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261216v614";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261216v614";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261216v614";
-import { estadoSemaforoTasaBcv } from "./dinero.js?v=20261216v614";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261216v614";
-import { vistaClientes } from "./clientes.js?v=20261216v614";
-import { vistaCatalogo } from "./catalogo.js?v=20261216v614";
-import { vistaFactura } from "./factura.js?v=20261216v614";
-import { vistaGuias } from "./guias.js?v=20261216v614";
-import { vistaContingencia } from "./contingencia.js?v=20261216v614";
-import { vistaPagos } from "./pagos.js?v=20261216v614";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261216v614";
-import { vistaInformes } from "./informes.js?v=20261216v614";
-import { generarQrSvg } from "./qr.js?v=20261216v614";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261216v614";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261216v614";
-import { vistaInquilinos } from "./inquilinos.js?v=20261216v614";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261218v615";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261218v615";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261218v615";
+import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261218v615";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261218v615";
+import { vistaClientes } from "./clientes.js?v=20261218v615";
+import { vistaCatalogo } from "./catalogo.js?v=20261218v615";
+import { vistaFactura } from "./factura.js?v=20261218v615";
+import { vistaGuias } from "./guias.js?v=20261218v615";
+import { vistaContingencia } from "./contingencia.js?v=20261218v615";
+import { vistaPagos } from "./pagos.js?v=20261218v615";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261218v615";
+import { vistaInformes } from "./informes.js?v=20261218v615";
+import { generarQrSvg } from "./qr.js?v=20261218v615";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261218v615";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261218v615";
+import { vistaInquilinos } from "./inquilinos.js?v=20261218v615";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -68,9 +68,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.14 + EXENET)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (FacturaYa v6.0.14 con identidad armonizada EXENET, lista para GitHub/Workers) y <b>exenetve-pages.zip</b> (web independiente EXENET lista para arrastrar a Cloudflare Pages en <code>exenetve.facturayave.com</code>):</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.14)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.15 + EXENET)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (FacturaYa v6.0.15 con identidad armonizada EXENET, lista para GitHub/Workers) y <b>exenetve-pages.zip</b> (web independiente EXENET lista para arrastrar a Cloudflare Pages en <code>exenetve.facturayave.com</code>):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.15)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
@@ -866,6 +866,8 @@ function vistaAjustes() {
         </select>
         <div id="caja-tasa-manual" ${modoTasaActual === "MANUAL" ? "" : "hidden"}>
           ${campo("tasa_bcv", "✍️ Tasa BCV manual (Bs por USD)", tasaActual ? String(tasaActual).replace(".", ",") : "", "text", 'inputmode="decimal" placeholder="Ej: 95,45"')}
+          <div id="tasa-advertencia-desv" class="aviso-anulado" hidden style="margin:8px 0"></div>
+          ${admin ? `<label class="opcion" id="caja-tasa-confirmar" hidden><input type="checkbox" id="tasa_confirmar_distinta" name="confirmar_tasa_distinta"> ☑️ Confirmo aplicar esta tasa BCV distinta a la referencia (${superAdmin ? "Súper Admin" : "Administrador"}).</label>` : ""}
         </div>
         ${ERROR}
         <div class="dos-botones">
@@ -1121,17 +1123,96 @@ function vistaAjustes() {
   if (puedeTasa) {
     const selModo = $("#tasa_bcv_modo");
     const cajaManual = $("#caja-tasa-manual");
+    const inpTasaManual = $("#tasa_bcv");
+    const boxAdvTasa = $("#tasa-advertencia-desv");
+    const cajaConfirmarTasa = $("#caja-tasa-confirmar");
+    const chkConfirmarTasa = $("#tasa_confirmar_distinta");
     const btnGuardarTasa = $("#tasa-guardar-btn");
+    const maxDesvPctCfg = Number(n.tasa_manual_max_desviacion_pct) || 15;
+    const tasaEmpE8 = tasaActual > 0 ? aTasaE8(String(tasaActual)) : null;
+    const tasaGlobE8 = n.tasa_bcv_global ? aTasaE8(String(n.tasa_bcv_global)) : null;
+
+    const evaluarAdvertenciaTasaUi = () => {
+      if (!boxAdvTasa || !selModo || selModo.value !== "MANUAL") {
+        if (boxAdvTasa) boxAdvTasa.hidden = true;
+        if (cajaConfirmarTasa) cajaConfirmarTasa.hidden = true;
+        if (chkConfirmarTasa) chkConfirmarTasa.checked = false;
+        return;
+      }
+      const nuevaE8 = aTasaE8(inpTasaManual?.value || "");
+      if (!nuevaE8 || Number.isNaN(nuevaE8)) {
+        boxAdvTasa.hidden = true;
+        if (cajaConfirmarTasa) cajaConfirmarTasa.hidden = true;
+        return;
+      }
+      const nuevaB = BigInt(nuevaE8);
+      const calcPct = (refE8) => {
+        if (!refE8 || Number.isNaN(refE8) || refE8 <= 0) return { pct: 0, absurda: false };
+        const refB = BigInt(refE8);
+        const diff = nuevaB >= refB ? nuevaB - refB : refB - nuevaB;
+        const pct = Number((diff * 10000n) / refB) / 100;
+        const absurda = nuevaB * 10n < refB || nuevaB > refB * 10n;
+        return { pct, absurda };
+      };
+      const rEmp = calcPct(tasaEmpE8);
+      const rGlob = calcPct(tasaGlobE8);
+      const maxPct = Math.max(rEmp.pct, rGlob.pct);
+      const esAbsurda = rEmp.absurda || rGlob.absurda;
+      const superaTope = esAbsurda || maxPct > maxDesvPctCfg;
+      if (maxPct >= 0.5) {
+        const pctTexto = (rEmp.pct > 0 ? rEmp.pct : maxPct).toFixed(2).replace(".", ",");
+        const refNota = rGlob.pct > rEmp.pct ? ` (y ${rGlob.pct.toFixed(2).replace(".", ",")} % frente a la tasa oficial BCV)` : "";
+        let extra = "";
+        if (esAbsurda && !superAdmin) {
+          extra = " Valor extremo fuera del rango permitido (1/10× a 10×): solo el Súper Administrador puede aplicarlo.";
+        } else if (superaTope) {
+          extra = admin
+            ? ` Supera el tope de ±${maxDesvPctCfg} %. Marca la casilla de confirmación inferior para guardar.`
+            : ` Supera el tope de ±${maxDesvPctCfg} %. Un Supervisor no puede forzar cambios amplios; requiere autorización de un Administrador.`;
+        }
+        boxAdvTasa.textContent = `⚠️ La nueva tasa difiere ${pctTexto} % de la anterior${refNota}.${extra}`;
+        boxAdvTasa.hidden = false;
+      } else {
+        boxAdvTasa.hidden = true;
+      }
+      if (cajaConfirmarTasa) {
+        const mostrarCheck = admin && superaTope && (!esAbsurda || superAdmin);
+        cajaConfirmarTasa.hidden = !mostrarCheck;
+        if (!mostrarCheck && chkConfirmarTasa) chkConfirmarTasa.checked = false;
+      }
+    };
+
     selModo?.addEventListener("change", () => {
       const esManual = selModo.value === "MANUAL";
       if (cajaManual) cajaManual.hidden = !esManual;
       if (btnGuardarTasa) btnGuardarTasa.textContent = esManual ? "💾 Guardar Tasa Manual" : "💾 Guardar Modo Automático";
+      evaluarAdvertenciaTasaUi();
     });
+    inpTasaManual?.addEventListener("input", evaluarAdvertenciaTasaUi);
+    evaluarAdvertenciaTasaUi();
+
     enviar($("#tasa-ajustes-form"), async (d) => {
       const modoElegido = d.tasa_bcv_modo === "MANUAL" ? "MANUAL" : "AUTOMATICO";
       const payload = { tasa_bcv_modo: modoElegido };
-      if (modoElegido === "MANUAL") payload.tasa_bcv = d.tasa_bcv;
-      await api("config", "PUT", payload);
+      if (modoElegido === "MANUAL") {
+        payload.tasa_bcv = d.tasa_bcv;
+        if (admin && chkConfirmarTasa?.checked) payload.confirmar_tasa_distinta = true;
+      }
+      try {
+        await api("config", "PUT", payload);
+      } catch (err) {
+        if (err?.codigo === "TASA_FUERA_DE_RANGO") {
+          const pct = Number(err?.datos?.desviacion_pct || 0).toFixed(2).replace(".", ",");
+          if (boxAdvTasa) {
+            boxAdvTasa.textContent = `⚠️ La nueva tasa difiere ${pct} % de la anterior. ${err.message}`;
+            boxAdvTasa.hidden = false;
+          }
+          if (cajaConfirmarTasa) {
+            cajaConfirmarTasa.hidden = !(admin && err?.datos?.puede_forzar);
+          }
+        }
+        throw err;
+      }
       aviso(modoElegido === "MANUAL" ? "Tasa BCV manual guardada ✅" : "Modo Automático BCV activado ✅");
       await ruta();
     });

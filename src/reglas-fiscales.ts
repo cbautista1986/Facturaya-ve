@@ -1047,3 +1047,119 @@ export function evaluarVentanaCorreccionControlFiscal(params: {
   };
 }
 
+// ============================================================================
+// PLAUSIBILIDAD DE TASA BCV MANUAL (v6.0.15 — aritmética entera BigInt)
+// ============================================================================
+
+export const MAX_DESVIACION_TASA_MANUAL_DEFECTO = 15;
+const E8_BIG = 100_000_000n;
+
+export function resolverMaxDesviacionTasaManualPct(env?: Record<string, unknown>): number {
+  const bruto = env?.MAX_DESVIACION_TASA_MANUAL_PCT ?? env?.BCV_MAX_VARIACION_PCT;
+  const n = Number(bruto);
+  if (Number.isFinite(n) && n >= 1 && n <= 100) return n;
+  return MAX_DESVIACION_TASA_MANUAL_DEFECTO;
+}
+
+export function formatearTasaE8(e8: number): string {
+  if (!Number.isInteger(e8) || e8 <= 0) return "0";
+  const b = BigInt(e8);
+  const ent = b / E8_BIG;
+  const dec = (b % E8_BIG).toString().padStart(8, "0").replace(/0+$/, "");
+  return dec ? `${ent}.${dec}` : String(ent);
+}
+
+export type ResultadoPlausibilidadTasaManual = {
+  ok: boolean;
+  absurda: boolean;
+  fuera_de_rango: boolean;
+  desviacion_pct: number;
+  tolerancia_pct: number;
+  referencia_tipo: "OFICIAL_GLOBAL" | "EMPRESA_VIGENTE" | null;
+  referencia_e8: number | null;
+  nueva_e8: number;
+};
+
+export function evaluarPlausibilidadTasaManual(params: {
+  nuevaTasaE8: number;
+  tasaEmpresaE8?: number | null;
+  tasaGlobalE8?: number | null;
+  maxDesviacionPct?: number;
+}): ResultadoPlausibilidadTasaManual {
+  const nuevaE8 = Math.trunc(Number(params.nuevaTasaE8) || 0);
+  const toleranciaPct =
+    Number.isFinite(params.maxDesviacionPct) && Number(params.maxDesviacionPct) >= 1 && Number(params.maxDesviacionPct) <= 100
+      ? Number(params.maxDesviacionPct)
+      : MAX_DESVIACION_TASA_MANUAL_DEFECTO;
+  if (nuevaE8 <= 0) {
+    return {
+      ok: false,
+      absurda: true,
+      fuera_de_rango: true,
+      desviacion_pct: 100,
+      tolerancia_pct: toleranciaPct,
+      referencia_tipo: null,
+      referencia_e8: null,
+      nueva_e8: nuevaE8,
+    };
+  }
+
+  const refs: Array<{ tipo: "OFICIAL_GLOBAL" | "EMPRESA_VIGENTE"; e8: number }> = [];
+  if (Number.isInteger(params.tasaGlobalE8) && Number(params.tasaGlobalE8) > 0) {
+    refs.push({ tipo: "OFICIAL_GLOBAL", e8: Number(params.tasaGlobalE8) });
+  }
+  if (Number.isInteger(params.tasaEmpresaE8) && Number(params.tasaEmpresaE8) > 0) {
+    refs.push({ tipo: "EMPRESA_VIGENTE", e8: Number(params.tasaEmpresaE8) });
+  }
+  if (!refs.length) {
+    return {
+      ok: true,
+      absurda: false,
+      fuera_de_rango: false,
+      desviacion_pct: 0,
+      tolerancia_pct: toleranciaPct,
+      referencia_tipo: null,
+      referencia_e8: null,
+      nueva_e8: nuevaE8,
+    };
+  }
+
+  const nuevaB = BigInt(nuevaE8);
+  const toleranciaBps = BigInt(Math.round(toleranciaPct * 100));
+  let absurda = false;
+  let refAbsurda: { tipo: "OFICIAL_GLOBAL" | "EMPRESA_VIGENTE"; e8: number } | null = null;
+  let maxDesvBps = -1n;
+  let superaTolerancia = false;
+  let refMax: { tipo: "OFICIAL_GLOBAL" | "EMPRESA_VIGENTE"; e8: number } | null = null;
+
+  for (const ref of refs) {
+    const refB = BigInt(ref.e8);
+    if (nuevaB * 10n < refB || nuevaB > refB * 10n) {
+      if (!absurda) refAbsurda = ref;
+      absurda = true;
+    }
+    const diff = nuevaB >= refB ? nuevaB - refB : refB - nuevaB;
+    const desvBps = (diff * 10000n) / refB;
+    if (diff * 10000n > refB * toleranciaBps) superaTolerancia = true;
+    if (desvBps > maxDesvBps) {
+      maxDesvBps = desvBps;
+      refMax = ref;
+    }
+  }
+
+  const refElegida = refAbsurda ?? refMax;
+  const desviacionPct = maxDesvBps >= 0n ? Number(maxDesvBps) / 100 : 0;
+  const fueraDeRango = absurda || superaTolerancia;
+  return {
+    ok: !fueraDeRango,
+    absurda,
+    fuera_de_rango: fueraDeRango,
+    desviacion_pct: desviacionPct,
+    tolerancia_pct: toleranciaPct,
+    referencia_tipo: refElegida?.tipo ?? null,
+    referencia_e8: refElegida?.e8 ?? null,
+    nueva_e8: nuevaE8,
+  };
+}
+
+

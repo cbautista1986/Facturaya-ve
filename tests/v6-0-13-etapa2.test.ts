@@ -626,7 +626,7 @@ test("v6.0.13 Etapa 2 (4): Integración Frontend Etapa 2 (guias.js, contingencia
 
   assert.match(swJs, /"\/guias\.js"/);
   assert.match(swJs, /"\/contingencia\.js"/);
-  assert.match(swJs, /facturaya-shell-v614/);
-  assert.match(indexHtml, /"softwareVersion":\s*"6\.0\.14"/);
-  assert.match(indexHtml, /\?v=20261216v614/);
+  assert.match(swJs, /facturaya-shell-v615/);
+  assert.match(indexHtml, /"softwareVersion":\s*"6\.0\.15"/);
+  assert.match(indexHtml, /\?v=20261218v615/);
 });

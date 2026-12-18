@@ -923,7 +923,7 @@ test("6. Paquete v3.4: Tasa BCV Centralizada (Auto vs Manual), Notas de Débito 
     assert.equal(String(filaDb2?.tasa_bcv), "95", "DB_2 en modo MANUAL debe preservar su tasa manual de 95");
 
     // Fijar tasa 100,00 en modo MANUAL en principal para pruebas exactas de centavos en ND e ISLR
-    await reqJson(env, jar, "/api/config", "PUT", { tasa_bcv_modo: "MANUAL", tasa_bcv: "100,00" });
+    await reqJson(env, jar, "/api/config", "PUT", { tasa_bcv_modo: "MANUAL", tasa_bcv: "100,00", confirmar_tasa_distinta: true });
 
     // Salir en vivo a modo REAL incluyendo primer_nota_debito
     const enVivo = await reqJson(env, jar, "/api/sistema/salir-en-vivo", "POST", {

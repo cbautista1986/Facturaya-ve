@@ -1,7 +1,7 @@
 // Pantalla de CONTINGENCIA SNAT/2026/00093 (Etapa 2 · v6.0.13)
 // Registro de facturas/NC/ND emitidas por talonario físico impreso sin alterar contadores digitales.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, puede, ERROR } from "./comun.js?v=20261216v614";
-import { aCantidadMilli, aCentavos, aTasaE8, calcular } from "./dinero.js?v=20261216v614";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, puede, ERROR } from "./comun.js?v=20261218v615";
+import { aCantidadMilli, aCentavos, aTasaE8, calcular } from "./dinero.js?v=20261218v615";
 
 const NOMBRE_TIPO = {
   FACTURA: "Factura",

@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.14`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.15`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -31,7 +31,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
 4. **Migraciones estrictamente acumulativas:** El esquema evoluciona mediante **31 migraciones numeradas (`0001` a `0031_ajustes_v6_14`)** aplicadas de forma idempotente sin alterar migraciones desplegadas previamente; soporta alícuotas de IVA `0%`, `8%`, `16%` y `31%` (adicional/suntuario), clasifica históricos al 0% como `EXENTA`, compras previas como `FACTURA` con crédito fiscal `TOTAL` y evita duplicados de retenciones vigentes mediante índice único parcial.
 5. **Separación de inventario y gastos operativos:** Las facturas de proveedores combinan productos de Kardex (con costo promedio ponderado) y gastos operativos o servicios que alimentan el Libro de Compras sin distorsionar existencias.
 6. **Aislamiento de costos y RBAC en servidor:** Roles **Súper Admin**, **Administrador** (sin censura dentro de su negocio), **Supervisor** (operación diaria sin modificar ajustes fiscales, APIs ni ver costos/ganancias), **Cajero** (facturación y cobros), **Bodega** (productos, compras e inventario) y **Contador** (solo lectura con acceso al costo contable en Inventario Valorizado y Compras, sin acceso a Ganancias ni edición) validados en cada petición. `CAJERO` y `SUPERVISOR` jamás reciben costos ni ganancias desde SQL ni a través del filtro central `sinCostos()`.
-7. **Guardia de tasa manual en pagos en Bolívares:** Si una tasa tecleada manualmente difiere más del margen configurable (`MAX_DESVIACION_TASA_PAGO_PCT`, 5% por defecto) respecto a `perfil_emisor.tasa_bcv`, el servidor responde `409 TASA_DISTINTA` y exige confirmación auditada de un Administrador (`TASA_PAGO_DISTINTA_OVERRIDE`).
+7. **Guardia de tasa manual en pagos en Bolívares y en Ajustes:** Si una tasa tecleada manualmente en pagos difiere más del margen configurable (`MAX_DESVIACION_TASA_PAGO_PCT`, 5% por defecto) respecto a `perfil_emisor.tasa_bcv`, el servidor responde `409 TASA_DISTINTA` y exige confirmación auditada de un Administrador (`TASA_PAGO_DISTINTA_OVERRIDE`). Adicionalmente, en `PUT /api/config`, si la tasa manual BCV difiere más del margen configurable (`MAX_DESVIACION_TASA_MANUAL_PCT`, 15% por defecto) respecto a la tasa vigente o a `_mt_tasa_bcv_global`, rechaza con `409 TASA_FUERA_DE_RANGO` (solo el Administrador puede confirmar variaciones moderadas con `confirmar_tasa_distinta: true`; el Supervisor nunca puede forzar y recibe aviso por correo al Administrador y Súper Admin; valores extremos `< 1/10×` o `> 10×` quedan bloqueados salvo autorización del Súper Admin), registrando siempre `TASA_BCV_CAMBIO` con valor anterior y nuevo.
 
 ---
 
@@ -50,7 +50,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
-- **Frontend SPA + PWA:** JavaScript modular estándar (22 módulos ES nativos en `public/`, incluidos `guias.js` y `contingencia.js`, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel, Manual Ilustrado de Usuario (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf` regenerado desde HTML vía `npm run manual:pdf`) y Service Worker *Network-First* (`facturaya-shell-v614`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (22 módulos ES nativos en `public/`, incluidos `guias.js` y `contingencia.js`, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel, Manual Ilustrado de Usuario (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf` regenerado desde HTML vía `npm run manual:pdf`) y Service Worker *Network-First* (`facturaya-shell-v615`) que jamás cachea rutas `/api/*`.
 
 ---
 
@@ -150,6 +150,14 @@ Para regenerar `public/Manual-FacturaYa-VE.pdf` directamente desde `public/manua
 npm run manual:pdf
 ```
 
+### Batería E2E local contra Worker real (`workerd` + D1/R2 locales)
+> **⚠️ IMPORTANTE — NO ejecutar contra producción:** `scripts/prueba_e2e_workerd_facturaya.py` crea datos sintéticos de prueba (usuarios, clientes, facturas, pagos, contingencias y guías) y bloquea automáticamente cualquier `--base-url` distinto de `127.0.0.1` o `localhost`. Ejecútalo exclusivamente contra `wrangler dev --local` con `.dev.vars` local sin Turnstile:
+
+```bash
+npx wrangler dev --local --port 8787
+python3 scripts/prueba_e2e_workerd_facturaya.py --base-url http://127.0.0.1:8787
+```
+
 Cobertura verificada:
 - Precisión en centavos enteros (`public/dinero.js`, `src/reglas-fiscales.ts` y 0 multiplicaciones flotantes en todo `src/`, incluido el entorno Demo).
 - Compatibilidad e integración API con **The Factory HKA** (incluyendo saneamiento `TransaccionId` regla `[1002]`, `FormasPago` mixtas e IGTF parcial) y **CG La Imprenta Digital** (incluyendo descarga de PDF oficial con validación de redirecciones).
@@ -162,6 +170,11 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.15` (2026-12-18) — Plausibilidad de Tasa BCV Manual, Auditoría/Alertas y Batería E2E Local Reutilizable
+- **Validación de plausibilidad en Tasa BCV Manual (`src/reglas-fiscales.ts`, `src/index.ts`, `public/app.js`, `.env.example`):** `evaluarPlausibilidadTasaManual()` en aritmética entera exacta `BigInt` valida la nueva tasa manual contra la tasa vigente de `perfil_emisor` y la tasa oficial global (`_mt_tasa_bcv_global`, expuesta en `GET /api/estado`). Desviaciones `> 15%` (`MAX_DESVIACION_TASA_MANUAL_PCT`) devuelven `HTTP 409 TASA_FUERA_DE_RANGO` salvo `confirmar_tasa_distinta: true` de `ADMIN`/`SUPER_ADMIN`; el `SUPERVISOR` recibe `403` si intenta forzar y `409` sin confirmar; valores extremos `< 1/10×` o `> 10×` quedan bloqueados incluso con confirmación de `ADMIN` (solo `SUPER_ADMIN`). En `public/app.js`, el formulario muestra la advertencia en vivo `«La nueva tasa difiere X % de la anterior»` antes de guardar.
+- **Auditoría exacta y alerta por correo (`src/index.ts`):** Cada cambio en `tasa_bcv` o `tasa_bcv_modo` registra `TASA_BCV_CAMBIO` con valor anterior, nuevo, modo, usuario, rol y porcentaje de desviación; cuando quien realiza el ajuste es un `SUPERVISOR`, notifica por correo electrónico al `ADMIN` de la empresa y al `SUPER_ADMIN` respetando cuotas de plataforma.
+- **Batería E2E reutilizable para `workerd` (`scripts/prueba_e2e_workerd_facturaya.py`, `README.md`, `public/manual.html`, `public/Manual-FacturaYa-VE.pdf`):** Incorpora el script Python 3 sin dependencias externas para validar seguridad HTTP, RBAC, ciclo de ventas, concurrencia, contingencia, guías, respaldos, plausibilidad de tasa y formato `control_fiscal` contra `wrangler dev --local` (con bloqueo estricto contra ejecución en producción), junto con actualización de `public/manual.html` y regeneración de `public/Manual-FacturaYa-VE.pdf` (`Edición 18-dic-2026 · v6.0.15`).
 
 ### `v6.0.14` (2026-12-16 / 2026-12-18) — Hardening `control_fiscal`, Conectores CG v14 / TFHKA v2.2 Listos para Producción, Limpieza `src/d1.ts` y Manual Completo (Etapa 3)
 - **Hardening del N.º de Control manual en «Sistema Digital SENIAT» (`src/migraciones.ts`, `src/reglas-fiscales.ts`, `src/rutas/documentos.ts`, `src/rutas/sistema.ts`, `public/factura.js`, `public/app.js`, `public/medio.js`):** Nueva migración acumulativa **`0031_ajustes_v6_14`** con tabla *append-only* `control_fiscal_historial` (y *triggers* de inmutabilidad), columna `entregado_en` y recreación de `doc_inmutable` permitiendo una única ventana de corrección controlada de **24 horas** solo para `ADMIN`/`SUPER_ADMIN` cuando no haya entrega de PDF ni pagos vigentes (con auditoría `CONTROL_FISCAL_CORREGIDO`). Validación de formato contra lista configurable `control_fiscal_formatos` en `parametros_fiscales` (por defecto `^\d{2}-\d{8}$`, rechazo `HTTP 400`), entrada doble con vista previa ampliada, alertas no bloqueantes de saltos de secuencia, filtro/pestaña **«Facturas sin N.º de control»** y contador/aviso clickable en Inicio (`facturas_sin_control`).

@@ -129,7 +129,7 @@ test("v5.10.2 (2): Unidad Tributaria configurable, sustraendo ISLR Decreto 1.808
   const tasaRes = await reqApi(env, "/api/config", {
     method: "PUT",
     cookie: cookieSuper,
-    body: { tasa_bcv: "100", tasa_bcv_fecha: hoy, tasa_bcv_modo: "MANUAL" },
+    body: { tasa_bcv: "100", tasa_bcv_fecha: hoy, tasa_bcv_modo: "MANUAL", confirmar_tasa_distinta: true },
   });
   assert.equal(tasaRes.status, 200, JSON.stringify(tasaRes.json));
 

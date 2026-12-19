@@ -2,6 +2,7 @@
 // Diseñado para diagnosticar producción "en el aire" (migraciones, triggers, índices,
 // bindings DB_n desconectados, latencias D1, crons y circuitos de correo) sin exponer
 // clientes, RIFs, correos, teléfonos, facturas, contraseñas ni llaves de API.
+import { leerConfigCloudflare } from "./cloudflare-api";
 import { leerCircuitos, leerConfigPlataforma, leerUsoHoy } from "./correo-plataforma";
 import { fechaCaracas } from "./comun";
 import { asegurarTablasMultiTenant, obtenerDbInquilino } from "./inquilinos";
@@ -317,8 +318,18 @@ export async function generarInformeAuditoriaSistema(
     eventosAlerta = [];
   }
 
-  // 8) Bandera booleana de entorno (NUNCA valores secretos)
+  // 8) Bandera booleana de entorno e integraciones cifradas (NUNCA valores secretos ni account_id)
   const r2Presente = Boolean(obtenerBucketR2(envObj));
+  const envCfTok = Boolean(String(envObj.CF_API_TOKEN ?? "").trim());
+  const cfgCf = await leerConfigCloudflare(rawDb, envObj).catch(() => null);
+  const tieneCfTok = Boolean(cfgCf?.api_token) || envCfTok;
+  const cfConfigurada = Boolean(cfgCf?.configurado);
+  const filaTokBd = await rawDb
+    .prepare(`SELECT 1 AS ok FROM integraciones WHERE clave = 'cf_api_token' AND TRIM(COALESCE(valor, '')) != ''`)
+    .first<{ ok: number }>()
+    .catch(() => null);
+  const cfOrigen = filaTokBd && cfgCf?.api_token ? "panel_bd_cifrado" : envCfTok ? "env_secret" : "ninguno";
+
   const entorno = {
     modo_plan_free: esModoPlanFree(envObj),
     tiene_db_principal: Boolean(envObj.DB),
@@ -326,7 +337,9 @@ export async function generarInformeAuditoriaSistema(
     tiene_r2_respaldos: r2Presente,
     tiene_master_key: Boolean(String(envObj.MASTER_KEY ?? "").trim()),
     tiene_turnstile: Boolean(String(envObj.TURNSTILE_SITE_KEY ?? "").trim() && String(envObj.TURNSTILE_SECRET_KEY ?? "").trim()),
-    tiene_cf_api_token: Boolean(String(envObj.CF_API_TOKEN ?? "").trim()),
+    tiene_cf_api_token: tieneCfTok,
+    cf_api_configurada: cfConfigurada,
+    cf_api_origen: cfOrigen,
     proveedores_correo_configurados: proveedoresCorreo,
   };
 

@@ -269,6 +269,28 @@ test("Informe de Auditoría Anónimo: sanitiza PII/secretos, exige SUPER_ADMIN y
   assert.equal(json.resumen_global.estado, "REQUIERE_ATENCION");
   assert.deepEqual(json.bindings_d1.bindings_desconectados, ["DB_1"]);
   assert.equal(json.entorno.tiene_master_key, true);
+  assert.equal(json.entorno.tiene_cf_api_token, false);
+  assert.equal(json.entorno.cf_api_origen, "ninguno");
   assert.ok(Array.isArray(json.smoke_test_solo_lectura) && json.smoke_test_solo_lectura.length >= 6);
+
+  // Cuando el token se guarda cifrado desde el panel (integraciones), debe detectarlo sin filtrarlo
+  const { guardarConfigCloudflare } = await import("../src/cloudflare-api");
+  const fakeToken = "cf_token_super_secreto_1234567890abcdef";
+  const fakeAccount = "acc_id_super_secreto_abcdef123456";
+  await guardarConfigCloudflare(env.DB, env, { account_id: fakeAccount, api_token: fakeToken, worker_name: "facturaya" });
+
+  const rCf = await app.fetch(
+    new Request("http://localhost/api/inquilinos/informe-auditoria", { headers: { Cookie: cookie } }),
+    env
+  );
+  assert.equal(rCf.status, 200);
+  const textoCf = await rCf.text();
+  assert.equal(textoCf.includes(fakeToken), false, "Jamás debe filtrar el token CF");
+  assert.equal(textoCf.includes(fakeAccount), false, "Jamás debe filtrar el account_id CF");
+  assert.equal(textoCf.includes(fakeToken.slice(-4)), false, "Jamás debe filtrar ni siquiera los últimos 4 dígitos");
+  const jsonCf = JSON.parse(textoCf);
+  assert.equal(jsonCf.entorno.tiene_cf_api_token, true);
+  assert.equal(jsonCf.entorno.cf_api_configurada, true);
+  assert.equal(jsonCf.entorno.cf_api_origen, "panel_bd_cifrado");
 });
 

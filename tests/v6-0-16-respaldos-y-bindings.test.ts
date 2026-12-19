@@ -198,6 +198,12 @@ test("Deploy seguro keep_bindings y eliminación de promesas inexactas de custod
   assert.match(inqJs, /Restaurar Punto de Restauración Total/);
   assert.match(inqJs, /btn-descargar-informe-auditoria/);
   assert.match(inqJs, /btn-copiar-informe-auditoria/);
+  // Contraste seguro en modo oscuro y ubicación separada fuera de respaldo/restauración
+  assert.doesNotMatch(inqJs, /background:#f0f9ff|background:#f8fafc|background:#fff7ed/i);
+  assert.ok(
+    inqJs.indexOf('id="informe-auditoria-card"') > inqJs.indexOf('id="bk-restaurar-box"'),
+    "Informe de Auditoría Anónimo debe ir después de Respaldo y Restauración"
+  );
 });
 
 test("Informe de Auditoría Anónimo: sanitiza PII/secretos, exige SUPER_ADMIN y detecta DB_n desconectados", async () => {

@@ -2326,15 +2326,6 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
               <button type="button" class="boton chico verde" id="respaldo-maestro">📦 Descargar Lote</button>`
             : `<button type="button" class="boton chico verde" id="respaldo-maestro">💾 Crear Punto de Restauración (Todas)</button>`}
         </div>
-        <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:12px;margin-top:12px">
-          <h3 style="margin:0 0 4px">🕵️ Informe de Auditoría Anónimo (para diagnóstico externo)</h3>
-          <p class="pista" style="margin:0 0 8px">Descarga o copia un reporte JSON de solo lectura con migraciones, triggers, índices, bindings <code>DB_n</code> desconectados, latencias D1, crons y circuitos de correo. <b>Cero datos personales:</b> no incluye clientes, RIFs, correos, teléfonos, facturas, contraseñas ni API keys.</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="boton chico verde" id="btn-descargar-informe-auditoria">⬇️ Descargar Informe Anónimo (.json)</button>
-            <button type="button" class="boton chico contorno-azul" id="btn-copiar-informe-auditoria">📋 Copiar resumen para auditoría</button>
-          </div>
-          <p id="informe-auditoria-estado" class="pista" style="margin:8px 0 0" hidden></p>
-        </div>
         <hr style="border:none;border-top:1px solid var(--borde,#dde3ec);margin:14px 0">
         <h3 style="margin:0 0 6px">♻️ Restaurar Punto de Restauración Total (tipo Windows)</h3>
         <p class="suave">Sube un archivo <code>respaldo-maestro-facturaya-*.json</code> para recuperar todas las empresas (o solo las que falten) si ocurre un incidente grave. Valida la huella SHA-256 y la firma HMAC antes de modificar cualquier dato.</p>
@@ -2345,7 +2336,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
             <option value="reemplazar">♻️ Reemplazar empresas existentes</option>
           </select>
         </div>
-        <div id="rm-panel" hidden style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:12px;margin-top:8px">
+        <div id="rm-panel" hidden style="background:var(--fondo);border:1px solid var(--borde);border-radius:12px;padding:12px;margin-top:8px">
           <p id="rm-preview" class="pista" style="margin:0 0 8px"></p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
             <input type="password" id="rm-clave" placeholder="Contraseña Súper Admin" autocomplete="current-password" style="flex:1;min-width:180px;margin:0">
@@ -2375,7 +2366,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         </div>
         <div class="lista" id="bk-lista"></div>
         <div class="paginacion" id="bk-paginacion"></div>
-        <div id="bk-restaurar-box" hidden style="margin-top:12px;background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:12px">
+        <div id="bk-restaurar-box" hidden style="margin-top:12px;background:var(--fondo);border:1px solid var(--borde);border-left:4px solid #ea580c;border-radius:12px;padding:12px">
           <h3 style="margin:0 0 6px" id="bk-rest-tit">♻️ Restaurar empresa</h3>
           <p class="suave" style="margin:0 0 8px">Carga un respaldo JSON de esta empresa. Los triggers de inmutabilidad se preservan y recrean automáticamente al terminar.</p>
           <input type="file" id="bk-rest-archivo" accept=".json,application/json" style="margin-bottom:8px">
@@ -2388,6 +2379,15 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
             <button type="button" class="boton chico contorno" id="bk-rest-cerrar">Cancelar</button>
           </div>
         </div>
+      </section>
+      <section class="tarjeta" id="informe-auditoria-card">
+        <div class="reng-cab"><h2>🕵️ Informe de Auditoría Anónimo</h2><span class="insignia gris">Solo lectura</span></div>
+        <p class="suave">Descarga o copia un reporte JSON de diagnóstico externo con migraciones, triggers, índices, bindings <code>DB_n</code> desconectados, latencias D1, crons y circuitos de correo. <b>Cero datos personales:</b> no incluye clientes, RIFs, correos, teléfonos, facturas, contraseñas ni API keys.</p>
+        <div class="dos-botones" style="margin-top:10px">
+          <button type="button" class="boton chico verde" id="btn-descargar-informe-auditoria">⬇️ Descargar Informe Anónimo (.json)</button>
+          <button type="button" class="boton chico contorno-azul" id="btn-copiar-informe-auditoria">📋 Copiar resumen</button>
+        </div>
+        <p id="informe-auditoria-estado" class="pista" style="margin:10px 0 0" hidden></p>
       </section>`;
 
     $("#volver-inq").addEventListener("click", () => (location.hash = "#/inquilinos"));

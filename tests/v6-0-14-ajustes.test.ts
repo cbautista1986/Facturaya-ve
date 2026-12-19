@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import app from "../src/index";
 import { crearBaseDatosD1 } from "./d1";
+import { fechaCaracas } from "../src/comun";
 import {
   alicuotaATipoImpuestoCg,
   construirPayloadFacturaCg,
@@ -673,7 +674,7 @@ test("v6.0.14 Producción CG y TFHKA: NC parcial D2 en CG, IGTF parcial USD-only
   });
   assert.equal(prov.status, 200, JSON.stringify(prov.data));
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = fechaCaracas();
   const compMixta = await reqJson(hka.env, hka.jar, "/api/compras", "POST", {
     fecha: hoy,
     proveedor_id: prov.data.id,

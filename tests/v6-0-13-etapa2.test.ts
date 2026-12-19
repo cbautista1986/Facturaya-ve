@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import app from "../src/index";
 import { crearBaseDatosD1 } from "./d1";
+import { fechaCaracas } from "../src/comun";
 
 const CLAVE_ETAPA2 = "ClaveEtapa2V6013!";
 const PDF_MINIMO = new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n");
@@ -119,7 +120,7 @@ test("v6.0.13 Etapa 2 (1): Retenciones IVA e ISLR vía Imprenta Digital (CG + TF
   });
   assert.equal(provCg.status, 200, JSON.stringify(provCg.data));
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = fechaCaracas();
   const compCg = await reqJson(cg.env, cg.jar, "/api/compras", "POST", {
     fecha: hoy,
     proveedor_id: provCg.data.id,
@@ -461,8 +462,8 @@ test("v6.0.13 Etapa 2 (2): Guías de Despacho y Órdenes de Entrega (CRUD, Impre
 });
 
 test("v6.0.13 Etapa 2 (3): Contingencia SNAT/2026/00093 (talonario sin tocar correlativos digitales, PDF día siguiente, Formal vs Especial, Libro de Ventas y triggers)", async () => {
-  const ayer = new Date(Date.now() - 2 * 86400_000).toISOString().slice(0, 10);
-  const hoy = new Date().toISOString().slice(0, 10);
+  const ayer = fechaCaracas(new Date(Date.now() - 2 * 86400_000));
+  const hoy = fechaCaracas();
 
   // Parte A: Contribuyente Formal (solo exento 0%, prohíbe IVA e IGTF)
   const formal = await prepararEmpresa({ tipo: "FORMAL", medio: "APP_SENIAT" });

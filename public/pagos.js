@@ -23,6 +23,27 @@ const CAMPOS_UI = {
   PAYPAL: [["contacto", "✉️ Correo de PayPal", "texto"]],
   EFECTIVO: [],
 };
+const DENOM_USD = [10000, 5000, 2000, 1000, 500, 200, 100];
+const DENOM_BS = [50000, 20000, 10000, 5000, 2000, 1000, 500, 100];
+const parsearEfectivo = (raw) => {
+  if (!raw) return null;
+  try { return typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return null; }
+};
+const fmtBilletes = (det) => {
+  if (!det?.billetes?.length) return "";
+  return det.billetes.map((b) => `${b.cantidad}×${det.moneda === "BS" ? `Bs.${b.denominacion_cent / 100}` : `$${b.denominacion_cent / 100}`}`).join(", ");
+};
+const resumenConciliacion = (p) => {
+  const ef = parsearEfectivo(p.detalle_efectivo_json);
+  const parts = [];
+  if (p.banco_emisor) parts.push(p.banco_emisor);
+  if (p.referencia && p.referencia !== p.comprobante_retencion) parts.push(`Ref. ${p.referencia}`);
+  else if (p.comprobante_retencion) parts.push(`Comp. ${p.comprobante_retencion}`);
+  if (p.pagador_contacto) parts.push(p.pagador_contacto);
+  else if (p.pagador_nombre) parts.push(p.pagador_nombre);
+  if (ef && ef.vuelto_cent > 0) parts.push(`Vuelto ${ef.vuelto_moneda === "BS" ? `Bs. ${bs(ef.vuelto_entregado_cent / 100)}` : usd(ef.vuelto_entregado_cent)}`);
+  return parts.join(" · ");
+};
 
 // ------------------------------------------------------------------ mensajes de WhatsApp (los usa también Factura)
 export function lineasCobro(metodos) {
@@ -124,10 +145,13 @@ async function cargarCobrosLista() {
   try {
     const { pagos, hay_mas } = await api(`pagos?q=${encodeURIComponent(cobrosFiltroQ)}&mes=${encodeURIComponent(cobrosFiltroMes)}&pagina=${cobrosPagina}&limite=${limite}`);
     if (!$("#cobros-lista")) return;
-    $("#cobros-lista").innerHTML = pagos.length ? pagos.map((p) => `<article class="fila ${p.estado === "ANULADO" ? "apagado" : ""}" data-ir="#/pagos/recibo/${p.id}">
+    $("#cobros-lista").innerHTML = pagos.length ? pagos.map((p) => {
+      const extra = resumenConciliacion(p);
+      return `<article class="fila ${p.estado === "ANULADO" ? "apagado" : ""}" data-ir="#/pagos/recibo/${p.id}">
       <div class="dato"><strong>Recibo ${numeroRecibo(p.numero)} · ${esc(p.cliente_nombre)}</strong>
-      <small class="suave">${esc(metodoNombre(p.metodo))} · ${p.moneda === "BS" ? "Bs. " + bs(p.monto_recibido / 100) : usd(p.monto_recibido)} · ${fechaDoc(p.fecha_pago)}</small></div>
-      <span class="insignia ${p.estado === "ANULADO" ? "rojo" : "verde"}">${usd(p.monto_usd)}</span></article>`).join("") : `<p class="suave">${cobrosFiltroQ || cobrosFiltroMes ? "Sin cobros para este filtro." : "Todavía no has registrado cobros."}</p>`;
+      <small class="suave">${esc(metodoNombre(p.metodo))} · ${p.moneda === "BS" ? "Bs. " + bs(p.monto_recibido / 100) : usd(p.monto_recibido)} · ${fechaDoc(p.fecha_pago)}</small>${extra ? `<small class="suave">${esc(extra)}</small>` : ""}</div>
+      <span class="insignia ${p.estado === "ANULADO" ? "rojo" : "verde"}">${usd(p.monto_usd)}</span></article>`;
+    }).join("") : `<p class="suave">${cobrosFiltroQ || cobrosFiltroMes ? "Sin cobros para este filtro." : "Todavía no has registrado cobros."}</p>`;
     $("#cobros-lista").querySelectorAll("[data-ir]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.ir)));
     if (pagEl) {
       if (cobrosPagina > 0 || hay_mas) {
@@ -150,7 +174,7 @@ async function cargarCobrosLista() {
 
 async function htmlCobros() {
   return `<div class="filtros-barra">
-    <input id="buscar-cobros" type="search" value="${esc(cobrosFiltroQ)}" placeholder="🔎 Buscar por cliente, recibo o referencia" aria-label="Buscar cobros" autocomplete="off">
+    <input id="buscar-cobros" type="search" value="${esc(cobrosFiltroQ)}" placeholder="🔎 Cliente, recibo, ref., banco o correo" aria-label="Buscar cobros" autocomplete="off">
     <input id="mes-cobros" class="filtro-mes" type="month" value="${esc(cobrosFiltroMes)}" aria-label="Filtrar cobros por mes" title="Filtrar por mes">
   </div>
   <div id="cobros-lista" class="lista"><p class="suave">Cargando…</p></div>
@@ -216,7 +240,15 @@ async function editarMetodo(metodo) {
 
 // ------------------------------------------------------------------ registrar un pago
 async function formPago(estado, docId) {
-  const { documento: D, pagado_usd, saldo_usd } = await api(`documentos/${encodeURIComponent(docId)}`), hoy = hoyCaracas();
+  const [docResp, metResp] = await Promise.all([
+    api(`documentos/${encodeURIComponent(docId)}`),
+    api("pagos/metodos").catch(() => ({ metodos: [] })),
+  ]);
+  const { documento: D, pagado_usd, saldo_usd } = docResp, hoy = hoyCaracas();
+  const bancosReceptores = (metResp?.metodos || [])
+    .filter((m) => m.activo && m.datos?.banco)
+    .map((m) => String(m.datos.banco));
+  const bancosRecUnicos = [...new Set(bancosReceptores)];
   if (D.tipo !== "FACTURA") throw new Error("No se pueden registrar pagos sobre un presupuesto: primero conviértelo en factura y emítela.");
   if (D.estado !== "EMITIDO" || !(saldo_usd > 0)) throw new Error("Este documento no admite más pagos.");
   const tipoContrib = estado?.negocio?.tipo_contribuyente || "ORDINARIO";
@@ -268,6 +300,43 @@ async function formPago(estado, docId) {
       <p class="pista" id="equivale"></p>
       <button type="button" class="boton chico verde" id="todo">Cobrar el saldo completo</button>
       ${campo("referencia", "🔖 Referencia (opcional)", "", "text", 'maxlength="60"')}
+      <details id="bloque-conciliacion" class="bloque-conciliacion">
+        <summary id="titulo-conciliacion">🧾 Datos de comprobación y conciliación (opcional)</summary>
+        <div id="campos-banco">
+          <label for="banco_emisor">🏦 Banco emisor (desde donde pagó el cliente)</label>
+          <select id="banco_emisor" name="banco_emisor">
+            <option value="">— Opcional —</option>
+            ${BANCOS.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("")}
+            <option value="OTRO">Otro banco…</option>
+          </select>
+          <div id="banco_emisor_otro_caja" hidden>${campo("banco_emisor_otro", "Nombre del banco emisor", "", "text", 'maxlength="80"')}</div>
+          ${bancosRecUnicos.length > 0 ? `<label for="banco_receptor">🏛️ Banco receptor (tu cuenta)</label>
+          <select id="banco_receptor" name="banco_receptor">
+            <option value="">— Opcional —</option>
+            ${bancosRecUnicos.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("")}
+          </select>` : ""}
+        </div>
+        <div id="campos-pagador">
+          <p class="pista" style="margin:2px 0 6px">Sugerimos los datos del cliente. Edítalos si pagó un tercero.</p>
+          ${campo("pagador_contacto", "📱 Teléfono del Pago Móvil", "", "text", 'maxlength="120"')}
+          ${campo("pagador_nombre", "👤 Nombre del titular / pagador", D.cliente_nombre || "", "text", 'maxlength="100"')}
+          ${campo("pagador_documento", "🪪 Cédula / RIF del pagador", D.cliente_rif || "", "text", 'maxlength="24" placeholder="V-12345678"')}
+        </div>
+        <div id="campos-efectivo" hidden>
+          <p class="pista" style="margin:2px 0 6px">Indica cuántos billetes recibiste para calcular el vuelto exacto (no altera el monto neto facturado).</p>
+          <div id="billetes-grid" class="billetes-grid"></div>
+          <div id="billetes-resumen" class="billetes-resumen" hidden></div>
+          <fieldset id="vuelto-moneda-caja" style="margin:6px 0" hidden>
+            <legend>¿En qué moneda entregas el vuelto?</legend>
+            <label class="opcion"><input type="radio" name="vuelto_moneda" value="USD" checked> 💵 Dólares (USD)</label>
+            <label class="opcion"><input type="radio" name="vuelto_moneda" value="BS"> 🇻🇪 Bolívares (Bs. a tasa BCV)</label>
+          </fieldset>
+          <div class="dos-botones" style="margin-top:6px">
+            <button type="button" class="boton chico contorno-azul" id="btn-limpiar-billetes">Limpiar billetes</button>
+            <button type="button" class="boton chico verde" id="btn-usar-billetes" hidden>Usar total como monto</button>
+          </div>
+        </div>
+      </details>
       ${campo("fecha", "📅 Fecha del pago", hoy, "date", `max="${hoy}" min="${D.fecha_emision}" required`)}
       <div id="caja-tasa-distinta" class="tarjeta" hidden style="background:#fff7ed;border-color:#fdba74">
         <span class="etiqueta">⚠️ TASA DISTINTA A LA TASA BCV VIGENTE</span>
@@ -277,23 +346,202 @@ async function formPago(estado, docId) {
       ${ERROR}<button class="boton" type="submit">REGISTRAR PAGO</button></form>`;
   $("#atras").addEventListener("click", () => (location.hash = `#/factura/${D.id}`));
   const radios = () => [...raiz.querySelectorAll('input[name="moneda"]')], moneda = () => radios().find((r) => r.checked).value;
+  const vueltoRadios = () => [...raiz.querySelectorAll('input[name="vuelto_moneda"]')];
+  const vueltoMoneda = () => vueltoRadios().find((r) => r.checked)?.value || moneda();
+  const tocado = new Set();
+  ["pagador_contacto", "pagador_nombre", "pagador_documento"].forEach((k) => {
+    $(`#${k}`)?.addEventListener("input", () => tocado.add(k));
+  });
+  $("#banco_emisor")?.addEventListener("change", () => {
+    $("#banco_emisor_otro_caja").hidden = $("#banco_emisor").value !== "OTRO";
+  });
+
+  const cantBilletes = {};
+  const leerBilletesActivos = (mon) => {
+    const lista = [];
+    const denoms = mon === "BS" ? DENOM_BS : DENOM_USD;
+    for (const d of denoms) {
+      const c = Number(cantBilletes[`${mon}:${d}`] || 0);
+      if (Number.isInteger(c) && c > 0) lista.push({ denominacion_cent: d, cantidad: c });
+    }
+    return lista;
+  };
+  const actualizarResumenBilletes = () => {
+    const mon = moneda();
+    const denoms = mon === "BS" ? DENOM_BS : DENOM_USD;
+    let totalCent = 0;
+    for (const d of denoms) {
+      const c = Number(cantBilletes[`${mon}:${d}`] || 0);
+      if (Number.isInteger(c) && c > 0) totalCent += d * c;
+    }
+    const resEl = $("#billetes-resumen"), vmCaja = $("#vuelto-moneda-caja"), btnUsar = $("#btn-usar-billetes");
+    if (!resEl) return;
+    if (totalCent <= 0) {
+      resEl.hidden = true;
+      if (vmCaja) vmCaja.hidden = true;
+      if (btnUsar) btnUsar.hidden = true;
+      return;
+    }
+    const fmtM = (c) => mon === "BS" ? `Bs. ${bs(c / 100)}` : usd(c);
+    const montoAp = aCentavos($("#monto").value);
+    const tieneMonto = montoAp && !Number.isNaN(montoAp) && montoAp > 0;
+    resEl.hidden = false;
+    if (btnUsar) btnUsar.hidden = false;
+    if (!tieneMonto) {
+      resEl.classList.remove("faltante");
+      resEl.innerHTML = `<div class="tot"><span>Total en billetes</span><b>${fmtM(totalCent)}</b></div><small class="suave">Escribe el monto a aplicar o toca «Usar total como monto».</small>`;
+      if (vmCaja) vmCaja.hidden = true;
+      return;
+    }
+    if (totalCent < montoAp) {
+      resEl.classList.add("faltante");
+      resEl.innerHTML = `<div class="tot"><span>Total en billetes</span><b>${fmtM(totalCent)}</b></div><div class="tot"><span>Faltan</span><b>${fmtM(montoAp - totalCent)}</b></div>`;
+      if (vmCaja) vmCaja.hidden = true;
+      return;
+    }
+    resEl.classList.remove("faltante");
+    const vueltoCent = totalCent - montoAp;
+    if (vueltoCent === 0) {
+      if (vmCaja) vmCaja.hidden = true;
+      resEl.innerHTML = `<div class="tot"><span>Total en billetes</span><b>${fmtM(totalCent)}</b></div><div class="tot"><span>Vuelto</span><b>Pago exacto ($ 0,00)</b></div>`;
+      return;
+    }
+    if (vmCaja) vmCaja.hidden = false;
+    const vm = vueltoMoneda();
+    let vueltoTxt = mon === "BS" ? `Bs. ${bs(vueltoCent / 100)}` : usd(vueltoCent);
+    if (vm !== mon) {
+      const tVal = aTasaE8($("#tasa").value) || (estado?.negocio?.tasa_bcv ? aTasaE8(estado.negocio.tasa_bcv) : null);
+      if (tVal && !Number.isNaN(tVal)) {
+        try {
+          const conv = mon === "USD" ? usdABs(vueltoCent, tVal) : bsAUsd(vueltoCent, tVal);
+          vueltoTxt = `${vm === "BS" ? `Bs. ${bs(conv / 100)}` : usd(conv)} (equiv. ${fmtM(vueltoCent)} · tasa ${bs(tVal / 1e8)})`;
+        } catch {}
+      } else {
+        vueltoTxt += " (escribe tasa BCV para convertir)";
+      }
+    }
+    resEl.innerHTML = `<div class="tot"><span>Total en billetes</span><b>${fmtM(totalCent)}</b></div>
+      <div class="tot"><span>Aplicado a la factura</span><b>${fmtM(montoAp)}</b></div>
+      <div class="tot"><span>Vuelto sugerido</span><b>${vueltoTxt}</b></div>`;
+  };
+  let monedaGridActual = null;
+  const renderGridBilletes = (mon) => {
+    const grid = $("#billetes-grid");
+    if (!grid || monedaGridActual === mon) return;
+    monedaGridActual = mon;
+    const denoms = mon === "BS" ? DENOM_BS : DENOM_USD;
+    grid.innerHTML = denoms.map((d) => {
+      const key = `${mon}:${d}`;
+      const et = mon === "BS" ? `Bs. ${d / 100}` : `$${d / 100}`;
+      const val = cantBilletes[key] || 0;
+      return `<div class="billete-celda">
+        <label for="bil-${d}">${et}</label>
+        <div class="billete-ctrl">
+          <button type="button" data-bil-delta="-1" data-bil-den="${d}" aria-label="Quitar billete de ${et}">−</button>
+          <input id="bil-${d}" type="number" min="0" max="9999" step="1" inputmode="numeric" value="${val || ""}" placeholder="0" data-bil-den="${d}" aria-label="Cantidad de billetes de ${et}">
+          <button type="button" data-bil-delta="1" data-bil-den="${d}" aria-label="Agregar billete de ${et}">+</button>
+        </div>
+      </div>`;
+    }).join("");
+    grid.querySelectorAll("input[data-bil-den]").forEach((inp) => inp.addEventListener("input", () => {
+      const d = Number(inp.dataset.bilDen);
+      const v = Math.max(0, Math.min(9999, Math.floor(Number(inp.value) || 0)));
+      cantBilletes[`${mon}:${d}`] = v;
+      actualizarResumenBilletes();
+    }));
+    grid.querySelectorAll("button[data-bil-delta]").forEach((btn) => btn.addEventListener("click", () => {
+      const d = Number(btn.dataset.bilDen), delta = Number(btn.dataset.bilDelta);
+      const key = `${mon}:${d}`;
+      const next = Math.max(0, Math.min(9999, (cantBilletes[key] || 0) + delta));
+      cantBilletes[key] = next;
+      const inp = grid.querySelector(`input[data-bil-den="${d}"]`);
+      if (inp) inp.value = next > 0 ? String(next) : "";
+      actualizarResumenBilletes();
+    }));
+    const radioDef = vueltoRadios().find((r) => r.value === mon);
+    if (radioDef) radioDef.checked = true;
+    actualizarResumenBilletes();
+  };
+  $("#btn-limpiar-billetes")?.addEventListener("click", () => {
+    const mon = moneda();
+    for (const d of (mon === "BS" ? DENOM_BS : DENOM_USD)) delete cantBilletes[`${mon}:${d}`];
+    monedaGridActual = null;
+    renderGridBilletes(mon);
+  });
+  $("#btn-usar-billetes")?.addEventListener("click", () => {
+    const mon = moneda();
+    const totalCent = leerBilletesActivos(mon).reduce((s, b) => s + b.denominacion_cent * b.cantidad, 0);
+    if (totalCent > 0) {
+      $("#monto").value = aTexto(totalCent);
+      recalcular();
+    }
+  });
+  vueltoRadios().forEach((r) => r.addEventListener("change", actualizarResumenBilletes));
+
   const recalcular = () => {
     const met = $("#metodo").value;
     const esBs = moneda() === "BS", esRetIva = met === "RETENCION_IVA", esRetIslr = met === "RETENCION_ISLR", esRet = esRetIva || esRetIslr;
+    const esEf = met === "EFECTIVO", esBanco = met === "PAGO_MOVIL" || met === "TRANSFERENCIA";
+    const esDigital = met === "ZELLE" || met === "BINANCE" || met === "PAYPAL";
     $("#caja-tasa").hidden = !esBs;
     $("#caja-retencion").hidden = !esRetIva;
     $("#caja-retencion-islr").hidden = !esRetIslr;
     $("#todo").hidden = esRet;
+    const bloq = $("#bloque-conciliacion");
+    if (bloq) bloq.hidden = esRet;
+    if (!esRet) {
+      $("#titulo-conciliacion").textContent = esEf
+        ? "💵 Contar billetes y calcular vuelto (opcional)"
+        : "🧾 Datos de comprobación y conciliación (opcional)";
+      $("#campos-banco").hidden = !esBanco;
+      $("#campos-pagador").hidden = esEf;
+      $("#campos-efectivo").hidden = !esEf;
+      const lblCont = raiz.querySelector('label[for="pagador_contacto"]');
+      const inpCont = $("#pagador_contacto");
+      if (lblCont && inpCont) {
+        if (met === "PAGO_MOVIL") {
+          lblCont.textContent = "📱 Teléfono del Pago Móvil";
+          inpCont.placeholder = "0414-1234567";
+          if (!tocado.has("pagador_contacto")) {
+            const telCli = String(D.cliente_whatsapp || "").replace(/\D+/g, "");
+            inpCont.value = telCli.length === 12 && telCli.startsWith("58") ? `0${telCli.slice(2)}` : (D.cliente_whatsapp || "");
+          }
+        } else if (met === "ZELLE") {
+          lblCont.textContent = "✉️ Correo o teléfono de Zelle";
+          inpCont.placeholder = "cliente@correo.com";
+          if (!tocado.has("pagador_contacto")) inpCont.value = D.cliente_email || D.cliente_whatsapp || "";
+        } else if (met === "BINANCE") {
+          lblCont.textContent = "🟡 Correo o Binance Pay ID";
+          inpCont.placeholder = "Pay ID o correo";
+          if (!tocado.has("pagador_contacto")) inpCont.value = D.cliente_email || "";
+        } else if (met === "PAYPAL") {
+          lblCont.textContent = "🔵 Correo de PayPal";
+          inpCont.placeholder = "cliente@correo.com";
+          if (!tocado.has("pagador_contacto")) inpCont.value = D.cliente_email || "";
+        } else {
+          lblCont.textContent = "📱 Teléfono o correo de contacto";
+          inpCont.placeholder = "Opcional";
+          if (!tocado.has("pagador_contacto")) inpCont.value = D.cliente_whatsapp || D.cliente_email || "";
+        }
+      }
+      if (!tocado.has("pagador_nombre") && $("#pagador_nombre")) $("#pagador_nombre").value = D.cliente_nombre || "";
+      if (!tocado.has("pagador_documento") && $("#pagador_documento")) $("#pagador_documento").value = D.cliente_rif || "";
+      if (esEf) renderGridBilletes(moneda());
+    }
     const lblRef = raiz.querySelector('label[for="referencia"]');
     if (lblRef) {
       lblRef.textContent = esRetIva
         ? "🧾 N.º Comprobante de Retención IVA SENIAT (14 dígitos: AAAAMM00000001)"
         : esRetIslr
           ? "📑 N.º Comprobante de Retención ISLR (Decreto 1.808)"
-          : "🔖 Referencia (opcional)";
+          : esDigital
+            ? "🔖 ID de transacción / confirmación (opcional · no repetible)"
+            : esBanco
+              ? "🔖 N.º de referencia bancaria (opcional · no repetible)"
+              : "🔖 Referencia (opcional)";
     }
     $("#referencia").required = esRet;
-    $("#referencia").placeholder = esRetIva ? `${hoy.slice(0, 4)}${hoy.slice(5, 7)}00000001` : esRetIslr ? `ISLR-${hoy.slice(0, 7)}-001` : "";
+    $("#referencia").placeholder = esRetIva ? `${hoy.slice(0, 4)}${hoy.slice(5, 7)}00000001` : esRetIslr ? `ISLR-${hoy.slice(0, 7)}-001` : esBanco ? "Ej.: 123456" : esDigital ? "Ej.: ZEL987654" : "";
     const pIgtf = $("#pista-igtf-pago");
     if (pIgtf) {
       pIgtf.textContent = esRetIva
@@ -311,16 +559,19 @@ async function formPago(estado, docId) {
               : "💵 Pago en divisas (Zelle / Binance / PayPal / Efectivo USD): se acredita directamente al saldo en USD (sin IGTF).";
     }
     const monto = aCentavos($("#monto").value), tasa = aTasaE8($("#tasa").value), el = $("#equivale");
-    if (!monto || Number.isNaN(monto)) { el.textContent = ""; return; }
+    if (!monto || Number.isNaN(monto)) { el.textContent = ""; if (esEf) actualizarResumenBilletes(); return; }
     let u = monto;
     if (esBs) {
-      if (!tasa || Number.isNaN(tasa)) { el.textContent = "Escribe la tasa BCV del día del pago."; return; }
+      if (!tasa || Number.isNaN(tasa)) { el.textContent = "Escribe la tasa BCV del día del pago."; if (esEf) actualizarResumenBilletes(); return; }
       try { u = bsAUsd(monto, tasa); } catch { el.textContent = "El monto es demasiado grande."; return; }
       if (Math.abs(saldo_usd - u) <= 1) u = saldo_usd; // diferencia de redondeo de un centavo: se cierra el saldo
     }
     el.textContent = u > saldo_usd ? `⚠️ Equivale a ${usd(u)}: es más que el saldo (${usd(saldo_usd)}).` : `Equivale a ${usd(u)} · Saldo después: ${usd(saldo_usd - u)}`;
+    if (esEf) actualizarResumenBilletes();
   };
+  const limpiarError = () => { const er = $("#f .error"); if (er) { er.hidden = true; er.textContent = ""; } };
   const aplicarMetodo = () => {
+    limpiarError();
     const met = $("#metodo").value;
     const permitidas = METODOS_UI.find((m) => m[0] === met)[3];
     radios().forEach((r) => { r.disabled = !permitidas.includes(r.value); });
@@ -336,6 +587,8 @@ async function formPago(estado, docId) {
     recalcular();
   };
   $("#metodo").addEventListener("change", aplicarMetodo);
+  $("#referencia")?.addEventListener("input", limpiarError);
+  $("#banco_emisor")?.addEventListener("change", limpiarError);
   radios().forEach((r) => r.addEventListener("change", recalcular));
   $("#monto").addEventListener("input", recalcular); $("#tasa").addEventListener("input", recalcular);
   $("#btn-ret-75")?.addEventListener("click", () => {
@@ -374,6 +627,10 @@ async function formPago(estado, docId) {
   aplicarMetodo();
   enviar($("#f"), async (v) => {
     try {
+      const esRet = v.metodo === "RETENCION_IVA" || v.metodo === "RETENCION_ISLR";
+      const esEf = v.metodo === "EFECTIVO";
+      const bancoEm = $("#banco_emisor")?.value === "OTRO" ? (v.banco_emisor_otro || "") : (v.banco_emisor || "");
+      const billetesAct = esEf ? leerBilletesActivos(v.moneda) : [];
       const r = await api("pagos", "POST", {
         documento_id: D.id,
         metodo: v.metodo,
@@ -381,7 +638,14 @@ async function formPago(estado, docId) {
         monto: v.monto,
         tasa: v.tasa,
         referencia: v.referencia,
-        comprobante_retencion: (v.metodo === "RETENCION_IVA" || v.metodo === "RETENCION_ISLR") ? v.referencia : undefined,
+        banco_emisor: !esRet && !esEf && bancoEm ? bancoEm : undefined,
+        banco_receptor: !esRet && !esEf && v.banco_receptor ? v.banco_receptor : undefined,
+        pagador_nombre: !esRet && !esEf && v.pagador_nombre ? v.pagador_nombre : undefined,
+        pagador_documento: !esRet && !esEf && v.pagador_documento ? v.pagador_documento : undefined,
+        pagador_contacto: !esRet && !esEf && v.pagador_contacto ? v.pagador_contacto : undefined,
+        billetes: billetesAct.length ? billetesAct : undefined,
+        vuelto_moneda: billetesAct.length ? vueltoMoneda() : undefined,
+        comprobante_retencion: esRet ? v.referencia : undefined,
         porcentaje_retencion: v.metodo === "RETENCION_ISLR" ? porcentajeIslr : undefined,
         fecha: v.fecha,
         confirmar_tasa_distinta: $("#confirmar_tasa_distinta")?.checked === true ? true : undefined,
@@ -418,6 +682,21 @@ async function verRecibo(estado, id) {
       <div class="tot"><span>Forma de pago</span><b>${esc(metodoNombre(P.metodo))}${P.es_retencion_islr && P.porcentaje_retencion ? ` (${P.porcentaje_retencion}%)` : ""} (${P.moneda === "BS" ? (estado?.negocio?.tipo_contribuyente === "ESPECIAL" ? "Bolívares · Sin IGTF" : "Bolívares") : "Divisas USD"})</b></div>
       ${P.comprobante_retencion ? `<div class="tot"><span>${P.es_retencion_islr ? "Comprobante Retención ISLR" : "Comprobante Retención SENIAT"}</span><b>${esc(P.comprobante_retencion)}</b></div>` : ""}
       ${P.referencia && P.referencia !== P.comprobante_retencion ? `<div class="tot"><span>Referencia</span><b>${esc(P.referencia)}</b></div>` : ""}
+      ${P.banco_emisor ? `<div class="tot"><span>Banco emisor</span><b>${esc(P.banco_emisor)}</b></div>` : ""}
+      ${P.banco_receptor ? `<div class="tot"><span>Banco receptor</span><b>${esc(P.banco_receptor)}</b></div>` : ""}
+      ${P.pagador_nombre ? `<div class="tot"><span>Titular / Pagador</span><b>${esc(P.pagador_nombre)}${P.pagador_documento ? ` (${esc(P.pagador_documento)})` : ""}</b></div>` : ""}
+      ${!P.pagador_nombre && P.pagador_documento ? `<div class="tot"><span>C.I. / RIF del pagador</span><b>${esc(P.pagador_documento)}</b></div>` : ""}
+      ${P.pagador_contacto ? `<div class="tot"><span>Contacto del pago</span><b>${esc(P.pagador_contacto)}</b></div>` : ""}
+      ${(() => {
+        const ef = parsearEfectivo(P.detalle_efectivo_json);
+        if (!ef) return "";
+        const txtB = fmtBilletes(ef);
+        const recTxt = ef.moneda === "BS" ? `Bs. ${bs(ef.recibido_cent / 100)}` : usd(ef.recibido_cent);
+        const vTxt = ef.vuelto_cent > 0
+          ? `${ef.vuelto_moneda === "BS" ? `Bs. ${bs(ef.vuelto_entregado_cent / 100)}` : usd(ef.vuelto_entregado_cent)}${ef.vuelto_moneda !== ef.moneda && ef.vuelto_tasa_e8 ? ` (tasa Bs. ${bs(ef.vuelto_tasa_e8 / 1e8)})` : ""}`
+          : "Pago exacto";
+        return `${txtB ? `<div class="tot"><span>Billetes recibidos</span><b>${esc(txtB)} (${recTxt})</b></div>` : ""}<div class="tot"><span>Vuelto entregado</span><b>${esc(vTxt)}</b></div>`;
+      })()}
       <div class="tot"><span>Monto recibido</span><b>${P.moneda === "BS" ? "Bs. " + bs(P.monto_recibido / 100) : usd(P.monto_recibido)}</b></div>
       ${P.moneda === "BS" ? `<div class="tot"><span>Tasa BCV del pago</span><b>Bs. ${bs(P.tasa_e8 / 1e8)}</b></div>` : ""}
       <div class="tot"><span>Acreditado al documento</span><b>${usd(P.monto_usd)}</b></div>

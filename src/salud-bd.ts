@@ -173,6 +173,13 @@ export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
         OR new.monto_usd IS NOT old.monto_usd
         OR new.saldo_despues_usd IS NOT old.saldo_despues_usd
         OR new.referencia IS NOT old.referencia
+        OR new.referencia_norm IS NOT old.referencia_norm
+        OR new.banco_emisor IS NOT old.banco_emisor
+        OR new.banco_receptor IS NOT old.banco_receptor
+        OR new.pagador_nombre IS NOT old.pagador_nombre
+        OR new.pagador_documento IS NOT old.pagador_documento
+        OR new.pagador_contacto IS NOT old.pagador_contacto
+        OR new.detalle_efectivo_json IS NOT old.detalle_efectivo_json
         OR new.es_retencion_iva IS NOT old.es_retencion_iva
         OR new.es_retencion_islr IS NOT old.es_retencion_islr
         OR new.porcentaje_retencion IS NOT old.porcentaje_retencion
@@ -301,7 +308,8 @@ function triggerNecesitaReparacion(
   tieneV56 = false,
   tieneV58 = false,
   tieneEtapa2 = false,
-  tieneV614 = false
+  tieneV614 = false,
+  tieneV616 = false
 ): boolean {
   if (!sqlActual) return true;
   if (tieneV34) {
@@ -331,6 +339,14 @@ function triggerNecesitaReparacion(
     if (
       nombre === "doc_inmutable" &&
       (!sqlActual.includes("entregado_en") || !sqlActual.includes("control_fiscal_registrado_en"))
+    ) {
+      return true;
+    }
+  }
+  if (tieneV616) {
+    if (
+      nombre === "pago_inmutable" &&
+      (!sqlActual.includes("referencia_norm") || !sqlActual.includes("detalle_efectivo_json"))
     ) {
       return true;
     }
@@ -380,8 +396,9 @@ export async function diagnosticarInquilino(
   const tieneV58 = hechas.has("0026_v5_8_fiscal_avanzado");
   const tieneEtapa2 = hechas.has("0030_etapa2_retenciones_guias_contingencia_v6_13");
   const tieneV614 = hechas.has("0031_ajustes_v6_14");
+  const tieneV616 = hechas.has("0032_pagos_conciliacion_v6_16");
   const triggersFaltantes = TRIGGERS_INMUTABILIDAD.map((t) => t.nombre).filter((n) =>
-    triggerNecesitaReparacion(n, triggersPresentes.get(n), tieneV34, tieneV56, tieneV58, tieneEtapa2, tieneV614)
+    triggerNecesitaReparacion(n, triggersPresentes.get(n), tieneV34, tieneV56, tieneV58, tieneEtapa2, tieneV614, tieneV616)
   );
   if (triggersFaltantes.length > 0) {
     problemas.push({
@@ -685,8 +702,9 @@ export async function repararInquilino(
   const tieneV58 = despuesMig.has("0026_v5_8_fiscal_avanzado");
   const tieneEtapa2 = despuesMig.has("0030_etapa2_retenciones_guias_contingencia_v6_13");
   const tieneV614 = despuesMig.has("0031_ajustes_v6_14");
+  const tieneV616 = despuesMig.has("0032_pagos_conciliacion_v6_16");
   const triggersAReparar = TRIGGERS_INMUTABILIDAD.filter((t) =>
-    triggerNecesitaReparacion(t.nombre, presentes.get(t.nombre), tieneV34, tieneV56, tieneV58, tieneEtapa2, tieneV614)
+    triggerNecesitaReparacion(t.nombre, presentes.get(t.nombre), tieneV34, tieneV56, tieneV58, tieneEtapa2, tieneV614, tieneV616)
   );
   if (triggersAReparar.length) {
     const pasosTriggers: D1PreparedStatement[] = [];

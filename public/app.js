@@ -68,9 +68,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.15 + EXENET)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (FacturaYa v6.0.15 con identidad armonizada EXENET, lista para GitHub/Workers) y <b>exenetve-pages.zip</b> (web independiente EXENET lista para arrastrar a Cloudflare Pages en <code>exenetve.facturayave.com</code>):</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.15)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (Fase 1 + EXENET)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (actualizado con <b>Fase 1</b>: conciliación opcional, referencias únicas y contador de billetes/vuelto, listo para GitHub/Workers). La web independiente EXENET (<code>exenetve-pages.zip</code>) no requiere cambios en esta fase:</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (Fase 1)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>

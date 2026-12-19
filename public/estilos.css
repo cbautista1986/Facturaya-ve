@@ -867,7 +867,88 @@ body.modo-portada main { max-width: 1200px; padding: 0 16px 64px; }
   .mant-paso.actual strong { color: #fef3c7; }
   input[type="date"], input[type="month"] { color-scheme: dark; background: var(--fondo); border-color: #3B4C61; color: var(--texto); }
   input[type="date"]::-webkit-calendar-picker-indicator, input[type="month"]::-webkit-calendar-picker-indicator { opacity: 0.92; cursor: pointer; }
+  .bloque-conciliacion { background: rgba(255,255,255,.03); border-color: #334155; }
+  .billete-celda { background: rgba(15,23,42,.55); border-color: #334155; }
+  .billetes-resumen { background: rgba(14,116,144,.16); border-color: #0e7490; color: #e2e8f0; }
 }
 
-
-
+.bloque-conciliacion {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--fondo);
+}
+.bloque-conciliacion > summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--texto);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bloque-conciliacion > summary::-webkit-details-marker { display: none; }
+.bloque-conciliacion > summary::after { content: "▾"; font-size: 13px; opacity: 0.7; }
+.bloque-conciliacion[open] > summary::after { content: "▴"; }
+.bloque-conciliacion[open] > summary { margin-bottom: 10px; }
+.billetes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+@media (min-width: 520px) {
+  .billetes-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.billete-celda {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  background: var(--tarjeta, #fff);
+}
+.billete-celda label { margin: 0; font-size: 12.5px; font-weight: 700; }
+.billete-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.billete-ctrl button {
+  min-width: 30px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  background: var(--fondo);
+  color: var(--texto);
+  font-weight: 700;
+  cursor: pointer;
+}
+.billete-ctrl input {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  padding: 5px 4px;
+  margin: 0;
+  font-size: 14px;
+}
+.billetes-resumen {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #bae6fd;
+  background: #f0f9ff;
+  font-size: 13.5px;
+  line-height: 1.45;
+  margin-bottom: 8px;
+}
+.billetes-resumen .tot { margin: 2px 0; font-size: 13.5px; }
+.billetes-resumen.faltante {
+  border-color: #fdba74;
+  background: #fff7ed;
+  color: #9a3412;
+}

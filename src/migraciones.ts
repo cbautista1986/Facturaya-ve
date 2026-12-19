@@ -1337,6 +1337,55 @@ export const MIGRACIONES: Migracion[] = [
         BEGIN SELECT RAISE(ABORT, 'Documento emitido: no se puede modificar, solo anular.'); END`,
     ],
   },
+  {
+    id: "0032_pagos_conciliacion_v6_16",
+    sql: [
+      `ALTER TABLE pagos ADD COLUMN banco_emisor TEXT`,
+      `ALTER TABLE pagos ADD COLUMN banco_receptor TEXT`,
+      `ALTER TABLE pagos ADD COLUMN pagador_nombre TEXT`,
+      `ALTER TABLE pagos ADD COLUMN pagador_documento TEXT`,
+      `ALTER TABLE pagos ADD COLUMN pagador_contacto TEXT`,
+      `ALTER TABLE pagos ADD COLUMN referencia_norm TEXT`,
+      `ALTER TABLE pagos ADD COLUMN detalle_efectivo_json TEXT`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_pagos_ref_banco_unica
+        ON pagos (modo, metodo, COALESCE(banco_emisor, ''), referencia_norm, fecha_pago)
+        WHERE estado = 'VIGENTE' AND referencia_norm IS NOT NULL AND metodo IN ('PAGO_MOVIL', 'TRANSFERENCIA')`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_pagos_ref_global_unica
+        ON pagos (modo, metodo, referencia_norm)
+        WHERE estado = 'VIGENTE' AND referencia_norm IS NOT NULL AND metodo IN ('ZELLE', 'BINANCE', 'PAYPAL')`,
+      `DROP TRIGGER IF EXISTS pago_inmutable`,
+      `CREATE TRIGGER IF NOT EXISTS pago_inmutable BEFORE UPDATE ON pagos
+        WHEN old.modo = 'REAL' AND (
+          old.estado = 'ANULADO'
+          OR new.numero IS NOT old.numero
+          OR new.documento_id IS NOT old.documento_id
+          OR new.fecha_pago IS NOT old.fecha_pago
+          OR new.metodo IS NOT old.metodo
+          OR new.moneda IS NOT old.moneda
+          OR new.monto_recibido IS NOT old.monto_recibido
+          OR new.tasa_e8 IS NOT old.tasa_e8
+          OR new.monto_usd IS NOT old.monto_usd
+          OR new.saldo_despues_usd IS NOT old.saldo_despues_usd
+          OR new.referencia IS NOT old.referencia
+          OR new.referencia_norm IS NOT old.referencia_norm
+          OR new.banco_emisor IS NOT old.banco_emisor
+          OR new.banco_receptor IS NOT old.banco_receptor
+          OR new.pagador_nombre IS NOT old.pagador_nombre
+          OR new.pagador_documento IS NOT old.pagador_documento
+          OR new.pagador_contacto IS NOT old.pagador_contacto
+          OR new.detalle_efectivo_json IS NOT old.detalle_efectivo_json
+          OR new.es_retencion_iva IS NOT old.es_retencion_iva
+          OR new.es_retencion_islr IS NOT old.es_retencion_islr
+          OR new.porcentaje_retencion IS NOT old.porcentaje_retencion
+          OR new.comprobante_retencion IS NOT old.comprobante_retencion
+          OR new.reglas_json IS NOT old.reglas_json
+          OR new.modo IS NOT old.modo
+          OR new.estado <> 'ANULADO'
+          OR new.motivo_anulacion IS NULL
+          OR length(trim(new.motivo_anulacion)) < 5)
+        BEGIN SELECT RAISE(ABORT, 'Un pago emitido no se puede modificar; solo anularse con motivo'); END`,
+    ],
+  },
 ];
 
 const dbsMigradasEnIsolate = new WeakSet<D1Database>();

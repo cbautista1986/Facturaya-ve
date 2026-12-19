@@ -488,7 +488,24 @@ function modeloCierreCaja(r) {
   const filasPagos = rec.pagos.map((p) => {
     const anulado = p.estado === "ANULADO";
     const docTxt = p.doc_tipo === "PRESUPUESTO" ? `P-${String(p.doc_numero ?? "").padStart(6, "0")}` : p.doc_es_nota_debito ? `ND-${nroFactura(p.doc_numero)}` : nroFactura(p.doc_numero);
-    const refTxt = p.comprobante_retencion ? `Comp. ${p.comprobante_retencion}` : (p.referencia || "");
+    let extraEf = "";
+    if (p.detalle_efectivo_json) {
+      try {
+        const ef = typeof p.detalle_efectivo_json === "string" ? JSON.parse(p.detalle_efectivo_json) : p.detalle_efectivo_json;
+        if (ef && ef.vuelto_cent > 0) {
+          extraEf = `Vuelto ${ef.vuelto_moneda === "BS" ? `Bs. ${num(ef.vuelto_entregado_cent)}` : `$ ${num(ef.vuelto_entregado_cent)}`}`;
+        }
+      } catch {}
+    }
+    const partesRef = p.comprobante_retencion
+      ? [`Comp. ${p.comprobante_retencion}`]
+      : [
+          p.banco_emisor || "",
+          p.referencia ? `Ref. ${p.referencia}` : "",
+          p.pagador_contacto || p.pagador_nombre || "",
+          extraEf,
+        ].filter(Boolean);
+    const refTxt = partesRef.join(" · ");
     return [
       nroFactura(p.numero),
       fecha(p.fecha_pago),

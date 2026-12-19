@@ -644,7 +644,8 @@ informes.get("/cierre-caja", async (c) => {
               CASE WHEN p.es_retencion_iva = 1 THEN 'RETENCION_IVA' WHEN COALESCE(p.es_retencion_islr, 0) = 1 THEN 'RETENCION_ISLR' ELSE p.metodo END AS metodo,
               p.es_retencion_iva, COALESCE(p.es_retencion_islr, 0) AS es_retencion_islr, p.porcentaje_retencion, p.comprobante_retencion,
               p.moneda, p.monto_recibido, p.tasa_e8, p.monto_usd,
-              p.referencia, p.fecha_pago, p.estado, d.tipo AS doc_tipo, COALESCE(d.es_nota_debito, 0) AS doc_es_nota_debito, d.numero AS doc_numero, d.cliente_nombre, d.cliente_rif
+              p.referencia, p.banco_emisor, p.banco_receptor, p.pagador_nombre, p.pagador_documento, p.pagador_contacto, p.detalle_efectivo_json,
+              p.fecha_pago, p.estado, d.tipo AS doc_tipo, COALESCE(d.es_nota_debito, 0) AS doc_es_nota_debito, d.numero AS doc_numero, d.cliente_nombre, d.cliente_rif
        FROM pagos p JOIN documentos d ON d.id = p.documento_id
        WHERE p.modo = ? AND p.fecha_pago BETWEEN ? AND ?
        ORDER BY p.id`

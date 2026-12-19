@@ -337,6 +337,19 @@ export async function construirRecibo(L, { pago: P, documento: D, esDemo = false
   }
   const nroControl = D.tipo === "FACTURA" ? (D.control_fiscal || `00-${String(D.control_interno ?? D.numero ?? 1).padStart(8, "0")}`) : null;
   const nroPresupuesto = D.presupuesto_numero != null ? `P-${String(D.presupuesto_numero).padStart(6, "0")}` : null;
+  let detEf = null;
+  if (P.detalle_efectivo_json) {
+    try { detEf = typeof P.detalle_efectivo_json === "string" ? JSON.parse(P.detalle_efectivo_json) : P.detalle_efectivo_json; } catch { detEf = null; }
+  }
+  const fmtBilletePdf = (b, mon) => {
+    const val = b.denominacion_cent / 100;
+    const et = mon === "BS" ? `Bs.${val}` : `$${val}`;
+    return `${b.cantidad}x${et}`;
+  };
+  const billetesTxt = detEf?.billetes?.length ? detEf.billetes.map((b) => fmtBilletePdf(b, detEf.moneda || P.moneda)).join(", ") : "";
+  const vueltoTxt = detEf && detEf.vuelto_cent > 0
+    ? (detEf.vuelto_moneda === "BS" ? `Bs. ${num(detEf.vuelto_entregado_cent)}` : dolar(detEf.vuelto_entregado_cent))
+    : "";
   const filas = [
     ["Recibimos de", D.cliente_nombre], ["RIF / C.I.", D.cliente_rif],
     ["Por concepto de", `${D.tipo === "FACTURA" ? (D.es_nota_debito ? "Pago de la Nota de Débito N.º" : "Pago de la factura N.º") : "Abono al presupuesto N.º"} ${numeroDoc(D)}`],
@@ -345,6 +358,13 @@ export async function construirRecibo(L, { pago: P, documento: D, esDemo = false
     ["Forma de pago", `${metodoNombre(P.metodo)} (${P.moneda === "BS" ? "Bolívares" : "Divisas USD"})`],
     P.comprobante_retencion && [P.es_retencion_islr ? `Comprobante Retención ISLR (${P.porcentaje_retencion || ""}%)` : "Comprobante Retención SENIAT", P.comprobante_retencion],
     P.referencia && P.referencia !== P.comprobante_retencion && ["Referencia", P.referencia],
+    P.banco_emisor && ["Banco emisor", P.banco_emisor],
+    P.banco_receptor && ["Banco receptor", P.banco_receptor],
+    P.pagador_nombre && ["Titular / Pagador", P.pagador_documento ? `${P.pagador_nombre} (${P.pagador_documento})` : P.pagador_nombre],
+    !P.pagador_nombre && P.pagador_documento && ["C.I. / RIF del pagador", P.pagador_documento],
+    P.pagador_contacto && ["Contacto del pago", P.pagador_contacto],
+    billetesTxt && ["Billetes recibidos", `${billetesTxt} (${detEf.moneda === "BS" ? `Bs. ${num(detEf.recibido_cent)}` : dolar(detEf.recibido_cent)})`],
+    vueltoTxt && ["Vuelto entregado", detEf.vuelto_moneda !== detEf.moneda && detEf.vuelto_tasa_e8 ? `${vueltoTxt} (tasa Bs. ${tasaTexto(detEf.vuelto_tasa_e8)})` : vueltoTxt],
     ["Monto recibido", P.moneda === "BS" ? `Bs. ${num(P.monto_recibido)}` : dolar(P.monto_recibido)],
     P.moneda === "BS" && ["Tasa BCV del día del pago", `Bs. ${tasaTexto(P.tasa_e8)} por USD`],
     ["Equivale a (acreditado)", dolar(P.monto_usd)], ["Total del documento", dolar(D.total_usd)],
@@ -352,7 +372,7 @@ export async function construirRecibo(L, { pago: P, documento: D, esDemo = false
   ].filter(Boolean);
   const alto = filas.length * 20 + 14;
   caja(y, alto, [0.95, 0.96, 0.98]);
-  filas.forEach(([k, v], i) => { T(k, M + 10, y + 9 + i * 20, { s: 9.5, c: [0.4, 0.4, 0.4] }); T(v, M + 190, y + 8 + i * 20, { s: 11, b: ["Monto recibido", "Equivale a (acreditado)", "Recibimos de"].includes(k) }); });
+  filas.forEach(([k, v], i) => { T(k, M + 10, y + 9 + i * 20, { s: 9.5, c: [0.4, 0.4, 0.4] }); T(v, M + 190, y + 8 + i * 20, { s: 10.5, b: ["Monto recibido", "Equivale a (acreditado)", "Recibimos de"].includes(k) }); });
   y += alto + 14;
   if (P.nota) { for (const l of envolver(`Nota: ${P.nota}`, ANCHO - 2 * M, 9)) { T(l, M, y, { s: 9 }); y += 12; } y += 4; }
   for (const l of envolver("Comprobante de cobro vinculado a documento emitido conforme a normativa SENIAT.", ANCHO - 2 * M, 8)) { T(l, M, y, { s: 8, c: [0.45, 0.45, 0.45] }); y += 11; }

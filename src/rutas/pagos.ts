@@ -11,6 +11,7 @@ import { evaluarAnulacionPago } from "../reglas-fiscales";
 import { validarTasaFiscalVigente } from "../tasa-bcv";
 import { esModoPlanFree } from "../seguridad";
 import { MAX_FILAS_POR_COBRAR_FREE } from "./informes";
+import { limpiarConciliacionPago, METODOS_REF_BANCARIA, METODOS_REF_GLOBAL } from "../pagos-conciliacion";
 
 const pagos = new Hono<Env>();
 pagos.use("*", requiereSesion);
@@ -146,9 +147,10 @@ pagos.get("/", async (c) => {
   const offset = pagina * limite;
 
   const conds: string[] = [
-    `(? = '' OR d.cliente_nombre LIKE ? ESCAPE '\\' OR CAST(p.numero AS TEXT) LIKE ? ESCAPE '\\' OR p.referencia LIKE ? ESCAPE '\\' OR p.comprobante_retencion LIKE ? ESCAPE '\\')`,
+    `(? = '' OR d.cliente_nombre LIKE ? ESCAPE '\\' OR CAST(p.numero AS TEXT) LIKE ? ESCAPE '\\' OR p.referencia LIKE ? ESCAPE '\\' OR p.referencia_norm LIKE ? ESCAPE '\\' OR p.comprobante_retencion LIKE ? ESCAPE '\\' OR p.pagador_nombre LIKE ? ESCAPE '\\' OR p.pagador_contacto LIKE ? ESCAPE '\\' OR p.banco_emisor LIKE ? ESCAPE '\\')`,
   ];
-  const binds: (string | number)[] = [q, like, like, like, like];
+  const refLike = `%${comodin(q.toUpperCase().replace(/[^A-Z0-9]/g, "") || q)}%`;
+  const binds: (string | number)[] = [q, like, like, like, refLike, like, like, like, like];
 
   if (/^\d{4}-\d{2}$/.test(mes)) {
     conds.push(`substr(p.fecha_pago, 1, 7) = ?`);
@@ -169,6 +171,7 @@ pagos.get("/", async (c) => {
             CASE WHEN p.es_retencion_iva = 1 THEN 'RETENCION_IVA' WHEN COALESCE(p.es_retencion_islr, 0) = 1 THEN 'RETENCION_ISLR' ELSE p.metodo END AS metodo,
             p.es_retencion_iva, COALESCE(p.es_retencion_islr, 0) AS es_retencion_islr, p.porcentaje_retencion, p.comprobante_retencion,
             p.moneda, p.monto_recibido, p.tasa_e8, p.monto_usd, p.fecha_pago, p.estado, p.modo,
+            p.referencia, p.banco_emisor, p.banco_receptor, p.pagador_nombre, p.pagador_documento, p.pagador_contacto, p.detalle_efectivo_json,
             d.tipo AS doc_tipo, COALESCE(d.es_nota_debito, 0) AS doc_es_nota_debito, d.numero AS doc_numero, d.cliente_nombre
      FROM pagos p JOIN documentos d ON d.id = p.documento_id
      WHERE ${conds.join(" AND ")}
@@ -342,6 +345,64 @@ pagos.post("/", async (c) => {
   }
   if (montoUsd > saldoAntes) return falla(c, 400, `El pago (${dolares(montoUsd)}) es mayor que el saldo (${dolares(saldoAntes)}).`);
 
+  let tasaCambioVuelto: number | null = tasa;
+  const vmReq = String(b.vuelto_moneda ?? "").trim().toUpperCase();
+  if (metodo === "EFECTIVO" && !esRetencion && b.billetes != null && vmReq && vmReq !== moneda && !tasaCambioVuelto) {
+    const tasaManualEv = aTasaE8(b.tasa);
+    if (tasaManualEv && !Number.isNaN(tasaManualEv)) {
+      tasaCambioVuelto = tasaManualEv;
+    } else {
+      const pfTasa = await db.prepare(`SELECT tasa_bcv FROM perfil_emisor WHERE id = 1`).first<{ tasa_bcv?: string | null }>();
+      const pfE8 = pfTasa?.tasa_bcv ? aTasaE8(pfTasa.tasa_bcv) : null;
+      tasaCambioVuelto = pfE8 && !Number.isNaN(pfE8) ? pfE8 : null;
+    }
+  }
+  const concil = limpiarConciliacionPago({
+    metodo,
+    moneda,
+    esRetencion: Boolean(esRetencion),
+    body: b,
+    montoAplicadoCent: monto,
+    tasaE8: tasaCambioVuelto && !Number.isNaN(tasaCambioVuelto) ? Number(tasaCambioVuelto) : null,
+  });
+  if (!concil.ok) return falla(c, 400, concil.error);
+
+  const cd = concil.datos;
+  if (!esRetencion && cd.referencia_norm) {
+    const dupRow = METODOS_REF_GLOBAL.has(metodo)
+      ? await db
+          .prepare(
+            `SELECT p.numero, p.fecha_pago, d.cliente_nombre
+             FROM pagos p JOIN documentos d ON d.id = p.documento_id
+             WHERE p.modo = ? AND p.estado = 'VIGENTE' AND p.metodo = ? AND p.referencia_norm = ?
+             LIMIT 1`
+          )
+          .bind(D.modo, metodo, cd.referencia_norm)
+          .first<{ numero: number; fecha_pago: string; cliente_nombre: string }>()
+      : METODOS_REF_BANCARIA.has(metodo)
+        ? await db
+            .prepare(
+              `SELECT p.numero, p.fecha_pago, d.cliente_nombre
+               FROM pagos p JOIN documentos d ON d.id = p.documento_id
+               WHERE p.modo = ? AND p.estado = 'VIGENTE' AND p.metodo = ? AND COALESCE(p.banco_emisor, '') = ? AND p.referencia_norm = ? AND p.fecha_pago = ?
+               LIMIT 1`
+            )
+            .bind(D.modo, metodo, cd.banco_emisor ?? "", cd.referencia_norm, fecha)
+            .first<{ numero: number; fecha_pago: string; cliente_nombre: string }>()
+        : null;
+    if (dupRow) {
+      const recDup = `REC-${String(dupRow.numero).padStart(8, "0")}`;
+      return c.json(
+        {
+          ok: false,
+          codigo: "REFERENCIA_DUPLICADA",
+          error: `Esa referencia ya está registrada en el recibo ${recDup} (${dupRow.cliente_nombre || "Cliente"}, ${dupRow.fecha_pago}). Si fue un error, anula primero aquel recibo.`,
+        },
+        409
+      );
+    }
+  }
+
   const params = await parametrosVigentes(db, hoy), claveRecibo = `RECIBO:${D.modo}`;
   const reglas = JSON.stringify({
     leyenda_recibo: params.leyenda_recibo,
@@ -350,20 +411,38 @@ pagos.post("/", async (c) => {
     ...(esRetencionIslr ? { es_retencion_islr: true, porcentaje_retencion: porcentajeRetencion } : {}),
   });
   const metodoDb = esRetencion ? "OTRO" : metodo;
-  const refFinal = comprobanteRetencion || texto(b.referencia, 60) || null;
+  const refFinal = comprobanteRetencion || concil.referenciaVisible || null;
   // Solo se registra si el saldo sigue siendo el que vimos (dos cobros a la vez no pueden pasarse del total).
   const guarda = `(SELECT d.total_usd - ${PAGADO} FROM documentos d WHERE d.id = ?) = ?`;
-  const r = await db.batch([
-    db.prepare(`UPDATE contadores SET valor = valor + 1 WHERE clave = ? AND ${guarda}`).bind(claveRecibo, docId, saldoAntes),
-    db.prepare(
-      `INSERT INTO pagos (documento_id, modo, numero, metodo, es_retencion_iva, es_retencion_islr, porcentaje_retencion, comprobante_retencion, moneda, monto_recibido, tasa_e8, monto_usd, saldo_despues_usd, referencia, nota, fecha_pago, registrado_en, registrado_por, reglas_json)
-       SELECT ?, ?, (SELECT valor FROM contadores WHERE clave = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guarda} RETURNING id, numero`
-    ).bind(
-      docId, D.modo, claveRecibo, metodoDb, esRetencionIva, esRetencionIslr, porcentajeRetencion, comprobanteRetencion,
-      moneda, monto, tasa, montoUsd, saldoAntes - montoUsd, refFinal, texto(b.nota, 200) || null,
-      fecha, new Date().toISOString(), u.id, reglas, docId, saldoAntes
-    ),
-  ]);
+  let r: D1Result<unknown>[];
+  try {
+    r = await db.batch([
+      db.prepare(`UPDATE contadores SET valor = valor + 1 WHERE clave = ? AND ${guarda}`).bind(claveRecibo, docId, saldoAntes),
+      db.prepare(
+        `INSERT INTO pagos (documento_id, modo, numero, metodo, es_retencion_iva, es_retencion_islr, porcentaje_retencion, comprobante_retencion, moneda, monto_recibido, tasa_e8, monto_usd, saldo_despues_usd, referencia, referencia_norm, banco_emisor, banco_receptor, pagador_nombre, pagador_documento, pagador_contacto, detalle_efectivo_json, nota, fecha_pago, registrado_en, registrado_por, reglas_json)
+         SELECT ?, ?, (SELECT valor FROM contadores WHERE clave = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guarda} RETURNING id, numero`
+      ).bind(
+        docId, D.modo, claveRecibo, metodoDb, esRetencionIva, esRetencionIslr, porcentajeRetencion, comprobanteRetencion,
+        moneda, monto, tasa, montoUsd, saldoAntes - montoUsd,
+        refFinal, cd.referencia_norm, cd.banco_emisor, cd.banco_receptor, cd.pagador_nombre, cd.pagador_documento, cd.pagador_contacto, cd.detalle_efectivo_json,
+        texto(b.nota, 200) || null,
+        fecha, new Date().toISOString(), u.id, reglas, docId, saldoAntes
+      ),
+    ]);
+  } catch (e) {
+    const msg = String((e as Error)?.message || "");
+    if (/UNIQUE constraint failed/i.test(msg) && /pagos/i.test(msg)) {
+      return c.json(
+        {
+          ok: false,
+          codigo: "REFERENCIA_DUPLICADA",
+          error: "Esa referencia ya fue registrada en otro pago vigente. Verifica los datos e intenta de nuevo.",
+        },
+        409
+      );
+    }
+    throw e;
+  }
   const nuevo = (r[1].results as Fila[])[0];
   if (!nuevo) return falla(c, 409, "El saldo cambió mientras registrabas el pago. Revisa y vuelve a intentarlo.");
   if (usoOverrideTasaPago) {
@@ -474,6 +553,9 @@ pagos.post("/:id/enviar-correo", async (c) => {
     </p>
     <div style="background:#f8fafd;padding:14px;border-radius:12px;font-size:14px">
       <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Método:</span><b>${escHtml(metodoNombre)}${p.referencia ? ` · Ref: ${escHtml(p.referencia)}` : ""}</b></div>
+      ${p.banco_emisor ? `<div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Banco emisor:</span><b>${escHtml(p.banco_emisor)}</b></div>` : ""}
+      ${p.pagador_nombre ? `<div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Titular / Pagador:</span><b>${escHtml(p.pagador_nombre)}${p.pagador_documento ? ` (${escHtml(p.pagador_documento)})` : ""}</b></div>` : ""}
+      ${p.pagador_contacto ? `<div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Contacto del pago:</span><b>${escHtml(p.pagador_contacto)}</b></div>` : ""}
       <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Monto abonado:</span><b>${montoRecibidoTxt}</b></div>
       <div style="display:flex;justify-content:space-between;padding-top:6px;border-top:1px solid #dde3ec"><span>Saldo restante del documento:</span><b>${fmtUsd(p.saldo_despues_usd)}</b></div>
     </div>

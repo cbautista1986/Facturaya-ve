@@ -2326,6 +2326,15 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
               <button type="button" class="boton chico verde" id="respaldo-maestro">📦 Descargar Lote</button>`
             : `<button type="button" class="boton chico verde" id="respaldo-maestro">💾 Crear Punto de Restauración (Todas)</button>`}
         </div>
+        <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:12px;margin-top:12px">
+          <h3 style="margin:0 0 4px">🕵️ Informe de Auditoría Anónimo (para diagnóstico externo)</h3>
+          <p class="pista" style="margin:0 0 8px">Descarga o copia un reporte JSON de solo lectura con migraciones, triggers, índices, bindings <code>DB_n</code> desconectados, latencias D1, crons y circuitos de correo. <b>Cero datos personales:</b> no incluye clientes, RIFs, correos, teléfonos, facturas, contraseñas ni API keys.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="boton chico verde" id="btn-descargar-informe-auditoria">⬇️ Descargar Informe Anónimo (.json)</button>
+            <button type="button" class="boton chico contorno-azul" id="btn-copiar-informe-auditoria">📋 Copiar resumen para auditoría</button>
+          </div>
+          <p id="informe-auditoria-estado" class="pista" style="margin:8px 0 0" hidden></p>
+        </div>
         <hr style="border:none;border-top:1px solid var(--borde,#dde3ec);margin:14px 0">
         <h3 style="margin:0 0 6px">♻️ Restaurar Punto de Restauración Total (tipo Windows)</h3>
         <p class="suave">Sube un archivo <code>respaldo-maestro-facturaya-*.json</code> para recuperar todas las empresas (o solo las que falten) si ocurre un incidente grave. Valida la huella SHA-256 y la firma HMAC antes de modificar cualquier dato.</p>
@@ -2658,6 +2667,47 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         aviso(e.message);
       }
     });
+    const ejecutarInformeAuditoria = async (descargar) => {
+      const btn = descargar ? $("#btn-descargar-informe-auditoria") : $("#btn-copiar-informe-auditoria");
+      const estadoEl = $("#informe-auditoria-estado");
+      const textoOrig = btn ? btn.textContent : "";
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Generando diagnóstico…"; }
+      try {
+        const url = descargar
+          ? "/api/inquilinos/informe-auditoria?descargar=1&desde=0&limite=25"
+          : "/api/inquilinos/informe-auditoria?desde=0&limite=25";
+        const r = await fetch(url);
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "No se pudo generar el informe de auditoría.");
+        const textoJson = await r.text();
+        let data = null;
+        try { data = JSON.parse(textoJson); } catch {}
+        if (descargar) {
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([textoJson], { type: "application/json;charset=utf-8" }));
+          a.download = `informe-auditoria-facturaya-${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+          aviso("Informe de auditoría anónimo descargado ✅");
+        } else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(textoJson);
+          aviso("Informe anónimo copiado al portapapeles ✅");
+        } else {
+          throw new Error("Tu navegador no permite copiar automáticamente; usa el botón Descargar.");
+        }
+        if (estadoEl && data?.resumen_global) {
+          const rg = data.resumen_global;
+          const hall = (rg.hallazgos || []).length;
+          estadoEl.hidden = false;
+          estadoEl.innerHTML = `Estado: <b>${esc(rg.estado)}</b> · ${esc(String(rg.auditadas_en_lote))}/${esc(String(rg.total_empresas))} empresa(s) revisadas · ${hall} hallazgo(s) · ${esc(String(data.meta?.latencia_total_ms ?? 0))} ms.`;
+        }
+      } catch (e) {
+        aviso(e.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = textoOrig; }
+      }
+    };
+    $("#btn-descargar-informe-auditoria")?.addEventListener("click", () => ejecutarInformeAuditoria(true));
+    $("#btn-copiar-informe-auditoria")?.addEventListener("click", () => ejecutarInformeAuditoria(false));
 
     const fmtTam = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(2)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`);
     const pintarR2 = (info) => {

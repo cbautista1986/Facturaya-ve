@@ -196,4 +196,73 @@ test("Deploy seguro keep_bindings y eliminación de promesas inexactas de custod
   const inqJs = fs.readFileSync("public/inquilinos.js", "utf8");
   assert.doesNotMatch(inqJs, /Mensual \(10 años\)/);
   assert.match(inqJs, /Restaurar Punto de Restauración Total/);
+  assert.match(inqJs, /btn-descargar-informe-auditoria/);
+  assert.match(inqJs, /btn-copiar-informe-auditoria/);
 });
+
+test("Informe de Auditoría Anónimo: sanitiza PII/secretos, exige SUPER_ADMIN y detecta DB_n desconectados", async () => {
+  const { sanitizarTextoAuditoria } = await import("../src/auditoria-sistema");
+
+  const sucio = "Error para user@empresa.com RIF J-12345678-9 tel 0414-1234567 IP 192.168.1.10 token Bearer eyJhbGciOiJIUzI1NiJ9.abcdef123456 url https://api.ejemplo.com/pdf?token=secret123 hash aabbccddeeff00112233445566778899";
+  const limpio = sanitizarTextoAuditoria(sucio, 300);
+  assert.doesNotMatch(limpio, /user@empresa\.com|J-12345678-9|0414-1234567|192\.168\.1\.10|eyJhbGci|token=secret123|aabbccddeeff/);
+  assert.match(limpio, /\[correo\]/);
+  assert.match(limpio, /\[RIF\]/);
+  assert.match(limpio, /\[telefono\]/);
+  assert.match(limpio, /\[ip\]/);
+  assert.match(limpio, /\[credencial\]/);
+  assert.match(limpio, /\[params\]/);
+  assert.match(limpio, /\[hash\]/);
+
+  const env = crearEnv();
+  // Sin sesión -> 401
+  const rNoAuth = await app.fetch(new Request("http://localhost/api/inquilinos/informe-auditoria"), env);
+  assert.equal(rNoAuth.status, 401);
+
+  const cookie = await instalarYLogin(env);
+  // Insertar cliente con datos sensibles y una empresa DB_1 desconectada
+  await env.DB
+    .prepare(`INSERT INTO clientes (nombre_apellido, rif_cedula, direccion, whatsapp, email) VALUES ('Cliente Secreto S.A.', 'J-98765432-1', 'Av. Privada', '584149998877', 'privado@cliente.com')`)
+    .run();
+  await env.DB
+    .prepare(
+      `INSERT INTO _mt_inquilinos (codigo, tipo_db, nombre_negocio, rif, nombre_dueno, email_dueno, d1_uuid)
+       VALUES ('DB_1', 'BINDING', 'Empresa Desconectada C.A.', 'J-55555555-5', 'Dueño Privado', 'dueno@privado.com', 'uuid-falso-1234')`
+    )
+    .run();
+
+  const rOk = await app.fetch(
+    new Request("http://localhost/api/inquilinos/informe-auditoria?descargar=1", {
+      headers: { Cookie: cookie },
+    }),
+    env
+  );
+  assert.equal(rOk.status, 200);
+  assert.match(rOk.headers.get("content-disposition") || "", /informe-auditoria-facturaya-.*\.json/);
+  const texto = await rOk.text();
+
+  // Garantía estricta: CERO PII ni secretos en la salida JSON
+  for (const prohibido of [
+    MASTER_KEY,
+    SUPER_EMAIL,
+    "J-12345678-9",
+    "Empresa Principal C.A.",
+    "Cliente Secreto S.A.",
+    "J-98765432-1",
+    "privado@cliente.com",
+    "Empresa Desconectada C.A.",
+    "J-55555555-5",
+    "dueno@privado.com",
+    "uuid-falso-1234",
+  ]) {
+    assert.equal(texto.includes(prohibido), false, `El informe anónimo filtró un dato sensible: ${prohibido}`);
+  }
+
+  const json = JSON.parse(texto);
+  assert.equal(json.meta.formato, "facturaya-informe-auditoria/v1");
+  assert.equal(json.resumen_global.estado, "REQUIERE_ATENCION");
+  assert.deepEqual(json.bindings_d1.bindings_desconectados, ["DB_1"]);
+  assert.equal(json.entorno.tiene_master_key, true);
+  assert.ok(Array.isArray(json.smoke_test_solo_lectura) && json.smoke_test_solo_lectura.length >= 6);
+});
+

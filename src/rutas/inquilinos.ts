@@ -83,6 +83,7 @@ import { claveR2Valida, ejecutarRespaldoR2, listarRespaldosR2, obtenerBucketR2 }
 import { diagnosticarTodoElSistema, generarRespaldoMaestro, generarRespaldoNegocio, obtenerFirmaCoberturaReal, repararInquilino } from "../salud-bd";
 import { restaurarEmpresaDesdeRespaldo, restaurarPuntoRestauracionMaestro } from "../restaurar-maestro";
 import { generarExportacionPortableZip } from "../zip-export";
+import { generarInformeAuditoriaSistema } from "../auditoria-sistema";
 import { claveFalsaPara, claveTemporal, codigoRecuperacion, hashClave, normalizarCodigo, sha256, verificarClave } from "../seguridad";
 
 const inquilinos = new Hono<Env>();
@@ -1881,6 +1882,33 @@ inquilinos.get("/salud", async (c) => {
       : undefined;
   const reporte = await diagnosticarTodoElSistema(rawDb, envObj, opts);
   return c.json({ ok: true, ...reporte });
+});
+
+// Informe técnico de auditoría ANÓNIMO (solo lectura · sin RIF, nombres, correos, facturas ni secretos)
+inquilinos.get("/informe-auditoria", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const envObj = c.env as unknown as Record<string, unknown>;
+  await hidratarBindingsCloudflare(rawDb, envObj);
+  const desdeQ = c.req.query("desde");
+  const limiteQ = c.req.query("limite");
+  const informe = await generarInformeAuditoriaSistema(rawDb, envObj, {
+    desde: desdeQ !== undefined ? Number(desdeQ) : undefined,
+    limite: limiteQ !== undefined ? Number(limiteQ) : undefined,
+  });
+  await auditarPlataforma(
+    c,
+    "INFORME_AUDITORIA",
+    `estado=${informe.resumen_global.estado} lote=${informe.resumen_global.auditadas_en_lote}/${informe.resumen_global.total_empresas}`
+  );
+  const quiereDescarga = c.req.query("descargar") === "1";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  };
+  if (quiereDescarga) {
+    headers["Content-Disposition"] = `attachment; filename="informe-auditoria-facturaya-${fechaCaracas()}.json"`;
+  }
+  return new Response(JSON.stringify(informe, null, 2), { status: 200, headers });
 });
 
 // Reparación quirúrgica NO destructiva: re-aplica migraciones/triggers faltantes y sincroniza contadores atrasados

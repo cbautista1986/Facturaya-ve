@@ -69,7 +69,7 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
 const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (Respaldos ZIP + Punto de Restauración + 0033)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (incluye <b>migración 0033</b>, <b>deploy seguro keep_bindings</b>, auto-reconexión D1 a las 2 AM, <b>exportación portable ZIP/CSV+JSON</b>, <b>Punto de Restauración Maestro y por empresa</b>, textos legales de custodia 10 años corregidos y ambos manuales PDF regenerados) y <b>exenetve-pages.zip</b> (web EXENET también actualizada):</p>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (incluye <b>Informe de Auditoría Anónimo</b> en Salud BD, <b>migración 0033</b>, <b>deploy seguro keep_bindings</b>, auto-reconexión D1 a las 2 AM, <b>exportación portable ZIP/CSV+JSON</b>, <b>Punto de Restauración Maestro y por empresa</b>, textos legales de custodia 10 años corregidos y ambos manuales PDF regenerados) y <b>exenetve-pages.zip</b> (web EXENET también actualizada):</p>
   <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (Actualizado)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip actualizado)</button>

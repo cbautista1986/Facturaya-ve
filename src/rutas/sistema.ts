@@ -11,6 +11,7 @@ import { emailSuperAdminConfig, esSuperAdmin } from "../permisos";
 import { sha256, verificarClave } from "../seguridad";
 import { CONTROL_FISCAL_FORMATOS_DEFECTO, parsearFormatosControlFiscal, resolverProvidenciaFacturacionVigente } from "../reglas-fiscales";
 import { generarRespaldoNegocio, obtenerFirmaCoberturaReal } from "../salud-bd";
+import { generarExportacionPortableZip } from "../zip-export";
 import {
   PROVEEDOR_CG,
   PROVEEDOR_GENERICO,
@@ -1983,6 +1984,37 @@ sistema.get("/respaldo", async (c) => {
   const sufijoAnio = anio ? `-${anio}` : "";
   return new Response(JSON.stringify(respaldo), { headers: {
     "Content-Type": "application/json", "Cache-Control": "no-store", "Content-Disposition": `attachment; filename="respaldo${sufijoAnio}-${fechaCaracas()}.json"` } });
+});
+
+// Exportación portable ZIP: respaldo JSON restaurable + hojas CSV compatibles con Excel / otros sistemas
+sistema.get("/respaldo-portable", async (c) => {
+  const db = c.env.DB, rawDb = c.get("rawDb") || db, inqCod = c.get("inquilinoCodigo") || "principal";
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const anioParam = Number(c.req.query("anio") || 0);
+  const anio = Number.isInteger(anioParam) && anioParam >= 2000 && anioParam <= 2100 ? anioParam : undefined;
+  const { zip, nombreArchivo, respaldo } = await generarExportacionPortableZip(db, {
+    ...(anio ? { anio } : {}),
+    env: envObj,
+    excluirSuperAdmin: inqCod !== "principal",
+    codigo: inqCod,
+  });
+  if (!anio) {
+    const ahoraIso = new Date().toISOString();
+    const firmaCob = respaldo.cobertura_real?.firma ?? "0:0";
+    await rawDb
+      .prepare(`UPDATE _mt_inquilinos SET respaldo_descargado_en = ? WHERE codigo = ?`)
+      .bind(`${ahoraIso}|${firmaCob}`, inqCod)
+      .run()
+      .catch(() => {});
+  }
+  await auditar(c, c.get("usuario").id, "RESPALDO_PORTABLE_ZIP", anio ? `Año ${anio}` : "Completo");
+  return new Response(zip as BodyInit, {
+    headers: {
+      "Content-Type": "application/zip",
+      "Cache-Control": "no-store",
+      "Content-Disposition": `attachment; filename="${nombreArchivo}"`,
+    },
+  });
 });
 
 export default sistema;

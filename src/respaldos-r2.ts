@@ -154,7 +154,7 @@ export async function leerUltimoErrorR2(rawDb: D1Database): Promise<ErrorRespald
   }
 }
 
-// Poda ÚNICAMENTE respaldos diarios antiguos (> 30 días). NUNCA toca `respaldos/mensuales/` (conservación fiscal 10 años) ni `respaldos/manuales/`.
+// Poda ÚNICAMENTE respaldos diarios antiguos (> 30 días). NUNCA toca `respaldos/mensuales/` (respaldo mensual operativo sin poda automática) ni `respaldos/manuales/`.
 export async function podarRespaldosDiariosAntiguos(
   bucket: AlmacenR2,
   hoyIso = fechaCaracas(),
@@ -682,7 +682,7 @@ export async function podarRespaldosDiariosR2(
   return { ok: true, podados };
 }
 
-// Promueve respaldos diarios de hoy en R2 hacia el Archivo Fiscal Mensual (10 años) por lotes (hasta 8 empresas/turno)
+// Promueve respaldos diarios de hoy en R2 hacia el Respaldo Mensual Operativo (sin poda automática) por lotes (hasta 8 empresas/turno)
 // SIN leer D1 por empresa (0 consultas D1 en la copia R2 -> R2), ideal para respetar el presupuesto Plan Free (v6.0.3).
 export async function promoverArchivoMensualR2Lote(
   rawDb: D1Database,

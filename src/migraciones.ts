@@ -1386,6 +1386,12 @@ export const MIGRACIONES: Migracion[] = [
         BEGIN SELECT RAISE(ABORT, 'Un pago emitido no se puede modificar; solo anularse con motivo'); END`,
     ],
   },
+  {
+    id: "0033_indice_compras_modo_fecha",
+    sql: [
+      `CREATE INDEX IF NOT EXISTS idx_compras_modo_fecha ON compras (modo, fecha)`,
+    ],
+  },
 ];
 
 const dbsMigradasEnIsolate = new WeakSet<D1Database>();

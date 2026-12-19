@@ -1191,7 +1191,7 @@ export async function ejecutarMantenimientoNocturno(
         if (esUltimoLoteProm) {
           respaldoMensualOk = resProm.finalizado;
           if (resProm.promovidas.length > 0 || resProm.finalizado) {
-            accionesSanacion.push(`Archivo fiscal mensual R2 (${mesAnt}) promovido en lotes para conservación de 10 años.`);
+            accionesSanacion.push(`Respaldo mensual operativo R2 (${mesAnt}) promovido en lotes (sin poda automática).`);
           }
         }
       } catch (e) {
@@ -1239,8 +1239,16 @@ export async function ejecutarMantenimientoNocturno(
   const pendientesCodigos = listaOperativa.filter((e) => !procesadasSet.has(e.codigo)).map((e) => e.codigo);
 
   if (ejecutarFaseEmpresas) {
-    // 1) Sincronizar Bindings Nativos D1 y revisar builds en Cloudflare (solo en el primer lote de la noche)
-    if (!continuarLote) {
+    // 1) Sincronizar Bindings Nativos D1 y detectar "cables desconectados" en Cloudflare (primer lote o si algún DB_n perdió su binding)
+    const { results: dbDedCheck } = await rawDb
+      .prepare(`SELECT codigo FROM _mt_inquilinos WHERE activo = 1 AND codigo LIKE 'DB_%' AND d1_uuid IS NOT NULL AND trim(d1_uuid) <> ''`)
+      .all<{ codigo: string }>()
+      .catch(() => ({ results: [] as { codigo: string }[] }));
+    const cablesDesconectados = (dbDedCheck || [])
+      .map((r) => String(r.codigo || "").toUpperCase())
+      .filter((cod) => /^DB_\d+$/.test(cod) && !envObj[cod]);
+
+    if (!continuarLote || cablesDesconectados.length > 0) {
       const cfgCf = await leerConfigCloudflare(rawDb, envObj);
       if (cfgCf.configurado) {
         const syncRes = await sincronizarBindingsD1Cloudflare(rawDb, envObj, undefined, fetchFn).catch((e) => ({
@@ -1250,9 +1258,9 @@ export async function ejecutarMantenimientoNocturno(
           error: (e as Error).message,
         }));
         if (syncRes.ok) {
-          bindingsSanados = syncRes.cambios;
+          bindingsSanados += syncRes.cambios;
           if (syncRes.cambios > 0) {
-            accionesSanacion.push(`Auto-enlace Nativo D1 conectado en Cloudflare: ${syncRes.enlazados.join(", ")}`);
+            accionesSanacion.push(`Auto-reconexión D1 (cable reparado en Cloudflare): ${syncRes.enlazados.join(", ")}`);
           }
         } else if (syncRes.error) {
           alertas.push(`Bindings Cloudflare: ${syncRes.error}`);
@@ -1269,6 +1277,8 @@ export async function ejecutarMantenimientoNocturno(
             }
           }
         }
+      } else if (cablesDesconectados.length > 0) {
+        alertas.push(`Bindings D1 sin enlace nativo detectados (${cablesDesconectados.join(", ")}). Configura API Token de Cloudflare para reconexión automática.`);
       }
 
       // 2) Tasa BCV oficial global (1 consulta externa al inicio de la ventana)
@@ -1579,10 +1589,10 @@ export async function ejecutarMantenimientoNocturno(
       const rMensual = await intentarArchivoMensualR2(rawDb, envObj, hoyIso, mesAnt);
       if (rMensual.ejecutado) {
         respaldoMensualOk = true;
-        accionesSanacion.push(`Archivo fiscal mensual R2 (${mesAnt}) respaldado para conservación de 10 años.`);
+        accionesSanacion.push(`Respaldo mensual operativo R2 (${mesAnt}) guardado sin poda automática.`);
       }
     } catch (e) {
-      alertas.push(`Error en archivo fiscal mensual R2: ${(e as Error).message}`);
+      alertas.push(`Error en respaldo mensual R2: ${(e as Error).message}`);
     }
   }
 
@@ -1682,7 +1692,7 @@ export async function ejecutarMantenimientoNocturno(
           <p style="margin:0 0 14px">${escHtml(resumen)}</p>
           <ul style="background:#f8fafd;padding:14px 26px;border-radius:12px;margin:0 0 14px">
             <li><b>Empresas sanas:</b> ${empresasSanas} de ${empresasRevisadas}</li>
-            <li><b>Respaldos R2 guardados:</b> ${respaldosDiariosOk}${respaldoMensualOk ? " (+ archivo fiscal mensual 10 años)" : ""}</li>
+            <li><b>Respaldos R2 guardados:</b> ${respaldosDiariosOk}${respaldoMensualOk ? " (+ respaldo mensual operativo sin poda)" : ""}</li>
             <li><b>Bindings Nativos D1 sanados:</b> ${bindingsSanados}</li>
             <li><b>Sesiones vencidas purgadas:</b> ${sesionesPurgadas}</li>
             <li><b>Duración total:</b> ${(duracionMs / 1000).toFixed(2)}s</li>

@@ -81,6 +81,8 @@ import { NOMBRE_ROL, esSuperAdmin } from "../permisos";
 import { reglasRegimen, validarTipoContribuyenteEstricto } from "../regimen";
 import { claveR2Valida, ejecutarRespaldoR2, listarRespaldosR2, obtenerBucketR2 } from "../respaldos-r2";
 import { diagnosticarTodoElSistema, generarRespaldoMaestro, generarRespaldoNegocio, obtenerFirmaCoberturaReal, repararInquilino } from "../salud-bd";
+import { restaurarEmpresaDesdeRespaldo, restaurarPuntoRestauracionMaestro } from "../restaurar-maestro";
+import { generarExportacionPortableZip } from "../zip-export";
 import { claveFalsaPara, claveTemporal, codigoRecuperacion, hashClave, normalizarCodigo, sha256, verificarClave } from "../seguridad";
 
 const inquilinos = new Hono<Env>();
@@ -1269,6 +1271,90 @@ inquilinos.get("/:codigo/respaldo", async (c) => {
   });
 });
 
+// Exportación portable ZIP individual de un cliente (respaldo JSON restaurable + CSVs compatibles con Excel / otros sistemas)
+inquilinos.get("/:codigo/respaldo-portable", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const envObj = c.env as unknown as Record<string, unknown>;
+  await asegurarTablasMultiTenant(rawDb);
+  await hidratarBindingsCloudflare(rawDb, envObj);
+
+  const codigo = texto(c.req.param("codigo"), 20);
+  const anioParam = Number(c.req.query("anio") || 0);
+  const anio = Number.isInteger(anioParam) && anioParam >= 2000 && anioParam <= 2100 ? anioParam : undefined;
+  const info = await rawDb
+    .prepare(`SELECT codigo, nombre_negocio FROM _mt_inquilinos WHERE codigo = ?`)
+    .bind(codigo)
+    .first<{ codigo: string; nombre_negocio: string }>();
+  if (!info && codigo !== "principal") return falla(c, 404, "Ese cliente o negocio no existe.");
+
+  const dbInq = obtenerDbInquilino({ ...envObj, DB: rawDb }, codigo);
+  await migrar(dbInq);
+  const { zip, nombreArchivo, respaldo } = await generarExportacionPortableZip(dbInq, {
+    ...(anio ? { anio } : {}),
+    env: envObj,
+    excluirSuperAdmin: codigo !== "principal",
+    codigo,
+  });
+  if (!anio) {
+    const descargadoEn = new Date().toISOString();
+    const firmaCob = respaldo.cobertura_real?.firma ?? "0:0";
+    await rawDb
+      .prepare(`UPDATE _mt_inquilinos SET respaldo_descargado_en = ? WHERE codigo = ?`)
+      .bind(`${descargadoEn}|${firmaCob}`, codigo)
+      .run()
+      .catch(() => {});
+  }
+  await auditarPlataforma(c, "INQUILINO_EXPORT_ZIP", `${codigo} (${info?.nombre_negocio || codigo})`);
+  return new Response(zip as BodyInit, {
+    headers: {
+      "Content-Type": "application/zip",
+      "Cache-Control": "no-store",
+      "Content-Disposition": `attachment; filename="${nombreArchivo}"`,
+    },
+  });
+});
+
+// Restaurar una empresa individual desde un respaldo JSON (tipo Punto de Restauración por cliente)
+inquilinos.post("/:codigo/restaurar", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const yo = c.get("usuario");
+  const envObj = c.env as unknown as Record<string, unknown>;
+  await asegurarTablasMultiTenant(rawDb);
+  await hidratarBindingsCloudflare(rawDb, envObj);
+
+  const codigo = texto(c.req.param("codigo"), 20);
+  if (codigo === "DB_DEMO") return falla(c, 400, "No se puede restaurar sobre la base efímera DB_DEMO.");
+  const info = await rawDb
+    .prepare(`SELECT codigo, nombre_negocio FROM _mt_inquilinos WHERE codigo = ?`)
+    .bind(codigo)
+    .first<{ codigo: string; nombre_negocio: string }>();
+  if (!info && codigo !== "principal") return falla(c, 404, "Ese cliente o negocio no existe.");
+
+  const b = await leerJson(c, 30 * 1024 * 1024);
+  if (b.__demasiadoGrande) return falla(c, 413, "El respaldo supera el límite máximo permitido por carga (30 MB).");
+
+  const uSuper = await rawDb.prepare(`SELECT password_hash FROM usuarios WHERE id = ?`).bind(yo.id).first<{ password_hash: string }>();
+  if (!uSuper || !(await verificarClave(String(b.clave ?? ""), uSuper.password_hash, envObj))) {
+    return falla(c, 403, "Contraseña de Súper Administrador incorrecta.");
+  }
+  if (String(b.confirmacion ?? "").trim().toUpperCase() !== "RESTAURAR-EMPRESA") {
+    return falla(c, 400, "Escribe exactamente RESTAURAR-EMPRESA para confirmar la restauración.");
+  }
+  if (!b.respaldo || typeof b.respaldo !== "object") {
+    return falla(c, 400, "No se recibió el contenido JSON del respaldo.");
+  }
+
+  const res = await restaurarEmpresaDesdeRespaldo(rawDb, envObj, codigo, b.respaldo as Record<string, any>, {
+    reemplazar: b.reemplazar !== false,
+    permitirSinFirma: Boolean(b.permitir_sin_firma),
+    usuarioEjecutorId: yo.id,
+  });
+  if (!res.ok) return falla(c, 400, res.error || "No se pudo restaurar la empresa.");
+
+  await auditarPlataforma(c, "INQUILINO_RESTAURADO", `${codigo} (${res.cargadas.documentos ?? 0} doc(s), ${res.triggers_restaurados} triggers OK)`);
+  return c.json(res);
+});
+
 // Dar de baja definitiva a un cliente moroso (3 meses): exige haber descargado antes su respaldo de entrega, borra sus tablas/D1 en Cloudflare y libera la ranura DB_X
 inquilinos.post("/:codigo/eliminar", async (c) => {
   const rawDb = c.get("rawDb") || c.env.DB;
@@ -1857,6 +1943,46 @@ inquilinos.get("/respaldo-maestro", async (c) => {
       "Content-Disposition": `attachment; filename="respaldo-maestro-facturaya${sufijoAnio}-${fechaCaracas()}${sufijoLote}.json"`,
     },
   });
+});
+
+// Restaurar Punto de Restauración Maestro de toda la plataforma (tipo «Restaurar Sistema» de Windows)
+inquilinos.post("/restaurar-maestro", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const yo = c.get("usuario");
+  const envObj = c.env as unknown as Record<string, unknown>;
+  await asegurarTablasMultiTenant(rawDb);
+  await hidratarBindingsCloudflare(rawDb, envObj);
+
+  const b = await leerJson(c, 45 * 1024 * 1024);
+  if (b.__demasiadoGrande) return falla(c, 413, "El archivo maestro supera el límite máximo permitido por carga (45 MB).");
+
+  const uSuper = await rawDb.prepare(`SELECT password_hash FROM usuarios WHERE id = ?`).bind(yo.id).first<{ password_hash: string }>();
+  if (!uSuper || !(await verificarClave(String(b.clave ?? ""), uSuper.password_hash, envObj))) {
+    return falla(c, 403, "Contraseña de Súper Administrador incorrecta.");
+  }
+  if (String(b.confirmacion ?? "").trim().toUpperCase() !== "RESTAURAR-TODO") {
+    return falla(c, 400, "Escribe exactamente RESTAURAR-TODO para confirmar la restauración completa.");
+  }
+  if (!b.maestro || typeof b.maestro !== "object") {
+    return falla(c, 400, "No se recibió el contenido JSON del Punto de Restauración Maestro.");
+  }
+
+  const modo = b.modo === "reemplazar" ? "reemplazar" : "solo_faltantes";
+  const res = await restaurarPuntoRestauracionMaestro(rawDb, envObj, b.maestro as Record<string, any>, {
+    modo,
+    permitirSinFirma: Boolean(b.permitir_sin_firma),
+    usuarioEjecutorId: yo.id,
+  });
+
+  await auditarPlataforma(
+    c,
+    "RESTAURAR_MAESTRO",
+    `modo=${modo} restauradas=${res.restauradas} omitidas=${res.omitidas} fallidas=${res.fallidas}`
+  );
+  if (!res.ok && res.restauradas === 0 && res.omitidas === 0) {
+    return falla(c, 400, res.error || "No se pudo restaurar el punto maestro.");
+  }
+  return c.json(res);
 });
 
 // ---- RESPALDOS AUTOMÁTICOS DIARIOS Y ARCHIVO FISCAL MENSUAL EN CLOUDFLARE R2 (v4.5) ----

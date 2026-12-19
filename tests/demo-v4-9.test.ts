@@ -108,7 +108,7 @@ test("1. Lógica pura del Entorno Demo (plan semilla 6 meses, bloqueos, invitaci
   assert.ok(motivoBloqueoDemo("POST", "/api/sistema/salir-en-vivo"));
   assert.ok(motivoBloqueoDemo("GET", "/api/inquilinos"));
   assert.ok(motivoBloqueoDemo("POST", "/api/demo/crear"));
-  assert.ok(motivoBloqueoDemo("GET", "/api/correos/estado"));
+  assert.ok(motivoBloqueoDemo("GET", "/api/correos/panel"));
   // Rutas operativas permitidas en Demo
   assert.equal(motivoBloqueoDemo("POST", "/api/documentos"), null);
   assert.equal(motivoBloqueoDemo("POST", "/api/pagos"), null);
@@ -305,7 +305,7 @@ test("2. E2E completo: aislamiento físico (DB principal + DB_1 real + DB_DEMO),
     ["GET", "/api/inquilinos"],
     ["GET", "/api/demo"],
     ["POST", "/api/demo/crear", { regimen: "FORMAL" }],
-    ["GET", "/api/correos/estado"],
+    ["GET", "/api/correos/panel"],
   ];
   for (const [metodo, ruta, body] of bloqueadas) {
     const r = await reqJson(env, jarDemoAdmin, ruta, metodo, body);

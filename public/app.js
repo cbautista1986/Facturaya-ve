@@ -68,11 +68,11 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (Fase 1 + Demo 6 meses)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (actualizado con <b>Fase 1</b>: conciliación opcional, referencias únicas y billetes/vuelto + <b>blindaje de cierre Demo en todos los dispositivos</b> + <b>Demo de 6 meses por régimen</b> + manuales actualizados). La web independiente EXENET (<code>exenetve-pages.zip</code>) no requiere cambios:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (Fase 1 + Demo 6m)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (Respaldos ZIP + Punto de Restauración + 0033)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (incluye <b>migración 0033</b>, <b>deploy seguro keep_bindings</b>, auto-reconexión D1 a las 2 AM, <b>exportación portable ZIP/CSV+JSON</b>, <b>Punto de Restauración Maestro y por empresa</b>, textos legales de custodia 10 años corregidos y ambos manuales PDF regenerados) y <b>exenetve-pages.zip</b> (web EXENET también actualizada):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (Actualizado)</button>
   <div class="dos-botones" style="margin-top:10px">
-    <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip)</button>
+    <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip actualizado)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
   </div>
   <div class="dos-botones" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:12px">
@@ -494,9 +494,9 @@ function vistaLogin() {
           <p>Instálalo en Android, iPhone, tablet o computadora sin programas pesados ni licencias extras.</p>
         </div>
         <div class="metrica-item">
-          <strong class="metrica-val">10 años</strong>
-          <span class="metrica-tit">Archivo fiscal protegido</span>
-          <p>Tus facturas, correlativos y respaldos cifrados quedan guardados en la nube a prueba de extravíos.</p>
+          <strong class="metrica-val">ZIP/JSON</strong>
+          <span class="metrica-tit">Datos 100% portables</span>
+          <p>Descarga tu copia restaurable (.json) o en hojas CSV para Excel y otros sistemas cuando lo necesites.</p>
         </div>
       </section>
 
@@ -966,8 +966,11 @@ function vistaAjustes() {
       <div id="correo-historial-box"></div>
     </section>
     ${formularioCodigo()}
-    <section class="tarjeta"><h2>💾 Respaldo Online de mi Base de Datos</h2><p class="suave">Exclusivo del Administrador: descarga en cualquier momento una copia completa y verificada de tu base de datos (clientes, inventario, facturas, notas de crédito/débito y cobros) para tu resguardo. <b>Nota:</b> Ningún usuario puede borrar facturas ni eliminar la base de datos.</p>
-      <button class="boton" id="respaldo" type="button">⬇️ Descargar respaldo completo (.json)</button></section>
+    <section class="tarjeta"><h2>💾 Respaldo y Exportación Portable</h2><p class="suave">Exclusivo del Administrador: descarga en cualquier momento la totalidad de tus datos en formato <b>restaurable (.json)</b> o en <b>paquete portable (.zip con hojas .csv para Excel y otros sistemas + respaldo .json)</b>. <b>Importante:</b> FacturaYa no sustituye la custodia fiscal legal de 10 años, la cual corresponde al contribuyente y a su Imprenta Digital autorizada.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="boton" id="respaldo" type="button">⬇️ Descargar respaldo completo (.json)</button>
+        <button class="boton contorno-azul" id="respaldo-portable" type="button">📊 Exportar datos portables (.zip CSV + JSON)</button>
+      </div></section>
     ${tarjetaRestaurar()}` : `<section class="tarjeta">
       <div class="reng-cab"><h2>✉️ Correos de Prueba en Entorno Demo</h2><span class="insignia ${estado.demo?.correo_habilitado ? "verde" : "gris"}">${estado.demo?.correo_habilitado ? `${estado.demo.correos_enviados}/${estado.demo.max_correos} usados` : "Desactivado"}</span></div>
       <p class="suave">${estado.demo?.correo_habilitado
@@ -1392,6 +1395,23 @@ function vistaAjustes() {
         const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = `respaldo-${new Date().toISOString().slice(0, 10)}.json`; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000); aviso("Respaldo descargado ✅");
       } catch (e) { aviso(e.message); }
+    });
+    $("#respaldo-portable")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      try {
+        const r = await fetch("/api/sistema/respaldo-portable");
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "No se pudo exportar el paquete ZIP.");
+        const disp = r.headers.get("Content-Disposition") || "";
+        const m = disp.match(/filename="([^"]+)"/);
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(await r.blob());
+        a.download = m ? m[1] : `exportacion-facturaya-${new Date().toISOString().slice(0, 10)}.zip`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        aviso("Exportación portable (.zip con CSV + JSON) descargada ✅");
+      } catch (e) { aviso(e.message); }
+      finally { btn.disabled = false; }
     });
   }
   enviar($("#f"), async (d) => {

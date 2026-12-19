@@ -2324,17 +2324,36 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
                 }).join("")}
               </select>
               <button type="button" class="boton chico verde" id="respaldo-maestro">📦 Descargar Lote</button>`
-            : `<button type="button" class="boton chico verde" id="respaldo-maestro">📦 Respaldo Maestro (Todas)</button>`}
+            : `<button type="button" class="boton chico verde" id="respaldo-maestro">💾 Crear Punto de Restauración (Todas)</button>`}
+        </div>
+        <hr style="border:none;border-top:1px solid var(--borde,#dde3ec);margin:14px 0">
+        <h3 style="margin:0 0 6px">♻️ Restaurar Punto de Restauración Total (tipo Windows)</h3>
+        <p class="suave">Sube un archivo <code>respaldo-maestro-facturaya-*.json</code> para recuperar todas las empresas (o solo las que falten) si ocurre un incidente grave. Valida la huella SHA-256 y la firma HMAC antes de modificar cualquier dato.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+          <input type="file" id="rm-archivo" accept=".json,application/json" aria-label="Archivo Punto de Restauración Maestro" style="flex:1;min-width:200px">
+          <select id="rm-modo" aria-label="Modo de restauración maestra" style="width:auto;min-width:210px;margin:0">
+            <option value="solo_faltantes">🛡️ Solo crear/restaurar faltantes</option>
+            <option value="reemplazar">♻️ Reemplazar empresas existentes</option>
+          </select>
+        </div>
+        <div id="rm-panel" hidden style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:12px;margin-top:8px">
+          <p id="rm-preview" class="pista" style="margin:0 0 8px"></p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <input type="password" id="rm-clave" placeholder="Contraseña Súper Admin" autocomplete="current-password" style="flex:1;min-width:180px;margin:0">
+            <input type="text" id="rm-confirmar" placeholder="Escribe: RESTAURAR-TODO" autocomplete="off" style="flex:1;min-width:180px;margin:0">
+          </div>
+          <button type="button" class="boton chico rojo" id="rm-ejecutar">♻️ Ejecutar Restauración Total</button>
+          <div id="rm-resultado" style="margin-top:8px"></div>
         </div>
       </section>
       <section class="tarjeta" id="r2-respaldos-card">
-        <div class="reng-cab"><h2>☁️ Respaldo Automático Diario (Cloudflare R2)</h2><span class="insignia gris" id="r2-badge">Consultando…</span></div>
-        <p class="suave">Guarda automáticamente 1 respaldo maestro firmado cada día (hora de Caracas) en un bucket R2 de Cloudflare, con retención automática de <b>30 días</b> (gratis hasta 10 GB/mes).</p>
+        <div class="reng-cab"><h2>☁️ Respaldo Operativo Automático (Cloudflare R2)</h2><span class="insignia gris" id="r2-badge">Consultando…</span></div>
+        <p class="suave">Guarda automáticamente respaldos diarios cifrados y firmados (retención de <b>30 días</b>) y respaldos mensuales operativos (sin poda automática). <b>Aviso:</b> FacturaYa no sustituye la custodia fiscal legal de 10 años, que corresponde al contribuyente y a su Imprenta Digital autorizada.</p>
         <div id="r2-contenido"><p class="suave">Cargando estado de R2…</p></div>
       </section>
       <section class="tarjeta">
-        <h2>💾 Descargar Respaldo Individual por Empresa (${lista.length})</h2>
-        <p class="suave">Busca cualquier negocio y descarga su copia JSON completa o filtrada por año fiscal (ideal para empresas con 5 años de historial):</p>
+        <h2>💾 Respaldo, Exportación Portable y Restauración por Empresa (${lista.length})</h2>
+        <p class="suave">Descarga la copia JSON restaurable, el paquete portable <b>ZIP (CSV para Excel / otros sistemas + JSON)</b> o restaura una empresa puntual:</p>
         <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
           <input type="search" id="bk-buscar" placeholder="🔍 Buscar empresa, RIF o ranura DB_X…" autocomplete="off" style="flex:1;margin:0">
           <select id="bk-anio" aria-label="Año fiscal del respaldo" style="width:auto;min-width:165px;margin:0">
@@ -2347,6 +2366,19 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         </div>
         <div class="lista" id="bk-lista"></div>
         <div class="paginacion" id="bk-paginacion"></div>
+        <div id="bk-restaurar-box" hidden style="margin-top:12px;background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:12px">
+          <h3 style="margin:0 0 6px" id="bk-rest-tit">♻️ Restaurar empresa</h3>
+          <p class="suave" style="margin:0 0 8px">Carga un respaldo JSON de esta empresa. Los triggers de inmutabilidad se preservan y recrean automáticamente al terminar.</p>
+          <input type="file" id="bk-rest-archivo" accept=".json,application/json" style="margin-bottom:8px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <input type="password" id="bk-rest-clave" placeholder="Contraseña Súper Admin" autocomplete="current-password" style="flex:1;min-width:170px;margin:0">
+            <input type="text" id="bk-rest-confirmar" placeholder="Escribe: RESTAURAR-EMPRESA" autocomplete="off" style="flex:1;min-width:190px;margin:0">
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="boton chico rojo" id="bk-rest-ejecutar">♻️ Restaurar ahora</button>
+            <button type="button" class="boton chico contorno" id="bk-rest-cerrar">Cancelar</button>
+          </div>
+        </div>
       </section>`;
 
     $("#volver-inq").addEventListener("click", () => (location.hash = "#/inquilinos"));
@@ -2363,9 +2395,13 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
 
       const box = $("#bk-lista");
       box.innerHTML = vis.map((inq) => `<div class="reng">
-        <div class="reng-cab">
+        <div class="reng-cab" style="flex-wrap:wrap;gap:6px">
           <strong>${esc(inq.nombre_negocio || inq.codigo)} <small class="suave">(${esc(inq.codigo)} · ${esc(inq.rif)})</small></strong>
-          <button type="button" class="boton chico contorno-azul" data-dl-salud-inq="${esc(inq.codigo)}">⬇️ Descargar BD</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="boton chico contorno-azul" data-dl-salud-inq="${esc(inq.codigo)}">⬇️ JSON</button>
+            <button type="button" class="boton chico verde" data-dl-zip-inq="${esc(inq.codigo)}">📊 ZIP (CSV+JSON)</button>
+            <button type="button" class="boton chico contorno" data-rest-inq="${esc(inq.codigo)}" data-rest-nombre="${esc(inq.nombre_negocio || inq.codigo)}">♻️ Restaurar</button>
+          </div>
         </div>
         ${inq.respaldo_descargado_en ? `<small class="suave">Último respaldo descargado: ${esc(String(inq.respaldo_descargado_en).slice(0, 16).replace("T", " "))}</small>` : ""}
       </div>`).join("") || `<p class="suave">Sin coincidencias.</p>`;
@@ -2402,7 +2438,127 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           b.disabled = false;
         }
       }));
+
+      box.querySelectorAll("[data-dl-zip-inq]").forEach((b) => b.addEventListener("click", async () => {
+        const codigo = b.dataset.dlZipInq;
+        const anioSel = $("#bk-anio")?.value || "";
+        const qAnio = anioSel ? `?anio=${encodeURIComponent(anioSel)}` : "";
+        b.disabled = true;
+        try {
+          const url = codigo === "principal" ? `/api/sistema/respaldo-portable${qAnio}` : `/api/inquilinos/${encodeURIComponent(codigo)}/respaldo-portable${qAnio}`;
+          const r = await fetch(url);
+          if (!r.ok) throw new Error("No se pudo descargar el paquete ZIP.");
+          const disp = r.headers.get("Content-Disposition") || "";
+          const m = disp.match(/filename="([^"]+)"/);
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(await r.blob());
+          a.download = m ? m[1] : `exportacion-${codigo.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.zip`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+          aviso(`Paquete portable ZIP de ${codigo} descargado ✅`);
+        } catch (e) {
+          aviso(e.message);
+        } finally {
+          b.disabled = false;
+        }
+      }));
+
+      box.querySelectorAll("[data-rest-inq]").forEach((b) => b.addEventListener("click", () => {
+        const cod = b.dataset.restInq;
+        const nom = b.dataset.restNombre || cod;
+        const panel = $("#bk-restaurar-box");
+        panel.dataset.codigo = cod;
+        $("#bk-rest-tit").textContent = `♻️ Restaurar empresa: ${nom} (${cod})`;
+        $("#bk-rest-archivo").value = "";
+        $("#bk-rest-clave").value = "";
+        $("#bk-rest-confirmar").value = "";
+        panel.hidden = false;
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }));
     };
+
+    // Enlace de restauración por empresa
+    $("#bk-rest-cerrar")?.addEventListener("click", () => { $("#bk-restaurar-box").hidden = true; });
+    $("#bk-rest-ejecutar")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      const panel = $("#bk-restaurar-box");
+      const cod = panel.dataset.codigo || "";
+      const file = $("#bk-rest-archivo")?.files?.[0];
+      const clave = $("#bk-rest-clave")?.value || "";
+      const confirmacion = ($("#bk-rest-confirmar")?.value || "").trim();
+      if (!file) return aviso("Selecciona primero el archivo .json del respaldo.");
+      if (!clave) return aviso("Ingresa tu contraseña de Súper Administrador.");
+      if (confirmacion.toUpperCase() !== "RESTAURAR-EMPRESA") return aviso("Escribe exactamente RESTAURAR-EMPRESA.");
+      btn.disabled = true;
+      btn.textContent = "⏳ Restaurando…";
+      try {
+        const respaldo = JSON.parse(await file.text());
+        const res = await api(`inquilinos/${encodeURIComponent(cod)}/restaurar`, "POST", {
+          respaldo,
+          clave,
+          confirmacion,
+          reemplazar: true,
+        });
+        aviso(`Empresa ${cod} restaurada (${res.cargadas?.documentos ?? 0} docs, ${res.triggers_restaurados} triggers OK) ✅`);
+        panel.hidden = true;
+      } catch (e) {
+        aviso(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "♻️ Restaurar ahora";
+      }
+    });
+
+    // Enlace de Punto de Restauración Maestro (plataforma completa)
+    let maestroJsonCargado = null;
+    $("#rm-archivo")?.addEventListener("change", async () => {
+      const panel = $("#rm-panel");
+      const file = $("#rm-archivo")?.files?.[0];
+      maestroJsonCargado = null;
+      $("#rm-resultado").innerHTML = "";
+      if (!file) { panel.hidden = true; return; }
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (parsed?.formato !== "respaldo-maestro-facturaya" || !parsed?.negocios) {
+          throw new Error("El archivo no es un Punto de Restauración Maestro válido.");
+        }
+        maestroJsonCargado = parsed;
+        const cods = Object.keys(parsed.negocios);
+        const totalDocs = cods.reduce((s, k) => s + Number(parsed.negocios[k]?.datos?.documentos?.length ?? parsed.negocios[k]?.conteos?.documentos ?? 0), 0);
+        $("#rm-preview").textContent = `📦 Archivo listo: ${cods.length} empresa(s) (${cods.join(", ")}) · ${totalDocs} documento(s) · generado ${String(parsed.generado_en || "").slice(0, 16).replace("T", " ")}.`;
+        panel.hidden = false;
+      } catch (e) {
+        panel.hidden = true;
+        aviso(e.message);
+      }
+    });
+    $("#rm-ejecutar")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      if (!maestroJsonCargado) return aviso("Selecciona primero un archivo de Punto de Restauración válido.");
+      const clave = $("#rm-clave")?.value || "";
+      const confirmacion = ($("#rm-confirmar")?.value || "").trim();
+      const modo = $("#rm-modo")?.value || "solo_faltantes";
+      if (!clave) return aviso("Ingresa tu contraseña de Súper Administrador.");
+      if (confirmacion.toUpperCase() !== "RESTAURAR-TODO") return aviso("Escribe exactamente RESTAURAR-TODO.");
+      btn.disabled = true;
+      btn.textContent = "⏳ Restaurando plataforma…";
+      try {
+        const res = await api("inquilinos/restaurar-maestro", "POST", {
+          maestro: maestroJsonCargado,
+          modo,
+          clave,
+          confirmacion,
+        });
+        $("#rm-resultado").innerHTML = `<p class="pista">✅ Completado: <b>${res.restauradas}</b> restaurada(s) · <b>${res.omitidas}</b> omitida(s) · <b>${res.fallidas}</b> con error.</p>
+          <ul class="suave" style="margin:4px 0 0 18px">${(res.detalle || []).map((d) => `<li><b>${esc(d.codigo)}:</b> ${esc(d.estado)} (${d.documentos} docs)${d.error ? ` — ${esc(d.error)}` : ""}</li>`).join("")}</ul>`;
+        aviso("Punto de Restauración procesado ✅");
+      } catch (e) {
+        aviso(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "♻️ Ejecutar Restauración Total";
+      }
+    });
     $("#bk-buscar")?.addEventListener("input", (e) => { busqBackup = e.target.value; pagBackup = 0; pintarRespaldosInd(); });
     pintarRespaldosInd();
 
@@ -2525,10 +2681,10 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       const alertaErr = errR2
         ? `<div class="aviso-anulado">⚠️ <b>Último error en respaldo R2 (${esc(errR2.tipo || "cron")} · ${esc(errR2.fecha || "")}):</b> ${esc(errR2.mensaje || "")}</div>`
         : "";
-      const tipoTxt = (t) => (t === "mensual" ? "🏛️ Mensual (10 años)" : t === "manual" ? "☁️ Manual" : "📅 Diario (30 días)");
+      const tipoTxt = (t) => (t === "mensual" ? "🏛️ Mensual (sin poda)" : t === "manual" ? "☁️ Manual" : "📅 Diario (30 días)");
       const resumenUlt = ult
         ? `<p class="pista">Último respaldo R2: <b>${esc(ult.fecha || "")}</b> (${tipoTxt(ult.tipo)} · ${ult.total_empresas ?? 1} empresa(s) · 1 archivo/empresa · ${fmtTam(Number(ult.bytes_totales || 0))}${ult.firmado ? " · 🔐 HMAC" : ""})</p>`
-        : `<p class="pista">Aún no se ha subido el primer respaldo al bucket R2 privado. Los respaldos diarios se conservan 30 días y los <b>archivos mensuales fiscales</b> se preservan por 10 años sin podarse.</p>`;
+        : `<p class="pista">Aún no se ha subido el primer respaldo al bucket R2 privado. Los respaldos diarios se conservan 30 días y los <b>respaldos mensuales operativos</b> se guardan sin poda automática (la custodia fiscal legal de 10 años corresponde al contribuyente y a su Imprenta Digital).</p>`;
       const filasObj = (info.objetos || []).slice(0, 20).map((o) => `<div class="reng">
         <div class="reng-cab">
           <strong>${tipoTxt(o.tipo)} · ${esc(o.fecha || "")}${o.inquilino ? ` · ${esc(o.inquilino)}` : ""}</strong>
@@ -2539,7 +2695,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       cont.innerHTML = `${alertaErr}${resumenUlt}
         <div class="dos-botones">
           <button type="button" class="boton chico verde" id="r2-ejecutar">☁️ Respaldar ahora en R2</button>
-          <button type="button" class="boton chico contorno-azul" id="r2-mensual">🏛️ Archivar mes fiscal (10 años)</button>
+          <button type="button" class="boton chico contorno-azul" id="r2-mensual">🏛️ Archivar mes (sin poda)</button>
         </div>
         <div style="margin-bottom:10px">
           <button type="button" class="boton chico contorno" id="r2-refrescar">🔄 Actualizar lista</button>
@@ -2552,7 +2708,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         try {
           const r = await api("inquilinos/respaldos-r2/ejecutar", "POST", { tipo });
           aviso(tipo === "mensual"
-            ? `Archivo mensual fiscal archivado en R2 (${fmtTam(r.resultado?.bytes_totales || 0)}) ✅`
+            ? `Respaldo mensual operativo archivado en R2 (${fmtTam(r.resultado?.bytes_totales || 0)}) ✅`
             : `Respaldo subido a R2 (${fmtTam(r.resultado?.bytes_totales || 0)}) ✅`);
           if (r.estado) pintarR2(r.estado);
         } catch (e) {
@@ -2562,7 +2718,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         }
       };
       $("#r2-ejecutar")?.addEventListener("click", (ev) => lanzarRespaldoR2(ev.currentTarget, "manual", "☁️ Respaldar ahora en R2"));
-      $("#r2-mensual")?.addEventListener("click", (ev) => lanzarRespaldoR2(ev.currentTarget, "mensual", "🏛️ Archivar mes fiscal (10 años)"));
+      $("#r2-mensual")?.addEventListener("click", (ev) => lanzarRespaldoR2(ev.currentTarget, "mensual", "🏛️ Archivar mes (sin poda)"));
       cont.querySelectorAll("[data-dl-r2]").forEach((btn) => btn.addEventListener("click", async () => {
         const key = btn.dataset.dlR2;
         btn.disabled = true;

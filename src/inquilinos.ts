@@ -1194,7 +1194,7 @@ export async function generarWranglerTomlBindings(rawDb: D1Database, envObj?: Re
     `database_name = "facturaya_demo_db"`,
     `database_id = "e9d338be-05e8-4922-8b7c-33d14e8da116"`,
     ``,
-    `# Respaldo automático diario y archivo fiscal mensual en Cloudflare R2 (bucket privado)`,
+    `# Respaldo automático diario y respaldo mensual operativo en Cloudflare R2 (bucket privado)`,
     `[[r2_buckets]]`,
     `binding = "RESPALDOS_R2"`,
     `bucket_name = "facturaya-respaldos"`,

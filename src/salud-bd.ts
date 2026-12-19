@@ -788,7 +788,7 @@ const TABLAS_EXPORTAR = [
   "retenciones_compras",
 ];
 
-const huellaHex = async (t: string) =>
+export const huellaHex = async (t: string) =>
   [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");

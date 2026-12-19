@@ -1,0 +1,199 @@
+// Pruebas de endurecimiento post-auditoría:
+// - Migración 0033 (idx_compras_modo_fecha)
+// - Exportación portable ZIP (CRC-32 + CSV Excel con neutralización de fórmulas + respaldo JSON)
+// - Restauración por empresa y Punto de Restauración Maestro (tipo Windows) preservando triggers
+// - Deploy seguro keep_bindings y textos legales sin promesa de custodia fiscal de 10 años
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import app from "../src/index";
+import { migrar } from "../src/migraciones";
+import { restaurarEmpresaDesdeRespaldo, restaurarPuntoRestauracionMaestro } from "../src/restaurar-maestro";
+import { generarRespaldoMaestro, generarRespaldoNegocio } from "../src/salud-bd";
+import { aCsvExcel, crearZip, crc32, generarExportacionPortableZip } from "../src/zip-export";
+import { crearBaseDatosD1 } from "./d1";
+
+const MASTER_KEY = "clave-maestra-test-respaldos-y-bindings-2026-abcdef";
+const SUPER_EMAIL = "super@test.invalid";
+
+function crearEnv(db = crearBaseDatosD1(":memory:")) {
+  return {
+    DB: db,
+    MASTER_KEY,
+    SUPER_ADMIN_EMAIL: SUPER_EMAIL,
+    PBKDF2_ITERACIONES: "30000",
+    ASSETS: { fetch: async () => new Response("Not Found", { status: 404 }) },
+  } as any;
+}
+
+async function instalarYLogin(env: any) {
+  const rInst = await app.fetch(
+    new Request("http://localhost/api/instalar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost" },
+      body: JSON.stringify({
+        nombre: "Super Prueba",
+        email: SUPER_EMAIL,
+        clave: "ClaveSegura#2026",
+        nombre_razon_social: "Empresa Principal C.A.",
+        rif: "J-12345678-9",
+        direccion: "Caracas, Venezuela",
+        tasa_bcv: "50",
+        tipo_contribuyente: "ORDINARIO",
+      }),
+    }),
+    env
+  );
+  assert.equal(rInst.status, 200);
+  const setCookie = rInst.headers.get("set-cookie") || "";
+  const sid = setCookie.split(";")[0];
+  return sid;
+}
+
+test("Migración 0033: crea idx_compras_modo_fecha sin alterar datos existentes", async () => {
+  const db = crearBaseDatosD1(":memory:");
+  await migrar(db);
+  const idx = await db
+    .prepare(`SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND name = 'idx_compras_modo_fecha'`)
+    .first<{ name: string; tbl_name: string }>();
+  assert.ok(idx, "Debe existir idx_compras_modo_fecha");
+  assert.equal(idx.tbl_name, "compras");
+});
+
+test("ZIP/CSV portable: CRC-32, BOM UTF-8, neutralización de fórmulas y contenido completo", async () => {
+  // Vector estándar IEEE CRC-32 ("123456789" === 0xCBF43926)
+  assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
+
+  const csv = aCsvExcel([
+    { nombre: "=cmd|'/C calc'!A0", monto: -1500, nota: 'Texto "con comas", y\nsalto' },
+  ]);
+  assert.ok(csv.startsWith("\uFEFF"), "CSV debe llevar BOM UTF-8 para Excel");
+  assert.ok(csv.includes("'=cmd"), "Debe neutralizar fórmulas peligrosas en texto");
+  assert.ok(csv.includes(",-1500,"), "Los números negativos deben preservarse intactos");
+  assert.ok(csv.includes('"Texto ""con comas"", y\nsalto"'));
+
+  const zipBytes = crearZip([{ nombre: "LEEME.txt", contenido: "Hola" }]);
+  assert.equal(zipBytes[0], 0x50); // P
+  assert.equal(zipBytes[1], 0x4b); // K
+  assert.equal(zipBytes[2], 0x03);
+  assert.equal(zipBytes[3], 0x04);
+
+  const env = crearEnv();
+  const cookie = await instalarYLogin(env);
+
+  // Crear un cliente y probar GET /api/sistema/respaldo-portable
+  const rCli = await app.fetch(
+    new Request("http://localhost/api/clientes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost", Cookie: cookie },
+      body: JSON.stringify({ nombre_apellido: "Cliente Portable", rif_cedula: "J-99999999-1", direccion: "Caracas" }),
+    }),
+    env
+  );
+  assert.equal(rCli.status, 200);
+
+  const { zip, nombreArchivo } = await generarExportacionPortableZip(env.DB, { env });
+  assert.match(nombreArchivo, /^exportacion-facturaya-J-12345678-9-.*\.zip$/);
+  const textoZip = new TextDecoder("utf-8", { fatal: false }).decode(zip);
+  assert.ok(textoZip.includes("LEEME.txt"));
+  assert.ok(textoZip.includes("respaldo-completo.json"));
+  assert.ok(textoZip.includes("csv/clientes.csv"));
+  assert.ok(textoZip.includes("csv/pagos.csv"));
+  assert.ok(textoZip.includes("Cliente Portable"));
+  assert.ok(textoZip.includes("NO sustituye la obligación"));
+
+  const rHttp = await app.fetch(
+    new Request("http://localhost/api/sistema/respaldo-portable", {
+      headers: { Cookie: cookie },
+    }),
+    env
+  );
+  assert.equal(rHttp.status, 200);
+  assert.equal(rHttp.headers.get("content-type"), "application/zip");
+  assert.ok((await rHttp.arrayBuffer()).byteLength > 500);
+});
+
+test("Punto de Restauración por empresa y Maestro (tipo Windows) preserva todos los triggers", async () => {
+  const env = crearEnv();
+  await instalarYLogin(env);
+
+  const contarTriggers = async () =>
+    ((await env.DB.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger'`).first()) as any).n;
+
+  const triggersAntes = await contarTriggers();
+  assert.ok(triggersAntes >= 24, `Esperaba >= 24 triggers, hay ${triggersAntes}`);
+
+  // Agregar cliente antes del snapshot
+  await env.DB
+    .prepare(`INSERT INTO clientes (nombre_apellido, rif_cedula, direccion) VALUES ('Cliente Antes', 'J-11111111-1', 'Valencia')`)
+    .run();
+
+  const respaldoEmpresa = await generarRespaldoNegocio(env.DB, { env });
+  const maestro = await generarRespaldoMaestro(env.DB, env);
+
+  // Simular daño / cambio posterior
+  await env.DB
+    .prepare(`INSERT INTO clientes (nombre_apellido, rif_cedula, direccion) VALUES ('Cliente Error', 'J-22222222-2', 'Error')`)
+    .run();
+
+  // Restaurar empresa puntual con reemplazo
+  const resEmp = await restaurarEmpresaDesdeRespaldo(env.DB, env, "principal", respaldoEmpresa, {
+    reemplazar: true,
+    usuarioEjecutorId: 1,
+  });
+  assert.equal(resEmp.ok, true, resEmp.error);
+  const triggersDespuesEmp = await contarTriggers();
+  assert.equal(triggersDespuesEmp, triggersAntes, "Los triggers deben quedar intactos tras restaurar");
+
+  const clientes = ((await env.DB.prepare(`SELECT nombre_apellido FROM clientes`).all()).results as any[]).map((x) => x.nombre_apellido);
+  assert.deepEqual(clientes, ["Cliente Antes"]);
+
+  // Restaurar maestro (solo_faltantes omite principal; reemplazar recupera todo)
+  const resSkip = await restaurarPuntoRestauracionMaestro(env.DB, env, maestro, {
+    modo: "solo_faltantes",
+    usuarioEjecutorId: 1,
+  });
+  assert.equal(resSkip.ok, true);
+  assert.equal(resSkip.omitidas, 1);
+
+  const resFull = await restaurarPuntoRestauracionMaestro(env.DB, env, maestro, {
+    modo: "reemplazar",
+    usuarioEjecutorId: 1,
+  });
+  assert.equal(resFull.ok, true);
+  assert.equal(resFull.restauradas, 1);
+  assert.equal(await contarTriggers(), triggersAntes);
+
+  // Rechaza firma adulterada
+  const alterado = structuredClone(maestro);
+  alterado.negocios.principal.datos.clientes[0].nombre_apellido = "ADULTERADO";
+  const resMal = await restaurarPuntoRestauracionMaestro(env.DB, env, alterado, {
+    modo: "reemplazar",
+    usuarioEjecutorId: 1,
+  });
+  assert.equal(resMal.ok, false);
+});
+
+test("Deploy seguro keep_bindings y eliminación de promesas inexactas de custodia 10 años", () => {
+  const deployScript = fs.readFileSync("scripts/deploy-seguro-cloudflare.mjs", "utf8");
+  assert.match(deployScript, /keep_bindings:\s*\["d1",\s*"r2_bucket",\s*"plain_text",\s*"secret_text",\s*"assets"\]/);
+  assert.match(deployScript, /keep_assets:\s*true/);
+
+  const appJs = fs.readFileSync("public/app.js", "utf8");
+  assert.doesNotMatch(appJs, /metrica-val">10 años</);
+  assert.match(appJs, /Exportar datos portables/);
+
+  const exenet = fs.readFileSync("exenetve-site/index.html", "utf8");
+  assert.doesNotMatch(exenet, /Archivo fiscal 10 años/i);
+  assert.match(exenet, /Arts\. 8 y 19 Ley IVA/);
+
+  const terminos = fs.readFileSync("public/terminos.html", "utf8");
+  assert.match(terminos, /no sustituye ni asume la obligación legal de conservación fiscal por diez \(10\) años/i);
+
+  const privacidad = fs.readFileSync("public/privacidad.html", "utf8");
+  assert.match(privacidad, /no sustituye la custodia fiscal legal de la Imprenta Digital/i);
+
+  const inqJs = fs.readFileSync("public/inquilinos.js", "utf8");
+  assert.doesNotMatch(inqJs, /Mensual \(10 años\)/);
+  assert.match(inqJs, /Restaurar Punto de Restauración Total/);
+});

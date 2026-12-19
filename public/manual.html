@@ -1,0 +1,1453 @@
+<!doctype html>
+<html lang="es-VE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B2732">
+  <title>Manual Ilustrado de Usuario — FacturaYa Venezuela</title>
+  <meta name="description" content="Guía práctica ilustrada paso a paso de FacturaYa Venezuela: inicio, clientes, inventario, facturación, notas de crédito y débito, cobros, compras, retenciones IVA/ISLR, libros SENIAT, guías de despacho, contingencia y ajustes.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://facturayave.com/manual.html">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261123v501">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261123v501">
+  <style>
+    :root {
+      --papel: #FBF9F5;
+      --superficie: #FFFFFF;
+      --superficie-calida: #F4F0E8;
+      --tinta: #141C21;
+      --tinta-suave: #4C5B64;
+      --borde: #E2DDD2;
+      --borde-fuerte: #C8C0B0;
+      --marino: #0B2732;
+      --teal: #006874;
+      --teal-claro: #E6F3F5;
+      --ambar: #D97706;
+      --ambar-suave: #FEF6E7;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--papel);
+      color: var(--tinta);
+      line-height: 1.65;
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, h4 {
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--marino);
+      line-height: 1.2;
+      text-wrap: balance;
+    }
+    code, .mono {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.88em;
+    }
+    .topbar {
+      background: var(--marino);
+      color: #FFFFFF;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .topbar-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+    .topbar-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: #FFFFFF;
+      text-decoration: none;
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-weight: 700;
+      font-size: 1.05rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .topbar-brand img {
+      border-radius: 50%;
+      display: block;
+    }
+    .topbar-nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .topbar-nav a {
+      color: rgba(255, 255, 255, 0.86);
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+      padding: 6px 0;
+      border-bottom: 1px solid transparent;
+      transition: color 0.16s ease, border-color 0.16s ease;
+    }
+    .topbar-nav a:hover,
+    .topbar-nav a:focus-visible {
+      color: #FFFFFF;
+      border-bottom-color: #FFFFFF;
+      outline: none;
+    }
+    .topbar-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 18px;
+      border-radius: 10px;
+      background: #FFFFFF;
+      color: var(--marino);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.16s ease, transform 0.16s ease;
+    }
+    .topbar-cta:hover,
+    .topbar-cta:focus-visible {
+      background: #E8EFF2;
+      outline: 2px solid #F59E0B;
+      outline-offset: 2px;
+    }
+
+    .libro-shell {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 36px 24px 72px;
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 40px;
+      align-items: start;
+    }
+
+    .sidebar-toc {
+      position: sticky;
+      top: 24px;
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 14px;
+      padding: 20px 18px;
+    }
+    .sidebar-tit {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--tinta-suave);
+      margin: 0 0 12px;
+    }
+    .toc-lista {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .toc-link {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      text-decoration: none;
+      color: var(--tinta);
+      font-size: 0.88rem;
+      line-height: 1.35;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .toc-link:hover,
+    .toc-link:focus-visible {
+      background: var(--superficie-calida);
+      color: var(--teal);
+      outline: none;
+    }
+    .toc-link.activo {
+      background: var(--teal-claro);
+      color: var(--teal);
+      font-weight: 700;
+    }
+    .toc-num {
+      font-family: "JetBrains Mono", monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
+      color: var(--tinta-suave);
+      flex-shrink: 0;
+    }
+    .sidebar-acciones {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--borde);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--borde-fuerte);
+      background: var(--superficie);
+      color: var(--marino);
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      min-height: 42px;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .btn:hover,
+    .btn:focus-visible {
+      background: var(--superficie-calida);
+      border-color: var(--marino);
+      outline: none;
+    }
+    .btn-primario {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #FFFFFF;
+    }
+    .btn-primario:hover,
+    .btn-primario:focus-visible {
+      background: #00525C;
+      border-color: #00525C;
+      color: #FFFFFF;
+    }
+
+    .portada-libro {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 16px;
+      padding: 40px 36px;
+      margin-bottom: 32px;
+    }
+    .kicker {
+      margin: 0 0 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--teal);
+    }
+    .portada-libro h1 {
+      font-size: clamp(1.9rem, 3.4vw, 2.75rem);
+      margin: 0 0 14px;
+      letter-spacing: -0.02em;
+    }
+    .portada-lead {
+      margin: 0 0 22px;
+      font-size: 1.06rem;
+      color: var(--tinta-suave);
+      max-width: 68ch;
+    }
+    .libro-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.88rem;
+      color: var(--tinta-suave);
+      padding-top: 18px;
+      border-top: 1px solid var(--borde);
+    }
+    .portada-acciones {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 22px 0 6px;
+    }
+    .herramientas-libro {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 28px;
+      padding: 14px 18px;
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 12px;
+    }
+    .herramientas-libro label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--marino);
+    }
+    .input-buscar {
+      flex: 1 1 240px;
+      min-height: 42px;
+      padding: 8px 14px;
+      border: 1px solid var(--borde-fuerte);
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      background: var(--papel);
+      color: var(--tinta);
+    }
+    .input-buscar:focus {
+      outline: 2px solid var(--teal);
+      border-color: var(--teal);
+    }
+    .estado-filtro {
+      margin: 0 0 20px;
+      font-size: 0.92rem;
+      color: var(--tinta-suave);
+    }
+
+    .indice-impresion {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 14px;
+      padding: 24px 28px;
+      margin-bottom: 36px;
+    }
+    .indice-impresion h2 {
+      font-size: 1.25rem;
+      margin: 0 0 14px;
+    }
+    .indice-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 24px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .indice-grid a {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--borde);
+      color: var(--tinta);
+      text-decoration: none;
+      font-size: 0.93rem;
+    }
+    .indice-grid a .mono {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .indice-grid a:hover {
+      color: var(--teal);
+    }
+
+    .capitulo {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: 16px;
+      padding: 32px 32px 36px;
+      margin-bottom: 32px;
+    }
+    .cap-cabecera {
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--borde);
+    }
+    .cap-meta {
+      margin: 0 0 8px;
+      font-size: 0.84rem;
+      color: var(--teal);
+      font-weight: 600;
+    }
+    .cap-cabecera h2 {
+      font-size: clamp(1.45rem, 2.4vw, 1.9rem);
+      margin: 0 0 10px;
+    }
+    .cap-resumen {
+      margin: 0;
+      color: var(--tinta-suave);
+      max-width: 68ch;
+    }
+
+    .bloque-pantalla {
+      display: grid;
+      grid-template-columns: minmax(240px, 310px) minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+      margin-top: 24px;
+    }
+    .bloque-pantalla + .bloque-pantalla {
+      margin-top: 32px;
+      padding-top: 28px;
+      border-top: 1px solid var(--borde);
+    }
+
+    .figura-marco {
+      margin: 0;
+      background: var(--papel);
+      border: 1px solid var(--borde);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .figura-btn {
+      display: block;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: zoom-in;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .figura-btn img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid var(--borde);
+    }
+    .figura-pie {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: var(--tinta-suave);
+    }
+    .btn-zoom {
+      padding: 4px 10px;
+      min-height: 30px;
+      font-size: 0.78rem;
+      border-radius: 6px;
+      border: 1px solid var(--borde-fuerte);
+      background: var(--superficie);
+      color: var(--marino);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn-zoom:hover { background: var(--superficie-calida); }
+
+    .guia-botones h3 {
+      font-size: 1.12rem;
+      margin: 0 0 12px;
+    }
+    .tabla-botones {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.93rem;
+    }
+    .tabla-botones th {
+      text-align: left;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--tinta-suave);
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--borde-fuerte);
+    }
+    .tabla-botones td {
+      padding: 11px 10px;
+      border-bottom: 1px solid var(--borde);
+      vertical-align: top;
+    }
+    .tabla-botones tr:last-child td { border-bottom: 0; }
+    .pin-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--marino);
+      color: #FFFFFF;
+      border: 2px solid #F59E0B;
+      font-family: "JetBrains Mono", monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .btn-nombre {
+      font-weight: 700;
+      color: var(--marino);
+      display: block;
+      margin-bottom: 2px;
+    }
+    .regla-box {
+      margin-top: 16px;
+      padding: 14px 16px;
+      background: var(--ambar-suave);
+      border: 1px solid #F3D496;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      color: #4D3300;
+    }
+    .nota-box {
+      margin-top: 16px;
+      padding: 14px 16px;
+      background: var(--superficie-calida);
+      border: 1px solid var(--borde);
+      border-radius: 10px;
+      font-size: 0.9rem;
+      color: var(--tinta);
+    }
+
+    dialog.visor {
+      width: min(94vw, 560px);
+      max-height: 92vh;
+      border: 1px solid var(--borde-fuerte);
+      border-radius: 16px;
+      padding: 16px;
+      background: var(--superficie);
+      color: var(--tinta);
+      box-shadow: 0 24px 60px rgba(11, 39, 50, 0.25);
+    }
+    dialog.visor::backdrop {
+      background: rgba(11, 39, 50, 0.65);
+    }
+    .visor-cab {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .visor-cab p {
+      margin: 0;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--marino);
+    }
+    .visor-cuerpo {
+      max-height: 76vh;
+      overflow-y: auto;
+      text-align: center;
+      background: var(--papel);
+      border: 1px solid var(--borde);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .visor-cuerpo img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 6px;
+    }
+
+    .pie-libro {
+      max-width: 1220px;
+      margin: 0 auto 40px;
+      padding: 20px 24px 0;
+      border-top: 1px solid var(--borde);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.88rem;
+      color: var(--tinta-suave);
+    }
+    .pie-libro nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+    .pie-libro a {
+      color: var(--teal);
+      text-decoration: none;
+    }
+    .pie-libro a:hover { text-decoration: underline; }
+
+    @media (max-width: 980px) {
+      .topbar-inner {
+        padding: 12px 14px;
+        gap: 10px;
+      }
+      .topbar-brand {
+        font-size: 0.94rem;
+        gap: 8px;
+        min-width: 0;
+      }
+      .topbar-brand img {
+        width: 28px;
+        height: 28px;
+        flex-shrink: 0;
+      }
+      .topbar-cta {
+        padding: 8px 12px;
+        font-size: 0.82rem;
+      }
+      .topbar-nav { display: none; }
+      .libro-shell {
+        grid-template-columns: 1fr;
+        gap: 24px;
+        padding: 20px 14px 48px;
+      }
+      .sidebar-toc { display: none; }
+      .bloque-pantalla {
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+      .figura-marco {
+        max-width: 340px;
+        margin: 0 auto;
+      }
+      .tabla-botones th,
+      .tabla-botones td {
+        padding: 8px 6px;
+        font-size: 0.88rem;
+        overflow-wrap: anywhere;
+      }
+      .indice-grid {
+        grid-template-columns: 1fr;
+      }
+      .portada-libro { padding: 24px 18px; }
+      .capitulo { padding: 22px 16px; }
+    }
+
+    @media print {
+      @page {
+        size: A4;
+        margin: 14mm 14mm 16mm 14mm;
+      }
+      body {
+        background: #FFFFFF;
+        color: #141C21;
+        font-size: 10.5pt;
+        line-height: 1.5;
+      }
+      .topbar,
+      .sidebar-toc,
+      .herramientas-libro,
+      .estado-filtro,
+      .portada-acciones,
+      .btn-zoom,
+      dialog.visor,
+      .pie-libro nav {
+        display: none !important;
+      }
+      .libro-shell {
+        display: block;
+        max-width: 100%;
+        padding: 0;
+      }
+      .portada-libro {
+        border: 1px solid #C8C0B0;
+        padding: 24pt;
+        margin-bottom: 18pt;
+        break-inside: avoid;
+      }
+      .indice-impresion {
+        border: 1px solid #C8C0B0;
+        padding: 16pt;
+        break-inside: avoid;
+      }
+      .capitulo {
+        break-before: page;
+        border: 0;
+        padding: 0;
+        margin: 0 0 12pt;
+      }
+      .cap-cabecera {
+        padding-bottom: 10pt;
+        margin-bottom: 12pt;
+        break-after: avoid;
+      }
+      .bloque-pantalla {
+        display: grid;
+        grid-template-columns: 205pt minmax(0, 1fr);
+        gap: 14pt;
+        margin-top: 12pt;
+        break-inside: avoid;
+      }
+      .bloque-pantalla + .bloque-pantalla {
+        margin-top: 18pt;
+        padding-top: 16pt;
+      }
+      .figura-marco {
+        padding: 6pt;
+        background: #FFFFFF;
+      }
+      .figura-btn img {
+        max-height: 365pt;
+        width: auto;
+        max-width: 100%;
+        margin: 0 auto;
+      }
+      .tabla-botones {
+        table-layout: fixed;
+      }
+      .tabla-botones th:first-child,
+      .tabla-botones td:first-child {
+        width: 26pt;
+      }
+      .tabla-botones th:nth-child(2),
+      .tabla-botones td:nth-child(2) {
+        width: 96pt;
+        overflow-wrap: break-word;
+      }
+      .tabla-botones td,
+      .tabla-botones th {
+        padding: 4.5pt 5pt;
+        font-size: 8.8pt;
+      }
+      .regla-box,
+      .nota-box {
+        margin-top: 10pt;
+        padding: 7pt 9pt;
+        font-size: 8.8pt;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="topbar-brand" href="/">
+        <img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="32" height="32">
+        <span>FacturaYa Venezuela</span>
+      </a>
+      <nav class="topbar-nav" aria-label="Navegación del manual">
+        <a href="#indice">Índice</a>
+        <a href="#cap-4">Facturación</a>
+        <a href="#cap-7">Retenciones</a>
+        <a href="#cap-8">Libros SENIAT</a>
+        <a href="#cap-10">Guías y Contingencia</a>
+      </nav>
+      <a class="topbar-cta" href="/Manual-FacturaYa-VE.pdf" download="Manual-FacturaYa-VE.pdf">Descargar PDF</a>
+    </div>
+  </header>
+
+  <div class="libro-shell">
+    <aside class="sidebar-toc" aria-label="Tabla de contenido">
+      <h2 class="sidebar-tit">Capítulos del libro</h2>
+      <ul class="toc-lista">
+        <li><a class="toc-link activo" href="#cap-1"><span class="toc-num">01</span><span>Inicio y Tasa BCV</span></a></li>
+        <li><a class="toc-link" href="#cap-2"><span class="toc-num">02</span><span>Clientes y Ficha RIF</span></a></li>
+        <li><a class="toc-link" href="#cap-3"><span class="toc-num">03</span><span>Catálogo e Inventario</span></a></li>
+        <li><a class="toc-link" href="#cap-4"><span class="toc-num">04</span><span>Facturar y Presupuestar</span></a></li>
+        <li><a class="toc-link" href="#cap-5"><span class="toc-num">05</span><span>Notas de Crédito y Débito</span></a></li>
+        <li><a class="toc-link" href="#cap-6"><span class="toc-num">06</span><span>Cobros, IGTF y Mis Datos</span></a></li>
+        <li><a class="toc-link" href="#cap-7"><span class="toc-num">07</span><span>Compras y Retenciones</span></a></li>
+        <li><a class="toc-link" href="#cap-8"><span class="toc-num">08</span><span>Libros e Informes SENIAT</span></a></li>
+        <li><a class="toc-link" href="#cap-9"><span class="toc-num">09</span><span>Ajustes, Imprenta y Respaldo</span></a></li>
+        <li><a class="toc-link" href="#cap-10"><span class="toc-num">10</span><span>Guías y Contingencia</span></a></li>
+      </ul>
+      <div class="sidebar-acciones">
+        <a class="btn btn-primario" href="/Manual-FacturaYa-VE.pdf" download="Manual-FacturaYa-VE.pdf">Descargar Libro PDF</a>
+        <button type="button" class="btn" id="btn-imprimir">Imprimir manual</button>
+        <a class="btn" href="/">Volver al sistema</a>
+      </div>
+    </aside>
+
+    <main>
+      <section class="portada-libro">
+        <p class="kicker">Manual Ilustrado de Operación · Edición 18-dic-2026 · v6.0.15 · FacturaYa Venezuela</p>
+        <h1>Guía visual paso a paso: cada pantalla y cada botón explicado</h1>
+        <p class="portada-lead">Este manual funciona como un libro de consulta rápida para empresarios, cajeros, administradores y contadores en Venezuela. Cada capítulo muestra capturas reales de la plataforma con pines numerados sobre el botón exacto que debes presionar y la regla tributaria SENIAT correspondiente.</p>
+        <div class="portada-acciones">
+          <a class="btn btn-primario" href="/Manual-FacturaYa-VE.pdf" download="Manual-FacturaYa-VE.pdf">Descargar manual en PDF (para WhatsApp)</a>
+          <a class="btn" href="#cap-1">Empezar lectura</a>
+          <a class="btn" href="/">Ir a facturayave.com</a>
+        </div>
+        <div class="libro-meta">
+          <span>Compatibilidad: Integración con The Factory HKA · CG La Imprenta Digital (certificada en el ambiente de pruebas del proveedor) · Sistema Digital SENIAT</span>
+          <span>Normativa: SNAT/2011/0071 · SNAT/2024/000102 · SNAT/2026/00093 · SNAT/2022/000013 (por confirmar) · Arts. 70 y 72 RLIVA</span>
+          <span>Esta edición cita SNAT/2011/0071 y SNAT/2024/000102 vigentes hasta la entrada en vigor de la SNAT/2026/00093 (fecha a confirmar, ≈ 19-abr-2027); revise la edición vigente.</span>
+        </div>
+      </section>
+      <!--
+        REVISIÓN LEGAL Y CONTABLE PENDIENTE («POR CONFIRMAR» CON CONTADOR O ABOGADO):
+        1. Art. 128 Ley del BCV: confirmar texto y alcance vigente como base legal de la doble expresión en Bolívares y referencia en divisas.
+        2. Art. 37 Providencia SNAT/2011/0071: confirmar artículo exacto aplicable a anulación conservando original y copias sin entregar, y su aplicación frente a períodos mensuales vs. quincenales (SPE).
+        3. Providencia SNAT/2022/000013 y Forma 99032: confirmar vigencia, alícuota y formulario oficial aplicable a la declaración quincenal de IGTF (3%) en el portal SENIAT.
+        4. Providencia SNAT/2026/00093: confirmar fecha definitiva de entrada en vigor tras el período de adecuación (estimada ~19-abr-2027) y alcance exacto respecto a SNAT/2011/0071 y SNAT/2024/000102.
+      -->
+
+      <div class="herramientas-libro">
+        <label for="buscar-capitulo">Buscar en el manual:</label>
+        <input id="buscar-capitulo" class="input-buscar" type="search" placeholder="Ej: nota de crédito, IGTF, retención ISLR, respaldo, BCV..." autocomplete="off">
+        <button type="button" class="btn" id="limpiar-filtro" hidden>Limpiar</button>
+      </div>
+      <p class="estado-filtro" id="estado-filtro" role="status" aria-live="polite"></p>
+
+      <section class="indice-impresion" id="indice">
+        <h2>Índice de Capítulos</h2>
+        <ul class="indice-grid">
+          <li><a href="#cap-1"><span><strong>01.</strong> Panel de Inicio, Tasa BCV y Accesos</span><span class="mono">Fig. 1</span></a></li>
+          <li><a href="#cap-2"><span><strong>02.</strong> Registro y Búsqueda de Clientes</span><span class="mono">Fig. 2</span></a></li>
+          <li><a href="#cap-3"><span><strong>03.</strong> Inventario, Servicios y Precios</span><span class="mono">Fig. 3</span></a></li>
+          <li><a href="#cap-4"><span><strong>04.</strong> Facturas, Presupuestos y Envío</span><span class="mono">Figs. 4–6</span></a></li>
+          <li><a href="#cap-5"><span><strong>05.</strong> Notas de Crédito, Débito y Anulaciones</span><span class="mono">Figs. 7–8</span></a></li>
+          <li><a href="#cap-6"><span><strong>06.</strong> Cobros, Pagos Mixtos y Mis Datos</span><span class="mono">Figs. 9–11</span></a></li>
+          <li><a href="#cap-7"><span><strong>07.</strong> Compras, Proveedores y Retenciones</span><span class="mono">Figs. 12–15</span></a></li>
+          <li><a href="#cap-8"><span><strong>08.</strong> Libros SENIAT, Cierre Mensual, TXT y XML</span><span class="mono">Fig. 16</span></a></li>
+          <li><a href="#cap-9"><span><strong>09.</strong> Ajustes, Imprenta Digital y Respaldos</span><span class="mono">Figs. 17–20</span></a></li>
+          <li><a href="#cap-10"><span><strong>10.</strong> Guías de Despacho, Órdenes de Entrega y Contingencia</span><span class="mono">SNAT/2026/00093</span></a></li>
+        </ul>
+      </section>
+
+      <!-- CAPÍTULO 1 -->
+      <article class="capitulo" id="cap-1">
+        <header class="cap-cabecera">
+          <p class="cap-meta">Capítulo 01 · Pantalla Principal · Art. 128 Ley del BCV (por confirmar)</p>
+          <h2>Panel de Inicio, Tasa Oficial BCV y Menú Diario</h2>
+          <p class="cap-resumen">Al iniciar sesión llegas al panel principal. Desde aquí verificas la tasa BCV del día, observas la ganancia del mes (visible solo para Administradores) y entras con un toque a cualquier módulo.</p>
+        </header>
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/01-inicio-panel.png" data-zoom-alt="Panel de Inicio de FacturaYa Venezuela" data-zoom-cap="Fig. 1 — Pantalla de Inicio con pines numerados del 1 al 8.">
+              <img src="/manual-img/01-inicio-panel.png" alt="Panel de Inicio con indicadores de tasa BCV, ganancia y botones de módulos" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 1 · Panel de Inicio</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/01-inicio-panel.png" data-zoom-alt="Panel de Inicio" data-zoom-cap="Fig. 1 — Pantalla de Inicio con pines numerados del 1 al 8.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>Qué hace cada botón en Inicio</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón o tarjeta</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Engranaje Ajustes (⚙️)</span></td><td>Abre la configuración fiscal de tu empresa, logo, tasa BCV, usuarios, Imprenta Digital, correo y respaldo.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Tarjeta Tasa Oficial BCV</span></td><td>Muestra el tipo de cambio vigente, su semáforo (Al día / Fin de semana / Vencida) y tu régimen SENIAT (Formal, Ordinario o Especial). Toca <strong>Ajustes</strong> adentro para cambiar modo Automático/Manual.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Tu Ganancia Neta</span></td><td>Suma los ingresos menos el costo de mercancía del mes actual. <em>Oculta automáticamente para Cajeros y Supervisores.</em> Al tocarla vas directo a Libros SENIAT.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Factura</span></td><td>Entra al listado de facturas, presupuestos, notas de crédito y notas de débito.</td></tr>
+                <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">Clientes</span></td><td>Abre tu directorio de compradores con RIF/Cédula, dirección fiscal, teléfono WhatsApp y correo.</td></tr>
+                <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">Pagos</span></td><td>Muestra cuentas por cobrar, historial de recibos emitidos y tus datos bancarios receptores.</td></tr>
+                <tr><td><span class="pin-num">7</span></td><td><span class="btn-nombre">Inventario</span></td><td>Administra productos físicos con control de existencias, servicios y registro de facturas de compra.</td></tr>
+                <tr><td><span class="pin-num">8</span></td><td><span class="btn-nombre">Libros (barra inferior)</span></td><td>Acceso fijo desde cualquier módulo a los Libros de Ventas, Compras, Resumen IVA, Retenciones, Cierre Z y envío mensual por correo.</td></tr>
+              </tbody>
+            </table>
+            <div class="regla-box"><strong>Regla BCV vigente:</strong> Si la tasa BCV está vencida en Modo Real, el sistema bloquea la emisión de facturas para protegerte de inconsistencias ante el SENIAT. Actualízala en Ajustes antes de facturar.</div>
+            <div class="nota-box"><strong>Accesos directos y avisos automáticos:</strong> Debajo de los accesos principales encuentras los botones <strong>🚚 Guías / Entregas</strong> y <strong>📋 Contingencia</strong>. Además, si tienes <em>Facturas sin N.º de control</em> o documentos de talonario físico con PDF electrónico pendiente, el panel muestra un aviso interactivo en la parte superior para abrirlos con un toque.</div>
+            <div class="nota-box"><strong>Acceso, App instalable (PWA) y recuperación de clave:</strong> En la pantalla de ingreso dispones del botón <strong>👁️ (Ver)</strong> en cualquier contraseña, verificación en 2 pasos (2FA) opcional para Administradores y recuperación de acceso por correo al Administrador o con tu <strong>Código maestro de recuperación</strong> (de un solo uso). Para usar FacturaYa como aplicación independiente en teléfono o computadora, toca <strong>📲 Instalar App</strong> en la portada o usa <em>Instalar aplicación / Agregar a pantalla principal</em> en tu navegador.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CAPÍTULO 2 -->
+      <article class="capitulo" id="cap-2">
+        <header class="cap-cabecera">
+          <p class="cap-meta">Capítulo 02 · Cartera de Compradores · SNAT/2011/0071</p>
+          <h2>Clientes y Ficha Fiscal Obligatoria</h2>
+          <p class="cap-resumen">Para que una factura digital o presupuesto cumpla con el SENIAT debe identificar correctamente el RIF o Cédula, nombre o razón social y dirección fiscal del comprador.</p>
+        </header>
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/02-clientes.png" data-zoom-alt="Directorio de Clientes" data-zoom-cap="Fig. 2 — Pantalla de Clientes con botones de creación, búsqueda y contacto.">
+              <img src="/manual-img/02-clientes.png" alt="Pantalla de Clientes mostrando botón más, buscador y lista de clientes" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 2 · Clientes</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/02-clientes.png" data-zoom-alt="Directorio de Clientes" data-zoom-cap="Fig. 2 — Pantalla de Clientes con botones de creación, búsqueda y contacto.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>Controles en la pantalla Clientes</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón o campo</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Botón azul ＋</span></td><td>Abre el formulario para registrar un cliente nuevo: Cédula o RIF (<code>V-</code>, <code>E-</code>, <code>J-</code>, <code>G-</code>), nombre completo o razón social, dirección fiscal (opcional en ventas rápidas al detal), WhatsApp y correo.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Buscador inteligente</span></td><td>Filtra al instante por nombre, RIF/Cédula o teléfono mientras escribes.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Tarjeta de cliente</span></td><td>Toca la fila para editar sus datos, corregir su correo o revisar su ficha. El botón verde de globo a la derecha abre conversación directa de WhatsApp si tiene teléfono guardado.</td></tr>
+              </tbody>
+            </table>
+            <div class="nota-box"><strong>Consejo rápido:</strong> También puedes crear un cliente nuevo sobre la marcha mientras estás armando una factura sin salir del editor.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CAPÍTULO 3 -->
+      <article class="capitulo" id="cap-3">
+        <header class="cap-cabecera">
+          <p class="cap-meta">Capítulo 03 · Productos, Servicios y Precios · Art. 72 RLIVA</p>
+          <h2>Catálogo e Inventario con Existencias y Exenciones</h2>
+          <p class="cap-resumen">Separa tus productos con control de stock de tus servicios intangibles. Aquí defines precio de venta en USD, costo (visible solo para el Administrador) y alícuota fiscal de IVA.</p>
+        </header>
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/03-catalogo-inventario.png" data-zoom-alt="Catálogo e Inventario" data-zoom-cap="Fig. 3 — Inventario con pestañas Productos, Servicios y Compras.">
+              <img src="/manual-img/03-catalogo-inventario.png" alt="Pantalla de Inventario con filtros Productos, Servicios y Compras" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 3 · Catálogo e Inventario</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/03-catalogo-inventario.png" data-zoom-alt="Catálogo e Inventario" data-zoom-cap="Fig. 3 — Inventario con filtros Productos, Servicios y Compras.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>Cómo usar cada control de Inventario</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón o pestaña</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Botón azul ＋</span></td><td>Crea un nuevo producto o servicio. Te permite elegir si lleva IVA <strong>16%</strong>, <strong>8%</strong>, <strong>31%</strong> o <strong>0%</strong> (diferenciando entre <em>Exento</em>, <em>Exonerado</em> y <em>No Sujeto</em>) y definir alerta de stock mínimo.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Pestaña Servicios</span></td><td>Muestra únicamente tus servicios (instalaciones, honorarios, soporte técnico) sin control de existencias.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Pestaña Compras</span></td><td>Cambia directamente al registro de facturas de compra a proveedores y gastos operativos.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Tarjeta de producto</span></td><td>Muestra código, precio en USD y Bolívares calculados al BCV, régimen de IVA, stock actual (avisa <em>Poco stock</em> si baja del mínimo) y ganancia unitaria. Tócala para editar el artículo o abrir su historial de movimientos (cargas, ajustes y devoluciones).</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+
+      <!-- CAPÍTULO 4 -->
+      <article class="capitulo" id="cap-4">
+        <header class="cap-cabecera">
+          <p class="cap-meta">Capítulo 04 · Ventas y Presupuestos · SNAT/2026/00093 · SNAT/2024/000102</p>
+          <h2>Facturar, Presupuestar, Imprimir y Enviar al Cliente</h2>
+          <p class="cap-resumen">Todo el ciclo de venta en tres pasos visuales: buscar documentos existentes, armar un borrador o emisión directa con IGTF 3% opcional, y entregar el PDF por WhatsApp o correo.</p>
+        </header>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/04a-facturas-lista.png" data-zoom-alt="Listado de Facturas y Presupuestos" data-zoom-cap="Fig. 4 — Bandeja de Facturas, Presupuestos y Notas.">
+              <img src="/manual-img/04a-facturas-lista.png" alt="Listado de documentos con pestañas Facturas, Presupuestos, Notas de crédito y buscador" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 4 · Bandeja de documentos</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/04a-facturas-lista.png" data-zoom-alt="Listado de Facturas" data-zoom-cap="Fig. 4 — Bandeja de Facturas, Presupuestos y Notas.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>1. Bandeja de Facturas y Presupuestos</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Botón ＋ (Nuevo)</span></td><td>Inicia una nueva Factura o un nuevo Presupuesto según la pestaña donde estés parado.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Facturas</span></td><td>Lista tus facturas emitidas y borradores, mostrando estado de cobro (<em>Por cobrar</em>, <em>Abonada</em>, <em>Pagada</em> o <em>Vencida</em>).</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Presupuestos</span></td><td>Muestra cotizaciones comerciales sin validez fiscal. Al abrir un presupuesto emitido puedes convertirlo en Factura con un solo toque conservando cliente, renglones y trazabilidad del presupuesto de origen.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Notas de crédito / débito</span></td><td>Consulta las notas emitidas y qué factura original afectaron (desliza las pestañas a la izquierda para ver Notas de débito).</td></tr>
+                <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">Buscador, Mes y Filtro «Sin N.º de control»</span></td><td>Filtra por cliente, RIF o correlativo, acota por mes o activa el chip <strong>⏳ Sin N.º de control</strong> para ubicar al instante facturas emitidas bajo Sistema Digital SENIAT pendientes de transcripción. Encima tienes los accesos rápidos a <strong>🚚 Guías / Entregas</strong> y <strong>📋 Contingencia</strong>.</td></tr>
+                <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">Tarjeta de factura</span></td><td>Abre el detalle completo del documento para registrar su N.º de Control, descargar PDF, cobrar, copiar, emitir nota o enviar por correo/WhatsApp.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/04-facturar-nuevo.png" data-zoom-alt="Editor de Nueva Factura" data-zoom-cap="Fig. 5 — Formulario completo para crear y emitir una factura.">
+              <img src="/manual-img/04-facturar-nuevo.png" alt="Editor de Nueva Factura mostrando cliente, renglones, IGTF 3% y botones Emitir o Guardar borrador" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 5 · Crear y emitir factura</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/04-facturar-nuevo.png" data-zoom-alt="Editor de Nueva Factura" data-zoom-cap="Fig. 5 — Formulario completo para crear y emitir una factura.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>2. Editor de Nueva Factura</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón o campo</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Buscar cliente</span></td><td>Escribe el nombre o RIF y toca al cliente en la lista para seleccionarlo.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">＋ Cliente nuevo</span></td><td>Despliega la ficha rápida para crear un cliente sin perder los renglones que ya cargaste.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">🏷️ Del inventario</span></td><td>Abre tu catálogo para añadir productos (descuenta existencias al emitir) o servicios con su IVA ya configurado.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">🛠️ Servicio al momento</span></td><td>Agrega un concepto libre al instante (junto con <strong>📦 Producto al vuelo</strong>), eligiendo cantidad, precio USD e IVA (16%, 8%, 31% o 0%).</td></tr>
+                <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">Moneda de cobro e IGTF 3%</span></td><td>Visible para Contribuyentes Especiales (SPE). Elige Bolívares (0% IGTF) o Divisas / Pago Mixto (3% IGTF). Si es pago mixto, escribe solo la porción pagada en divisas para calcular IGTF parcial exacto.</td></tr>
+                <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">EMITIR FACTURA</span></td><td>Asigna correlativo atómico SENIAT, congela tasa BCV y hora exacta VET (SNAT/2026/00093) y sella el documento en la Imprenta Digital si está conectada. Antes de emitir puedes definir condición de pago (<strong>Contado</strong> o <strong>Crédito</strong> a N días con fecha de vencimiento) y descuento comercial.</td></tr>
+                <tr><td><span class="pin-num">7</span></td><td><span class="btn-nombre">Guardar borrador</span></td><td>Guarda la factura sin asignarle número fiscal todavía para revisarla o editarla más tarde.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/05-factura-detalle-acciones.png" data-zoom-alt="Acciones de Factura Emitida" data-zoom-cap="Fig. 6 — Botonera de entrega, cobro y ajuste sobre una factura emitida.">
+              <img src="/manual-img/05-factura-detalle-acciones.png" alt="Botones de acción dentro de una factura emitida: Descargar PDF, correo, pago, WhatsApp, copiar, Nota de crédito y Nota de débito" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 6 · Acciones del documento</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/05-factura-detalle-acciones.png" data-zoom-alt="Acciones de Factura Emitida" data-zoom-cap="Fig. 6 — Botonera de entrega, cobro y ajuste sobre una factura emitida.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>3. Qué hacer con una Factura emitida</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Descargar PDF / Compartir PDF</span></td><td>Genera el PDF bimoneda con logo, hora VET y código QR (o descarga el <strong>PDF Fiscal Oficial</strong> directamente desde The Factory HKA / CG La Imprenta Digital). En modalidad Sistema Digital SENIAT, mientras la factura no tenga N.º de Control asignado el PDF emitido por FacturaYa es únicamente <strong>de referencia</strong> (uso interno).</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Enviar por correo / Copiar resumen SENIAT</span></td><td>Despacha el documento y su PDF adjunto al email del cliente. En modalidad Sistema Digital SENIAT dispones además de <strong>📋 Copiar resumen fiscal SENIAT</strong> para transcribir cliente, renglones e impuestos sin errores.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Registrar pago</span></td><td>Abre el formulario de cobro de esa factura (solo aparece mientras exista saldo pendiente).</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Enviar por WhatsApp</span></td><td>Redacta automáticamente el mensaje con número de factura, monto en USD/Bs y tus cuentas receptoras activas.</td></tr>
+                <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">Copiar borrador / Guía de Despacho</span></td><td>Clona los ítems a un borrador nuevo o pulsa <strong>🚚 Emitir Guía de Despacho</strong> para generar el comprobante de traslado vinculado a esa factura.</td></tr>
+                <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">Devolver (Nota de crédito)</span></td><td>Abre el asistente legal para devolver productos al inventario y acreditar saldo o impuestos.</td></tr>
+                <tr><td><span class="pin-num">7</span></td><td><span class="btn-nombre">Emitir Nota de débito</span></td><td>Permite cargar un flete adicional, recargo o ajuste posterior vinculado a la factura original.</td></tr>
+              </tbody>
+            </table>
+            <div class="regla-box"><strong>Candado de Imprenta Digital:</strong> Si operas en Modo Real con Imprenta Digital y aún falta el N.º de Control oficial, los botones de descarga y envío permanecen bloqueados hasta obtener el sello (usa <em>Reintentar / Recuperar N.º de Control</em> arriba).</div>
+            <div class="nota-box"><strong>N.º de Control manual en Sistema Digital SENIAT (doble entrada y ventana de 24 horas):</strong> Al cargar el N.º de Control emitido en el portal SENIAT debes escribirlo <strong>dos veces</strong> (formato configurable por defecto <code>^\d{2}-\d{8}$</code>, ej. <code>00-00000001</code>) revisando la vista previa ampliada; el sistema advierte si detecta saltos de secuencia respecto a la última factura. Si hubo error de transcripción, el Administrador dispone de una <strong>ventana de 24 horas</strong> —siempre que la factura no haya sido entregada por correo ni pagada— para corregirlo indicando el motivo en el historial de auditoría.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CAPÍTULO 5 -->
+      <article class="capitulo" id="cap-5">
+        <header class="cap-cabecera">
+          <p class="cap-meta">Capítulo 05 · Correcciones Fiscales · LIVA Art. 58 · SNAT/2011/0071</p>
+          <h2>Notas de Crédito, Notas de Débito y Anulaciones</h2>
+          <p class="cap-resumen">En Modo Real ninguna factura emitida se edita ni se borra. Si la factura ya fue entregada, ya tiene pagos o pertenece a un mes anterior, la ley ordena corregirla con Nota de Crédito o Nota de Débito.</p>
+        </header>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/06-notas-credito-debito.png" data-zoom-alt="Formulario de Nota de Crédito" data-zoom-cap="Fig. 7 — Emisión de Nota de Crédito parcial o total con devolución al inventario.">
+              <img src="/manual-img/06-notas-credito-debito.png" alt="Formulario de Nota de Crédito mostrando botones Devolución total, Poner en 0, tasa BCV e IGTF" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 7 · Emitir Nota de Crédito</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/06-notas-credito-debito.png" data-zoom-alt="Formulario de Nota de Crédito" data-zoom-cap="Fig. 7 — Emisión de Nota de Crédito parcial o total con devolución al inventario.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>1. Emitir una Nota de Crédito (Devolución o Rebaja)</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón o control</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Devolución total</span></td><td>Llena automáticamente todos los renglones con el 100% de las cantidades disponibles por devolver.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Poner en 0 (elegir parcial)</span></td><td>Deja todas las cantidades en cero para que indiques manualmente solo los productos devueltos.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Cantidad a devolver</span></td><td>Escribe cuánto regresa al inventario en ese renglón; el resumen inferior recalcula subtotal, IVA y saldo al instante.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Criterio tasa BCV</span></td><td>Elige entre la tasa BCV del día actual (estándar SENIAT) o la tasa histórica exacta de la factura original para preservar equivalencias de devolución.</td></tr>
+                <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">Incluir reverso IGTF (3%)</span></td><td>En facturas con IGTF, reversa automáticamente la proporción pagada en divisas (o un monto manual dentro del tope legal disponible).</td></tr>
+                <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">EMITIR NOTA DE CRÉDITO</span></td><td>Escribe un motivo de al menos 5 letras y emite el documento correlativo <code>NC-</code>, reingresando el stock de inmediato.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/06b-nota-debito.png" data-zoom-alt="Formulario de Nota de Débito" data-zoom-cap="Fig. 8 — Emisión de Nota de Débito para recargos, fletes o ajustes.">
+              <img src="/manual-img/06b-nota-debito.png" alt="Formulario de Nota de Débito mostrando motivo, descripción, monto USD, IVA y botón emitir" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 8 · Emitir Nota de Débito</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/06b-nota-debito.png" data-zoom-alt="Formulario de Nota de Débito" data-zoom-cap="Fig. 8 — Emisión de Nota de Débito para recargos, fletes o ajustes.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>2. Emitir una Nota de Débito (Recargo o Flete)</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Campo o botón</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Motivo de la Nota de Débito</span></td><td>Explica la razón fiscal del cargo adicional (ej. ajuste de tarifa, flete extra o intereses moratorios).</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Descripción del renglón</span></td><td>Concepto detallado que aparecerá impreso en el cuerpo del comprobante <code>ND-</code> y en el Libro de Ventas.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Monto base USD</span></td><td>Importe del recargo antes de impuestos en dólares de referencia.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">IVA y opción IGTF</span></td><td>Selecciona 16%, 8% o 0% (Exento/Exonerado/No Sujeto) y marca si aplica IGTF 3% en divisas.</td></tr>
+                <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">EMITIR NOTA DE DÉBITO</span></td><td>Genera el comprobante <code>ND-</code> vinculado a la factura, sumando débito fiscal al Libro de Ventas y saldo por cobrar al cliente.</td></tr>
+              </tbody>
+            </table>
+            <div class="nota-box"><strong>¿Cuándo aparece el botón ⛔ Anular?</strong> Únicamente en facturas del período fiscal abierto (<strong>mes en curso, o quincena en curso si eres Contribuyente Especial</strong>) sin pagos registrados y sin Notas asociadas, siempre confirmando que conservas original y copias sin entregar (Art. 37 SNAT/2011/0071, <em>por confirmar</em>).</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CAPÍTULO 6 -->
+      <article class="capitulo" id="cap-6">
+        <header class="cap-cabecera">
+          <p class="cap-meta">Capítulo 06 · Tesorería · Pagos Mixtos y Recibos PDF</p>
+          <h2>Cobros, Pagos Mixtos, Retenciones Sufridas y Mis Datos</h2>
+          <p class="cap-resumen">Controla cuánto te deben, registra pagos parciales o totales en Bolívares o divisas (incluyendo retenciones que te apliquen tus clientes) y publica tus cuentas en WhatsApp.</p>
+        </header>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/07-pagos-cobros.png" data-zoom-alt="Pantalla de Pagos y Por Cobrar" data-zoom-cap="Fig. 9 — Resumen de cuentas por cobrar, cobros recibidos y configuración de métodos.">
+              <img src="/manual-img/07-pagos-cobros.png" alt="Pantalla de Pagos con pestañas Por cobrar, Cobros, Mis datos y listado de facturas pendientes" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 9 · Cuentas por cobrar</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/07-pagos-cobros.png" data-zoom-alt="Pantalla de Pagos" data-zoom-cap="Fig. 9 — Resumen de cuentas por cobrar, cobros recibidos y configuración de métodos.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>1. Bandeja de Pagos</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Por cobrar</span></td><td>Resume el monto pendiente total, facturas vencidas y lo cobrado en el mes.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Cobros</span></td><td>Lista todos los recibos emitidos con buscador por cliente, referencia o número y filtro mensual.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Mis datos</span></td><td>Configura las cuentas receptoras que se insertan al enviar presupuestos o facturas por WhatsApp.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Tarjeta de factura pendiente</span></td><td>Muestra el vencimiento (<em>Vence hoy</em>, <em>Vigente</em> o días de atraso) y saldo. Tócala para registrar un abono o el pago total.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/07b-registrar-pago.png" data-zoom-alt="Registrar Pago en Factura" data-zoom-cap="Fig. 10 — Formulario para registrar pagos en USD, Bolívares o retenciones sufridas.">
+              <img src="/manual-img/07b-registrar-pago.png" alt="Formulario de Registrar pago con selector de forma de pago, moneda USD o Bs y botón Registrar pago" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 10 · Registrar un pago</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/07b-registrar-pago.png" data-zoom-alt="Registrar Pago" data-zoom-cap="Fig. 10 — Formulario para registrar pagos en USD, Bolívares o retenciones sufridas.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>2. Registrar pago y retenciones sufridas</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Control</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Forma de pago</span></td><td>Elige Pago Móvil, Transferencia, Efectivo, Zelle, Binance Pay, PayPal, <strong>Retención de IVA (75%/100%)</strong> o <strong>Retención de ISLR</strong> cuando un cliente agente de retención te entrega un comprobante.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Moneda del pago</span></td><td>Cambia entre Dólares (USD) y Bolívares (Bs.). En Bolívares convierte usando la tasa BCV del día del pago y valida que no haya desviaciones manuales irregulares.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">REGISTRAR PAGO</span></td><td>Usa el botón verde <em>Cobrar el saldo completo</em> si liquidan todo de una vez, o escribe el abono parcial, agrega la referencia bancaria y registra el recibo correlativo <code>REC-</code>.</td></tr>
+              </tbody>
+            </table>
+            <div class="nota-box"><strong>Recibos PDF, correo y anulación controlada:</strong> Al abrir cualquier recibo emitido en la pestaña <em>Cobros</em> puedes descargarlo o compartirlo en PDF, enviarlo con <strong>✉️ Enviar recibo por correo (PDF)</strong>, notificar por WhatsApp o anularlo con motivo justificado (si el documento no está bloqueado por período fiscal cerrado).</div>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/07c-mis-datos-cobro.png" data-zoom-alt="Configuración de Mis Datos de Cobro" data-zoom-cap="Fig. 11 — Activación de cuentas receptoras y vista previa automática para WhatsApp.">
+              <img src="/manual-img/07c-mis-datos-cobro.png" alt="Pantalla de Mis datos de cobro con Pago móvil, Zelle y vista previa de mensaje WhatsApp" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 11 · Mis datos de cobro</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/07c-mis-datos-cobro.png" data-zoom-alt="Mis Datos de Cobro" data-zoom-cap="Fig. 11 — Activación de cuentas receptoras y vista previa automática para WhatsApp.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>3. Mis datos bancarios (WhatsApp automático)</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Elemento</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Pago móvil / Transferencia</span></td><td>Toca la tarjeta para seleccionar tu banco (código oficial SUDEBAN), Cédula/RIF, teléfono o cuenta de 20 dígitos y encender la casilla visible al cliente.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Zelle / Binance / PayPal</span></td><td>Configura el correo, Pay ID y titular de tus cuentas en divisas que desees mostrar.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Vista previa del mensaje</span></td><td>Muestra exactamente las líneas que copiará el botón <em>Enviar por WhatsApp</em> dentro de cada factura con saldo pendiente.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+
+      <!-- CAPÍTULO 7 -->
+      <article class="capitulo" id="cap-7">
+        <header class="cap-cabecera">
+          <p class="cap-meta">Capítulo 07 · Egresos y Agente de Retención · Art. 70 RLIVA · SNAT/2025/000054 · Decreto 1.808</p>
+          <h2>Compras, Proveedores y Retenciones IVA / ISLR</h2>
+          <p class="cap-resumen">Registra compras de mercancía, gastos operativos (internet, alquiler, honorarios), notas de crédito/débito de proveedores, planillas de importación DUA y emite comprobantes legales de retención.</p>
+        </header>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/08-compras-proveedores.png" data-zoom-alt="Listado de Compras" data-zoom-cap="Fig. 12 — Módulo de Compras con acceso a Proveedores y registro de facturas recibidas.">
+              <img src="/manual-img/08-compras-proveedores.png" alt="Pantalla de Compras con acceso a Proveedores, botón más y lista de compras registradas" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 12 · Módulo de Compras</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/08-compras-proveedores.png" data-zoom-alt="Listado de Compras" data-zoom-cap="Fig. 12 — Módulo de Compras con acceso a Proveedores y registro de facturas recibidas.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>1. Compras y gastos operativos</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Botón Proveedores (👥)</span></td><td>Abre tu directorio de proveedores y acreedores de servicios.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Botón azul ＋ (Nueva compra)</span></td><td>Registra Facturas de compra, Notas de Crédito o Débito recibidas de proveedores, tratamiento de IVA (100% deducible, Prorrata Art. 34 LIVA o Sin derecho) y datos DUA de importación. Las compras de productos actualizan existencias y costo promedio automáticamente; los gastos van directo al Libro de Compras sin tocar inventario.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Tarjeta de compra</span></td><td>Abre el detalle en USD y Bolívares para revisar renglones o emitir comprobantes de retención IVA e ISLR.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/09-proveedores.png" data-zoom-alt="Directorio de Proveedores" data-zoom-cap="Fig. 13 — Gestión y búsqueda de proveedores por nombre o RIF.">
+              <img src="/manual-img/09-proveedores.png" alt="Pantalla de Proveedores con botón volver, agregar proveedor, buscador y lista" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 13 · Proveedores</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/09-proveedores.png" data-zoom-alt="Directorio de Proveedores" data-zoom-cap="Fig. 13 — Gestión y búsqueda de proveedores por nombre o RIF.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>2. Directorio de Proveedores</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Volver (←)</span></td><td>Regresa a la bandeja de Compras.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Botón azul ＋</span></td><td>Registra un nuevo proveedor con su RIF/Cédula (el sistema detecta automáticamente si empieza por <code>J/G/C</code> como Persona Jurídica o <code>V/E</code> como Persona Natural para aplicar el sustraendo ISLR correcto).</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Buscador</span></td><td>Localiza proveedores rápidamente por razón social o RIF.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Ficha del proveedor</span></td><td>Tócala para editar teléfono WhatsApp, correo o dirección fiscal.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/10b-retenciones-emitir.png" data-zoom-alt="Emitir Retención IVA o ISLR" data-zoom-cap="Fig. 14 — Formulario para practicar retenciones de IVA (75%/100%) e ISLR (Decreto 1.808).">
+              <img src="/manual-img/10b-retenciones-emitir.png" alt="Formulario de emisión de comprobante de retención IVA e ISLR dentro de una compra" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 14 · Emitir retención</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/10b-retenciones-emitir.png" data-zoom-alt="Emitir Retención IVA o ISLR" data-zoom-cap="Fig. 14 — Formulario para practicar retenciones de IVA (75%/100%) e ISLR (Decreto 1.808).">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>3. Emitir Comprobante de Retención (IVA / ISLR)</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Control</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Tipo de impuesto</span></td><td>Selecciona <strong>IVA (SNAT/2025/000054)</strong> (habilitado para Contribuyentes Especiales SPE) o <strong>ISLR (Decreto 1.808)</strong> con catálogo de 16 conceptos y Unidad Tributaria oficial (Bs. 43,00) ajustable.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Fecha del comprobante</span></td><td>Define la fecha de la retención (nunca anterior a la factura de compra ni futura).</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Porcentaje / Concepto</span></td><td>Para IVA elige 75% (ordinarios) o 100%; para ISLR elige el código del Decreto 1.808 y el sustraendo PN se calcula solo en centavos exactos.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">EMITIR COMPROBANTE</span></td><td>Genera el correlativo oficial <code>AAAAMMSSSSSSSS</code> sin saltos ni duplicados y lo suma al TXT/XML SENIAT.</td></tr>
+              </tbody>
+            </table>
+            <div class="nota-box"><strong>Unidad Tributaria y excepción de tasa ISLR:</strong> Si la Unidad Tributaria (sembrada a Bs. 43,00) cambia oficialmente, el Administrador puede tocar <strong>Ajustar UT</strong> dentro del formulario. Cuando tu contador autorice una excepción justificada fuera de la tarifa estándar del Decreto 1.808, también puedes ingresar el porcentaje ISLR manual.</div>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/10-retenciones-iva-islr.png" data-zoom-alt="Comprobantes de Retención Emitidos" data-zoom-cap="Fig. 15 — Descarga en PDF oficial y anulación controlada de comprobantes emitidos.">
+              <img src="/manual-img/10-retenciones-iva-islr.png" alt="Tarjetas de retenciones de IVA e ISLR ya emitidas con botones Descargar PDF y Anular" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 15 · Comprobantes emitidos</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/10-retenciones-iva-islr.png" data-zoom-alt="Comprobantes de Retención" data-zoom-cap="Fig. 15 — Descarga en PDF oficial y anulación controlada de comprobantes emitidos.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>4. Descargar PDF y resguardo legal Art. 70 RLIVA</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">PDF Interno / 🏛️ PDF Imprenta Oficial</span></td><td>Imprime el Comprobante de Retención de IVA o ISLR con formato legal, RIF emisor/sujeto, base imponible, porcentaje, sustraendo y total retenido. Si operas con <strong>Imprenta Digital Autorizada</strong> (The Factory HKA o CG La Imprenta Digital), la retención se sella automáticamente y habilita <strong>🏛️ PDF Imprenta Oficial</strong> (o <strong>🔄 Reintentar Imprenta</strong> si quedó pendiente por red).</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Anular comprobante</span></td><td>Permite anular una retención vigente explicando el motivo y notificándolo a la Imprenta Digital si fue sellada (bloqueado si el período quincenal ya cerró).</td></tr>
+              </tbody>
+            </table>
+            <div class="regla-box"><strong>Bloqueo de seguridad Art. 70 RLIVA:</strong> No puedes anular una factura de compra mientras tenga retenciones de IVA o ISLR vigentes; primero debes anular los comprobantes asociados.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CAPÍTULO 8 -->
+      <article class="capitulo" id="cap-8">
+        <header class="cap-cabecera">
+          <p class="cap-meta">Capítulo 08 · Contabilidad y Declaraciones · TXT IVA · XML ISLR</p>
+          <h2>Libros Contables SENIAT, Cierre Z y Envío Mensual</h2>
+          <p class="cap-resumen">Todos los reportes muestran montos en Bolívares exactos y permiten consultar por Hoy, Este mes, Mes anterior, Este año o rango personalizado, exportando en PDF y Excel (CSV).</p>
+        </header>
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/11-libros-seniat.png" data-zoom-alt="Menú de Libros e Informes SENIAT" data-zoom-cap="Fig. 16 — Centro de reportes tributarios y cierre contable mensual automático por correo.">
+              <img src="/manual-img/11-libros-seniat.png" alt="Pantalla Libros e Informes SENIAT con Cierre Z, Libro de Ventas, Libro de Compras, Resumen IVA, Retenciones, IGTF y envío mensual" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 16 · Libros e Informes SENIAT</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/11-libros-seniat.png" data-zoom-alt="Libros e Informes SENIAT" data-zoom-cap="Fig. 16 — Centro de reportes tributarios y cierre contable mensual automático por correo.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>Qué entrega cada reporte y botón</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Reporte o botón</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Corte X y Cierre Z de Caja</span></td><td>Arqueo diario por método de cobro, rango de facturas emitidas y totales recaudados para cuadrar caja al final de la jornada.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Libro de Ventas (Art. 72 RLIVA)</span></td><td>Desglosa Facturas, Notas de Crédito, Notas de Débito, Exentas, Exoneradas, No Sujetas y Retenciones de IVA sufridas en Bolívares (en Contribuyente Formal se presenta como Relación de Ventas exenta).</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Libro de Compras (Art. 70 RLIVA)</span></td><td>Resume facturas de proveedores, NC/ND, DUA de importación y crédito fiscal Total o por Prorrata (Art. 34 LIVA).</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Resumen mensual de IVA y Alcaldía</span></td><td>Calcula débito fiscal menos crédito fiscal y retenciones del período, más la base de Ingresos Brutos Municipales.</td></tr>
+                <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">Retenciones Practicadas (IVA / ISLR)</span></td><td>Lista tus comprobantes emitidos y habilita la descarga directa de <strong>TXT IVA (16 columnas)</strong> y <strong>XML ISLR</strong>; cada uno es un archivo generado según la especificación del SENIAT; valídelo en el portal antes de presentarlo.</td></tr>
+                <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">Declaración de IGTF (3% SENIAT)</span></td><td>Auxiliar Forma 99032 (SNAT/2022/000013, <em>por confirmar</em>) con bases cobradas en divisas (incluyendo IGTF parcial) e impuesto percibido (visible para SPE).</td></tr>
+                <tr><td><span class="pin-num">7</span></td><td><span class="btn-nombre">Enviar Libros Contables del Mes</span></td><td>Elige el mes (ej. mes anterior) y envía los 4 archivos CSV listos al Administrador y Contadores (o al correo que indiques).</td></tr>
+              </tbody>
+            </table>
+            <div class="nota-box"><strong>Informes adicionales y consultas por quincena:</strong> Debajo del bloque principal encuentras el reporte detallado de <strong>ISLR</strong>, <em>Ganancias</em> (exclusivo Administrador), <em>Cuentas por cobrar</em> e <em>Inventario valorizado</em> (permitido al Contador en solo lectura para valorar costos). Si consultas un período muy extenso en días o volumen de documentos, aparecen botones de acceso rápido para dividir el mes en <strong>Primera quincena</strong> y <strong>Segunda quincena</strong> sin reescribir fechas.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CAPÍTULO 9 -->
+      <article class="capitulo" id="cap-9">
+        <header class="cap-cabecera">
+          <p class="cap-meta">Capítulo 09 · Configuración, Imprenta Digital y Seguridad · 2FA · R2</p>
+          <h2>Ajustes, Tasa BCV, Imprenta Digital, Usuarios y Respaldos</h2>
+          <p class="cap-resumen">Centraliza el gobierno técnico y legal de la empresa: tasa BCV, logotipo, condición tributaria, empleados con roles, conexión con Imprentas Digitales, correos y copia de seguridad completa.</p>
+        </header>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/12-ajustes-tasa-fiscal.png" data-zoom-alt="Ajustes de Tasa BCV y Datos Fiscales" data-zoom-cap="Fig. 17 — Selector de modo Automático/Manual de tasa BCV y datos fiscales del negocio.">
+              <img src="/manual-img/12-ajustes-tasa-fiscal.png" alt="Pantalla Ajustes mostrando modo de tasa BCV, sincronización y datos fiscales" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 17 · Tasa BCV y Datos Fiscales</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/12-ajustes-tasa-fiscal.png" data-zoom-alt="Ajustes Tasa BCV" data-zoom-cap="Fig. 17 — Selector de modo Automático/Manual de tasa BCV y datos fiscales del negocio.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>1. Tasa BCV, RIF y Condición Fiscal</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón o selector</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Modo de actualización BCV</span></td><td>Alterna entre <strong>Automático</strong> (toma la tasa oficial de <code>bcv.org.ve</code> sin duplicar consultas) y <strong>Manual</strong> (escribes la tasa oficial vigente cuando lo necesites).</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Sincronizar con BCV ahora</span></td><td>Consulta inmediatamente el portal oficial del Banco Central de Venezuela y actualiza la tasa vigente.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Guardar Tasa</span></td><td>Aplica el modo o valor manual elegido para las nuevas facturas (nunca altera documentos ya emitidos). Para evitar errores de tipeo, el sistema advierte antes de guardar si la nueva tasa difiere frente a la anterior o la oficial del BCV: si supera ±15 %, exige confirmación explícita del <strong>Administrador</strong> (y bloquea montos extremos fuera de rango). Todo cambio queda registrado en auditoría y, si lo realiza un Supervisor, se notifica por correo al Administrador.</td></tr>
+                <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Datos Fiscales, RIF y Logo</span></td><td>Debajo de esta tarjeta puedes subir tu logo PNG/JPG (se optimiza automáticamente para PDF), editar razón social, RIF, domicilio fiscal y representante legal, o cambiar tu <strong>Condición Fiscal / Tipo de Contribuyente</strong> (Formal, Ordinario o Especial) confirmando con tu contraseña.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/12b-ajustes-usuarios-medio.png" data-zoom-alt="Usuarios y Modalidad Digital" data-zoom-cap="Fig. 18 — Administración de empleados por rol y modalidad Sistema Digital SENIAT o Imprenta Digital.">
+              <img src="/manual-img/12b-ajustes-usuarios-medio.png" alt="Pantalla Ajustes mostrando botón Administrar usuarios y selector de Modalidad Digital" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 18 · Usuarios y Modalidad Digital</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/12b-ajustes-usuarios-medio.png" data-zoom-alt="Usuarios y Modalidad Digital" data-zoom-cap="Fig. 18 — Administración de empleados por rol y modalidad Sistema Digital SENIAT o Imprenta Digital.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>2. Usuarios por Rol y Modalidad Digital</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón o selector</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Administrar usuarios y claves</span></td><td>Crea cuentas para <strong>Administrador</strong>, <strong>Supervisor</strong>, <strong>Cajero</strong> (no ve costos ni ganancias), <strong>Bodega</strong> y <strong>Contador</strong> (solo lectura de libros, compras, retenciones e inventario valorizado). Desde cada ficha puedes <strong>Cambiar rol</strong>, asignar <strong>🔑 Cambiar clave</strong>, generar <strong>⚡ Clave temporal</strong> de un solo uso o <strong>Desactivar / Reactivar</strong> el acceso sin perder historial. En Ajustes también activas <strong>2FA</strong> (Google Authenticator / Authy con <strong>8 códigos de respaldo</strong>) y regeneras tu <strong>Código maestro de recuperación</strong>.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Modalidad Digital (Cambiar a)</span></td><td>Elige entre <strong>Sistema Digital SENIAT</strong> o <strong>Imprenta Digital Autorizada (API)</strong> (integración con <em>The Factory HKA</em> y <em>CG La Imprenta Digital</em>, certificada en el ambiente de pruebas del proveedor, con visor de cupo disponible, campo opcional de <em>Sucursal</em>, casilla opcional <em>Reservar numeración previa</em> cuando HKA lo exija, botón <strong>Probar API de Producción (sin crear factura)</strong>, herramienta <strong>Conciliar</strong> y formatos regex válidos de N.º de Control).</td></tr>
+              </tbody>
+            </table>
+            <div class="nota-box">
+              <strong>Guía rápida · Sistema Digital SENIAT (4 pasos):</strong>
+              <ol style="margin:6px 0 6px 18px;padding:0">
+                <li><strong>Emite en FacturaYa</strong> para generar el control interno, descontar inventario y actualizar libros.</li>
+                <li><strong>Emite la factura en el sistema del SENIAT con los mismos datos</strong> usando «📋 Copiar resumen fiscal SENIAT» del detalle.</li>
+                <li><strong>Copia el N.º de Control al registro de FacturaYa</strong> ingresándolo dos veces en la factura emitida.</li>
+                <li><strong>Entrega al cliente el documento oficial del SENIAT:</strong> el PDF de FacturaYa sin N.º de Control es únicamente <strong>de referencia</strong> (uso interno).</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/12c-ajustes-correo-respaldo.png" data-zoom-alt="Correo y Cierre Mensual" data-zoom-cap="Fig. 19 — Servicio de correo transaccional incluido y envío automático de cierre mensual.">
+              <img src="/manual-img/12c-ajustes-correo-respaldo.png" alt="Tarjeta Servicio de Correo y Cierre Mensual con casilla automática y botón Enviar correo de prueba" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 19 · Correo y cierre automático</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/12c-ajustes-correo-respaldo.png" data-zoom-alt="Correo y Cierre Mensual" data-zoom-cap="Fig. 19 — Servicio de correo transaccional incluido y envío automático de cierre mensual.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>3. Servicio de Correo y Cierre Mensual</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Control</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Casilla de cierre automático</span></td><td>Cuando está marcada, la plataforma envía automáticamente los libros contables CSV de fin de mes al Administrador y Contador sin que debas configurar API keys.</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Enviar correo de prueba</span></td><td>Verifica la entrega al instante enviando un mensaje de prueba al correo configurado en tus Datos Fiscales y registra el historial de entregas debajo.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bloque-pantalla">
+          <figure class="figura-marco">
+            <button type="button" class="figura-btn" data-zoom-img="/manual-img/12d-respaldo-restaurar.png" data-zoom-alt="Respaldo Online y Restauración" data-zoom-cap="Fig. 20 — Descarga de copia de seguridad verificada (.json) y asistente de restauración.">
+              <img src="/manual-img/12d-respaldo-restaurar.png" alt="Tarjetas de Respaldo Online completo (.json) y Restaurar un respaldo" loading="eager">
+            </button>
+            <figcaption class="figura-pie">
+              <span>Fig. 20 · Respaldo y Restauración</span>
+              <button type="button" class="btn-zoom" data-zoom-img="/manual-img/12d-respaldo-restaurar.png" data-zoom-alt="Respaldo y Restauración" data-zoom-cap="Fig. 20 — Descarga de copia de seguridad verificada (.json) y asistente de restauración.">Ampliar</button>
+            </figcaption>
+          </figure>
+          <div class="guia-botones">
+            <h3>4. Respaldos en la nube y Copia local</h3>
+            <table class="tabla-botones">
+              <thead><tr><th>N.°</th><th>Botón</th><th>Función exacta</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Descargar respaldo completo (.json)</span></td><td>Descarga una copia íntegra de tus clientes, catálogo, compras, documentos, pagos, retenciones, guías, contingencia y trazabilidad firmada criptográficamente (ideal para restaurar tu empresa dentro de FacturaYa).</td></tr>
+                <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Exportar datos portables (.zip CSV + JSON)</span></td><td>Descarga en un solo archivo ZIP todas tus tablas en hojas <code>.csv</code> compatibles con Excel, LibreOffice o Google Sheets (junto con el respaldo <code>.json</code> y un archivo <code>LEEME.txt</code>) para tu archivo propio o para migrar a otro sistema.</td></tr>
+                <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Restaurar un respaldo</span></td><td>Abre el asistente de importación por lotes en caso de migración sobre una instalación limpia (valida integridad antes de escribir datos).</td></tr>
+              </tbody>
+            </table>
+            <div class="nota-box"><strong>Custodia fiscal de 10 años:</strong> FacturaYa Venezuela no sustituye la obligación legal de conservación por 10 años, la cual corresponde al contribuyente y a su <strong>Imprenta Digital autorizada</strong>. Guarda periódicamente tu paquete <code>.zip</code> o <code>.json</code> en un lugar seguro.</div>
+            <div class="nota-box"><strong>Soporte técnico:</strong> Al final de Ajustes tienes botones directos para escribir o copiar los correos oficiales de soporte (<code>soporte@facturayave.com</code>) y pagos (<code>pagos@facturayave.com</code>), así como el acceso directo a este Manual Ilustrado.</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CAPÍTULO 10 -->
+      <article class="capitulo" id="cap-10">
+        <header class="cap-cabecera">
+          <p class="cap-meta">Capítulo 10 · Traslados de Mercancía y Contingencia · SNAT/2026/00093</p>
+          <h2>Guías de Despacho, Órdenes de Entrega y Contingencia</h2>
+          <p class="cap-resumen">Documenta la movilización física de mercancías y opera sin interrupciones ante fallas eléctricas o de conectividad usando talonarios físicos impresos, sin alterar tus correlativos digitales ni tus libros fiscales.</p>
+        </header>
+
+        <div class="guia-botones">
+          <h3>1. Guías de Despacho y Órdenes de Entrega</h3>
+          <p class="suave">Accesible desde el botón <strong>🚚 Guías / Entregas</strong> en Inicio o Factura, o directamente desde una factura emitida con <strong>🚚 Emitir Guía de Despacho</strong> (precarga destinatario, destino y renglones).</p>
+          <table class="tabla-botones">
+            <thead><tr><th>N.°</th><th>Paso o control</th><th>Función exacta</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Tipo de traslado y factura vinculada</span></td><td>Elige <strong>Guía de Despacho (SENIAT)</strong> u <strong>Orden / Nota de Entrega</strong>. Puedes vincularla a una factura ya emitida o crearla de forma independiente (por ejemplo, traslado entre sucursales o entrega previa).</td></tr>
+              <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Ruta, conductor y vehículo</span></td><td>Registra origen, destino, motivo del traslado y los datos opcionales de conductor (nombre, cédula/RIF, licencia), placa, tipo de vehículo, empresa transportista y peso de carga.</td></tr>
+              <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Sello Imprenta Digital y PDF</span></td><td>Asigna correlativo atómico propio (<code>GD-</code> / <code>OE-</code>). En modalidad <strong>Imprenta Digital Autorizada</strong> se transmite automáticamente a The Factory HKA o CG La Imprenta Digital para obtener N.º de Control oficial y habilitar el PDF oficial (con botón <em>Reintentar</em> y anulación controlada).</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <hr style="border:0;border-top:1px solid var(--borde);margin:24px 0">
+
+        <div class="guia-botones">
+          <h3>2. Contingencia con Talonario Físico (SNAT/2026/00093)</h3>
+          <p class="suave">Accesible desde <strong>📋 Contingencia</strong> cuando ocurre una falla eléctrica o pérdida de conectividad y debes emitir facturas, Notas de Crédito o Notas de Débito en talonario físico preimpreso.</p>
+          <table class="tabla-botones">
+            <thead><tr><th>N.°</th><th>Control</th><th>Función exacta</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">N.º de talonario y N.º de Control físico</span></td><td>Ingresa exactamente el número de documento y control impresos en tu talonario, la fecha y hora VET de emisión, el motivo de la contingencia y los renglones con tasa BCV histórica e IVA (0%/8%/16%/31%) o IGTF 3% si eres Contribuyente Especial.</td></tr>
+              <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Preservación de correlativos e integración a Libros</span></td><td>El registro <strong>no consume ni modifica tus correlativos digitales</strong> de facturación ordinaria, pero sí suma automáticamente sus bases e impuestos en el <strong>Libro de Ventas</strong> y el <strong>Resumen mensual de IVA</strong>.</td></tr>
+              <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Seguimiento de PDF hasta el día siguiente</span></td><td>Cada registro queda marcado como pendiente de envío electrónico hasta el día hábil siguiente; el Panel de Inicio alerta los pendientes y el botón <strong>📤 Marcar PDF enviado</strong> deja constancia con fecha y hora de cumplimiento.</td></tr>
+            </tbody>
+          </table>
+          <div class="regla-box"><strong>Resguardo obligatorio:</strong> Mantén siempre talonarios físicos preimpresos elaborados por una imprenta autorizada para respaldo operativo durante contingencias.</div>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <dialog class="visor" id="visor-dialog" aria-labelledby="visor-cap">
+    <div class="visor-cab">
+      <p id="visor-cap">Vista ampliada</p>
+      <button type="button" class="btn" id="visor-cerrar">Cerrar</button>
+    </div>
+    <div class="visor-cuerpo">
+      <img id="visor-img" src="" alt="Captura ampliada del manual">
+    </div>
+  </dialog>
+
+  <footer class="pie-libro">
+    <div>
+      <span>© 2026 FacturaYa Venezuela · Respaldado por EXENET · Manual Ilustrado de Usuario · Edición 18-dic-2026 · v6.0.15</span><br>
+      <small>Esta edición cita SNAT/2011/0071 y SNAT/2024/000102 vigentes hasta la entrada en vigor de la SNAT/2026/00093 (fecha a confirmar, ≈ 19-abr-2027); revise la edición vigente.</small>
+    </div>
+    <nav aria-label="Enlaces del manual">
+      <a href="/">Volver a la plataforma</a>
+      <a href="/guia-formalizacion.html">Guía de formalización</a>
+      <a href="/Manual-FacturaYa-VE.pdf" download="Manual-FacturaYa-VE.pdf">Descargar PDF</a>
+      <a href="/terminos.html">Términos de Uso</a>
+      <a href="/privacidad.html">Política de Privacidad</a>
+    </nav>
+  </footer>
+
+  <script src="/manual.js" defer></script>
+</body>
+</html>

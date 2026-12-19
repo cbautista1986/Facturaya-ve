@@ -23,10 +23,17 @@ const PDFLib = require("../public/vendor/pdf-lib.min.js");
 function extraerCookies(res: Response, jar: Record<string, string>) {
   const hdrs = (res.headers as any).getSetCookie ? (res.headers as any).getSetCookie() : [];
   for (const h of hdrs) {
-    const par = String(h).split(";")[0];
+    const raw = String(h);
+    const par = raw.split(";")[0];
     const idx = par.indexOf("=");
-    if (idx > 0) jar[par.slice(0, idx).trim()] = par.slice(idx + 1).trim();
+    if (idx > 0) {
+      const k = par.slice(0, idx).trim();
+      const v = par.slice(idx + 1).trim();
+      if (!v || /max-age=0/i.test(raw)) delete jar[k];
+      else jar[k] = v;
+    }
   }
+  return hdrs as string[];
 }
 
 async function reqJson(
@@ -51,30 +58,36 @@ async function reqJson(
     }),
     env as any
   );
-  extraerCookies(res, jar);
+  const setCookies = extraerCookies(res, jar);
   const data = await res.json().catch(() => ({}));
-  return { status: res.status, data };
+  return { status: res.status, data, setCookies };
 }
 
-test("1. Lógica pura del Entorno Demo (plan semilla 3 meses, bloqueos, invitación WhatsApp y cálculo de vigencia)", () => {
+test("1. Lógica pura del Entorno Demo (plan semilla 6 meses, bloqueos, invitación WhatsApp y cálculo de vigencia)", () => {
   for (const regimen of ["FORMAL", "ORDINARIO", "ESPECIAL"] as const) {
     const plan = generarPlanSemillaDemo(regimen, 95.5, "2026-11-21");
     assert.equal(plan.clientes.length, 10, `${regimen}: 10 clientes`);
     assert.equal(plan.catalogo.length, 10, `${regimen}: 10 artículos`);
     assert.equal(plan.proveedores.length, 4, `${regimen}: 4 proveedores`);
-    assert.equal(plan.facturas.length, 24, `${regimen}: 24 facturas en 3 meses`);
+    assert.equal(plan.facturas.length, 48, `${regimen}: 48 facturas en 6 meses`);
 
-    // Verificar 3 meses distintos cubiertos por las 24 facturas
-    const meses = new Set(plan.facturas.map((f) => f.mesOffset));
-    assert.equal(meses.size, 3, `${regimen}: facturas distribuidas en 3 meses calendario`);
+    // Verificar 6 meses distintos cubiertos por las 48 facturas
+    const mesesFac = new Set(plan.facturas.map((f) => f.mesOffset));
+    assert.equal(mesesFac.size, 6, `${regimen}: facturas distribuidas en 6 meses calendario`);
 
-    // Verificar precisión en centavos enteros
+    // Verificar precisión en centavos enteros y fidelidad por régimen
     for (const item of plan.catalogo) {
       assert.ok(Number.isInteger(item.precio_centavos), "precio_centavos debe ser entero en centavos");
       assert.ok(Number.isInteger(item.costo_centavos), "costo_centavos debe ser entero en centavos");
       if (regimen === "FORMAL") {
         assert.equal(item.alicuota_iva, 0, "FORMAL solo puede tener IVA 0%");
       }
+    }
+    if (regimen === "ORDINARIO" || regimen === "ESPECIAL") {
+      const alicuotas = new Set(plan.catalogo.map((i) => i.alicuota_iva));
+      assert.ok(alicuotas.has(16), `${regimen} debe incluir artículos con IVA 16%`);
+      assert.ok(alicuotas.has(8), `${regimen} debe incluir artículos con IVA reducido 8%`);
+      assert.ok(alicuotas.has(0), `${regimen} debe incluir artículos exentos 0%`);
     }
     const conIgtf = plan.facturas.filter((f) => f.aplicaIgtf);
     if (regimen === "ESPECIAL") {
@@ -205,11 +218,29 @@ test("2. E2E completo: aislamiento físico (DB principal + DB_1 real + DB_DEMO),
   assert.equal(crearDemo.data.ok, true);
   assert.equal(crearDemo.data.estado.regimen, "ESPECIAL");
   assert.equal(crearDemo.data.estado.activo, true);
-  assert.equal(crearDemo.data.resumen_semilla.facturas, 24);
+  assert.equal(crearDemo.data.resumen_semilla.facturas, 48);
+  assert.equal(crearDemo.data.resumen_semilla.compras, 18);
   assert.equal(crearDemo.data.resumen_semilla.clientes, 10);
   assert.equal(crearDemo.data.resumen_semilla.catalogo, 10);
   const claveDemo: string = crearDemo.data.credenciales.clave;
   assert.ok(claveDemo.startsWith("Demo-"), `clave generada inválida: ${claveDemo}`);
+
+  // Verificar fidelidad ESPECIAL: pagos Fase 1, efectivo/vuelto, guías, contingencia y retenciones_compras IVA+ISLR
+  const pagosFase1 = await dbDemo
+    .prepare(`SELECT COUNT(*) AS n FROM pagos WHERE referencia_norm IS NOT NULL AND referencia_norm != '' AND banco_emisor IS NOT NULL`)
+    .first<{ n: number }>();
+  assert.ok((pagosFase1?.n || 0) >= 6, `Esperaba pagos con datos bancarios Fase 1, obtuvo ${pagosFase1?.n}`);
+  const pagosEf = await dbDemo
+    .prepare(`SELECT COUNT(*) AS n FROM pagos WHERE detalle_efectivo_json IS NOT NULL AND detalle_efectivo_json != ''`)
+    .first<{ n: number }>();
+  assert.ok((pagosEf?.n || 0) >= 1, `Esperaba pagos con desglose de efectivo/vuelto, obtuvo ${pagosEf?.n}`);
+  const guiasN = await dbDemo.prepare(`SELECT COUNT(*) AS n FROM guias_despacho`).first<{ n: number }>();
+  assert.ok((guiasN?.n || 0) >= 2, `Esperaba >= 2 guías/órdenes de entrega en Demo, obtuvo ${guiasN?.n}`);
+  const contN = await dbDemo.prepare(`SELECT COUNT(*) AS n FROM contingencia_documentos`).first<{ n: number }>();
+  assert.ok((contN?.n || 0) >= 1, `Esperaba >= 1 documento de contingencia en Demo, obtuvo ${contN?.n}`);
+  const retEspIva = await dbDemo.prepare(`SELECT COUNT(*) AS n FROM retenciones_compras WHERE tipo_impuesto = 'IVA'`).first<{ n: number }>();
+  const retEspIslr = await dbDemo.prepare(`SELECT COUNT(*) AS n FROM retenciones_compras WHERE tipo_impuesto = 'ISLR'`).first<{ n: number }>();
+  assert.ok((retEspIva?.n || 0) >= 1 && (retEspIslr?.n || 0) >= 1, "Demo ESPECIAL debe incluir retenciones_compras IVA e ISLR");
 
   // Confirmar que DB_DEMO jamás entró a _mt_inquilinos
   const mtDemo = await dbPrincipal
@@ -236,13 +267,13 @@ test("2. E2E completo: aislamiento físico (DB principal + DB_1 real + DB_DEMO),
   assert.equal(estAdmin.data.demo?.max_correos, 5);
   assert.equal(estAdmin.data.negocio?.nombre_razon_social, "Distribuidora Demo Los Andes C.A.");
 
-  // Revisar que el Libro de Ventas de los últimos 3 meses devuelve las facturas + NC + ND
+  // Revisar que el Libro de Ventas de los últimos 6 meses devuelve las 48 facturas + NC + ND
   const hoy = new Date().toISOString().slice(0, 10);
-  const hace4Meses = new Date(Date.now() - 120 * 86400_000).toISOString().slice(0, 10);
-  const libroV = await reqJson(env, jarDemoAdmin, `/api/informes/ventas?desde=${hace4Meses}&hasta=${hoy}`);
+  const hace7Meses = new Date(Date.now() - 220 * 86400_000).toISOString().slice(0, 10);
+  const libroV = await reqJson(env, jarDemoAdmin, `/api/informes/ventas?desde=${hace7Meses}&hasta=${hoy}`);
   assert.equal(libroV.status, 200, JSON.stringify(libroV.data));
   const filasV = libroV.data.facturas || libroV.data.filas || libroV.data.documentos || [];
-  assert.ok(Array.isArray(filasV) && filasV.length >= 24, `Esperaba >= 24 filas en Libro de Ventas, obtuvo ${filasV.length}`);
+  assert.ok(Array.isArray(filasV) && filasV.length >= 48, `Esperaba >= 48 filas en Libro de Ventas, obtuvo ${filasV.length}`);
 
   // Verificar PDF con marca de agua DEMO
   const docsRes = await reqJson(env, jarDemoAdmin, "/api/documentos");
@@ -297,7 +328,7 @@ test("2. E2E completo: aislamiento físico (DB principal + DB_1 real + DB_DEMO),
   const jarContador: Record<string, string> = {};
   const logCont = await reqJson(env, jarContador, "/api/login", "POST", { email: CORREOS_DEMO.CONTADOR, clave: claveDemo });
   assert.equal(logCont.status, 200);
-  const libCont = await reqJson(env, jarContador, `/api/informes/resumen-iva?desde=${hace4Meses}&hasta=${hoy}`);
+  const libCont = await reqJson(env, jarContador, `/api/informes/resumen-iva?desde=${hace7Meses}&hasta=${hoy}`);
   assert.equal(libCont.status, 200, JSON.stringify(libCont.data));
   const contNoFactura = await reqJson(env, jarContador, "/api/documentos", "POST", { tipo: "FACTURA" });
   assert.equal(contNoFactura.status, 403, "Contador no debe poder crear facturas");
@@ -365,19 +396,41 @@ test("2. E2E completo: aislamiento físico (DB principal + DB_1 real + DB_DEMO),
   assert.equal(crearFormal.data.estado.regimen, "FORMAL");
   const sumaIvaFormal = await dbDemo.prepare(`SELECT COALESCE(SUM(iva_bs), 0) AS s FROM documentos`).first<{ s: number }>();
   assert.equal(sumaIvaFormal?.s, 0, "En Demo FORMAL el IVA total debe ser 0");
+  const retFormal = await dbDemo.prepare(`SELECT COUNT(*) AS n FROM retenciones_compras`).first<{ n: number }>();
+  assert.equal(retFormal?.n, 0, "En Demo FORMAL no debe haber retenciones_compras");
 
-  // 2.10 Simular vencimiento exacto del tiempo -> bloqueo inmediato + limpieza automática en Cron
+  // 2.10 Simular vencimiento exacto del tiempo -> cierre de sesión en TODOS los dispositivos + borrado de cookies + limpieza automática
   const claveFormal = crearFormal.data.credenciales.clave;
   const jarFormal: Record<string, string> = {};
   assert.equal((await reqJson(env, jarFormal, "/api/login", "POST", { email: CORREOS_DEMO.ADMIN, clave: claveFormal })).status, 200);
+  const sidFormal = jarFormal.sid;
+  assert.ok(sidFormal, "Debe emitir cookie sid");
+
+  // Súper Admin también entra a ver la Demo -> _mt_super_vista JAMÁS debe fijarse en DB_DEMO
+  const jarSuperVistaDemo: Record<string, string> = { ...jarSuper };
+  const swDemo = await reqJson(env, jarSuperVistaDemo, "/api/inquilinos/cambiar", "POST", { codigo: CODIGO_DEMO });
+  assert.equal(swDemo.status, 200, JSON.stringify(swDemo.data));
+  const vistaGuardada = await dbPrincipal
+    .prepare(`SELECT inquilino_codigo FROM _mt_super_vista WHERE email = ?`)
+    .bind("super@plataforma.test")
+    .first<{ inquilino_codigo: string }>();
+  assert.equal(vistaGuardada?.inquilino_codigo || "principal", "principal", "_mt_super_vista nunca debe quedarse en DB_DEMO");
 
   // Adelantar expiración al pasado
   await dbPrincipal.prepare(`UPDATE _mt_demo_estado SET expira_en = 1000 WHERE id = 1`).run();
 
-  // Sesión activa recibe 403 con demo_expirado: true y se limpia DB_DEMO automáticamente
+  // Sesión activa recibe 403 con demo_expirado: true, borra cookie sid/inq y limpia DB_DEMO automáticamente
   const reqExp = await reqJson(env, jarFormal, "/api/documentos");
   assert.equal(reqExp.status, 403);
   assert.equal(reqExp.data.demo_expirado, true);
+  assert.ok(reqExp.setCookies.some((c) => /^sid=;/i.test(c) || (/^sid=/i.test(c) && /max-age=0/i.test(c))), "Debe borrar cookie sid al vencer Demo");
+
+  // La sesión de Súper Admin que estaba mirando DB_DEMO tampoco queda atrapada: GET /api/estado cierra y limpia cookies
+  const estSuperExp = await reqJson(env, jarSuperVistaDemo, "/api/estado");
+  assert.equal(estSuperExp.status, 200);
+  assert.equal(estSuperExp.data.sesion, false);
+  assert.equal(estSuperExp.data.demo_expirado, true);
+  assert.ok(estSuperExp.setCookies.some((c) => /^sid=;/i.test(c) || (/^sid=/i.test(c) && /max-age=0/i.test(c))), "Debe borrar cookie sid del Súper Admin en Demo expirada");
 
   // Intento de login posterior también devuelve 403 demo_expirado
   const loginExp = await reqJson(env, {}, "/api/login", "POST", { email: CORREOS_DEMO.ADMIN, clave: claveFormal });
@@ -391,18 +444,39 @@ test("2. E2E completo: aislamiento físico (DB principal + DB_1 real + DB_DEMO),
     .first<{ n: number }>();
   assert.equal(tablasDemo?.n, 0, "DB_DEMO debe quedar completamente vacía tras expirar");
 
+  // Incluso si _mt_super_vista hubiera quedado envenenada con DB_DEMO, el login del Súper Admin vuelve a 'principal'
+  await dbPrincipal
+    .prepare(`INSERT INTO _mt_super_vista (email, inquilino_codigo, actualizado_en) VALUES (?, ?, datetime('now')) ON CONFLICT(email) DO UPDATE SET inquilino_codigo = excluded.inquilino_codigo`)
+    .bind("super@plataforma.test", CODIGO_DEMO)
+    .run();
+  const jarSuperRecupera: Record<string, string> = {};
+  const loginSuperRec = await reqJson(env, jarSuperRecupera, "/api/login", "POST", {
+    email: "super@plataforma.test",
+    clave: "SuperPassword123!",
+  });
+  assert.equal(loginSuperRec.status, 200, JSON.stringify(loginSuperRec.data));
+  assert.equal(loginSuperRec.data.inquilino_actual, "principal", "Súper Admin jamás debe quedar atrapado en DB_DEMO al iniciar sesión");
+
   // 2.11 Verificar que DB principal y DB_1 real siguen 100% intactas
   const prinPerfil = await dbPrincipal.prepare(`SELECT nombre_razon_social FROM perfil_emisor WHERE id = 1`).first<{ nombre_razon_social: string }>();
   assert.equal(prinPerfil?.nombre_razon_social, "Empresa Principal Plataforma C.A.");
   const real1Perfil = await dbReal1.prepare(`SELECT nombre_razon_social FROM perfil_emisor WHERE id = 1`).first<{ nombre_razon_social: string }>();
   assert.equal(real1Perfil?.nombre_razon_social, "Cliente Real Pagador C.A.");
 
-  // 2.12 Crear nueva Demo y probar cierre manual inmediato (`POST /api/demo/cerrar`)
+  // 2.12 Crear nueva Demo ORDINARIO y probar cierre manual inmediato (`POST /api/demo/cerrar`) cerrando sesiones activas
   const crearOrd = await reqJson(env, jarSuper, "/api/demo/crear", "POST", { regimen: "ORDINARIO", duracion_min: 60 });
   assert.equal(crearOrd.status, 200);
+  const jarOrdUser: Record<string, string> = {};
+  assert.equal((await reqJson(env, jarOrdUser, "/api/login", "POST", { email: CORREOS_DEMO.ADMIN, clave: crearOrd.data.credenciales.clave })).status, 200);
+  const igtfOrd = await dbDemo.prepare(`SELECT COALESCE(SUM(igtf_usd), 0) AS s FROM documentos`).first<{ s: number }>();
+  assert.equal(igtfOrd?.s, 0, "En Demo ORDINARIO el IGTF debe ser 0");
   const cerrarRes = await reqJson(env, jarSuper, "/api/demo/cerrar", "POST", {});
   assert.equal(cerrarRes.status, 200);
   assert.equal(cerrarRes.data.demo.activo, false);
+  const estOrdCerrado = await reqJson(env, jarOrdUser, "/api/estado");
+  assert.equal(estOrdCerrado.status, 200);
+  assert.equal(estOrdCerrado.data.sesion, false, "La sesión del prospecto debe cerrarse inmediatamente al cerrar Demo desde Súper Admin");
+  assert.equal(estOrdCerrado.data.demo_expirado, true);
   const tablasTrasCerrar = await dbDemo
     .prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
     .first<{ n: number }>();
@@ -468,5 +542,7 @@ test("v4.9.1 UI: sin formularios de API Key propia de correo y vista previa DB_D
   assert.equal(ambos.includes('campo("correo_clave"'), false, "No debe existir campo correo_clave en Alta Cliente");
   assert.ok(inqJs.includes('activo === "DB_DEMO"'), "Mis Inquilinos debe resolver el nombre real de DB_DEMO");
   assert.ok(appJs.includes('if (cod === "DB_DEMO") return ""'), "barraSuper no debe duplicarse sobre barraDemo");
+  assert.ok(appJs.includes("salir-demo-ajustes"), "Ajustes debe ofrecer salida de emergencia para Súper Admin en DB_DEMO");
+  assert.ok(inqJs.includes("6 meses completos"), "Panel Demo debe indicar 6 meses de historial");
 });
 

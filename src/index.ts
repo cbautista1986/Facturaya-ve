@@ -78,27 +78,35 @@ const OPCIONALES = [
 ];
 const COLUMNAS_NEGOCIO = [...OBLIGATORIOS, ...OPCIONALES, "logo_base64", "tasa_bcv", "tasa_bcv_fecha", "tasa_bcv_modo", "cierre_mensual_correo", "ultimo_cierre_correo", "medio_facturacion", "igtf_activo", "tipo_contribuyente"].join(", ");
 
-function fijarCookieInquilino(c: Ctx, codigo: string) {
+function flagsCookieSesion(c: Ctx) {
   const url = new URL(c.req.url);
   const esHttps = c.req.header("x-forwarded-proto") === "https" || url.protocol === "https:";
   const enIframePreview = url.hostname.endsWith(".run.app");
-  setCookie(c, "inq", codigo, {
-    httpOnly: true, sameSite: enIframePreview && esHttps ? "None" : "Lax", path: "/", maxAge: SESION_SEGUNDOS,
+  return {
+    httpOnly: true,
+    sameSite: (enIframePreview && esHttps ? "None" : "Lax") as "None" | "Lax",
+    path: "/",
     secure: enIframePreview ? esHttps : url.hostname !== "127.0.0.1" && url.hostname !== "localhost",
-  });
+  };
+}
+
+function fijarCookieInquilino(c: Ctx, codigo: string) {
+  const flags = flagsCookieSesion(c);
+  setCookie(c, "inq", codigo, { ...flags, maxAge: SESION_SEGUNDOS });
+}
+
+function limpiarCookiesSesion(c: Ctx) {
+  const flags = flagsCookieSesion(c);
+  deleteCookie(c, "sid", { path: flags.path, sameSite: flags.sameSite, secure: flags.secure });
+  deleteCookie(c, "inq", { path: flags.path, sameSite: flags.sameSite, secure: flags.secure });
 }
 
 async function abrirSesion(c: Ctx, usuarioId: number, inquilinoCodigo = "principal") {
   const token = tokenAleatorio();
   await c.env.DB.prepare(`INSERT INTO sesiones (token_hash, usuario_id, expira_en) VALUES (?, ?, ?)`)
     .bind(await sha256(token), usuarioId, ahora() + SESION_SEGUNDOS).run();
-  const url = new URL(c.req.url);
-  const esHttps = c.req.header("x-forwarded-proto") === "https" || url.protocol === "https:";
-  const enIframePreview = url.hostname.endsWith(".run.app");
-  setCookie(c, "sid", token, {
-    httpOnly: true, sameSite: enIframePreview && esHttps ? "None" : "Lax", path: "/", maxAge: SESION_SEGUNDOS,
-    secure: enIframePreview ? esHttps : url.hostname !== "127.0.0.1" && url.hostname !== "localhost",
-  });
+  const flags = flagsCookieSesion(c);
+  setCookie(c, "sid", token, { ...flags, maxAge: SESION_SEGUNDOS });
   fijarCookieInquilino(c, inquilinoCodigo);
 }
 
@@ -263,16 +271,21 @@ app.use("/api/*", async (c, next) => {
       return c.json({ ok: false, mantenimiento: true, etapa: mant.etapa, error: mant.mensaje, mensaje: mant.mensaje }, 503);
     }
   }
-  if (inqCod === CODIGO_DEMO && !esSuperAdmin(u.rol, u.email, envObj)) {
+  if (inqCod === CODIGO_DEMO) {
     const rawDb = c.get("rawDb") || c.env.DB;
     const estDemo = calcularEstadoDemo(await leerFilaDemoEstado(rawDb));
     if (!estDemo.activo) {
       await limpiarDemoExpiradaSiCorresponde(rawDb, envObj).catch(() => {});
-      fijarCookieInquilino(c, "principal");
-      return c.json({ ok: false, demo_expirado: true, error: MENSAJE_DEMO_EXPIRADO }, 403);
+      if (esSuperAdmin(u.rol, u.email, envObj)) {
+        await fijarVistaSuperAdmin(rawDb, "principal", u.email, envObj).catch(() => {});
+      }
+      limpiarCookiesSesion(c);
+      return c.json({ ok: false, demo_expirado: true, sesion: false, error: MENSAJE_DEMO_EXPIRADO }, 403);
     }
-    const bloqueo = motivoBloqueoDemo(c.req.method, ruta);
-    if (bloqueo) return falla(c, 403, bloqueo);
+    if (!esSuperAdmin(u.rol, u.email, envObj)) {
+      const bloqueo = motivoBloqueoDemo(c.req.method, ruta);
+      if (bloqueo) return falla(c, 403, bloqueo);
+    }
   } else if (inqCod !== "principal" && !esSuperAdmin(u.rol, u.email, envObj)) {
     const rawDb = c.get("rawDb") || c.env.DB;
     const estadoInq = await obtenerEstadoInquilino(rawDb, inqCod);
@@ -369,7 +382,7 @@ app.get("/api/estado", async (c) => {
       await limpiarDemoExpiradaSiCorresponde(rawDb, envObj).catch(() => {});
       const filaDemo = await leerFilaDemoEstado(rawDb);
       const estDemo = calcularEstadoDemo(filaDemo);
-      fijarCookieInquilino(c, "principal");
+      limpiarCookiesSesion(c);
       if (!estDemo.activo) {
         return c.json({
           instalado: true,
@@ -413,11 +426,14 @@ app.get("/api/estado", async (c) => {
       ...(whatsappContacto ? { whatsapp_contacto: whatsappContacto } : {}),
     });
   }
-  if (inqCod === CODIGO_DEMO && !esSuperAdmin(usuario.rol, usuario.email, envObj)) {
+  if (inqCod === CODIGO_DEMO) {
     const estDemo = calcularEstadoDemo(await leerFilaDemoEstado(rawDb));
     if (!estDemo.activo) {
       await limpiarDemoExpiradaSiCorresponde(rawDb, envObj).catch(() => {});
-      fijarCookieInquilino(c, "principal");
+      if (esSuperAdmin(usuario.rol, usuario.email, envObj)) {
+        await fijarVistaSuperAdmin(rawDb, "principal", usuario.email, envObj).catch(() => {});
+      }
+      limpiarCookiesSesion(c);
       return c.json({
         instalado: true,
         sesion: false,
@@ -534,7 +550,7 @@ app.get("/api/estado", async (c) => {
   ] = await Promise.all([
     c.env.DB.batch(stmtsDb).catch(() => null),
     estaRestaurandoCacheado(c.env.DB),
-    inqCod === CODIGO_DEMO && !esSuper ? leerFilaDemoEstado(rawDb) : Promise.resolve(null),
+    inqCod === CODIGO_DEMO ? leerFilaDemoEstado(rawDb) : Promise.resolve(null),
     esSuper
       ? (async () => {
           await asegurarTablasMultiTenant(rawDb);
@@ -788,6 +804,10 @@ app.post("/api/login", async (c) => {
     }
   }
   let infoInq = await buscarInquilinoPorCorreo(rawDb, email, envObjLogin);
+  if (esSuperLogin && infoInq.codigo === CODIGO_DEMO) {
+    await fijarVistaSuperAdmin(rawDb, "principal", email, envObjLogin).catch(() => {});
+    infoInq = { codigo: "principal", activo: true, nombre_negocio: "Negocio Principal", motivo_suspension: "" };
+  }
   if ((infoInq.codigo === CODIGO_DEMO && !infoInq.activo) || (email.endsWith("@demo.facturayave.com") && infoInq.codigo !== CODIGO_DEMO)) {
     await limpiarDemoExpiradaSiCorresponde(rawDb, envObjLogin).catch(() => {});
     return c.json({ ok: false, demo_expirado: true, error: MENSAJE_DEMO_EXPIRADO }, 403);
@@ -1153,14 +1173,8 @@ app.post("/api/recuperar-correo", async (c) => {
 
 app.post("/api/logout", async (c) => {
   const token = getCookie(c, "sid");
-  if (token) await c.env.DB.prepare(`DELETE FROM sesiones WHERE token_hash = ?`).bind(await sha256(token)).run();
-  const url = new URL(c.req.url);
-  const esHttps = c.req.header("x-forwarded-proto") === "https" || url.protocol === "https:";
-  const enIframePreview = url.hostname.endsWith(".run.app");
-  const sameSite = enIframePreview && esHttps ? "None" : "Lax";
-  const secure = enIframePreview ? esHttps : url.hostname !== "127.0.0.1" && url.hostname !== "localhost";
-  deleteCookie(c, "sid", { path: "/", sameSite, secure });
-  deleteCookie(c, "inq", { path: "/", sameSite, secure });
+  if (token) await c.env.DB.prepare(`DELETE FROM sesiones WHERE token_hash = ?`).bind(await sha256(token)).run().catch(() => {});
+  limpiarCookiesSesion(c);
   return c.json({ ok: true });
 });
 

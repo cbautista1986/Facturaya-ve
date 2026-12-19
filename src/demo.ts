@@ -196,7 +196,7 @@ export function construirInvitacionWhatsappDemo(datos: {
   const lineas = [
     `🇻🇪 *Prueba Guiada — FacturaYa Venezuela*`,
     ``,
-    `Te preparé un entorno demostrativo exclusivo y precargado con 3 meses de movimientos ficticios para que pruebes el sistema completo desde tu celular o PC:`,
+    `Te preparé un entorno demostrativo exclusivo y precargado con 6 meses de movimientos ficticios para que pruebes el sistema completo desde tu celular o PC:`,
     ``,
     `🏢 *Empresa ejemplo:* ${datos.nombre_negocio}`,
     `⚖️ *Régimen:* ${etiquetaRegimenDemo(datos.regimen)}`,
@@ -213,7 +213,7 @@ export function construirInvitacionWhatsappDemo(datos: {
   if (datos.email_prospecto) {
     lineas.push(``, `✉️ *Prueba de envío de PDF:* puedes enviar hasta ${datos.max_correos || MAX_CORREOS_DEMO_DEFECTO} correos de prueba; todos llegarán únicamente a tu correo (${datos.email_prospecto}).`);
   }
-  lineas.push(``, `✨ Al vencer el tiempo, este entorno temporal se borra automáticamente. ¡Cualquier duda me escribes por aquí!`);
+  lineas.push(``, `✨ Al vencer el tiempo o al cerrarse la demo, todas las sesiones se cierran en todos los dispositivos y este entorno temporal se borra por completo. ¡Cualquier duda me escribes por aquí!`);
   return lineas.join("\n");
 }
 
@@ -227,13 +227,27 @@ export function obtenerDbDemoAislada(envObj: Record<string, unknown>, rawDb?: D1
   return cand;
 }
 
-// Limpia por completo las tablas y triggers de DB_DEMO (jamás toca DB principal ni DB_1..DB_N).
+// Limpia por completo las sesiones, tablas y triggers de DB_DEMO (jamás toca DB principal ni DB_1..DB_N).
 export async function limpiarBaseDemo(rawDb: D1Database, envObj: Record<string, unknown>): Promise<{ ok: true; limpiada_bd: boolean }> {
   await asegurarTablasMultiTenant(rawDb, envObj);
   const dbDemo = obtenerDbDemoAislada(envObj, rawDb);
   let limpiadaBd = false;
 
+  // 1) Invalidar primero el estado global, directorio y vistas del Súper Admin para cortar acceso inmediato en todos los dispositivos.
+  await rawDb.batch([
+    rawDb.prepare(`DELETE FROM _mt_directorio WHERE inquilino_codigo = ?`).bind(CODIGO_DEMO),
+    rawDb.prepare(`UPDATE _mt_super_vista SET inquilino_codigo = 'principal', actualizado_en = datetime('now') WHERE inquilino_codigo = ?`).bind(CODIGO_DEMO),
+    rawDb.prepare(
+      `INSERT INTO _mt_demo_estado (id, activo, regimen, nombre_negocio, email_prospecto, clave_demo, correos_enviados, max_correos, duracion_min, creado_en, expira_en, limpiado, actualizado_en)
+       VALUES (1, 0, 'ORDINARIO', '', '', '', 0, ?, 120, 0, 0, 1, datetime('now'))
+       ON CONFLICT(id) DO UPDATE SET activo = 0, clave_demo = '', limpiado = 1, actualizado_en = datetime('now')`
+    ).bind(MAX_CORREOS_DEMO_DEFECTO),
+  ]);
+  invalidarCacheInquilinos(rawDb);
+
+  // 2) Revocar todas las sesiones activas dentro de DB_DEMO y luego borrar triggers y tablas como si nunca hubiera existido.
   if (dbDemo) {
+    await dbDemo.prepare(`DELETE FROM sesiones`).run().catch(() => {});
     const ordenTablas = [
       "contingencia_documentos",
       "guias_despacho",
@@ -268,26 +282,17 @@ export async function limpiarBaseDemo(rawDb: D1Database, envObj: Record<string, 
       "perfil_emisor",
       "_migraciones",
     ];
-    await dbDemo.batch(TRIGGERS_CONOCIDOS_INQUILINO.map((t) => dbDemo.prepare(`DROP TRIGGER IF EXISTS ${t}`))).catch(() => {});
+    const triggersDemo = [...TRIGGERS_CONOCIDOS_INQUILINO, "ctrl_fiscal_hist_no_borrar", "ctrl_fiscal_hist_no_cambiar"];
+    await dbDemo.batch(triggersDemo.map((t) => dbDemo.prepare(`DROP TRIGGER IF EXISTS ${t}`))).catch(() => {});
     await dbDemo.batch(ordenTablas.map((t) => dbDemo.prepare(`DROP TABLE IF EXISTS ${t}`))).catch(() => {});
     invalidarCacheMigraciones(dbDemo);
     limpiadaBd = true;
   }
 
-  await rawDb.batch([
-    rawDb.prepare(`DELETE FROM _mt_directorio WHERE inquilino_codigo = ?`).bind(CODIGO_DEMO),
-    rawDb.prepare(`UPDATE _mt_super_vista SET inquilino_codigo = 'principal', actualizado_en = datetime('now') WHERE inquilino_codigo = ?`).bind(CODIGO_DEMO),
-    rawDb.prepare(
-      `INSERT INTO _mt_demo_estado (id, activo, regimen, nombre_negocio, email_prospecto, clave_demo, correos_enviados, max_correos, duracion_min, creado_en, expira_en, limpiado, actualizado_en)
-       VALUES (1, 0, 'ORDINARIO', '', '', '', 0, ?, 120, 0, 0, 1, datetime('now'))
-       ON CONFLICT(id) DO UPDATE SET activo = 0, clave_demo = '', limpiado = 1, actualizado_en = datetime('now')`
-    ).bind(MAX_CORREOS_DEMO_DEFECTO),
-  ]);
-  invalidarCacheInquilinos(rawDb);
   return { ok: true, limpiada_bd: limpiadaBd };
 }
 
-// Plan puro y determinista de datos realistas venezolanos de 3 meses según régimen SENIAT (todo en centavos enteros).
+// Plan puro y determinista de datos realistas venezolanos de 6 meses según régimen SENIAT (todo en centavos enteros).
 export type SemillaPerfil = {
   nombre_razon_social: string;
   rif: string;
@@ -330,7 +335,7 @@ export type SemillaProveedor = {
 };
 
 export type SemillaFacturaPlan = {
-  mesOffset: -2 | -1 | 0; // -2 = hace 2 meses, -1 = mes anterior, 0 = mes actual
+  mesOffset: -5 | -4 | -3 | -2 | -1 | 0; // 6 meses completos (-5 = hace 5 meses ... 0 = mes actual)
   dia: number;
   clienteIdx: number;
   condicion: "CONTADO" | "CREDITO";
@@ -340,7 +345,7 @@ export type SemillaFacturaPlan = {
   pago:
     | null
     | {
-        metodo: "PAGO_MOVIL" | "TRANSFERENCIA" | "ZELLE" | "BINANCE" | "EFECTIVO";
+        metodo: "PAGO_MOVIL" | "TRANSFERENCIA" | "ZELLE" | "BINANCE" | "PAYPAL" | "EFECTIVO";
         moneda: "BS" | "USD";
         fraccion: 1 | 0.5;
         conRetencionIva?: boolean;
@@ -432,7 +437,7 @@ export function generarPlanSemillaDemo(
       { codigo: "TEC-002", nombre: "UPS Respaldo Eléctrico 1000VA", tipo: "PRODUCTO", costo_centavos: 5200, precio_centavos: 8800, alicuota_iva: 16, stock_inicial_milli: 20000, stock_minimo_milli: 5000 },
       { codigo: "TEC-003", nombre: "Impresora Térmica POS 80mm USB/LAN", tipo: "PRODUCTO", costo_centavos: 4400, precio_centavos: 7500, alicuota_iva: 16, stock_inicial_milli: 18000, stock_minimo_milli: 4000 },
       { codigo: "TEC-004", nombre: "Lector de Código de Barras Inalámbrico", tipo: "PRODUCTO", costo_centavos: 2100, precio_centavos: 3900, alicuota_iva: 16, stock_inicial_milli: 25000, stock_minimo_milli: 5000 },
-      { codigo: "TEC-005", nombre: "Monitor LED 24\" Full HD IPS", tipo: "PRODUCTO", costo_centavos: 8900, precio_centavos: 13800, alicuota_iva: 16, stock_inicial_milli: 15000, stock_minimo_milli: 3000 },
+      { codigo: "TEC-005", nombre: "Monitor LED 24\" Full HD IPS", tipo: "PRODUCTO", costo_centavos: 8900, precio_centavos: 13800, alicuota_iva: 8, stock_inicial_milli: 15000, stock_minimo_milli: 3000 },
       { codigo: "PAP-001", nombre: "Rollo Térmico 80mm Caja x10 (Exento)", tipo: "PRODUCTO", costo_centavos: 950, precio_centavos: 1650, alicuota_iva: 0, stock_inicial_milli: 50000, stock_minimo_milli: 10000 },
       { codigo: "SRV-001", nombre: "Mantenimiento Preventivo de Estación PC", tipo: "SERVICIO", costo_centavos: 1000, precio_centavos: 3500, alicuota_iva: 16, stock_inicial_milli: 0, stock_minimo_milli: null },
       { codigo: "SRV-002", nombre: "Instalación y Configuración de Red Corporativa", tipo: "SERVICIO", costo_centavos: 3500, precio_centavos: 12000, alicuota_iva: 16, stock_inicial_milli: 0, stock_minimo_milli: null },
@@ -444,7 +449,7 @@ export function generarPlanSemillaDemo(
       { codigo: "DIS-002", nombre: "Batería Automotriz 12V 800AMP Libre Mant.", tipo: "PRODUCTO", costo_centavos: 7800, precio_centavos: 12200, alicuota_iva: 16, stock_inicial_milli: 26000, stock_minimo_milli: 6000 },
       { codigo: "DIS-003", nombre: "Caucho Rin 16 Todo Terreno 215/65", tipo: "PRODUCTO", costo_centavos: 6900, precio_centavos: 10500, alicuota_iva: 16, stock_inicial_milli: 32000, stock_minimo_milli: 8000 },
       { codigo: "DIS-004", nombre: "Kit de Filtros Aire + Aceite + Combustible", tipo: "PRODUCTO", costo_centavos: 1850, precio_centavos: 3400, alicuota_iva: 16, stock_inicial_milli: 55000, stock_minimo_milli: 10000 },
-      { codigo: "DIS-005", nombre: "Refrigerante Orgánico Galón 3.78L", tipo: "PRODUCTO", costo_centavos: 920, precio_centavos: 1750, alicuota_iva: 16, stock_inicial_milli: 60000, stock_minimo_milli: 12000 },
+      { codigo: "DIS-005", nombre: "Refrigerante Orgánico Galón 3.78L (IVA 8%)", tipo: "PRODUCTO", costo_centavos: 920, precio_centavos: 1750, alicuota_iva: 8, stock_inicial_milli: 60000, stock_minimo_milli: 12000 },
       { codigo: "DIS-006", nombre: "Repuesto Agrícola Certificado (Exento IVA)", tipo: "PRODUCTO", costo_centavos: 4200, precio_centavos: 6800, alicuota_iva: 0, stock_inicial_milli: 20000, stock_minimo_milli: 4000 },
       { codigo: "LOG-001", nombre: "Flete y Despacho Regional Express", tipo: "SERVICIO", costo_centavos: 1500, precio_centavos: 4200, alicuota_iva: 16, stock_inicial_milli: 0, stock_minimo_milli: null },
       { codigo: "LOG-002", nombre: "Diagnóstico Computarizado de Flota", tipo: "SERVICIO", costo_centavos: 1800, precio_centavos: 6000, alicuota_iva: 16, stock_inicial_milli: 0, stock_minimo_milli: null },
@@ -476,38 +481,25 @@ export function generarPlanSemillaDemo(
   const esEspecial = regimen === "ESPECIAL";
   const cobraIva = regimen !== "FORMAL";
 
-  // 24 facturas distribuidas en los últimos 3 meses (8 por mes) con pagos realistas y cuentas por cobrar abiertas
-  const facturas: SemillaFacturaPlan[] = [
-    // Hace 2 meses
-    { mesOffset: -2, dia: 3, clienteIdx: 0, condicion: "CONTADO", diasCredito: null, aplicaIgtf: false, items: [{ catIdx: 0, cantidadMilli: 2000 }, { catIdx: 6, cantidadMilli: 1000 }], pago: { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 1, conRetencionIva: cobraIva }, nota: "Despacho inicial mes 1" },
-    { mesOffset: -2, dia: 6, clienteIdx: 5, condicion: "CONTADO", diasCredito: null, aplicaIgtf: esEspecial, items: [{ catIdx: 1, cantidadMilli: 1000 }, { catIdx: 7, cantidadMilli: 1000 }], pago: { metodo: "ZELLE", moneda: "USD", fraccion: 1 }, nota: "Pago en divisas" },
-    { mesOffset: -2, dia: 10, clienteIdx: 1, condicion: "CREDITO", diasCredito: 15, aplicaIgtf: false, items: [{ catIdx: 2, cantidadMilli: 2000 }, { catIdx: 3, cantidadMilli: 2000 }], pago: { metodo: "PAGO_MOVIL", moneda: "BS", fraccion: 1, conRetencionIva: cobraIva }, nota: "Orden de compra OC-104" },
-    { mesOffset: -2, dia: 14, clienteIdx: 6, condicion: "CONTADO", diasCredito: null, aplicaIgtf: esEspecial, items: [{ catIdx: 4, cantidadMilli: 1000 }, { catIdx: 8, cantidadMilli: 1000 }], pago: { metodo: "BINANCE", moneda: "USD", fraccion: 1 }, nota: "Atención prioritaria" },
-    { mesOffset: -2, dia: 18, clienteIdx: 2, condicion: "CREDITO", diasCredito: 15, aplicaIgtf: false, items: [{ catIdx: 0, cantidadMilli: 3000 }, { catIdx: 9, cantidadMilli: 1000 }], pago: { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 1, conRetencionIslr: cobraIva }, nota: "Servicio corporativo" },
-    { mesOffset: -2, dia: 21, clienteIdx: 3, condicion: "CONTADO", diasCredito: null, aplicaIgtf: false, items: [{ catIdx: 5, cantidadMilli: 2000 }, { catIdx: 6, cantidadMilli: 2000 }], pago: { metodo: "PAGO_MOVIL", moneda: "BS", fraccion: 1 }, nota: "" },
-    { mesOffset: -2, dia: 24, clienteIdx: 7, condicion: "CONTADO", diasCredito: null, aplicaIgtf: esEspecial, items: [{ catIdx: 1, cantidadMilli: 1000 }, { catIdx: 3, cantidadMilli: 1000 }], pago: { metodo: "EFECTIVO", moneda: "USD", fraccion: 1 }, nota: "" },
-    { mesOffset: -2, dia: 27, clienteIdx: 8, condicion: "CONTADO", diasCredito: null, aplicaIgtf: false, items: [{ catIdx: 2, cantidadMilli: 1000 }, { catIdx: 7, cantidadMilli: 1000 }], pago: { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 1 }, nota: "Cierre de mes" },
-
-    // Mes anterior
-    { mesOffset: -1, dia: 2, clienteIdx: 4, condicion: "CREDITO", diasCredito: 15, aplicaIgtf: false, items: [{ catIdx: 0, cantidadMilli: 2000 }, { catIdx: 2, cantidadMilli: 1000 }], pago: { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 1, conRetencionIva: cobraIva }, nota: "Reposición mensual" },
-    { mesOffset: -1, dia: 5, clienteIdx: 9, condicion: "CONTADO", diasCredito: null, aplicaIgtf: esEspecial, items: [{ catIdx: 3, cantidadMilli: 2000 }, { catIdx: 8, cantidadMilli: 1000 }], pago: { metodo: "ZELLE", moneda: "USD", fraccion: 1 }, nota: "" },
-    { mesOffset: -1, dia: 9, clienteIdx: 0, condicion: "CREDITO", diasCredito: 15, aplicaIgtf: false, items: [{ catIdx: 1, cantidadMilli: 2000 }, { catIdx: 6, cantidadMilli: 2000 }], pago: { metodo: "PAGO_MOVIL", moneda: "BS", fraccion: 1, conRetencionIva: cobraIva }, nota: "Contrato corporativo" },
-    { mesOffset: -1, dia: 13, clienteIdx: 5, condicion: "CONTADO", diasCredito: null, aplicaIgtf: false, items: [{ catIdx: 4, cantidadMilli: 1000 }, { catIdx: 5, cantidadMilli: 1000 }], pago: { metodo: "PAGO_MOVIL", moneda: "BS", fraccion: 1 }, nota: "" },
-    { mesOffset: -1, dia: 16, clienteIdx: 2, condicion: "CREDITO", diasCredito: 15, aplicaIgtf: false, items: [{ catIdx: 7, cantidadMilli: 2000 }, { catIdx: 9, cantidadMilli: 1000 }], pago: { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 0.5 }, nota: "Abono 50% recibido · saldo vencido demo" },
-    { mesOffset: -1, dia: 20, clienteIdx: 6, condicion: "CONTADO", diasCredito: null, aplicaIgtf: esEspecial, items: [{ catIdx: 0, cantidadMilli: 1000 }, { catIdx: 8, cantidadMilli: 2000 }], pago: { metodo: "BINANCE", moneda: "USD", fraccion: 1 }, nota: "Cobro Binance USDT" },
-    { mesOffset: -1, dia: 23, clienteIdx: 1, condicion: "CREDITO", diasCredito: 15, aplicaIgtf: false, items: [{ catIdx: 2, cantidadMilli: 2000 }, { catIdx: 4, cantidadMilli: 1000 }], pago: null, nota: "Factura a crédito vencida para demo de cobranza" },
-    { mesOffset: -1, dia: 26, clienteIdx: 3, condicion: "CONTADO", diasCredito: null, aplicaIgtf: false, items: [{ catIdx: 3, cantidadMilli: 2000 }, { catIdx: 6, cantidadMilli: 1000 }], pago: { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 1 }, nota: "" },
-
-    // Mes actual
-    { mesOffset: 0, dia: 1, clienteIdx: 0, condicion: "CONTADO", diasCredito: null, aplicaIgtf: false, items: [{ catIdx: 0, cantidadMilli: 2000 }, { catIdx: 7, cantidadMilli: 1000 }], pago: { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 1, conRetencionIva: cobraIva }, nota: "Inicio de mes" },
-    { mesOffset: 0, dia: 4, clienteIdx: 7, condicion: "CONTADO", diasCredito: null, aplicaIgtf: esEspecial, items: [{ catIdx: 1, cantidadMilli: 1000 }, { catIdx: 5, cantidadMilli: 2000 }], pago: { metodo: "ZELLE", moneda: "USD", fraccion: 1 }, nota: "Venta divisas" },
-    { mesOffset: 0, dia: 7, clienteIdx: 4, condicion: "CREDITO", diasCredito: 15, aplicaIgtf: false, items: [{ catIdx: 2, cantidadMilli: 2000 }, { catIdx: 8, cantidadMilli: 1000 }], pago: { metodo: "PAGO_MOVIL", moneda: "BS", fraccion: 0.5 }, nota: "Abono inicial 50%" },
-    { mesOffset: 0, dia: 10, clienteIdx: 8, condicion: "CONTADO", diasCredito: null, aplicaIgtf: false, items: [{ catIdx: 3, cantidadMilli: 1000 }, { catIdx: 9, cantidadMilli: 1000 }], pago: { metodo: "PAGO_MOVIL", moneda: "BS", fraccion: 1 }, nota: "" },
-    { mesOffset: 0, dia: 13, clienteIdx: 9, condicion: "CONTADO", diasCredito: null, aplicaIgtf: esEspecial, items: [{ catIdx: 4, cantidadMilli: 1000 }, { catIdx: 6, cantidadMilli: 2000 }], pago: { metodo: "EFECTIVO", moneda: "USD", fraccion: 1 }, nota: "Efectivo divisas en taquilla" },
-    { mesOffset: 0, dia: 16, clienteIdx: 1, condicion: "CREDITO", diasCredito: 20, aplicaIgtf: false, items: [{ catIdx: 0, cantidadMilli: 3000 }, { catIdx: 2, cantidadMilli: 1000 }], pago: null, nota: "Crédito corporativo vigente" },
-    { mesOffset: 0, dia: 18, clienteIdx: 5, condicion: "CONTADO", diasCredito: null, aplicaIgtf: false, items: [{ catIdx: 5, cantidadMilli: 2000 }, { catIdx: 7, cantidadMilli: 1000 }], pago: { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 1 }, nota: "" },
-    { mesOffset: 0, dia: 20, clienteIdx: 3, condicion: "CREDITO", diasCredito: 15, aplicaIgtf: false, items: [{ catIdx: 1, cantidadMilli: 1000 }, { catIdx: 8, cantidadMilli: 2000 }], pago: null, nota: "Pendiente por cobrar (demo)" },
-  ];
+  // 48 facturas distribuidas en los últimos 6 meses (8 por mes) fieles al régimen SENIAT elegido
+  const facturas: SemillaFacturaPlan[] = [];
+  const offsets: Array<-5 | -4 | -3 | -2 | -1 | 0> = [-5, -4, -3, -2, -1, 0];
+  for (const mesOffset of offsets) {
+    const esHistorico = mesOffset < -1;
+    const esAnterior = mesOffset === -1;
+    const esActual = mesOffset === 0;
+    const shift = Math.abs(mesOffset);
+    facturas.push(
+      { mesOffset, dia: 2, clienteIdx: (0 + shift) % 10, condicion: "CONTADO", diasCredito: null, aplicaIgtf: false, items: [{ catIdx: 0, cantidadMilli: 2000 }, { catIdx: 6, cantidadMilli: 1000 }], pago: { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 1, conRetencionIva: cobraIva }, nota: esHistorico ? `Venta corporativa mes ${6 + mesOffset}` : "Inicio de mes" },
+      { mesOffset, dia: 5, clienteIdx: (5 + shift) % 10, condicion: "CONTADO", diasCredito: null, aplicaIgtf: esEspecial, items: [{ catIdx: 1, cantidadMilli: 1000 }, { catIdx: 7, cantidadMilli: 1000 }], pago: { metodo: "ZELLE", moneda: "USD", fraccion: 1 }, nota: esEspecial ? "Pago en divisas con IGTF 3%" : "Pago en divisas" },
+      { mesOffset, dia: 8, clienteIdx: (1 + shift) % 10, condicion: "CREDITO", diasCredito: 15, aplicaIgtf: false, items: [{ catIdx: 2, cantidadMilli: 2000 }, { catIdx: 3, cantidadMilli: 2000 }], pago: esActual ? { metodo: "PAGO_MOVIL", moneda: "BS", fraccion: 0.5 } : { metodo: "PAGO_MOVIL", moneda: "BS", fraccion: 1, conRetencionIva: cobraIva }, nota: esActual ? "Abono inicial 50%" : `Orden OC-${200 + shift}` },
+      { mesOffset, dia: 12, clienteIdx: (6 + shift) % 10, condicion: "CONTADO", diasCredito: null, aplicaIgtf: esEspecial, items: [{ catIdx: 4, cantidadMilli: 1000 }, { catIdx: 8, cantidadMilli: 1000 }], pago: { metodo: mesOffset % 2 === 0 ? "BINANCE" : "PAYPAL", moneda: "USD", fraccion: 1 }, nota: mesOffset % 2 === 0 ? "Cobro Binance Pay USDT" : "Cobro PayPal verificado" },
+      { mesOffset, dia: 15, clienteIdx: (2 + shift) % 10, condicion: "CREDITO", diasCredito: 15, aplicaIgtf: false, items: [{ catIdx: 0, cantidadMilli: 3000 }, { catIdx: 9, cantidadMilli: 1000 }], pago: esAnterior ? { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 0.5 } : { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 1, conRetencionIslr: cobraIva }, nota: esAnterior ? "Abono 50% recibido · saldo vencido demo" : "Servicio corporativo" },
+      { mesOffset, dia: 19, clienteIdx: (3 + shift) % 10, condicion: "CONTADO", diasCredito: null, aplicaIgtf: false, items: [{ catIdx: 5, cantidadMilli: 2000 }, { catIdx: 6, cantidadMilli: 2000 }], pago: { metodo: "PAGO_MOVIL", moneda: "BS", fraccion: 1 }, nota: "" },
+      { mesOffset, dia: 23, clienteIdx: (7 + shift) % 10, condicion: esAnterior ? "CREDITO" : "CONTADO", diasCredito: esAnterior ? 15 : null, aplicaIgtf: !esAnterior && esEspecial, items: [{ catIdx: 1, cantidadMilli: 1000 }, { catIdx: 3, cantidadMilli: 1000 }], pago: esAnterior ? null : { metodo: "EFECTIVO", moneda: "USD", fraccion: 1 }, nota: esAnterior ? "Factura a crédito vencida para demo de cobranza" : "Efectivo divisas en caja (con billetes y vuelto)" },
+      { mesOffset, dia: 26, clienteIdx: (8 + shift) % 10, condicion: esActual ? "CREDITO" : "CONTADO", diasCredito: esActual ? 15 : null, aplicaIgtf: false, items: [{ catIdx: 2, cantidadMilli: 1000 }, { catIdx: 7, cantidadMilli: 1000 }], pago: esActual ? null : { metodo: "TRANSFERENCIA", moneda: "BS", fraccion: 1 }, nota: esActual ? "Pendiente por cobrar (demo)" : "Cierre de mes" }
+    );
+  }
 
   return {
     perfil: perfiles[regimen],
@@ -521,7 +513,7 @@ export function generarPlanSemillaDemo(
   };
 }
 
-// Crea o reemplaza el Entorno Demo aislado en DB_DEMO con 3 meses de movimientos realistas.
+// Crea o reemplaza el Entorno Demo aislado en DB_DEMO con 6 meses de movimientos realistas.
 export async function crearEntornoDemo(
   rawDb: D1Database,
   envObj: Record<string, unknown>,
@@ -669,6 +661,7 @@ export async function crearEntornoDemo(
     .map((c, idx) => ({ row: c, meta: plan.catalogo[idx] }))
     .filter((x) => x.row.tipo === "PRODUCTO");
 
+  // 18 compras de mercancía + gastos operativos distribuidas en los 6 meses
   const comprasPlan: Array<{
     mesOffset: number;
     dia: number;
@@ -676,6 +669,8 @@ export async function crearEntornoDemo(
     numFac: string;
     control: string;
     nota: string;
+    conRetIvaSpe?: boolean;
+    conRetIslrSpe?: boolean;
     lineas: Array<{
       tipo: "PRODUCTO" | "GASTO";
       categoria?: string;
@@ -685,115 +680,56 @@ export async function crearEntornoDemo(
       costo_usd: number;
       alicuota_cent: number;
     }>;
-  }> = [
-    {
-      mesOffset: -2,
+  }> = [];
+  for (const mo of [-5, -4, -3, -2, -1, 0]) {
+    const idxM = mo + 6; // 1..6
+    const prodGrupo = mo % 2 === 0 ? productosCat.slice(0, 3) : productosCat.slice(Math.min(2, Math.max(0, productosCat.length - 2)));
+    comprasPlan.push({
+      mesOffset: mo,
       dia: 1,
-      provIdx: 0,
-      numFac: "00018410",
-      control: "00-0098410",
-      nota: "Reposición inicial de inventario (Demo)",
-      lineas: productosCat.slice(0, 3).map((p) => ({
+      provIdx: idxM % 2,
+      numFac: `00018${idxM}10`,
+      control: `00-0098${idxM}10`,
+      nota: `Reposición de inventario mes ${idxM} (Demo)`,
+      conRetIvaSpe: regimen === "ESPECIAL",
+      lineas: (prodGrupo.length ? prodGrupo : productosCat.slice(0, 2)).map((p) => ({
         tipo: "PRODUCTO",
         producto_id: p.row.id,
         descripcion: p.row.nombre,
-        cantidad_milli: Math.max(15000, p.meta.stock_inicial_milli),
+        cantidad_milli: mo === -5 ? Math.max(30000, p.meta.stock_inicial_milli) : 14000,
         costo_usd: p.row.costo_centavos,
-        alicuota_cent: p.row.alicuota_iva * 100,
+        alicuota_cent: regimen === "FORMAL" ? 0 : p.row.alicuota_iva * 100,
       })),
-    },
-    {
-      mesOffset: -2,
-      dia: 2,
-      provIdx: 1,
-      numFac: "00024901",
-      control: "00-0041901",
-      nota: "Compra de mercancía lote B (Demo)",
-      lineas: productosCat.slice(3).map((p) => ({
-        tipo: "PRODUCTO",
-        producto_id: p.row.id,
-        descripcion: p.row.nombre,
-        cantidad_milli: Math.max(15000, p.meta.stock_inicial_milli),
-        costo_usd: p.row.costo_centavos,
-        alicuota_cent: p.row.alicuota_iva * 100,
-      })),
-    },
-    {
-      mesOffset: -2,
-      dia: 5,
-      provIdx: 2,
-      numFac: "ALQ-2026-01",
-      control: "00-0011001",
-      nota: "Alquiler de local comercial",
-      lineas: [{ tipo: "GASTO", categoria: "ALQUILER", producto_id: null, descripcion: "Alquiler mensual de oficina/local", cantidad_milli: 1000, costo_usd: 35000, alicuota_cent: regimen === "FORMAL" ? 0 : 1600 }],
-    },
-    {
-      mesOffset: -1,
-      dia: 3,
-      provIdx: 0,
-      numFac: "00018922",
-      control: "00-0098922",
-      nota: "Reposición de stock mes anterior",
-      lineas: productosCat.slice(0, 2).map((p) => ({
-        tipo: "PRODUCTO",
-        producto_id: p.row.id,
-        descripcion: p.row.nombre,
-        cantidad_milli: 12000,
-        costo_usd: p.row.costo_centavos,
-        alicuota_cent: p.row.alicuota_iva * 100,
-      })),
-    },
-    {
-      mesOffset: -1,
-      dia: 5,
-      provIdx: 2,
-      numFac: "ALQ-2026-02",
-      control: "00-0011002",
-      nota: "Alquiler de local comercial",
-      lineas: [{ tipo: "GASTO", categoria: "ALQUILER", producto_id: null, descripcion: "Alquiler mensual de oficina/local", cantidad_milli: 1000, costo_usd: 35000, alicuota_cent: regimen === "FORMAL" ? 0 : 1600 }],
-    },
-    {
-      mesOffset: -1,
-      dia: 12,
-      provIdx: 3,
-      numFac: "FIB-90412",
-      control: "00-0077412",
-      nota: "Internet fibra óptica corporativo",
-      lineas: [{ tipo: "GASTO", categoria: "SERVICIOS", producto_id: null, descripcion: "Servicio Internet Fibra Empresarial 500Mbps", cantidad_milli: 1000, costo_usd: 8500, alicuota_cent: 1600 }],
-    },
-    {
-      mesOffset: 0,
-      dia: 2,
-      provIdx: 1,
-      numFac: "00025318",
-      control: "00-0042318",
-      nota: "Reposición mensual de productos",
-      lineas: productosCat.slice(0, 3).map((p) => ({
-        tipo: "PRODUCTO",
-        producto_id: p.row.id,
-        descripcion: p.row.nombre,
-        cantidad_milli: 10000,
-        costo_usd: p.row.costo_centavos,
-        alicuota_cent: p.row.alicuota_iva * 100,
-      })),
-    },
-    {
-      mesOffset: 0,
+    });
+    comprasPlan.push({
+      mesOffset: mo,
       dia: 4,
+      provIdx: 2,
+      numFac: `ALQ-2026-0${idxM}`,
+      control: `00-001100${idxM}`,
+      nota: `Alquiler de oficina/local mes ${idxM}`,
+      conRetIslrSpe: regimen === "ESPECIAL",
+      lineas: [{ tipo: "GASTO", categoria: "ALQUILER", producto_id: null, descripcion: "Alquiler mensual de oficina/local", cantidad_milli: 1000, costo_usd: 35000, alicuota_cent: regimen === "FORMAL" ? 0 : 1600 }],
+    });
+    comprasPlan.push({
+      mesOffset: mo,
+      dia: 11,
       provIdx: 3,
-      numFac: "FIB-91005",
-      control: "00-0078005",
-      nota: "Internet fibra óptica mes actual",
-      lineas: [{ tipo: "GASTO", categoria: "SERVICIOS", producto_id: null, descripcion: "Servicio Internet Fibra Empresarial 500Mbps", cantidad_milli: 1000, costo_usd: 8500, alicuota_cent: 1600 }],
-    },
-  ];
+      numFac: `FIB-9${idxM}005`,
+      control: `00-0078${idxM}05`,
+      nota: `Internet fibra óptica mes ${idxM}`,
+      lineas: [{ tipo: "GASTO", categoria: "SERVICIOS", producto_id: null, descripcion: "Servicio Internet Fibra Empresarial 500Mbps", cantidad_milli: 1000, costo_usd: 8500, alicuota_cent: regimen === "FORMAL" ? 0 : 1600 }],
+    });
+  }
 
+  let seqRetCompraIva = 0;
+  let seqRetCompraIslr = 0;
   for (const cp of comprasPlan) {
     if (!cp.lineas.length) continue;
     const prov = provRows[cp.provIdx % provRows.length];
     const fechaC = fechaEnMesRelativo(hoyIso, cp.mesOffset, cp.dia);
-    const factorTasa = cp.mesOffset === -2 ? 0.94 : cp.mesOffset === -1 ? 0.97 : 1;
-    const tasaCompraE8 = aTasaE8((plan.tasaBcv * factorTasa).toFixed(4));
+    const factorTasa = 1 + cp.mesOffset * 0.02;
+    const tasaCompraE8 = aTasaE8((plan.tasaBcv * Math.max(0.8, factorTasa)).toFixed(4));
     const calc = calcular(
       cp.lineas.map((l) => ({ cantidad_milli: l.cantidad_milli, precio_usd: l.costo_usd, alicuota_cent: l.alicuota_cent })),
       tasaCompraE8
@@ -847,6 +783,42 @@ export async function crearEntornoDemo(
         );
       }
     }
+    // En Contribuyente Especial (SPE), sembrar retenciones practicadas IVA 75% e ISLR en compras
+    if (regimen === "ESPECIAL" && cp.conRetIvaSpe && calc.iva_bs > 0) {
+      seqRetCompraIva++;
+      const periodoYm = fechaC.slice(0, 7).replace("-", "");
+      const numComp = `${periodoYm}${String(seqRetCompraIva).padStart(8, "0")}`;
+      const montoRet = Math.floor((calc.iva_bs * 75 + 50) / 100);
+      batchComp.push(
+        dbDemo
+          .prepare(
+            `INSERT INTO retenciones_compras (
+               modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
+               proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
+               base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs, estado, creado_por
+             ) VALUES ('REAL', ?, 'IVA', ?, ?, ?, ?, ?, ?, ?, ?, 'FACTURA', ?, ?, 7500, 0, ?, 'VIGENTE', 1)`
+          )
+          .bind(compraId, periodoYm, seqRetCompraIva, numComp, fechaC, prov.rif, prov.nombre, cp.numFac, cp.control, calc.subtotal_bs, calc.iva_bs, montoRet)
+      );
+    }
+    if (regimen === "ESPECIAL" && cp.conRetIslrSpe && calc.subtotal_bs > 0) {
+      seqRetCompraIslr++;
+      const periodoYm = fechaC.slice(0, 7).replace("-", "");
+      const numComp = `${periodoYm}${String(seqRetCompraIslr).padStart(8, "0")}`;
+      const montoRet = Math.floor((calc.subtotal_bs * 5 + 50) / 100);
+      batchComp.push(
+        dbDemo
+          .prepare(
+            `INSERT INTO retenciones_compras (
+               modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
+               proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
+               base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs,
+               concepto_codigo, concepto_descripcion, estado, creado_por
+             ) VALUES ('REAL', ?, 'ISLR', ?, ?, ?, ?, ?, ?, ?, ?, 'FACTURA', ?, ?, 500, 0, ?, '021', 'Arrendamiento bienes inmuebles PJ (5%)', 'VIGENTE', 1)`
+          )
+          .bind(compraId, periodoYm, seqRetCompraIslr, numComp, fechaC, prov.rif, prov.nombre, cp.numFac, cp.control, calc.subtotal_bs, calc.iva_bs, montoRet)
+      );
+    }
     if (batchComp.length) await dbDemo.batch(batchComp);
   }
 
@@ -879,7 +851,7 @@ export async function crearEntornoDemo(
     const cli = cliRows[fp.clienteIdx % cliRows.length];
     const fechaEmision = fechaEnMesRelativo(hoyIso, fp.mesOffset, fp.dia);
     const venceEl = fp.condicion === "CREDITO" && fp.diasCredito ? masDias(fechaEmision, fp.diasCredito) : fechaEmision;
-    const factorTasa = fp.mesOffset === -2 ? 0.95 : fp.mesOffset === -1 ? 0.98 : 1;
+    const factorTasa = Math.max(0.8, 1 + fp.mesOffset * 0.02);
     const tasaFacE8 = aTasaE8((plan.tasaBcv * factorTasa).toFixed(4));
 
     const renglonesCalc = fp.items.map((it) => {
@@ -1001,7 +973,7 @@ export async function crearEntornoDemo(
 
     facturasEmitidasIds.push({ id: docId, numero: seqFactura, fecha: fechaEmision, clienteIdx: fp.clienteIdx, items: fp.items, tasaE8: tasaFacE8 ?? plan.tasaE8 ?? 9550000000 });
 
-    // Registrar pagos (y retenciones IVA / ISLR cuando aplique)
+    // Registrar pagos (con campos Fase 1 de conciliación, referencias únicas y desglose de billetes/vuelto) y retenciones
     if (fp.pago) {
       let saldoRestanteUsd = calc.total_usd;
       const pagosBatch: D1PreparedStatement[] = [];
@@ -1053,14 +1025,38 @@ export async function crearEntornoDemo(
         seqRecibo++;
         const saldoDespues = Math.max(0, saldoRestanteUsd - montoCobrarUsd);
         const montoRecibido = fp.pago.moneda === "BS" ? usdABs(montoCobrarUsd, tasaFacE8) : montoCobrarUsd;
-        const ref = `${fp.pago.metodo.slice(0, 3)}-${String(104200 + seqRecibo)}`;
+        const ref = `${fp.pago.metodo.slice(0, 3)}${String(104200 + seqRecibo)}`;
+        const esBanco = fp.pago.metodo === "PAGO_MOVIL" || fp.pago.metodo === "TRANSFERENCIA";
+        const esDigital = fp.pago.metodo === "ZELLE" || fp.pago.metodo === "BINANCE" || fp.pago.metodo === "PAYPAL";
+        const bancoEmisor = esBanco ? (seqRecibo % 2 === 0 ? "0134 Banesco" : "0105 Mercantil") : null;
+        const bancoReceptor = fp.pago.metodo === "PAGO_MOVIL" ? "0134 Banesco" : fp.pago.metodo === "TRANSFERENCIA" ? "0105 Mercantil" : null;
+        const telCli = String(cli.whatsapp || "").replace(/\D+/g, "");
+        const telLocal = telCli.length === 12 && telCli.startsWith("58") ? `0${telCli.slice(2)}` : telCli;
+        const pagadorContacto = fp.pago.metodo === "PAGO_MOVIL" ? telLocal : esDigital ? cli.email : esBanco ? telLocal : null;
+        const refNorm = esBanco || esDigital ? ref.toUpperCase() : null;
+        let detalleEfJson: string | null = null;
+        if (fp.pago.metodo === "EFECTIVO" && fp.pago.moneda === "USD") {
+          const billetes20 = Math.ceil(montoRecibido / 2000);
+          const totalEntregado = billetes20 * 2000;
+          const vuelto = totalEntregado - montoRecibido;
+          detalleEfJson = JSON.stringify({
+            moneda: "USD",
+            billetes: [{ denominacion_cent: 2000, cantidad: billetes20 }],
+            total_entregado_cent: totalEntregado,
+            monto_aplicado_cent: montoRecibido,
+            vuelto_cent: vuelto,
+            vuelto_moneda: "USD",
+            vuelto_entregado_cent: vuelto,
+          });
+        }
         pagosBatch.push(
           dbDemo
             .prepare(
               `INSERT INTO pagos (
                  documento_id, modo, numero, metodo, moneda, monto_recibido, tasa_e8, monto_usd, saldo_despues_usd,
-                 referencia, nota, fecha_pago, registrado_en, registrado_por, reglas_json, estado
-               ) VALUES (?, 'REAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'VIGENTE')`
+                 referencia, nota, fecha_pago, registrado_en, registrado_por, reglas_json, estado,
+                 banco_emisor, banco_receptor, pagador_nombre, pagador_documento, pagador_contacto, referencia_norm, detalle_efectivo_json
+               ) VALUES (?, 'REAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'VIGENTE', ?, ?, ?, ?, ?, ?, ?)`
             )
             .bind(
               docId,
@@ -1075,7 +1071,14 @@ export async function crearEntornoDemo(
               fp.pago.fraccion === 1 ? "Pago total recibido (Demo)" : "Abono parcial (Demo)",
               fechaPago,
               `${fechaPago}T15:10:00Z`,
-              reglasPago
+              reglasPago,
+              bancoEmisor,
+              bancoReceptor,
+              esBanco || esDigital ? cli.nombre_apellido : null,
+              esBanco || esDigital ? cli.rif_cedula : null,
+              pagadorContacto,
+              refNorm,
+              detalleEfJson
             )
         );
       }
@@ -1301,6 +1304,81 @@ export async function crearEntornoDemo(
     ]);
   }
 
+  // 6b) Sembrar 1 Guía de Despacho, 1 Orden de Entrega y 1 registro histórico de Contingencia (PDF ya enviado)
+  const facGuia1 = facturasEmitidasIds[facturasEmitidasIds.length - 4];
+  const facGuia2 = facturasEmitidasIds[facturasEmitidasIds.length - 2];
+  const guiasBatch: D1PreparedStatement[] = [];
+  if (facGuia1) {
+    const cli = cliRows[facGuia1.clienteIdx % cliRows.length];
+    const cat = catRows[facGuia1.items[0].catIdx % catRows.length];
+    guiasBatch.push(
+      dbDemo.prepare(
+        `INSERT INTO guias_despacho (
+           modo, tipo_entrega, estado, numero, control_interno, control_fiscal, documento_id, cliente_id,
+           cliente_rif, cliente_nombre, cliente_direccion, cliente_whatsapp, cliente_email,
+           origen, destino, motivo_traslado, vehiculo_json, conductor_json, renglones_json,
+           subtotal_usd, iva_usd, total_usd, subtotal_bs, iva_bs, total_bs, tasa_e8,
+           nota, emisor_json, parametros_json, fecha_emision, emitido_en, creado_por
+         ) VALUES ('REAL', 'GUIA_DESPACHO', 'EMITIDA', 1, 1, 'DEMO-GD-00001', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Venta y despacho comercial', ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, 'Guía demostrativa', ?, ?, ?, ?, 1)`
+      ).bind(
+        facGuia1.id, cli.id, cli.rif_cedula, cli.nombre_apellido, cli.direccion, cli.whatsapp, cli.email,
+        plan.perfil.direccion_fiscal, cli.direccion,
+        JSON.stringify({ placa: "AB123CD", marca: "Toyota", modelo: "Hilux", color: "Blanco" }),
+        JSON.stringify({ nombre: "José Gregorio Morales", cedula: "V-17654321", telefono: "0414-5550987" }),
+        JSON.stringify([{ descripcion: cat.nombre, cantidad: "1", precio_usd: cat.precio_centavos }]),
+        cat.precio_centavos, cat.precio_centavos,
+        usdABs(cat.precio_centavos, facGuia1.tasaE8), usdABs(cat.precio_centavos, facGuia1.tasaE8),
+        facGuia1.tasaE8, emisorSnap, paramsSnap, facGuia1.fecha, `${facGuia1.fecha}T16:00:00Z`
+      )
+    );
+  }
+  if (facGuia2) {
+    const cli = cliRows[facGuia2.clienteIdx % cliRows.length];
+    const cat = catRows[facGuia2.items[0].catIdx % catRows.length];
+    guiasBatch.push(
+      dbDemo.prepare(
+        `INSERT INTO guias_despacho (
+           modo, tipo_entrega, estado, numero, control_interno, control_fiscal, documento_id, cliente_id,
+           cliente_rif, cliente_nombre, cliente_direccion, cliente_whatsapp, cliente_email,
+           origen, destino, motivo_traslado, vehiculo_json, conductor_json, renglones_json,
+           subtotal_usd, iva_usd, total_usd, subtotal_bs, iva_bs, total_bs, tasa_e8,
+           nota, emisor_json, parametros_json, fecha_emision, emitido_en, creado_por
+         ) VALUES ('REAL', 'ORDEN_ENTREGA', 'EMITIDA', 1, 1, 'DEMO-OE-00001', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Entrega en tienda / retiro', '{}', '{}', ?, ?, 0, ?, ?, 0, ?, ?, 'Orden de entrega demostrativa', ?, ?, ?, ?, 1)`
+      ).bind(
+        facGuia2.id, cli.id, cli.rif_cedula, cli.nombre_apellido, cli.direccion, cli.whatsapp, cli.email,
+        plan.perfil.direccion_fiscal, cli.direccion,
+        JSON.stringify([{ descripcion: cat.nombre, cantidad: "1", precio_usd: cat.precio_centavos }]),
+        cat.precio_centavos, cat.precio_centavos,
+        usdABs(cat.precio_centavos, facGuia2.tasaE8), usdABs(cat.precio_centavos, facGuia2.tasaE8),
+        facGuia2.tasaE8, emisorSnap, paramsSnap, facGuia2.fecha, `${facGuia2.fecha}T16:30:00Z`
+      )
+    );
+  }
+  const fechaCont = fechaEnMesRelativo(hoyIso, -2, 15);
+  const cliCont = cliRows[0];
+  const baseContUsd = 4500;
+  const alicCont = regimen === "FORMAL" ? 0 : 1600;
+  const calcCont = calcular([{ cantidad_milli: 1000, precio_usd: baseContUsd, alicuota_cent: alicCont }], plan.tasaE8);
+  guiasBatch.push(
+    dbDemo.prepare(
+      `INSERT INTO contingencia_documentos (
+         modo, tipo_documento, numero_talonario, control_talonario, fecha_emision, hora_emision,
+         cliente_id, cliente_rif, cliente_nombre, tasa_e8, subtotal_usd, iva_usd, igtf_usd, total_usd,
+         exenta_bs, base_16_bs, iva_16_bs, subtotal_bs, iva_bs, igtf_bs, total_bs,
+         estado, pdf_envio_estado, pdf_envio_en, pdf_envio_referencia, motivo_contingencia, observacion, creado_por
+       ) VALUES ('REAL', 'FACTURA', 'TAL-DEMO-01', '00-0099001', ?, '10:25', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 0, ?, 'EMITIDO', 'ENVIADO', ?, 'PDF enviado al cliente', 'Corte eléctrico programado (Demo)', 'Registro histórico de contingencia SNAT/2026/00093', 1)`
+    ).bind(
+      fechaCont, cliCont.id, cliCont.rif_cedula, cliCont.nombre_apellido, plan.tasaE8,
+      calcCont.subtotal_usd, calcCont.iva_usd, calcCont.total_usd,
+      regimen === "FORMAL" ? calcCont.subtotal_bs : 0,
+      regimen === "FORMAL" ? 0 : calcCont.subtotal_bs,
+      regimen === "FORMAL" ? 0 : calcCont.iva_bs,
+      calcCont.subtotal_bs, calcCont.iva_bs, calcCont.total_bs,
+      `${fechaCont}T18:00:00Z`
+    )
+  );
+  if (guiasBatch.length) await dbDemo.batch(guiasBatch).catch(() => {});
+
   // 7) Actualizar contadores atómicos al último correlativo sembrado
   await dbDemo.batch([
     dbDemo.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'FACTURA:REAL'`).bind(seqFactura),
@@ -1311,7 +1389,7 @@ export async function crearEntornoDemo(
     dbDemo.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'RECIBO:REAL'`).bind(seqRecibo),
     dbDemo
       .prepare(`INSERT INTO auditoria (usuario_id, accion, detalle, ip) VALUES (1, 'DEMO_SEMBRADO', ?, 'sistema')`)
-      .bind(`${regimen} · ${seqFactura} fac · ${comprasPlan.length} comp · ${duracionMin}m`),
+      .bind(`${regimen} · 6m · ${seqFactura} fac · ${comprasPlan.length} comp · ${duracionMin}m`),
   ]);
 
   // 8) Registrar correos demo en _mt_directorio y guardar estado en _mt_demo_estado (en rawDb principal)

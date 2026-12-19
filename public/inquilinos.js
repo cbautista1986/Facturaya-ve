@@ -415,7 +415,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
     return;
   }
 
-  // 1b) Subvista: DEMO PARA PROSPECTOS (#/inquilinos/demo) — Base D1 aislada DB_DEMO, 3 meses de historial realista, vencimiento automático
+  // 1b) Subvista: DEMO PARA PROSPECTOS (#/inquilinos/demo) — Base D1 aislada DB_DEMO, 6 meses de historial realista, vencimiento automático
   if (subvista === "demo") {
     const respDemo = await api("demo");
     const d = respDemo.demo || {};
@@ -460,7 +460,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
 
       <section class="tarjeta">
         <h2>${d.activo ? "🔄 Reemplazar y generar una nueva Demo" : "🚀 Generar nuevo Entorno Demo Aislado"}</h2>
-        <p class="suave">Crea en <code>DB_DEMO</code> una empresa ficticia con <b>3 meses completos de facturación realista</b> (24 facturas, clientes, inventario, compras, cobros en Bs./Divisas, retenciones IVA/ISLR, Nota de Crédito, Nota de Débito y Presupuestos) y los 3 roles listos sin cambio de clave. Al vencer el tiempo, se cierra y borra sola.</p>
+        <p class="suave">Crea en <code>DB_DEMO</code> una empresa ficticia con <b>6 meses completos de facturación realista</b> (48 facturas, 18 compras/gastos, clientes, inventario, cobros en Bs./Divisas con datos bancarios Fase 1 y efectivo/vuelto, guías de despacho, contingencia, retenciones IVA/ISLR en SPE, Nota de Crédito, Nota de Débito y Presupuestos) y los 3 roles listos sin cambio de clave. Al vencer o cerrarse, se cierra sesión en todos los dispositivos y se borra por completo.</p>
         <form id="form-crear-demo">
           <label for="demo_regimen">⚖️ Régimen fiscal del prospecto (SENIAT)</label>
           <select id="demo_regimen" name="regimen">
@@ -534,7 +534,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         nombre_negocio: v.nombre_negocio || "",
         email_prospecto: v.email_prospecto || "",
       });
-      aviso(`Entorno Demo ${r.estado?.regimen || ""} generado con 3 meses de datos ✅`);
+      aviso(`Entorno Demo ${r.estado?.regimen || ""} generado con 6 meses de datos ✅`);
       await vistaInquilinos("demo", ctx);
       window.scrollTo({ top: 0, behavior: "smooth" });
     });

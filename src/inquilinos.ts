@@ -1082,7 +1082,11 @@ export async function buscarInquilinoPorCorreo(rawDb: D1Database, email: string,
   await asegurarTablasMultiTenant(rawDb, env);
   if (await esCorreoSuperAdmin(rawDb, limpio, env)) {
     const vista = await rawDb.prepare(`SELECT inquilino_codigo FROM _mt_super_vista WHERE email = ?`).bind(limpio).first<{ inquilino_codigo: string }>();
-    const cod = vista?.inquilino_codigo || "principal";
+    const codCrudo = vista?.inquilino_codigo || "principal";
+    const cod = codCrudo === "DB_DEMO" ? "principal" : codCrudo;
+    if (codCrudo === "DB_DEMO") {
+      await rawDb.prepare(`UPDATE _mt_super_vista SET inquilino_codigo = 'principal', actualizado_en = datetime('now') WHERE email = ?`).bind(limpio).run().catch(() => {});
+    }
     const info = await rawDb.prepare(`SELECT nombre_negocio FROM _mt_inquilinos WHERE codigo = ?`).bind(cod).first<{ nombre_negocio: string }>();
     return { codigo: cod, activo: true, nombre_negocio: info?.nombre_negocio || "Negocio Principal", motivo_suspension: "" };
   }
@@ -1120,10 +1124,11 @@ export async function fijarVistaSuperAdmin(rawDb: D1Database, codigo: string, em
     : await obtenerSuperAdminPrincipal(rawDb, env);
   const correo = superAdmin?.email || emailSuperAdminConfig(env);
   if (!correo) return;
+  const destino = codigo === "DB_DEMO" ? "principal" : (codigo || "principal");
   await rawDb.prepare(
     `INSERT INTO _mt_super_vista (email, inquilino_codigo, actualizado_en) VALUES (?, ?, datetime('now'))
      ON CONFLICT(email) DO UPDATE SET inquilino_codigo = excluded.inquilino_codigo, actualizado_en = datetime('now')`
-  ).bind(correo, codigo).run();
+  ).bind(correo, destino).run();
 }
 
 // Genera el archivo wrangler.toml completo con Bindings Nativos D1 (1 ms de latencia, sin límite de 1.200 req/5min de la API REST)

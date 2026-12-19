@@ -68,9 +68,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (Fase 1 + EXENET)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (actualizado con <b>Fase 1</b>: conciliación opcional, referencias únicas y contador de billetes/vuelto, listo para GitHub/Workers). La web independiente EXENET (<code>exenetve-pages.zip</code>) no requiere cambios en esta fase:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (Fase 1)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (Fase 1 + Demo 6 meses)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (actualizado con <b>Fase 1</b>: conciliación opcional, referencias únicas y billetes/vuelto + <b>blindaje de cierre Demo en todos los dispositivos</b> + <b>Demo de 6 meses por régimen</b> + manuales actualizados). La web independiente EXENET (<code>exenetve-pages.zip</code>) no requiere cambios:</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (Fase 1 + Demo 6m)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
@@ -236,9 +236,32 @@ function detenerRelojDemo() {
 function montarBarraDemo() {
   detenerRelojDemo();
   const d = estado?.demo;
-  if (!d || !d.activo) return;
-  const reg = infoRegimen(d.regimen);
   const superAdmin = puede("super");
+  const codAct = estado?.inquilino_actual || estado?.inquilino_activo || "principal";
+  if (!d || !d.activo) {
+    if (superAdmin && codAct === "DB_DEMO") {
+      const cont = document.createElement("aside");
+      cont.className = "barra-demo";
+      cont.id = "barra-demo";
+      cont.setAttribute("aria-label", "Salida de Entorno Demo");
+      cont.innerHTML = `<div class="barra-demo-top">
+        <div class="barra-demo-tit"><span>🧪 ENTORNO DEMO FINALIZADO</span></div>
+        <button type="button" class="boton chico" id="demo-salir-super">↩️ Volver a Principal</button>
+      </div>`;
+      raiz.prepend(cont);
+      $("#demo-salir-super")?.addEventListener("click", async () => {
+        try {
+          fijarInquilinoTab("");
+          await api("inquilinos/cambiar", "POST", { codigo: "principal" });
+          aviso("De vuelta en tu empresa principal ✅");
+          location.hash = "#/inquilinos/demo";
+          await ruta();
+        } catch (e) { aviso(e.message); }
+      });
+    }
+    return;
+  }
+  const reg = infoRegimen(d.regimen);
   const cont = document.createElement("aside");
   cont.className = "barra-demo";
   cont.id = "barra-demo";
@@ -259,14 +282,15 @@ function montarBarraDemo() {
       <summary>🧭 ¿Qué probar en esta demo? (4 pasos rápidos)</summary>
       <ol>
         <li><b>Facturar o Presupuestar:</b> entra a <b>🧾 Factura</b>, emite una factura nueva o convierte un presupuesto y descarga su PDF (con marca de agua demo).</li>
-        <li><b>Cobros y Recibos:</b> entra a <b>💳 Pagos</b>, registra un abono en Bolívares o Divisas y genera el recibo PDF.</li>
-        <li><b>Libros SENIAT:</b> entra a <b>📊 Libros</b> y revisa los 3 meses precargados (Libro de Ventas, Compras, IVA${d.regimen === "ESPECIAL" ? ", IGTF 3%" : ""} e ISLR) en Excel CSV y PDF.</li>
+        <li><b>Cobros y Recibos:</b> entra a <b>💳 Pagos</b>, registra un abono en Bolívares o Divisas (opcionalmente con banco, referencia única o billetes/vuelto) y genera el recibo PDF.</li>
+        <li><b>Libros SENIAT:</b> entra a <b>📊 Libros</b> y revisa los 6 meses precargados (Libro de Ventas, Compras, IVA${d.regimen === "ESPECIAL" ? ", IGTF 3%, Retenciones SPE" : ""} e ISLR) en Excel CSV y PDF.</li>
         <li><b>Roles:</b> cierra sesión y prueba entrar como <b>Cajero</b> (sin ver costos ni ganancias) o <b>Contador</b> (solo lectura contable).</li>
       </ol>
     </details>`;
   raiz.prepend(cont);
   $("#demo-salir-super")?.addEventListener("click", async () => {
     try {
+      fijarInquilinoTab("");
       await api("inquilinos/cambiar", "POST", { codigo: "principal" });
       aviso("De vuelta en tu empresa principal ✅");
       location.hash = "#/inquilinos/demo";
@@ -804,7 +828,7 @@ function vistaInicio() {
       ${puede("caja") || puede("inventario") ? `<button class="accion azul" data-destino="#/guias" data-nombre="Guías / Entregas" data-ayuda="Guías de despacho y órdenes de entrega"><span>🚚</span>Guías / Entregas<small>Despacho y entregas</small></button>` : ""}
       ${puede("caja") || puede("informes_contador") ? `<button class="accion ambar" data-destino="#/contingencia" data-nombre="Contingencia" data-ayuda="Registro de talonario físico SNAT/2026/00093"><span>📋</span>Contingencia<small>Talonario SNAT/2026/00093</small></button>` : ""}
       ${puede("informes_contador") ? `<button class="accion azul" data-destino="#/informes" data-nombre="Libros SENIAT" data-ayuda="${esFormal ? "Relación de ventas y compras (Formal), ISLR y Cierre Z" : "Libros de ventas, compras, resumen IVA, ISLR y Cierre Z"}"><span>📊</span>Libros SENIAT<small>${esFormal ? "Relación ventas y compras" : "Ventas, compras e IVA"}</small></button>` : ""}
-      ${puede("super") && (estado.inquilino_actual || "principal") !== "DB_DEMO" ? `<button class="accion morado" data-destino="#/inquilinos" data-nombre="Inquilinos" data-ayuda="Panel Multi-Tenant para crear y administrar clientes"><span>🏢</span>Inquilinos<small>Empresas afiliadas</small></button>` : ""}
+      ${puede("super") ? `<button class="accion morado" data-destino="#/inquilinos" data-nombre="Inquilinos" data-ayuda="Panel Multi-Tenant para crear y administrar clientes"><span>🏢</span>Inquilinos<small>Empresas afiliadas</small></button>` : ""}
     </div>
     <section class="tarjeta"><span class="etiqueta">🔔 ALERTAS RÁPIDAS</span><p class="suave" id="alertas-txt">Todo en orden ✅</p></section>
     ${navegacion("inicio")}`;
@@ -876,6 +900,11 @@ function vistaAjustes() {
           <button class="boton contorno-azul" type="button" id="tasa-sync-ahora">🔄 Sincronizar con BCV ahora</button>
         </div>
       </form>
+    </section>` : ""}
+    ${superAdmin && codActivo === "DB_DEMO" ? `<section class="tarjeta">
+      <div class="reng-cab"><h2>🧪 Estás viendo la Demo aislada</h2><span class="insignia ambar">Súper Admin</span></div>
+      <p class="suave">Esta vista es temporal y no está vinculada permanentemente a tu correo. Regresa en cualquier momento a tu empresa principal.</p>
+      <button class="boton verde" id="salir-demo-ajustes" type="button">↩️ Salir de Demo y volver a Principal</button>
     </section>` : ""}
     ${superAdmin && codActivo !== "DB_DEMO" ? `<section class="tarjeta">
       <div class="reng-cab"><h2>🏢 Mis Inquilinos / Empresas</h2><span class="insignia azul">Exclusivo Súper Admin</span></div>
@@ -1033,6 +1062,15 @@ function vistaAjustes() {
 
   $("#atras").addEventListener("click", () => (location.hash = "#/inicio"));
   $("#ir-inquilinos")?.addEventListener("click", () => (location.hash = "#/inquilinos"));
+  $("#salir-demo-ajustes")?.addEventListener("click", async () => {
+    try {
+      fijarInquilinoTab("");
+      await api("inquilinos/cambiar", "POST", { codigo: "principal" });
+      aviso("De vuelta en tu empresa principal ✅");
+      location.hash = "#/inquilinos/demo";
+      await ruta();
+    } catch (e) { aviso(e.message); }
+  });
   raiz.querySelectorAll(".barra-super [data-destino], .barra-mant-super [data-destino]").forEach((b) => b.addEventListener("click", () => (location.hash = b.dataset.destino)));
   enlazarBotonesPwa(raiz, aviso);
   $("#cambiar-clave")?.addEventListener("click", () => vistaCambiarClave(estado, { forzado: false, alTerminar: () => { if (location.hash !== "#/ajustes") location.hash = "#/ajustes"; return ruta(); } }));
@@ -1470,6 +1508,8 @@ window.addEventListener("facturaya:mantenimiento", (ev) => {
 });
 window.addEventListener("facturaya:demo-expirado", (ev) => {
   detenerRelojDemo();
+  fijarInquilinoTab("");
+  try { sessionStorage.removeItem("inq_tab"); } catch { /* noop */ }
   estado = {
     ...estado,
     sesion: false,

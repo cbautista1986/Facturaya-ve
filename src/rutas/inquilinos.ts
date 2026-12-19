@@ -956,7 +956,15 @@ inquilinos.post("/cambiar", async (c) => {
     }
   }
 
-  await fijarVistaSuperAdmin(rawDb, codigo, emailSuper, envObj);
+  const inqPrevio = c.get("inquilinoCodigo") || "principal";
+  if (inqPrevio === "DB_DEMO" && codigo !== "DB_DEMO") {
+    const tokViejo = getCookie(c, "sid");
+    if (tokViejo) {
+      const dbDemoVieja = obtenerDbInquilino({ ...envObj, DB: rawDb }, "DB_DEMO");
+      await dbDemoVieja.prepare(`DELETE FROM sesiones WHERE token_hash = ?`).bind(await sha256(tokViejo)).run().catch(() => {});
+    }
+  }
+  await fijarVistaSuperAdmin(rawDb, codigo === "DB_DEMO" ? "principal" : codigo, emailSuper, envObj);
   const url = new URL(c.req.url);
   const esHttps = c.req.header("x-forwarded-proto") === "https" || url.protocol === "https:";
   const enIframePreview = url.hostname.endsWith(".run.app");

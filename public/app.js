@@ -452,18 +452,19 @@ function vistaLogin() {
             <div class="doc-demo-filas">
               <div class="doc-demo-fila">
                 <div><strong>Servicio corporativo mensual</strong><span>Cant. 1 · IVA 16%</span></div>
-                <b>Bs. 12.915,00</b>
+                <b>Bs. 12.000,00</b>
               </div>
               <div class="doc-demo-fila">
-                <div><strong>Consultoría técnica exenta</strong><span>Cant. 1 · Exento (Art. 18)</span></div>
-                <b>Bs. 5.535,00</b>
+                <div><strong>Material técnico impreso (libro)</strong><span>Cant. 1 · Exento (Art. 18 LIVA)</span></div>
+                <b>Bs. 3.900,00</b>
               </div>
             </div>
             <div class="doc-demo-totales">
-              <div><span>Base imponible + Exento</span><b>Bs. 18.450,00</b></div>
-              <div><span>IVA (16%) · IGTF 3% parcial</span><b>Bs. 2.416,50</b></div>
-              <div class="doc-demo-total-final"><span>Total legal en Bolívares</span><b>Bs. 20.866,50</b></div>
-              <div class="doc-demo-ref"><span>Ref. Tasa BCV Oficial (Art. 128)</span><span>USD 312,00</span></div>
+              <div><span>Base imponible + Exento</span><b>Bs. 15.900,00</b></div>
+              <div><span>IVA (16% s/ Bs. 12.000,00)</span><b>Bs. 1.920,00</b></div>
+              <div><span>IGTF (3% s/ Bs. 6.000,00 en divisas)</span><b>Bs. 180,00</b></div>
+              <div class="doc-demo-total-final"><span>Total legal en Bolívares</span><b>Bs. 18.000,00</b></div>
+              <div class="doc-demo-ref"><span>Ref. ejemplo BCV Bs. 60,00/USD (Art. 128)</span><span>USD 300,00</span></div>
             </div>
             <div class="doc-demo-pie">
               <span>PDF con tu marca</span>
@@ -510,8 +511,8 @@ function vistaLogin() {
             <div class="bento-texto">
               <span class="bento-num">01 · Ventas, Imprenta Digital y pagos mixtos</span>
               <h3>Emite documentos fiscales impecables con tu logotipo en segundos</h3>
-              <p>Crea Facturas, Presupuestos convertibles en un toque, Notas de Crédito, Notas de Débito y Recibos. Conéctate directamente con <b>The Factory HKA</b> o <b>CG La Imprenta Digital</b> para asignar N.º de Control y código QR legal al instante (o trabaja con el <b>Sistema Digital SENIAT</b>), aceptando pagos mixtos con IGTF del 3% solo sobre la fracción en divisas.</p>
-              <p class="bento-ley">Cumple SNAT/2026/00093, SNAT/2024/000102 (The Factory HKA · CG La Imprenta Digital) y SNAT/2022/000013.</p>
+              <p>Crea Facturas, Presupuestos convertibles en un toque, Notas de Crédito, Notas de Débito, Guías de Despacho, registro de Contingencia y Recibos con conciliación opcional (referencias únicas y contador de billetes/vuelto). Integración técnica lista para <b>The Factory HKA</b> o <b>CG La Imprenta Digital</b> (contrato API del contribuyente) o trabajo con el <b>Sistema Digital SENIAT</b>, aceptando pagos mixtos con IGTF del 3% solo sobre la fracción en divisas.</p>
+              <p class="bento-ley">Alineado con SNAT/2026/00093 (en adecuación), SNAT/2024/000102 y SNAT/2022/000013.</p>
             </div>
             <figure class="bento-foto">
               <img src="/img/home-pos.jpg" alt="Comercio moderno emitiendo facturas digitales desde teléfono y tablet" width="960" height="720" loading="lazy" referrerpolicy="no-referrer">
@@ -521,8 +522,8 @@ function vistaLogin() {
           <article class="bento-card">
             <span class="bento-num">02 · Tasa oficial BCV y regímenes fiscales</span>
             <h3>Tu bimoneda al día sin sacar cuentas a mano</h3>
-            <p>Sincroniza la tasa oficial del BCV todos los días con semáforo de vigencia, congela la tasa exacta al emitir cada documento y ajusta automáticamente alícuotas de IVA (16%, 8%, Exento, Exonerado y No Sujeto) según tu tipo de contribuyente.</p>
-            <p class="bento-ley">Respaldo: Art. 128 Ley del BCV y Art. 8 Ley de IVA.</p>
+            <p>Sincroniza la tasa oficial del BCV todos los días con semáforo de vigencia, congela la tasa exacta al emitir cada documento y ajusta automáticamente alícuotas de IVA (16%, 8%, 31%, Exento, Exonerado y No Sujeto) según tu tipo de contribuyente.</p>
+            <p class="bento-ley">Respaldo: Art. 128 Ley del BCV · Arts. 8, 18, 19 y 27 Ley de IVA.</p>
           </article>
 
           <article class="bento-card" id="equipos">
@@ -536,8 +537,8 @@ function vistaLogin() {
             <div class="bento-texto">
               <span class="bento-num">04 · Libros oficiales y cierre mensual en un clic</span>
               <h3>Tu contador recibe todo listo para declarar al SENIAT</h3>
-              <p>Descarga en PDF y Excel el Libro de Ventas, Libro de Compras (separando Exento, Exonerado y No Sujeto), Resumen de IVA, Retenciones IVA (75% / 100%), Retenciones ISLR y Cierre Diario Z. Incluso puedes darle a tu contador un acceso de solo lectura o enviarle el paquete mensual directo a su correo.</p>
-              <p class="bento-ley">Cumple Arts. 70 y 72 RLIVA · Providencia SNAT/2025/000054 · Decreto 1.808.</p>
+              <p>Descarga en PDF y Excel el Libro de Ventas, Libro de Compras (separando Exento, Exonerado y No Sujeto), Resumen de IVA, Retenciones IVA (75% / 100%, TXT oficial), Retenciones ISLR (XML oficial) y Cierre Diario de Caja (resumen interno tipo Z). Incluso puedes darle a tu contador un acceso de solo lectura o enviarle el paquete mensual directo a su correo.</p>
+              <p class="bento-ley">Cumple Arts. 70 y 72 RLIVA · SNAT/2025/000054 · SNAT/2025/000048 · Decreto 1.808.</p>
             </div>
             <figure class="bento-foto">
               <img src="/img/home-libros.jpg" alt="Gerente y contador revisando Libros de Ventas y Compras en pantalla" width="960" height="720" loading="lazy" referrerpolicy="no-referrer">
@@ -566,8 +567,8 @@ function vistaLogin() {
                 <p>Tus respaldos se generan y resguardan en la nube cada madrugada, sin frenar tus ventas durante el día.</p>
               </div>
               <div class="seguridad-pilar">
-                <strong>Verificación en 2 pasos (2FA) y modo sin cortes</strong>
-                <p>Protege a tus administradores con códigos temporales y sigue trabajando fluido desde cualquier conexión móvil o Wi-Fi.</p>
+                <strong>Verificación en 2 pasos (2FA) y contingencia</strong>
+                <p>Protege a tus administradores con códigos temporales, opera fluido desde móvil o Wi-Fi y registra talonarios físicos ante cortes de luz o internet.</p>
               </div>
             </div>
           </div>
@@ -586,11 +587,11 @@ function vistaLogin() {
         <div class="legal-lista">
           <div class="legal-item">
             <strong>Providencia SNAT/2026/00093</strong>
-            <p>Régimen general de facturación digital (Gaceta 43.484): libre elección de Imprenta Digital o Sistema Digital SENIAT, correlativos atómicos y hora exacta de emisión.</p>
+            <p>Régimen general de facturación digital (Gaceta 43.484 · 21-oct-2026, adecuación de 180 días hasta ~19-abr-2027): libre elección de medio, correlativos atómicos, hora exacta de emisión, guías de despacho y contingencia con talonario físico.</p>
           </div>
           <div class="legal-item">
             <strong>Transición SNAT/2024/000102</strong>
-            <p>Integración con Imprenta Digital autorizada (The Factory HKA y CG La Imprenta Digital), número de control oficial y código QR legal.</p>
+            <p>Integración técnica con Imprentas Digitales autorizadas (The Factory HKA y CG La Imprenta Digital, con contrato API directo del contribuyente) para número de control oficial y código QR legal. FacturaYa no es una imprenta digital.</p>
           </div>
           <div class="legal-item">
             <strong>Art. 128 · Ley del BCV</strong>
@@ -602,11 +603,11 @@ function vistaLogin() {
           </div>
           <div class="legal-item">
             <strong>Arts. 70 y 72 · Reglamento Ley IVA</strong>
-            <p>Libros oficiales de Ventas y Compras con separación de operaciones Gravadas, Exentas, Exoneradas y No Sujetas.</p>
+            <p>Libros oficiales de Ventas y Compras con separación de operaciones Gravadas, Exentas, Exoneradas y No Sujetas (Arts. 18, 19 y 27 LIVA).</p>
           </div>
           <div class="legal-item">
-            <strong>SNAT/2025/000054 · Decreto 1.808</strong>
-            <p>Emisión y control organizado de comprobantes de Retención de IVA (75% / 100%) y Retenciones de ISLR listos para declarar.</p>
+            <strong>SNAT/2025/000054 · SNAT/2025/000048 · Dto. 1.808</strong>
+            <p>Retenciones de IVA (75% / 100%, incl. Firmas Personales SPE, TXT oficial) y Retenciones de ISLR con Unidad Tributaria configurable (Bs. 43,00 · Gaceta 43.140) y XML oficial.</p>
           </div>
         </div>
       </section>

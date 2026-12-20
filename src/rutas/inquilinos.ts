@@ -427,6 +427,7 @@ inquilinos.post("/", async (c) => {
   if (direccion.length < 4) return falla(c, 400, "Escribe el domicilio fiscal completo del negocio.");
   if (nombre_dueno.length < 2) return falla(c, 400, "Escribe los nombres y apellidos del administrador / representante legal.");
   if (!EMAIL.test(email_dueno)) return falla(c, 400, "Escribe un correo válido para el administrador.");
+  if (b.acepto_terminos === false) return falla(c, 400, "Debes confirmar la aceptación de los Términos de Uso y la Política de Privacidad.");
   const envObjCheck = c.env as unknown as Record<string, unknown>;
   if (await esCorreoSuperAdmin(rawDb, email_dueno, envObjCheck)) return falla(c, 400, "El correo del administrador del cliente debe ser distinto a tu correo de Súper Administrador.");
 
@@ -810,9 +811,19 @@ inquilinos.post("/", async (c) => {
         <p style="margin:0 0 8px"><b>🔑 Clave temporal de primer ingreso:</b> <code style="font-size:18px;font-weight:700">${escHtml(tempClave)}</code></p>
         <p style="margin:0"><b>🔐 Código Maestro de Recuperación (guárdalo en secreto):</b> <code style="font-size:15px;font-weight:700">${escHtml(codRecup)}</code></p>
       </div>
+      <div style="background:#eef6f8;border:1px solid #c6e2e8;border-radius:12px;padding:14px 16px;margin:16px 0">
+        <p style="margin:0 0 8px;font-weight:700;color:#0b2732">📚 Documentos legales y manuales de tu cuenta</p>
+        <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.7">
+          <li><a href="https://facturayave.com/terminos.html" style="color:#006874;font-weight:600">Términos y Condiciones de Uso</a></li>
+          <li><a href="https://facturayave.com/privacidad.html" style="color:#006874;font-weight:600">Política de Privacidad y Protección de Datos</a></li>
+          <li><a href="https://facturayave.com/Manual-FacturaYa-VE.pdf" style="color:#006874;font-weight:600">Manual de Usuario (PDF descargable)</a></li>
+          <li><a href="https://facturayave.com/Guia-Formalizacion-FacturaYa-VE.pdf" style="color:#006874;font-weight:600">Guía de Formalización SENIAT (PDF descargable)</a></li>
+        </ul>
+      </div>
       <p style="font-size:13px;color:#5f6b7a">Al iniciar sesión por primera vez con tu clave temporal, el sistema te pedirá elegir tu propia contraseña privada.</p>
+      <p style="font-size:12px;color:#5f6b7a;margin-top:10px">La creación de tu perfil en FacturaYa Venezuela constituye la aceptación de los Términos de Uso y de la Política de Privacidad vigentes (diciembre de 2026). Guarda este correo como respaldo.</p>
     </div>`,
-    texto: `Bienvenido a FacturaYa Venezuela (${nombre_negocio} - ${rif}).\nPortal de acceso: https://facturayave.com\nUsuario: ${email_dueno}\nClave temporal: ${tempClave}\nCódigo Maestro de Recuperación: ${codRecup}`,
+    texto: `Bienvenido a FacturaYa Venezuela (${nombre_negocio} - ${rif}).\nPortal de acceso: https://facturayave.com\nUsuario: ${email_dueno}\nClave temporal: ${tempClave}\nCódigo Maestro de Recuperación: ${codRecup}\n\nDocumentos legales y manuales:\n- Términos de Uso: https://facturayave.com/terminos.html\n- Política de Privacidad: https://facturayave.com/privacidad.html\n- Manual de Usuario (PDF): https://facturayave.com/Manual-FacturaYa-VE.pdf\n- Guía de Formalización (PDF): https://facturayave.com/Guia-Formalizacion-FacturaYa-VE.pdf\n\nLa creación de tu perfil constituye la aceptación de los Términos de Uso y la Política de Privacidad vigentes (diciembre de 2026).`,
   });
   if (resCorreo.ok) correo_enviado = true;
 

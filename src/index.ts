@@ -733,6 +733,7 @@ app.post("/api/instalar", async (c) => {
   if (direccion.length < 5) return falla(c, 400, "Escribe la dirección fiscal.");
   if (!EMAIL.test(email)) return falla(c, 400, "El correo no es válido.");
   if (clave.length < 10) return falla(c, 400, "La contraseña debe tener al menos 10 caracteres.");
+  if (b.acepto_terminos === false) return falla(c, 400, "Debes aceptar los Términos de Uso y la Política de Privacidad.");
 
   const envObj = c.env as unknown as Record<string, unknown>;
   const medioElegido = t("medio_facturacion") === "IMPRENTA_DIGITAL" ? "IMPRENTA_DIGITAL" : "APP_SENIAT";
@@ -771,6 +772,7 @@ app.post("/api/instalar", async (c) => {
   await registrarCorreoDirectorio(rawDb, email, "principal", rolInicial, envObj);
   await abrirSesion(c, id, "principal");
   await auditar(c, id, "INSTALAR", email);
+  await auditar(c, id, "TERMINOS_ACEPTADOS", `${email} · terminos y privacidad (diciembre 2026)`);
   return c.json({ ok: true, codigo_recuperacion: codigo });
 });
 

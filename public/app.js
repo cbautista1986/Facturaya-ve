@@ -68,8 +68,8 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (Respaldos ZIP + Punto de Restauración + 0033)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (incluye <b>Informe de Auditoría Anónimo</b> en Salud BD, <b>migración 0033</b>, <b>deploy seguro keep_bindings</b>, auto-reconexión D1 a las 2 AM, <b>exportación portable ZIP/CSV+JSON</b>, <b>Punto de Restauración Maestro y por empresa</b>, textos legales de custodia 10 años corregidos y ambos manuales PDF regenerados) y <b>exenetve-pages.zip</b> (web EXENET también actualizada):</p>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (Legales + Onboarding + Respaldos ZIP + 0033)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (incluye <b>Términos y Privacidad actualizados</b> con custodia 10 años de Imprenta Digital, BCV contingencia manual, mora &gt;1 mes + mes de gracia + envío y borrado, nube privada Cloudflare enam / leyes de Venezuela, <b>casillas de aceptación y descarga/envío de legales y manuales al crear perfil</b>, Informe de Auditoría Anónimo, migración 0033, deploy seguro keep_bindings y ambos manuales PDF) y <b>exenetve-pages.zip</b>:</p>
   <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (Actualizado)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip actualizado)</button>
@@ -355,6 +355,16 @@ function vistaInstalar() {
         <option value="IMPRENTA_DIGITAL">🌐 Imprenta Digital Autorizada (API)</option>
       </select>
       ${campo("clave", "🔒 Contraseña (mínimo 10 caracteres)", "", "password", 'required minlength="10" autocomplete="new-password"')}
+      <label class="opcion" for="acepto_terminos" style="align-items:flex-start;margin:12px 0 8px">
+        <input type="checkbox" id="acepto_terminos" name="acepto_terminos" value="true" required style="margin-top:3px">
+        <span>Al crear este perfil acepto los <a href="/terminos.html" target="_blank" rel="noopener noreferrer">Términos y Condiciones de Uso</a> y la <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Política de Privacidad</a> de FacturaYa Venezuela.</span>
+      </label>
+      <div class="dos-botones" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px">
+        <a class="boton chico contorno" href="/terminos.html" target="_blank" rel="noopener noreferrer">📄 Términos</a>
+        <a class="boton chico contorno" href="/privacidad.html" target="_blank" rel="noopener noreferrer">🔒 Privacidad</a>
+        <a class="boton chico contorno-azul" href="/Manual-FacturaYa-VE.pdf" download>📘 Manual PDF</a>
+        <a class="boton chico contorno-azul" href="/Guia-Formalizacion-FacturaYa-VE.pdf" download>🧾 Guía PDF</a>
+      </div>
       <div id="ts-instalar" class="ts-caja"></div>
       ${ERROR}<button class="boton" type="submit">CREAR SISTEMA Y ENTRAR ➔</button>
     </form></section>${TARJETA_GITHUB_ZIP}`;
@@ -365,7 +375,11 @@ function vistaInstalar() {
   const tsInst = montarTurnstile($("#ts-instalar"), estado.turnstile_site_key, "instalar");
   enviar($("#f"), async (d) => {
     try {
-      const r = await api("instalar", "POST", { ...d, cf_turnstile_response: d["cf-turnstile-response"] || tsInst.token() });
+      const r = await api("instalar", "POST", {
+        ...d,
+        acepto_terminos: Boolean($("#acepto_terminos")?.checked),
+        cf_turnstile_response: d["cf-turnstile-response"] || tsInst.token(),
+      });
       pantallaCodigo(r.codigo_recuperacion, { alContinuar: ruta });
     } catch (e) {
       tsInst.reset();

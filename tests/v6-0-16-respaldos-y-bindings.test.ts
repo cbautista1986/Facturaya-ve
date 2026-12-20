@@ -294,3 +294,102 @@ test("Informe de Auditoría Anónimo: sanitiza PII/secretos, exige SUPER_ADMIN y
   assert.equal(jsonCf.entorno.cf_api_origen, "panel_bd_cifrado");
 });
 
+test("Actualización legal (abogado): 5 puntos en Términos/Privacidad, checkboxes y descargas al crear perfil", async () => {
+  const terminos = fs.readFileSync("public/terminos.html", "utf8");
+  const privacidad = fs.readFileSync("public/privacidad.html", "utf8");
+
+  // Cero etiquetas script en páginas legales
+  assert.doesNotMatch(terminos, /<script/i);
+  assert.doesNotMatch(privacidad, /<script/i);
+
+  // 1) Custodia legal de 10 años exclusiva de la Imprenta Digital
+  assert.match(terminos, /único responsable legal de mantener y conservar las facturas emitidas durante diez \(10\) años es la Imprenta Digital/i);
+  assert.match(privacidad, /único responsable legal de mantener y resguardar la facturación emitida durante diez \(10\) años es la Imprenta Digital/i);
+
+  // 2) Tasa BCV automática oficial y contingencia manual bajo responsabilidad del usuario
+  assert.match(terminos, /automático y oficial/i);
+  assert.match(terminos, /contingencia/i);
+  assert.match(terminos, /exclusiva responsabilidad/i);
+
+  // 3) Mora > 1 mes -> bloqueo -> 1 mes de gracia -> envío de datos al correo del admin y borrado
+  assert.match(terminos, /atraso superior a un \(1\) mes/i);
+  assert.match(terminos, /bloqueará la entrada al sistema/i);
+  assert.match(terminos, /mes adicional de gracia por cortesía/i);
+  assert.match(terminos, /correo de contacto suministrado por el Administrador/i);
+  assert.match(terminos, /eliminar el perfil/i);
+  assert.doesNotMatch(terminos, /no suspende cuentas de forma automática/i);
+
+  // 4) Datos privados en la nube, ubicación de servidores (enam / EE.UU.) y régimen legal Venezuela
+  assert.match(privacidad, /privada dentro de la nube cifrada/i);
+  assert.match(privacidad, /Estados Unidos/i);
+  assert.match(privacidad, /enam/i);
+  assert.match(privacidad, /República Bolivariana de Venezuela/i);
+  assert.match(terminos, /Estados Unidos/i);
+  assert.match(terminos, /República Bolivariana de Venezuela/i);
+
+  // 5) Creación de perfil = aceptación expresa + checkboxes y enlaces de descarga/correo
+  assert.match(terminos, /creación de un perfil o cuenta de usuario en <strong>FacturaYa Venezuela<\/strong>.*significa la <strong>aceptación plena/i);
+  assert.match(privacidad, /creación de un perfil en FacturaYa Venezuela implica/i);
+
+  const appJs = fs.readFileSync("public/app.js", "utf8");
+  assert.match(appJs, /id="acepto_terminos"[^>]*required/);
+  assert.match(appJs, /\/Manual-FacturaYa-VE\.pdf/);
+  assert.match(appJs, /\/Guia-Formalizacion-FacturaYa-VE\.pdf/);
+
+  const inqJs = fs.readFileSync("public/inquilinos.js", "utf8");
+  assert.match(inqJs, /id="acepto_terminos_inq"[^>]*required/);
+  assert.doesNotMatch(inqJs, /Ninguna empresa se suspende automáticamente/i);
+  assert.match(inqJs, /Manual-FacturaYa-VE\.pdf/);
+  assert.match(inqJs, /Guia-Formalizacion-FacturaYa-VE\.pdf/);
+
+  const usuJs = fs.readFileSync("public/usuarios.js", "utf8");
+  assert.match(usuJs, /id="acepto_terminos_usu"[^>]*required/);
+  assert.match(usuJs, /copiar-bienvenida-usu/);
+  assert.match(usuJs, /Manual-FacturaYa-VE\.pdf/);
+
+  const inqRuta = fs.readFileSync("src/rutas/inquilinos.ts", "utf8");
+  assert.match(inqRuta, /facturayave\.com\/terminos\.html/);
+  assert.match(inqRuta, /facturayave\.com\/privacidad\.html/);
+  assert.match(inqRuta, /facturayave\.com\/Manual-FacturaYa-VE\.pdf/);
+  assert.match(inqRuta, /facturayave\.com\/Guia-Formalizacion-FacturaYa-VE\.pdf/);
+
+  // Backend /api/instalar rechaza acepto_terminos: false explícito, pero permite true u omitido (compatibilidad)
+  const envRechazo = crearEnv();
+  const rFalse = await app.fetch(
+    new Request("http://localhost/api/instalar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost" },
+      body: JSON.stringify({
+        nombre: "Super Prueba",
+        email: SUPER_EMAIL,
+        clave: "ClaveSegura#2026",
+        rif: "J-12345678-9",
+        direccion: "Caracas, Venezuela",
+        acepto_terminos: false,
+      }),
+    }),
+    envRechazo
+  );
+  assert.equal(rFalse.status, 400);
+
+  const rTrue = await app.fetch(
+    new Request("http://localhost/api/instalar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost" },
+      body: JSON.stringify({
+        nombre: "Super Prueba",
+        email: SUPER_EMAIL,
+        clave: "ClaveSegura#2026",
+        rif: "J-12345678-9",
+        direccion: "Caracas, Venezuela",
+        acepto_terminos: true,
+      }),
+    }),
+    envRechazo
+  );
+  assert.equal(rTrue.status, 200);
+  const aud = await envRechazo.DB
+    .prepare(`SELECT accion FROM auditoria WHERE accion = 'TERMINOS_ACEPTADOS' LIMIT 1`)
+    .first<{ accion: string }>();
+  assert.equal(aud?.accion, "TERMINOS_ACEPTADOS");
+});

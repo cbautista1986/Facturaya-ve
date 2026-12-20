@@ -167,8 +167,8 @@
 
       <h2>3. Arquitectura de aislamiento, alojamiento en la nube y seguridad</h2>
       <ul>
-        <li><strong>Aislamiento físico por empresa (Database-per-Tenant):</strong> cada contribuyente dispone de su propia base de datos Cloudflare D1 independiente (o bóveda aislada dedicada), evitando mezcla de datos entre empresas.</li>
-        <li><strong>Alojamiento internacional en la nube:</strong> los datos se alojan y procesan en infraestructura de <strong>Cloudflare</strong> (Workers, Cloudflare D1 con preferencia regional en Norteamérica <code>enam</code> para reducir latencia hacia Venezuela y respaldos comprimidos y firmados en Cloudflare R2).</li>
+        <li><strong>Aislamiento físico y datos privados en la nube (Database-per-Tenant):</strong> toda la información es <strong>privada dentro de la nube cifrada de la plataforma</strong>. Cada contribuyente dispone de su propia base de datos Cloudflare D1 independiente (o bóveda aislada dedicada), evitando mezcla de datos entre empresas.</li>
+        <li><strong>Ubicación de servidores y régimen legal:</strong> los servidores de la plataforma se alojan en infraestructura internacional de <strong>Cloudflare, Inc.</strong> (Workers, bases de datos Cloudflare D1 con preferencia regional <code>enam</code> — <strong>Este de Norteamérica / Estados Unidos</strong> — para reducir latencia hacia Venezuela, y respaldos operativos comprimidos y firmados en Cloudflare R2). Comercialmente, <strong>FacturaYa Venezuela / EXENET</strong> opera bajo el <strong>régimen legal de la República Bolivariana de Venezuela</strong>.</li>
         <li><strong>Acceso técnico auditado para soporte:</strong> el personal técnico autorizado de <strong>EXENET / FacturaYa Venezuela</strong> únicamente puede acceder temporalmente a un entorno de cliente para atender solicitudes de soporte, diagnósticos de integridad o mantenimiento programado, dejando constancia en bitácora de auditoría sin exponer datos a terceros ni alterar documentos emitidos en Modo Real.</li>
         <li><strong>Cifrado en tránsito y en reposo:</strong> todas las comunicaciones operan exclusivamente bajo HTTPS/TLS (HSTS). Las credenciales sensibles (tokens de Imprenta Digital, llaves de correo SMTP/API y secretos 2FA) se almacenan cifradas con <strong>AES-256-GCM</strong>.</li>
         <li><strong>Cookies estrictamente necesarias:</strong> únicamente se emplean cookies de sesión seguras (<code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code>) necesarias para autenticar al usuario. No utilizamos cookies publicitarias ni rastreadores de terceros.</li>
@@ -176,7 +176,8 @@
       </ul>
 
       <h2>4. Conservación de datos, custodia fiscal y respaldos</h2>
-      <p>De conformidad con las obligaciones tributarias en Venezuela (Código Orgánico Tributario), los contribuyentes deben conservar sus registros y comprobantes fiscales por el período legal aplicable (hasta 10 años). <strong>FacturaYa Venezuela no sustituye la custodia fiscal legal de la Imprenta Digital autorizada ni la del propio contribuyente:</strong> los respaldos automáticos en la nube son estrictamente operativos. La plataforma permite al administrador descargar en cualquier momento sus libros contables, PDFs y la totalidad de sus datos en formato restaurable (<code>.json</code>) y portable (<code>.zip</code> con hojas <code>.csv</code> compatibles con Excel y otros sistemas) para resguardo propio o migración.</p>
+      <p>De conformidad con las obligaciones tributarias en Venezuela (Código Orgánico Tributario), las facturas fiscales emitidas deben conservarse durante diez (10) años. <strong>El único responsable legal de mantener y resguardar la facturación emitida durante diez (10) años es la Imprenta Digital autorizada por el SENIAT</strong>, en virtud de su autorización oficial. <strong>FacturaYa Venezuela no sustituye la custodia fiscal legal de la Imprenta Digital autorizada:</strong> los respaldos automáticos en la nube son estrictamente operativos. La plataforma permite al administrador descargar en cualquier momento sus libros contables, PDFs y la totalidad de sus datos en formato restaurable (<code>.json</code>) y portable (<code>.zip</code> con hojas <code>.csv</code> compatibles con Excel y otros sistemas) para control propio o migración.</p>
+      <p>En caso de mora superior a un (1) mes en el pago del servicio, el acceso se bloquea y, tras un (1) mes adicional de gracia por cortesía, se envían los datos de facturación al correo de contacto suministrado por el Administrador y se elimina el perfil operativo conforme a los <a href="/terminos.html">Términos de Uso</a>.</p>
 
       <h2>5. Derechos del titular, responsable y contacto</h2>
       <div class="ficha-legal">
@@ -184,14 +185,15 @@
         <ul style="margin-top:8px;margin-bottom:0">
           <li><strong>Titular / Responsable:</strong> Cristian Augusto Bautista Meier (operando comercialmente como <strong>EXENET / FacturaYa Venezuela</strong>).</li>
           <li><strong>Identificación fiscal (RIF):</strong> Suministrado directamente en contratos, recibos y comprobantes emitidos al cliente contratante (solicitable vía <a href="mailto:soporte@facturayave.com">soporte@facturayave.com</a> para validación comercial).</li>
-          <li><strong>Domicilio operativo:</strong> Estado Bolivariano de Miranda, República Bolivariana de Venezuela (la dirección física específica se entrega directamente en la documentación contractual).</li>
+          <li><strong>Domicilio operativo y régimen legal:</strong> Estado Bolivariano de Miranda, <strong>República Bolivariana de Venezuela</strong> (operando bajo las leyes venezolanas; la dirección física específica se entrega directamente en la documentación contractual).</li>
+          <li><strong>Ubicación de servidores en la nube:</strong> infraestructura privada cifrada en <strong>Cloudflare, Inc.</strong> (región <code>enam</code> — Este de Norteamérica / Estados Unidos).</li>
           <li><strong>Jurisdicción aplicable:</strong> Tribunales competentes de la Circunscripción Judicial del Estado Bolivariano de Miranda.</li>
         </ul>
       </div>
-      <p>El titular de la cuenta puede solicitar en cualquier momento la exportación completa de su información, la rectificación de datos de perfil o la baja definitiva de su entorno en la nube escribiendo a <a href="mailto:soporte@facturayave.com">soporte@facturayave.com</a> (horario de atención: <strong>todos los días, de 8:00 AM a 8:00 PM (hora de Venezuela, VET)</strong>). La eliminación de una cuenta no altera la obligación legal del contribuyente de conservar localmente los respaldos fiscales ya emitidos.</p>
+      <p>El titular de la cuenta puede solicitar en cualquier momento la exportación completa de su información, la rectificación de datos de perfil o la baja definitiva de su entorno en la nube escribiendo a <a href="mailto:soporte@facturayave.com">soporte@facturayave.com</a> (horario de atención: <strong>todos los días, de 8:00 AM a 8:00 PM (hora de Venezuela, VET)</strong>). La eliminación de una cuenta no altera la custodia legal de las facturas emitidas que reposan en la Imprenta Digital autorizada.</p>
 
-      <h2>6. Cambios en esta Política</h2>
-      <p>Cualquier modificación relevante a esta Política de Privacidad será publicada en esta página con indicación de la fecha de actualización.</p>
+      <h2>6. Aceptación y cambios en esta Política</h2>
+      <p>La creación de un perfil en FacturaYa Venezuela implica el conocimiento y la aceptación de esta Política de Privacidad y de los <a href="/terminos.html">Términos de Uso</a>. Al crear un perfil se ofrece enlace directo, envío por correo y descarga de estos documentos junto con el <a href="/Manual-FacturaYa-VE.pdf" download>Manual de Usuario (PDF)</a> y la <a href="/Guia-Formalizacion-FacturaYa-VE.pdf" download>Guía de Formalización (PDF)</a>. Cualquier modificación relevante será publicada en esta página con indicación de la fecha de actualización.</p>
     </article>
   </main>
 

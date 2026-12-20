@@ -32,12 +32,23 @@ export function enlazarCopiar(texto) {
   });
 }
 
+function enlacesLegalesYManualesHtml() {
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-top:10px">
+    <a class="boton chico contorno" href="/terminos.html" target="_blank" rel="noopener noreferrer">📄 Términos</a>
+    <a class="boton chico contorno" href="/privacidad.html" target="_blank" rel="noopener noreferrer">🔒 Privacidad</a>
+    <a class="boton chico contorno-azul" href="/Manual-FacturaYa-VE.pdf" download>📘 Manual PDF</a>
+    <a class="boton chico contorno-azul" href="/Guia-Formalizacion-FacturaYa-VE.pdf" download>🧾 Guía PDF</a>
+  </div>`;
+}
+
 // Pantalla completa para guardar el código de recuperación (no se puede seguir sin confirmar que se guardó)
 export function pantallaCodigo(codigo, { titulo = "🔐 Tu código de recuperación", boton = "CONTINUAR ➔", alContinuar }) {
   raiz.innerHTML = `<section class="tarjeta"><h1>${titulo}</h1>
     <p class="suave">Guárdalo en un lugar seguro: permite recuperar el acceso de administrador sin depender del correo. <b>Se muestra una sola vez.</b></p>
     ${tarjetaSecreto(codigo, "Tu código:")}
-    <label class="opcion"><input type="checkbox" id="guardado"> Ya guardé mi código en un lugar seguro.</label>
+    <p class="pista" style="margin:10px 0 4px">Documentos legales y guías de tu cuenta (disponibles para ver o descargar):</p>
+    ${enlacesLegalesYManualesHtml()}
+    <label class="opcion" style="margin-top:12px"><input type="checkbox" id="guardado"> Ya guardé mi código en un lugar seguro.</label>
     <button class="boton" id="seguir" disabled>${boton}</button></section>`;
   enlazarCopiar(codigo);
   $("#guardado").addEventListener("change", (e) => { $("#seguir").disabled = !e.target.checked; });
@@ -161,11 +172,35 @@ export async function vistaUsuarios(estado) {
       <form id="nuevo">${campo("nombre", "👤 Nombre", "", "text", "required")}${campo("email", "✉️ Correo (será su usuario)", "", "email", 'required autocomplete="off"')}
         <label for="rol">Rol</label><select id="rol" name="rol">${opciones("CAJERO")}</select>
         <p class="pista">Se le da una clave temporal que verás una sola vez; al entrar deberá elegir la suya.</p>
+        <label class="opcion" for="acepto_terminos_usu" style="align-items:flex-start;margin:10px 0 12px">
+          <input type="checkbox" id="acepto_terminos_usu" name="acepto_terminos" value="true" required style="margin-top:3px">
+          <span>Confirmo que este usuario conoce y acepta los <a href="/terminos.html" target="_blank" rel="noopener noreferrer">Términos y Condiciones de Uso</a> y la <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Política de Privacidad</a>.</span>
+        </label>
         ${ERROR}<button class="boton" type="submit">CREAR USUARIO</button></form></section>`;
   $("#atras").addEventListener("click", () => (location.hash = "#/ajustes"));
-  const mostrar = (clave, quien) => { $("#secreto-zona").innerHTML = tarjetaSecreto(clave, `Clave temporal de <b>${esc(quien)}</b> (se ve una sola vez; pásasela y deberá cambiarla al entrar):`); enlazarCopiar(clave); scrollTo(0, 0); };
-  const refrescar = (clave, quien) => vistaUsuarios(estado).then(() => clave && mostrar(clave, quien));
-  enviar($("#nuevo"), async (d) => { const r = await api("usuarios", "POST", d); aviso("Usuario creado ✅"); await refrescar(r.clave_temporal, d.nombre); });
+  const mostrar = (clave, quien, emailUsu = "") => {
+    const base = location.origin && !location.origin.includes("localhost") ? location.origin : "https://facturayave.com";
+    const msgBienvenida = `Hola ${quien}, se creó tu usuario en *FacturaYa Venezuela*.\n\n🔗 Acceso: ${base}\n${emailUsu ? `✉️ Usuario: ${emailUsu}\n` : ""}🔑 Clave temporal: ${clave}\n\nAl entrar el sistema te pedirá elegir tu contraseña personal.\n\n📄 Términos de Uso: ${base}/terminos.html\n🔒 Política de Privacidad: ${base}/privacidad.html\n📘 Manual PDF: ${base}/Manual-FacturaYa-VE.pdf\n🧾 Guía PDF: ${base}/Guia-Formalizacion-FacturaYa-VE.pdf`;
+    $("#secreto-zona").innerHTML = `<section class="tarjeta secreto"><p class="suave">Clave temporal de <b>${esc(quien)}</b> (se ve una sola vez; pásasela y deberá cambiarla al entrar):</p><p class="codigo" id="secreto" aria-label="Valor secreto">${esc(clave)}</p>
+      <div class="dos-botones">
+        <button type="button" class="boton chico contorno" id="copiar">📋 Copiar clave</button>
+        <button type="button" class="boton chico verde" id="copiar-bienvenida-usu">📤 Copiar bienvenida + enlaces</button>
+      </div>
+      ${enlacesLegalesYManualesHtml()}
+    </section>`;
+    enlazarCopiar(clave);
+    $("#copiar-bienvenida-usu")?.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(msgBienvenida); aviso("Bienvenida con enlaces copiada 📋"); }
+      catch { aviso("Copia manualmente la clave y los enlaces."); }
+    });
+    scrollTo(0, 0);
+  };
+  const refrescar = (clave, quien, emailUsu = "") => vistaUsuarios(estado).then(() => clave && mostrar(clave, quien, emailUsu));
+  enviar($("#nuevo"), async (d) => {
+    const r = await api("usuarios", "POST", { ...d, acepto_terminos: Boolean($("#acepto_terminos_usu")?.checked) });
+    aviso("Usuario creado ✅");
+    await refrescar(r.clave_temporal, d.nombre, d.email);
+  });
   raiz.querySelectorAll(".usuario[data-id]").forEach((el) => {
     const id = el.dataset.id, nombre = el.querySelector("strong").textContent;
     const hacer = (fn) => async () => { try { await fn(); } catch (e) { aviso(e.message); } };

@@ -266,7 +266,7 @@ pagos.post("/", async (c) => {
     if ((retPrev?.s ?? 0) > 0) {
       return falla(c, 400, "Esta factura ya tiene una retención de IVA vigente registrada. Si necesitas corregirla, anula primero la retención anterior.");
     }
-    const ret75Bs = Math.round((ivaNetoBs * 75) / 100);
+    const ret75Bs = Number((BigInt(ivaNetoBs) * 75n + 50n) / 100n);
     const ret100Bs = ivaNetoBs;
     const es75 = Math.abs(monto - ret75Bs) <= 2;
     const es100 = Math.abs(monto - ret100Bs) <= 2;

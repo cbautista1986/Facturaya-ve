@@ -721,16 +721,13 @@ compras.post("/:id/retenciones", async (c) => {
     }
 
     const pctRawStr = String(b.porcentaje ?? "").trim();
-    const pctNum = pctRawStr === "" && itemCat
-      ? (esPj ? itemCat.porcentaje_pj : itemCat.porcentaje_pn)
-      : Number(pctRawStr.replace(",", "."));
-    if (!Number.isFinite(pctNum) || pctNum < 1 || pctNum > 34) {
+    const pctCentLeido = pctRawStr === "" && itemCat
+      ? (esPj ? itemCat.porcentaje_pj : itemCat.porcentaje_pn) * 100
+      : aCentavos(pctRawStr);
+    if (pctCentLeido === null || Number.isNaN(pctCentLeido) || pctCentLeido < 100 || pctCentLeido > 3400) {
       return falla(c, 400, "El porcentaje de retención de ISLR debe estar entre 1% y 34% (Decreto 1.808).");
     }
-    porcentajeCent = Math.round(pctNum * 100);
-    if (porcentajeCent < 100 || porcentajeCent > 3400) {
-      return falla(c, 400, "El porcentaje de retención de ISLR debe estar entre 1% y 34%.");
-    }
+    porcentajeCent = pctCentLeido;
     if (itemCat && b.validar_catalogo !== false && b.porcentaje_manual !== true) {
       const pctEsperado = (esPj ? itemCat.porcentaje_pj : itemCat.porcentaje_pn) * 100;
       if (porcentajeCent !== pctEsperado) {

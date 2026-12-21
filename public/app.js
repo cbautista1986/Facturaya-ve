@@ -69,7 +69,7 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
 const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.17 · rev. 2026-12-21)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v6.0.17 · rev. 2026-12-21</b>: incluye <b>Ronda 1 completa + 5 ajustes de auditoría</b> — detector diario Free/Paid con alerta, facturación SaaS propia con IVA incluido exacto ($5/$10) y promos flexibles hasta 120 meses, <b>7 reportes comerciales</b> no fiscales en Libros e Informes, búsqueda por N.º de control fiscal y filtros, guía de inicio rápido de 5 pasos, <b>24 triggers</b> verificados en Salud BD, generador wrangler.toml sincronizado, .gitignore, BigInt exacto en contingencia y SW/ZIP limpios; sin migraciones de BD, <b>mora automática y conectores TFHKA/CG sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v6.0.17 · rev. 2026-12-21</b>: incluye <b>Ronda 1 completa + 5 ajustes de auditoría + 3 de consistencia</b> — detector diario Free/Paid con alerta, facturación SaaS propia con IVA incluido exacto ($5/$10) y promos flexibles hasta 120 meses, <b>7 reportes comerciales</b> no fiscales en Libros e Informes, búsqueda por N.º de control fiscal y filtros, guía de inicio rápido de 5 pasos, <b>24 triggers</b> verificados en Salud BD, generador wrangler.toml sincronizado, .gitignore, matemática entera exacta en contingencia/retenciones IVA e ISLR, SW limpio y sello de caché unificado; sin migraciones de BD, <b>mora automática y conectores TFHKA/CG sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
   <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.17 · rev. 2026-12-21)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET: exenetve-pages.zip (v1.0 · sin cambios)</button>
@@ -332,7 +332,7 @@ function barraSuper() {
 function vistaInstalar() {
   raiz.innerHTML = `<section class="tarjeta">
     <div class="instalar-marca">
-      <img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="52" height="52">
+      <img src="/logo-oficial.png?v=20261220v617" alt="FacturaYa Venezuela" width="52" height="52">
       <div>
         <h1 style="margin:0">Bienvenido a FacturaYa Venezuela</h1>
         <p class="suave" style="margin:4px 0 0">Configuración inicial del contribuyente conforme a la normativa SENIAT (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))}).</p>
@@ -411,7 +411,7 @@ function vistaLogin() {
     <div class="portada">
       <header class="portada-topbar" id="inicio-portada">
         <button type="button" class="portada-marca" data-scroll="inicio-portada" aria-label="FacturaYa Venezuela">
-          <img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="38" height="38">
+          <img src="/logo-oficial.png?v=20261220v617" alt="FacturaYa Venezuela" width="38" height="38">
           <span>FacturaYa Venezuela</span>
         </button>
         <nav class="portada-nav" aria-label="Secciones principales">
@@ -451,7 +451,7 @@ function vistaLogin() {
           <div class="doc-demo" aria-hidden="true">
             <div class="doc-demo-cab">
               <div class="doc-demo-emisor">
-                <img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="36" height="36">
+                <img src="/logo-oficial.png?v=20261220v617" alt="FacturaYa Venezuela" width="36" height="36">
                 <div>
                   <strong>Tu Empresa C.A.</strong>
                   <span>RIF J-00000000-0 · Imprenta Digital</span>
@@ -670,7 +670,7 @@ function vistaLogin() {
         </div>
         <div class="portada-exenet-pie">
           <div class="portada-exenet-sello">
-            <img src="/logo-oficial.png?v=20261123v501" alt="EXENET Venezuela" width="32" height="32">
+            <img src="/logo-oficial.png?v=20261220v617" alt="EXENET Venezuela" width="32" height="32">
             <span><b>EXENET Venezuela</b> · 10+ años de experiencia · Certificación CompTIA A+</span>
           </div>
           <a class="portada-exenet-link" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Explorar exenetve.facturayave.com ↗</a>
@@ -705,7 +705,7 @@ function vistaLogin() {
       </section>
 
       <footer class="portada-pie">
-        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261123v501" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
+        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261220v617" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
         <div class="portada-pie-enlaces">
           <a href="/manual.html" target="_blank" rel="noopener noreferrer">Manual ilustrado</a>
           <a href="/guia-formalizacion.html" target="_blank" rel="noopener noreferrer">Guía de formalización</a>

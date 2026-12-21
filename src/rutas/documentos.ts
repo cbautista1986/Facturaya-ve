@@ -9,7 +9,7 @@ import { costoPromedio, guardaSaldo, movimiento, saldos, valorSalida } from "../
 import { esSuperAdmin, veCostos } from "../permisos";
 import { sha256 } from "../seguridad";
 import { anularFacturaImprentaDigital, solicitarControlImprentaDigital } from "./sistema";
-import { EMAIL, PAGADO, aCentavos, auditar, comodin, falla, fechaCaracas, idParam, leerJson, masDias, modoActual, parametrosVigentes, requiereSesion, texto, type Ctx, type Env } from "../comun";
+import { EMAIL, PAGADO, aCentavos, auditar, comodin, falla, fechaCaracas, idParam, leerBytesLimitados, leerJson, masDias, modoActual, parametrosVigentes, requiereSesion, texto, type Ctx, type Env } from "../comun";
 import { leerTipoContribuyente, normalizarTipoContribuyente, reglasRegimen } from "../regimen";
 import {
   CONTROL_FISCAL_FORMATOS_DEFECTO,
@@ -1986,9 +1986,20 @@ async function obtenerPdfOficialImprenta(
     return { ok: false, status: 502, error: `La Imprenta Digital respondió HTTP ${res.status} al descargar el PDF oficial.` };
   }
   const ct = String(res.headers.get("content-type") || "").toLowerCase();
-  const ab = await res.arrayBuffer();
-  const bytes = new Uint8Array(ab);
-  if (bytes.length < 32 || bytes.length > 8_000_000) {
+  const MAX_PDF_OFICIAL_BYTES = 8_000_000;
+  const lecturaPdf = await leerBytesLimitados(res, MAX_PDF_OFICIAL_BYTES);
+  if (!lecturaPdf.ok) {
+    return {
+      ok: false,
+      status: 502,
+      error:
+        lecturaPdf.motivo === "TAMANO"
+          ? "El archivo devuelto por la Imprenta Digital supera el tamaño máximo permitido (8 MB)."
+          : "No se pudo leer el archivo PDF devuelto por la Imprenta Digital.",
+    };
+  }
+  const bytes = lecturaPdf.bytes;
+  if (bytes.length < 32) {
     return { ok: false, status: 502, error: "El archivo devuelto por la Imprenta Digital tiene un tamaño inválido." };
   }
   if (!esPdfValido(bytes) && !ct.includes("pdf")) {

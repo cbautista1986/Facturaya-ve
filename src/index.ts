@@ -10,7 +10,7 @@ import { enviarCorreo } from "./correo";
 import { aplicarOverridePlanEnv, asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, leerOverridePlanCacheado, obtenerDbInquilino, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
 import { usuarios, cuenta } from "./rutas/usuarios";
 import { estaRestaurandoCacheado, restaurar } from "./rutas/restaurar";
-import { EMAIL, ErrorPayloadGrande, RIF, ahora, auditar, auditarPlataforma, falla, fechaCaracas, ip, leerJson, modoActual, usuarioActual, type Ctx, type Env } from "./comun";
+import { EMAIL, ErrorPayloadGrande, RIF, ahora, auditar, auditarPlataforma, falla, fechaCaracas, ip, leerJson, modoActual, usuarioActual, validarAceptacionTerminos, type Ctx, type Env } from "./comun";
 import {
   POLITICA_LIMITE,
   asegurarTablaLimitesRed,
@@ -733,7 +733,8 @@ app.post("/api/instalar", async (c) => {
   if (direccion.length < 5) return falla(c, 400, "Escribe la dirección fiscal.");
   if (!EMAIL.test(email)) return falla(c, 400, "El correo no es válido.");
   if (clave.length < 10) return falla(c, 400, "La contraseña debe tener al menos 10 caracteres.");
-  if (b.acepto_terminos === false) return falla(c, 400, "Debes aceptar los Términos de Uso y la Política de Privacidad.");
+  const termInst = validarAceptacionTerminos(b.acepto_terminos);
+  if (!termInst.ok) return falla(c, 400, "Debes aceptar los Términos de Uso y la Política de Privacidad.");
 
   const envObj = c.env as unknown as Record<string, unknown>;
   const medioElegido = t("medio_facturacion") === "IMPRENTA_DIGITAL" ? "IMPRENTA_DIGITAL" : "APP_SENIAT";
@@ -772,7 +773,9 @@ app.post("/api/instalar", async (c) => {
   await registrarCorreoDirectorio(rawDb, email, "principal", rolInicial, envObj);
   await abrirSesion(c, id, "principal");
   await auditar(c, id, "INSTALAR", email);
-  await auditar(c, id, "TERMINOS_ACEPTADOS", `${email} · terminos y privacidad (diciembre 2026)`);
+  if (termInst.aceptado) {
+    await auditar(c, id, "TERMINOS_ACEPTADOS", `${email} · terminos y privacidad (diciembre 2026)`);
+  }
   return c.json({ ok: true, codigo_recuperacion: codigo });
 });
 
@@ -1100,18 +1103,27 @@ app.post("/api/recuperar-correo", async (c) => {
       return c.json({ ok: false, mantenimiento: true, etapa: mantRecCor.etapa, error: mantRecCor.mensaje, mensaje: mantRecCor.mensaje }, 503);
     }
   }
+  const msgGenerico = "Si el correo pertenece a un usuario activo, se ha enviado una clave temporal al Administrador del negocio.";
   const infoInq = await buscarInquilinoPorCorreo(rawDb, email, envObjRecCor);
-  if (infoInq.codigo === CODIGO_DEMO) return falla(c, 403, "La recuperación de contraseña no está disponible en el Entorno Demo.");
-  if (!infoInq.activo) return falla(c, 403, mensajeSuspension(infoInq.motivo_suspension));
+  if (infoInq.codigo === CODIGO_DEMO || !infoInq.activo) {
+    return c.json({ ok: true, mensaje: msgGenerico });
+  }
   const db = obtenerDbInquilino({ ...envObjRecCor, DB: rawDb }, infoInq.codigo);
   await migrar(db).catch(() => {});
   c.env = { ...c.env, DB: db };
 
   const llave = `reccor|${email}|${ipCliente}`;
-  const lim = await db.prepare(`SELECT fallos, bloqueado_hasta FROM intentos_login WHERE clave = ?`).bind(llave).first<{ fallos: number; bloqueado_hasta: number }>();
-  if (lim && lim.bloqueado_hasta > t) return falla(c, 429, "Ya se envió una solicitud recientemente. Espera 15 minutos.");
+  const llaveEmail = `reccor_email|${email}`;
+  const [lim, limEmail] = await Promise.all([
+    db.prepare(`SELECT fallos, bloqueado_hasta FROM intentos_login WHERE clave = ?`).bind(llave).first<{ fallos: number; bloqueado_hasta: number }>(),
+    db.prepare(`SELECT fallos, bloqueado_hasta FROM intentos_login WHERE clave = ?`).bind(llaveEmail).first<{ fallos: number; bloqueado_hasta: number }>(),
+  ]);
+  const bloqueoHasta = Math.max(lim?.bloqueado_hasta ?? 0, limEmail?.bloqueado_hasta ?? 0);
+  if (bloqueoHasta > t) {
+    const mins = Math.max(1, Math.ceil((bloqueoHasta - t) / 60));
+    return falla(c, 429, `Ya se envió una solicitud recientemente. Espera ${mins} ${mins === 1 ? "minuto" : "minutos"}.`);
+  }
 
-  const msgGenerico = "Si el correo pertenece a un usuario activo, se ha enviado una clave temporal al Administrador del negocio.";
   const u = await db.prepare(`SELECT id, nombre, email, rol, activo FROM usuarios WHERE email = ? AND activo = 1`).bind(email).first<{ id: number; nombre: string; email: string; rol: string; activo: number }>();
   if (!u) {
     const fallos = (lim?.fallos ?? 0) + 1;
@@ -1128,7 +1140,10 @@ app.post("/api/recuperar-correo", async (c) => {
     ...(perfil?.email ? [perfil.email] : []),
   ].filter(Boolean);
   const destinatarios = [...new Set(correosDueno.length ? correosDueno : superPrin?.email ? [superPrin.email] : [])];
-  if (!destinatarios.length) return falla(c, 400, "No hay un correo de administrador configurado para recibir la recuperación.");
+  if (!destinatarios.length) {
+    console.warn(`[recuperar-correo] Sin correo de administrador configurado para inquilino ${infoInq.codigo}`);
+    return c.json({ ok: true, mensaje: msgGenerico });
+  }
 
   const temporal = claveTemporal();
   const escHtmlMail = (v: unknown) =>
@@ -1161,13 +1176,19 @@ app.post("/api/recuperar-correo", async (c) => {
     texto: `Recuperación de clave para ${u.nombre} (${u.email} - ${u.rol}). Clave temporal (válida 30 min): ${temporal}\nPortal oficial: https://facturayave.com`,
   });
 
-  if (!envio.ok) return falla(c, 400, envio.error || "No se pudo enviar el correo de recuperación.");
+  if (!envio.ok) {
+    console.error(`[recuperar-correo] Fallo al enviar correo de recuperación (${infoInq.codigo}):`, envio.error || "sin detalle");
+    return c.json({ ok: true, mensaje: msgGenerico });
+  }
 
   // Recuperación NO destructiva (anti-DoS): NO pisamos password_hash ni cerramos sesiones activas hasta que el usuario inicie sesión con la clave temporal
+  const enfriamiento = t + 300;
   await db.batch([
     db.prepare(`UPDATE usuarios SET clave_temporal_hash = ?, clave_temporal_expira = ? WHERE id = ?`).bind(await hashClave(temporal, envObjRecCor), t + 1800, u.id),
     db.prepare(`INSERT INTO intentos_login (clave, fallos, bloqueado_hasta) VALUES (?, 0, ?)
-      ON CONFLICT(clave) DO UPDATE SET fallos = 0, bloqueado_hasta = excluded.bloqueado_hasta`).bind(llave, t + 300),
+      ON CONFLICT(clave) DO UPDATE SET fallos = 0, bloqueado_hasta = excluded.bloqueado_hasta`).bind(llave, enfriamiento),
+    db.prepare(`INSERT INTO intentos_login (clave, fallos, bloqueado_hasta) VALUES (?, 0, ?)
+      ON CONFLICT(clave) DO UPDATE SET fallos = 0, bloqueado_hasta = excluded.bloqueado_hasta`).bind(llaveEmail, enfriamiento),
   ]);
   await auditar(c, u.id, "RECUPERAR_CORREO", `${u.email} -> clave temporal pendiente (30m)`);
   return c.json({ ok: true, mensaje: msgGenerico });

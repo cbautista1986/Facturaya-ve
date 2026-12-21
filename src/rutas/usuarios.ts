@@ -3,7 +3,7 @@
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { cifrarSecreto, descifrarSecreto, exigirLlaveMaestra, llaveMaestraConfigurada } from "../cifrado";
-import { EMAIL, ahora, auditar, falla, idParam, ip, leerJson, texto, type Ctx, type Env } from "../comun";
+import { EMAIL, ahora, auditar, falla, idParam, ip, leerJson, texto, validarAceptacionTerminos, type Ctx, type Env } from "../comun";
 import { asegurarTablasMultiTenant, obtenerSuperAdminPrincipal, registrarCorreoDirectorio } from "../inquilinos";
 import { ROLES, NOMBRE_ROL, emailSuperAdminConfig, esSuperAdmin, tiene } from "../permisos";
 import { claveTemporal, codigoRecuperacion, hashClave, sha256, verificarClave } from "../seguridad";
@@ -48,7 +48,8 @@ usuarios.post("/", async (c) => {
   if (!EMAIL.test(email)) return falla(c, 400, "El correo no es válido.");
   if (!(ROLES as readonly string[]).includes(rol)) return falla(c, 400, "Elige un rol válido: administrador, supervisor, cajero, bodega o contador.");
   if (rol === "SUPER_ADMIN" && !esSuperAdmin(yo.rol, yo.email, envObj)) return falla(c, 403, "Solo el Súper Administrador puede asignar ese rol.");
-  if (b.acepto_terminos === false) return falla(c, 400, "Debes confirmar la aceptación de los Términos de Uso y la Política de Privacidad.");
+  const termUsu = validarAceptacionTerminos(b.acepto_terminos);
+  if (!termUsu.ok) return falla(c, 400, "Debes confirmar la aceptación de los Términos de Uso y la Política de Privacidad.");
   await asegurarTablasMultiTenant(rawDb);
   const otroNegocio = await rawDb.prepare(`SELECT inquilino_codigo FROM _mt_directorio WHERE email = ?`).bind(email).first<{ inquilino_codigo: string }>();
   if (otroNegocio && otroNegocio.inquilino_codigo !== inqCod) {
@@ -63,7 +64,9 @@ usuarios.post("/", async (c) => {
       .bind(nombre, email, await hashClave(temporal, envObj), rol).first<{ id: number }>();
     await registrarCorreoDirectorio(rawDb, email, inqCod, rol, envObj);
     await auditar(c, yo.id, "USUARIO_CREAR", `${email} ${rol}`);
-    await auditar(c, yo.id, "TERMINOS_ACEPTADOS", `${email} · terminos y privacidad (diciembre 2026)`);
+    if (termUsu.aceptado) {
+      await auditar(c, yo.id, "TERMINOS_ACEPTADOS", `${email} · terminos y privacidad (diciembre 2026)`);
+    }
     return c.json({ ok: true, id: r!.id, clave_temporal: temporal });
   } catch (e) {
     if (String(e).includes("UNIQUE")) return falla(c, 409, "Ya existe un usuario con ese correo.");

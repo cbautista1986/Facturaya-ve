@@ -68,11 +68,11 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (Legales + Onboarding + Respaldos ZIP + 0033)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (incluye <b>Términos y Privacidad actualizados</b> con custodia 10 años de Imprenta Digital, BCV contingencia manual, mora &gt;1 mes + mes de gracia + envío y borrado, nube privada Cloudflare enam / leyes de Venezuela, <b>casillas de aceptación y descarga/envío de legales y manuales al crear perfil</b>, Informe de Auditoría Anónimo, migración 0033, deploy seguro keep_bindings y ambos manuales PDF) y <b>exenetve-pages.zip</b>:</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (Actualizado)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.15 · rev. 2026-12-20)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v6.0.15 · rev. 2026-12-20</b>: incluye Términos y Privacidad actualizados, casillas de aceptación y descarga/envío de legales y manuales al crear perfil, migración 0033, deploy seguro keep_bindings, ambos manuales PDF, y las <b>4 mejoras de seguridad aplicadas</b>: tope streaming 512 KB en webhook de correos, registro exacto de <code>TERMINOS_ACEPTADOS</code>, lectura streaming 8 MB en PDF oficial sin tocar TFHKA/CG/pdf.js y respuestas unificadas con enfriamiento por correo en recuperación de clave; <b>mora automática sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.15 · rev. 2026-12-20)</button>
   <div class="dos-botones" style="margin-top:10px">
-    <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET (exenetve-pages.zip actualizado)</button>
+    <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET: exenetve-pages.zip (v1.0 · sin cambios)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
   </div>
   <div class="dos-botones" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:12px">

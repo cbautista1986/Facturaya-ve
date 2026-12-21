@@ -3,7 +3,7 @@
 // - Historial propio del inquilino: GET /api/correos/historial (Dueño / Admin y Súper Admin)
 // - Panel global de correos, cuotas, circuitos, bloqueos, límites y pruebas: /api/correos/* (EXCLUSIVO Súper Admin)
 import { Hono } from "hono";
-import { EMAIL, auditarPlataforma, falla, leerJson, texto, type Env } from "../comun";
+import { EMAIL, auditarPlataforma, falla, leerBytesLimitados, leerJson, texto, type Env } from "../comun";
 import { hmacTextoPlataforma } from "../cifrado";
 import { enviarCorreo, leerConfigCorreo } from "../correo";
 import {
@@ -25,6 +25,8 @@ import { hidratarBindingsCloudflare } from "../inquilinos";
 // 1) Webhooks públicos (excluidos de sesión y Turnstile, pero autenticados criptográficamente fail-closed)
 export const webhookCorreo = new Hono<Env>();
 
+const MAX_WEBHOOK_CORREO_BYTES = 512 * 1024;
+
 webhookCorreo.post("/eventos/:proveedor", async (c) => {
   const provRaw = String(c.req.param("proveedor") ?? "").trim().toUpperCase();
   if (provRaw !== "BREVO" && provRaw !== "RESEND" && provRaw !== "ZEPTOMAIL") {
@@ -32,7 +34,13 @@ webhookCorreo.post("/eventos/:proveedor", async (c) => {
   }
   const proveedor = provRaw as ProveedorPlataforma;
   const envObj = c.env as unknown as Record<string, unknown>;
-  const rawBody = await c.req.text().catch(() => "");
+  const lectura = await leerBytesLimitados(c.req.raw, MAX_WEBHOOK_CORREO_BYTES);
+  if (!lectura.ok) {
+    return lectura.motivo === "TAMANO"
+      ? falla(c, 413, "El cuerpo del webhook excede el tamaño máximo permitido (512 KB).")
+      : falla(c, 400, "No se pudo leer el cuerpo del webhook.");
+  }
+  const rawBody = new TextDecoder().decode(lectura.bytes);
   const verif = await verificarFirmaWebhook(proveedor, c.req.raw, rawBody, envObj);
   if (!verif.ok) {
     return c.json({ ok: false, error: verif.error }, verif.status);

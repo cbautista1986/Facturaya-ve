@@ -51,7 +51,7 @@ import {
   listarLogsMantenimiento,
   obtenerChecklistMantenimientoHoy,
 } from "../mantenimiento";
-import { EMAIL, RIF, ahora, auditarPlataforma, falla, fechaCaracas, leerJson, requiereSesion, texto, type Env } from "../comun";
+import { EMAIL, RIF, ahora, auditarPlataforma, falla, fechaCaracas, leerJson, requiereSesion, texto, validarAceptacionTerminos, type Env } from "../comun";
 import { enviarCorreo } from "../correo";
 import {
   asegurarTablasMultiTenant,
@@ -427,7 +427,8 @@ inquilinos.post("/", async (c) => {
   if (direccion.length < 4) return falla(c, 400, "Escribe el domicilio fiscal completo del negocio.");
   if (nombre_dueno.length < 2) return falla(c, 400, "Escribe los nombres y apellidos del administrador / representante legal.");
   if (!EMAIL.test(email_dueno)) return falla(c, 400, "Escribe un correo válido para el administrador.");
-  if (b.acepto_terminos === false) return falla(c, 400, "Debes confirmar la aceptación de los Términos de Uso y la Política de Privacidad.");
+  const termInq = validarAceptacionTerminos(b.acepto_terminos);
+  if (!termInq.ok) return falla(c, 400, "Debes confirmar la aceptación de los Términos de Uso y la Política de Privacidad.");
   const envObjCheck = c.env as unknown as Record<string, unknown>;
   if (await esCorreoSuperAdmin(rawDb, email_dueno, envObjCheck)) return falla(c, 400, "El correo del administrador del cliente debe ser distinto a tu correo de Súper Administrador.");
 
@@ -858,6 +859,9 @@ inquilinos.post("/", async (c) => {
   }
 
   await auditarPlataforma(c, "INQUILINO_CREAR", `${codigo} [${tipo_db}] (${d1Nombre}${d1Uuid ? " · D1:" + d1Uuid : ""}) ${nombre_negocio} (${rif}) -> ${email_dueno}`);
+  if (termInq.aceptado) {
+    await auditarPlataforma(c, "TERMINOS_ACEPTADOS", `${codigo} · ${email_dueno} · terminos y privacidad (diciembre 2026)`);
+  }
   return c.json({
     ok: true,
     codigo,

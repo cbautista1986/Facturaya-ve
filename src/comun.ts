@@ -68,6 +68,71 @@ export const leerJson = async (c: Ctx, maxBytes = 262_144, mensajeLimite?: strin
     return {} as Record<string, unknown>;
   }
 };
+
+/**
+ * Lee el cuerpo de un Request o Response en streaming imponiendo un tope estricto de bytes,
+ * incluso cuando falta o no coincide la cabecera Content-Length (ej. Transfer-Encoding: chunked).
+ * Cancela inmediatamente el stream al superar maxBytes.
+ */
+export async function leerBytesLimitados(
+  mensaje: Pick<Request | Response, "headers" | "body" | "arrayBuffer">,
+  maxBytes: number
+): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; motivo: "TAMANO" | "LECTURA" }> {
+  const lenHeader = Number(mensaje.headers.get("Content-Length") || 0);
+  if (Number.isFinite(lenHeader) && lenHeader > maxBytes) {
+    await mensaje.body?.cancel().catch(() => {});
+    return { ok: false, motivo: "TAMANO" };
+  }
+  const body = mensaje.body;
+  if (!body) {
+    try {
+      const ab = await mensaje.arrayBuffer();
+      const bytes = new Uint8Array(ab);
+      if (bytes.length > maxBytes) return { ok: false, motivo: "TAMANO" };
+      return { ok: true, bytes };
+    } catch {
+      return { ok: false, motivo: "LECTURA" };
+    }
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, motivo: "TAMANO" };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, motivo: "LECTURA" };
+  }
+  const salida = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    salida.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes: salida };
+}
+
+/**
+ * Valida la aceptación expresa de Términos de Uso y Política de Privacidad:
+ * - true: permitido y debe registrarse TERMINOS_ACEPTADOS en auditoría.
+ * - undefined: permitido por compatibilidad con integraciones antiguas (NO registra TERMINOS_ACEPTADOS).
+ * - cualquier otro valor (false, null, 0, "false", ""): rechazado con HTTP 400.
+ */
+export function validarAceptacionTerminos(valor: unknown): { ok: true; aceptado: boolean } | { ok: false } {
+  if (valor === true) return { ok: true, aceptado: true };
+  if (valor === undefined) return { ok: true, aceptado: false };
+  return { ok: false };
+}
+
 export const texto = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 export const idParam = (c: Ctx) => { const n = Number(c.req.param("id")); return Number.isInteger(n) && n > 0 ? n : 0; };
 export const comodin = (q: string) => q.replace(/[\\%_]/g, "\\$&"); // para búsquedas LIKE ... ESCAPE '\'

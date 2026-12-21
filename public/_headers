@@ -51,5 +51,11 @@
 /guia-img/*
   Cache-Control: public, max-age=2592000
 
+/terminos.html
+  Cache-Control: no-cache
+
+/privacidad.html
+  Cache-Control: no-cache
+
 /*.pdf
   Cache-Control: public, max-age=0, must-revalidate

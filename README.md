@@ -44,13 +44,13 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Exportación portable por cliente en **`.zip`** (`GET /api/sistema/respaldo-portable` y `/api/inquilinos/:codigo/respaldo-portable`) con **`respaldo-completo.json`** restaurable + hojas **`.csv`** compatibles con Excel/LibreOffice/otros sistemas + `LEEME.txt`.
   - **Punto de Restauración Maestro** (`POST /api/inquilinos/restaurar-maestro`) y **restauración por empresa** (`POST /api/inquilinos/:codigo/restaurar`) tipo Windows con validación HMAC/SHA-256 y preservación garantizada de triggers.
   - Copias diarias operativas retenidas 30 días y respaldos mensuales operativos sin poda automática (**la custodia fiscal legal de 10 años corresponde al contribuyente y a su Imprenta Digital autorizada**, no a FacturaYa).
-- **Correo transaccional multi-proveedor:** Failover automático `Brevo → Resend → Zoho ZeptoMail` con cuotas diarias UTC, `Message-ID` RFC 5322, `Idempotency-Key`, estado previo `INTENTANDO`/`INDETERMINADO`, webhooks autenticados (fail-closed) y bloqueos almacenados solo como HMAC-SHA256.
-- **Tasa BCV oficial primero:** Prioriza `bcv.org.ve` con extracción de `fecha_valor` real, validación cruzada con respaldo secundario (>0.5% prioriza BCV oficial) y guardia anti-anomalías (>15% retenido para aprobación explícita).
+- **Correo transaccional multi-proveedor e identidad por empresa:** Failover automático `Brevo → Resend → Zoho ZeptoMail` con cuotas diarias UTC, `Message-ID` RFC 5322, `Idempotency-Key`, estado previo `INTENTANDO`/`INDETERMINADO`, webhooks autenticados (fail-closed) y bloqueos almacenados solo como HMAC-SHA256. Todos los correos salen desde el dominio autenticado (`facturas@mail.facturayave.com` para SPF/DKIM/DMARC), pero en facturas/recibos de clientes (`alcance: "INQUILINO"`) el nombre visible es **`"<Nombre del negocio> (vía FacturaYa Venezuela)"`** y la cabecera **`Reply-To`** apunta automáticamente al correo fiscal de ese negocio (`perfil_emisor.email`), por lo que las respuestas llegan directamente al emisor y no a soporte.
+- **Tasa BCV oficial primero:** Prioriza `bcv.org.ve` con extracción de `fecha_valor` real, validación cruzada con respaldo secundario (>0.5% prioriza BCV oficial) y guardia anti-anomalías (>15% retenido para aprobación explícita). En contingencia manual, la responsabilidad de usar la tasa oficial recae en el usuario.
 - **Seguridad y cumplimiento:**
   - Contraseñas con PBKDF2-SHA256 + *pepper* HMAC (`pbkdf2p$`), sesiones `HttpOnly` / `Secure` / `SameSite=Lax`, y **2FA TOTP (RFC 6238)** con QR SVG local y códigos de respaldo de un solo uso.
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
-  - Páginas legales estáticas (`/terminos.html` y `/privacidad.html`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`.
+  - Páginas legales estáticas (`/terminos.html` y `/privacidad.html` con `Cache-Control: no-cache`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`, actualizadas con los 5 criterios legales (custodia legal de 10 años exclusiva de la Imprenta Digital autorizada, tasa BCV automática y contingencia manual, política de mora >1 mes + 1 mes de gracia + envío de datos y eliminación del perfil, nube privada Cloudflare `enam`/EE.UU. bajo leyes de Venezuela, y aceptación obligatoria con descarga/envío de legales y manuales al crear perfil).
 - **Frontend SPA + PWA:** JavaScript modular estándar (22 módulos ES nativos en `public/`, incluidos `guias.js` y `contingencia.js`, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel, Manual Ilustrado de Usuario (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf` vía `npm run manual:pdf`), **Guía de Formalización para Emprendedores** atemporal sin versión de programa (`public/guia-formalizacion.html`, `public/guia-formalizacion.js`, `public/guia-img/*` y `public/Guia-Formalizacion-FacturaYa-VE.pdf` vía `npm run guia:pdf`) y Service Worker *Network-First* (`facturaya-shell-v615`) que jamás cachea rutas `/api/*`.
 
 ---
@@ -61,7 +61,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
 
 | Cron (UTC) | Hora Venezuela (VET) | Proceso ejecutado |
 | :--- | :--- | :--- |
-| `*/2 6-7 * * *` | **2:00 – 3:58 AM (cada 2 min)** | Ventana nocturna única sin solapamiento (**60 turnos/noche**, protegida por candado exclusivo atómico con **TTL de 150 s y renovación automática por empresa en lotes Workers Paid**): tasa BCV global, bindings D1 y ejecución escalonada por fases (`EMPRESAS` → `COBRO_SAAS` días 1–3 hasta 2/turno en Free o 40/turno encadenados en Paid sin suspensión automática → `PROMOCION_MENSUAL` R2 hasta 8/turno con 0 lecturas D1 → `CIERRE` dedicado con poda R2 y resumen). Al completar el día, los turnos restantes salen en <5 ms. |
+| `*/2 6-7 * * *` | **2:00 – 3:58 AM (cada 2 min)** | Ventana nocturna única sin solapamiento (**60 turnos/noche**, protegida por candado exclusivo atómico con **TTL de 150 s y renovación automática por empresa en lotes Workers Paid**): tasa BCV global, bindings D1 y ejecución escalonada por fases (`EMPRESAS` → `COBRO_SAAS` días 1–3 hasta 2/turno en Free o 40/turno encadenados en Paid → `PROMOCION_MENSUAL` R2 hasta 8/turno con 0 lecturas D1 → `CIERRE` dedicado con poda R2 y resumen). *(Nota: el flujo automático de bloqueo/borrado por mora descrito en Términos §4 está pendiente de diseño dedicado; actualmente la suspensión/reactivación es manual).* Al completar el día, los turnos restantes salen en <5 ms. |
 | `0 12,17,22 * * *` | **8:00 AM / 1:00 PM / 6:00 PM** | **Silencio diurno (6:00 AM – 9:00 PM VET):** consulta únicamente la tasa BCV oficial global y limpia entornos `DB_DEMO` expirados. |
 
 ---
@@ -99,7 +99,7 @@ npx wrangler dev --local --port 8787
 ```
 
 ### Lista de comprobación previa al primer cliente (Lanzamiento formal)
-1. Completar todos los marcadores `[COMPLETAR]` (titular/razón social, RIF, domicilio fiscal y jurisdicción competente) en `public/terminos.html` y `public/privacidad.html`, y validarlos con un abogado mercantil/tributario en Venezuela.
+1. Los textos legales `public/terminos.html` y `public/privacidad.html` ya están completos (0 `[COMPLETAR]`, con los 5 criterios legales del abogado aplicados el `20-dic-2026`, `Cache-Control: no-cache` y casillas obligatorias/descargas en los flujos de alta). Pendiente diseñar aparte el flujo automático de cobro/bloqueo/baja por mora.
 2. Verificar el cumplimiento legal en frío ejecutando:
    ```bash
    RELEASE_LEGAL=1 npx tsx --test tests/v6-0-5-ajustes.test.ts
@@ -135,7 +135,7 @@ Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni alter
 
 ## 7. Pruebas Automatizadas e Integración Continua (CI)
 
-El repositorio cuenta con **198 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`; **201 subtests en total**) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
+El repositorio cuenta con **206 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`; **209 subtests en total**) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
 
 ```bash
 npm ci

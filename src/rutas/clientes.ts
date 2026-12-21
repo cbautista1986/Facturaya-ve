@@ -1,7 +1,7 @@
 // Módulo CLIENTES: /api/clientes
 import { Hono } from "hono";
 import { aRifSeniat } from "../../public/dinero.js";
-import { EMAIL, RIF, auditar, comodin, esForanea, esUnico, falla, idParam, leerJson, normalizarWhatsapp, requiereSesion, texto, type Env } from "../comun";
+import { EMAIL, PAGADO, RIF, auditar, comodin, esForanea, esUnico, falla, idParam, leerJson, modoActual, normalizarWhatsapp, requiereSesion, texto, type Env } from "../comun";
 
 const clientes = new Hono<Env>();
 clientes.use("*", requiereSesion);
@@ -30,11 +30,34 @@ function validar(b: Record<string, unknown>) {
 clientes.get("/", async (c) => {
   const q = texto(c.req.query("q"), 60), like = `%${comodin(q)}%`;
   const num = q.replace(/\D/g, "").replace(/^0+/, ""), likeNum = num.length >= 3 ? `%${num}%` : like; // "0414-123" también encuentra 58414123…
+  const conDeuda = c.req.query("con_deuda") === "1";
+  const usaPagina = c.req.query("pagina") !== undefined;
+  const pagina = Math.max(0, Math.floor(Number(c.req.query("pagina") || 0) || 0));
+  const limite = Math.max(1, Math.min(200, Math.floor(Number(c.req.query("limite") || 100) || 100)));
+  const offset = pagina * limite;
+
+  const modo = conDeuda ? await modoActual(c.env.DB) : "REAL";
+  const filtroQ = `(? = '' OR c.nombre_apellido LIKE ? ESCAPE '\\' OR c.rif_cedula LIKE ? ESCAPE '\\' OR c.whatsapp LIKE ? ESCAPE '\\')`;
+  const sqlSaldo = `(SELECT COALESCE(SUM(MAX(0, d.total_usd - ${PAGADO})), 0)
+    FROM documentos d WHERE d.cliente_id = c.id AND d.tipo = 'FACTURA' AND d.es_nota_credito = 0 AND d.estado = 'EMITIDO' AND d.modo = ?)`;
+
+  const where = conDeuda ? `${filtroQ} AND ${sqlSaldo} > 0` : filtroQ;
+  const cols = conDeuda
+    ? `c.id, c.rif_cedula, c.nombre_apellido, c.direccion, c.whatsapp, c.email, ${sqlSaldo} AS saldo_usd`
+    : `c.id, c.rif_cedula, c.nombre_apellido, c.direccion, c.whatsapp, c.email`;
+  const bindsBase: (string | number)[] = conDeuda ? [modo, q, like, like, likeNum, modo] : [q, like, like, likeNum];
+
+  if (usaPagina) {
+    const { results } = await c.env.DB.prepare(
+      `SELECT ${cols} FROM clientes c WHERE ${where} ORDER BY c.nombre_apellido COLLATE NOCASE LIMIT ? OFFSET ?`
+    ).bind(...bindsBase, limite + 1, offset).all();
+    const hayMas = results.length > limite;
+    return c.json({ ok: true, clientes: hayMas ? results.slice(0, limite) : results, pagina, limite, hay_mas: hayMas });
+  }
+
   const { results } = await c.env.DB.prepare(
-    `SELECT ${COLUMNAS} FROM clientes
-     WHERE ? = '' OR nombre_apellido LIKE ? ESCAPE '\\' OR rif_cedula LIKE ? ESCAPE '\\' OR whatsapp LIKE ? ESCAPE '\\'
-     ORDER BY nombre_apellido COLLATE NOCASE LIMIT 100`
-  ).bind(q, like, like, likeNum).all();
+    `SELECT ${cols} FROM clientes c WHERE ${where} ORDER BY c.nombre_apellido COLLATE NOCASE LIMIT 100`
+  ).bind(...bindsBase).all();
   return c.json({ ok: true, clientes: results });
 });
 

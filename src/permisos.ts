@@ -92,6 +92,10 @@ const REGLAS: Regla[] = [
   [P, /^\/api\/contingencia\/\d+\/anular$/, ["anular", "admin"]],
   [G, /^\/api\/contingencia(\/|$)/, ["caja", "informes_caja", "informes_contador"]],
   [TODOS, /^\/api\/contingencia(\/|$)/, ["caja", "admin"]],
+  [G, /^\/api\/onboarding$/, ["admin"]],                                   // guía de inicio rápido de 5 pasos (Dueño / Súper Admin)
+  [G, /^\/api\/informes\/comercial\/rentabilidad$/, ["admin"]],            // márgenes y ganancia por producto: EXCLUSIVO ADMIN
+  [G, /^\/api\/informes\/comercial\/proveedores$/, ["admin", "inventario", "informes_contador"]],
+  [G, /^\/api\/informes\/comercial\/(productos|clientes|dias-horas|meses|precios)$/, ["informes_caja", "informes_contador"]],
   [G, /^\/api\/informes\/(ventas|por-cobrar|cierre-caja|igtf|islr)$/, ["informes_caja", "informes_contador"]],
   [G, /^\/api\/informes\/inventario$/, ["inventario", "informes_contador"]],
   [G, /^\/api\/informes\/(compras|resumen-iva|retenciones-compras)(\/|$)/, ["admin", "informes_contador"]],

@@ -127,6 +127,6 @@ serve(
     },
   },
   (info) => {
-    console.log(`FacturaYa Venezuela v6.0.16 (preview local) escuchando en http://0.0.0.0:${info.port}`);
+    console.log(`FacturaYa Venezuela v6.0.17 (preview local) escuchando en http://0.0.0.0:${info.port}`);
   }
 );

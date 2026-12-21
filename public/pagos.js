@@ -1,8 +1,8 @@
 // Módulo PAGOS (pantallas): por cobrar, cobros, datos de cobro, registrar un pago y recibos.
 // El saldo siempre lo calcula el servidor (total - pagos vigentes); aquí solo se muestra. Los Bs se convierten con la tasa del día del pago.
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20261220v616";
-import { aTasaE8, aCentavos, bsAUsd, usdABs } from "./dinero.js?v=20261220v616";
-import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20261220v616";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20261220v617";
+import { aTasaE8, aCentavos, bsAUsd, usdABs } from "./dinero.js?v=20261220v617";
+import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20261220v617";
 
 const fechaDoc = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
 const hoyCaracas = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(new Date());
@@ -93,7 +93,7 @@ function hub(estado) {
   pintar();
 }
 
-let cobrosFiltroQ = "", cobrosFiltroMes = "", cobrosPagina = 0, porCobrarPagina = 1;
+let cobrosFiltroQ = "", cobrosFiltroMes = "", cobrosFiltroMetodo = "", cobrosFiltroBanco = "", cobrosPagina = 0, porCobrarPagina = 1;
 
 async function pintar() {
   const mio = ++pedido;
@@ -143,7 +143,8 @@ async function cargarCobrosLista() {
   listaEl.innerHTML = `<p class="suave">Cargando…</p>`;
   const limite = 50;
   try {
-    const { pagos, hay_mas } = await api(`pagos?q=${encodeURIComponent(cobrosFiltroQ)}&mes=${encodeURIComponent(cobrosFiltroMes)}&pagina=${cobrosPagina}&limite=${limite}`);
+    const extraFiltros = `${cobrosFiltroMetodo ? `&metodo=${encodeURIComponent(cobrosFiltroMetodo)}` : ""}${cobrosFiltroBanco ? `&banco=${encodeURIComponent(cobrosFiltroBanco)}` : ""}`;
+    const { pagos, hay_mas } = await api(`pagos?q=${encodeURIComponent(cobrosFiltroQ)}&mes=${encodeURIComponent(cobrosFiltroMes)}${extraFiltros}&pagina=${cobrosPagina}&limite=${limite}`);
     if (!$("#cobros-lista")) return;
     $("#cobros-lista").innerHTML = pagos.length ? pagos.map((p) => {
       const extra = resumenConciliacion(p);
@@ -151,7 +152,7 @@ async function cargarCobrosLista() {
       <div class="dato"><strong>Recibo ${numeroRecibo(p.numero)} · ${esc(p.cliente_nombre)}</strong>
       <small class="suave">${esc(metodoNombre(p.metodo))} · ${p.moneda === "BS" ? "Bs. " + bs(p.monto_recibido / 100) : usd(p.monto_recibido)} · ${fechaDoc(p.fecha_pago)}</small>${extra ? `<small class="suave">${esc(extra)}</small>` : ""}</div>
       <span class="insignia ${p.estado === "ANULADO" ? "rojo" : "verde"}">${usd(p.monto_usd)}</span></article>`;
-    }).join("") : `<p class="suave">${cobrosFiltroQ || cobrosFiltroMes ? "Sin cobros para este filtro." : "Todavía no has registrado cobros."}</p>`;
+    }).join("") : `<p class="suave">${cobrosFiltroQ || cobrosFiltroMes || cobrosFiltroMetodo || cobrosFiltroBanco ? "Sin cobros para este filtro." : "Todavía no has registrado cobros."}</p>`;
     $("#cobros-lista").querySelectorAll("[data-ir]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.ir)));
     if (pagEl) {
       if (cobrosPagina > 0 || hay_mas) {
@@ -176,13 +177,18 @@ async function htmlCobros() {
   return `<div class="filtros-barra">
     <input id="buscar-cobros" type="search" value="${esc(cobrosFiltroQ)}" placeholder="🔎 Cliente, recibo, ref., banco o correo" aria-label="Buscar cobros" autocomplete="off">
     <input id="mes-cobros" class="filtro-mes" type="month" value="${esc(cobrosFiltroMes)}" aria-label="Filtrar cobros por mes" title="Filtrar por mes">
+    <select id="metodo-cobros" aria-label="Filtrar por método de pago" title="Filtrar por método de pago">
+      <option value="">Todos los métodos</option>
+      ${METODOS_UI.map(([v, , t]) => `<option value="${v}"${cobrosFiltroMetodo === v ? " selected" : ""}>${esc(t)}</option>`).join("")}
+    </select>
+    <input id="banco-cobros" type="search" value="${esc(cobrosFiltroBanco)}" placeholder="🏦 Banco (opcional)" aria-label="Filtrar por banco" autocomplete="off">
   </div>
   <div id="cobros-lista" class="lista"><p class="suave">Cargando…</p></div>
   <div id="cobros-paginacion" class="dos-botones" style="margin-top:8px" hidden></div>`;
 }
 
 function enlazarFiltrosCobros() {
-  let esp;
+  let esp, espBanco;
   $("#buscar-cobros")?.addEventListener("input", (e) => {
     cobrosFiltroQ = e.target.value;
     cobrosPagina = 0;
@@ -193,6 +199,17 @@ function enlazarFiltrosCobros() {
     cobrosFiltroMes = e.target.value;
     cobrosPagina = 0;
     cargarCobrosLista();
+  });
+  $("#metodo-cobros")?.addEventListener("change", (e) => {
+    cobrosFiltroMetodo = e.target.value;
+    cobrosPagina = 0;
+    cargarCobrosLista();
+  });
+  $("#banco-cobros")?.addEventListener("input", (e) => {
+    cobrosFiltroBanco = e.target.value.trim();
+    cobrosPagina = 0;
+    clearTimeout(espBanco);
+    espBanco = setTimeout(cargarCobrosLista, 250);
   });
   cargarCobrosLista();
 }

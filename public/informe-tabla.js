@@ -2,7 +2,7 @@
 // la vista del celular, el CSV y el PDF (los tres salen del MISMO modelo, así nunca dicen cosas distintas).
 // Modelo: { clave, titulo, periodo, resumen: [[etiqueta, valor]], notas: [texto], secciones: [{ titulo, columnas: [{ t, der }], filas: [[texto]], totales: [[texto]] }] }
 // Solo muestra números que ya calculó el servidor; aquí no se hace ninguna cuenta de dinero salvo sumas de la propia pantalla.
-import { cantidadTexto } from "./dinero.js?v=20261220v616";
+import { cantidadTexto } from "./dinero.js?v=20261220v617";
 
 export const num = (c) => (c == null ? "" : (c / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const fecha = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
@@ -77,6 +77,33 @@ export function informesDisponibles(estado, esAdmin) {
     return i;
   });
 }
+
+const INFORMES_COMERCIALES = [
+  { clave: "com-productos", apiTipo: "productos", icono: "🏆", nombre: "Productos más y menos vendidos", ayuda: "Unidades, ingresos netos y participación (restando NC)", periodo: true },
+  { clave: "com-rentabilidad", apiTipo: "rentabilidad", icono: "💹", nombre: "Rentabilidad por producto / servicio", ayuda: "Ganancia neta y margen % (exclusivo Administrador)", periodo: true },
+  { clave: "com-clientes", apiTipo: "clientes", icono: "⭐", nombre: "Clientes frecuentes y mejores", ayuda: "Ranking por monto facturado, frecuencia y ticket promedio", periodo: true },
+  { clave: "com-dias-horas", apiTipo: "dias-horas", icono: "🕒", nombre: "Días y horas con más ventas", ayuda: "Distribución por día de semana y franja horaria (VET)", periodo: true },
+  { clave: "com-meses", apiTipo: "meses", icono: "📆", nombre: "Mejores y peores meses", ayuda: "Comparativo mensual y variación % respecto al mes anterior", periodo: true },
+  { clave: "com-proveedores", apiTipo: "proveedores", icono: "🏭", nombre: "Proveedores principales", ayuda: "A quiénes les compramos más y % del gasto total", periodo: true },
+  { clave: "com-precios", apiTipo: "precios", icono: "📈", nombre: "Variación de precios", ayuda: "Precio inicial, final, mín., máx. y % de cambio en ventas/compras", periodo: true },
+];
+
+export function comercialesDisponibles(estado, esAdmin) {
+  const perms = estado?.usuario?.permisos || [];
+  const tienePerm = (p) => esAdmin || perms.includes(p);
+  return INFORMES_COMERCIALES.filter((i) => {
+    if (i.clave === "com-rentabilidad") return esAdmin;
+    if (i.clave === "com-proveedores") return esAdmin || tienePerm("inventario") || tienePerm("informes_contador");
+    return esAdmin || tienePerm("informes_caja") || tienePerm("informes_contador");
+  });
+}
+
+const pctTxt = (cent) => `${(Math.trunc(Number(cent) || 0) / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+const varPctTxt = (cent) => {
+  const n = Math.trunc(Number(cent) || 0);
+  if (n === 0) return "0,00%";
+  return `${n > 0 ? "+" : ""}${(n / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+};
 
 const METODO_TXT = { PAGO_MOVIL: "Pago móvil", TRANSFERENCIA: "Transferencia", EFECTIVO: "Efectivo", ZELLE: "Zelle", BINANCE: "Binance Pay", PAYPAL: "PayPal", RETENCION_IVA: "Retención IVA SENIAT", RETENCION_ISLR: "Retención ISLR (Decreto 1.808)", OTRO: "Otro" };
 
@@ -651,6 +678,214 @@ function modeloRetencionesCompras(r) {
   };
 }
 
+function modeloComProductos(r) {
+  const filas = (r.filas || []).map((f) => [
+    f.tipo === "PRODUCTO" ? "Producto" : "Servicio",
+    f.descripcion || "",
+    cantidadTexto(f.cantidad_milli),
+    String(f.n_facturas ?? 0),
+    num(f.ingreso_usd),
+    pctTxt(f.participacion_pct_cent),
+  ]);
+  return {
+    clave: "com-productos",
+    titulo: "Productos y Servicios Más y Menos Vendidos",
+    periodo: periodo(r),
+    resumen: [
+      ["Ítems distintos", String(filas.length)],
+      ["Unidades netas", cantidadTexto(r.total_cantidad_milli ?? 0)],
+      ["Ingresos netos (USD)", num(r.total_ingreso_usd ?? 0)],
+    ],
+    notas: ["Reporte comercial (no fiscal). Descuenta automáticamente las Notas de Crédito emitidas en el período."],
+    secciones: [
+      {
+        titulo: "Ranking por cantidad vendida (de mayor a menor)",
+        columnas: [izq("Tipo"), izq("Descripción"), der("Cantidad"), der("Facturas"), der("Ingreso (USD)"), der("% Ingreso")],
+        filas,
+        totales: filas.length ? [["TOTAL", "", cantidadTexto(r.total_cantidad_milli ?? 0), "", num(r.total_ingreso_usd ?? 0), "100,00%"]] : [],
+      },
+    ],
+  };
+}
+
+function modeloComRentabilidad(r) {
+  const filas = (r.filas || []).map((f) => [
+    f.tipo === "PRODUCTO" ? "Producto" : "Servicio",
+    f.descripcion || "",
+    cantidadTexto(f.cantidad_milli),
+    num(f.ingreso_usd),
+    num(f.costo_total_usd),
+    num(f.ganancia_usd),
+    pctTxt(f.margen_pct_cent),
+  ]);
+  return {
+    clave: "com-rentabilidad",
+    titulo: "Rentabilidad por Producto o Servicio",
+    periodo: periodo(r),
+    resumen: [
+      ["Ingresos (USD)", num(r.total_ingreso_usd ?? 0)],
+      ["Costos (USD)", num(r.total_costo_usd ?? 0)],
+      ["Ganancia (USD)", num(r.total_ganancia_usd ?? 0)],
+      ["Margen global", pctTxt(r.margen_global_pct_cent)],
+    ],
+    notas: ["Reporte comercial confidencial exclusivo del Administrador (no fiscal). Los servicios sin costo registrado muestran costo 0,00."],
+    secciones: [
+      {
+        titulo: "Ranking por ganancia neta (USD)",
+        columnas: [izq("Tipo"), izq("Descripción"), der("Cantidad"), der("Ingreso (USD)"), der("Costo (USD)"), der("Ganancia (USD)"), der("Margen %")],
+        filas,
+        totales: filas.length ? [["TOTAL", "", "", num(r.total_ingreso_usd ?? 0), num(r.total_costo_usd ?? 0), num(r.total_ganancia_usd ?? 0), pctTxt(r.margen_global_pct_cent)]] : [],
+      },
+    ],
+  };
+}
+
+function modeloComClientes(r) {
+  const filas = (r.filas || []).map((f) => [
+    f.cliente_rif || "",
+    f.cliente_nombre || "",
+    String(f.n_facturas ?? 0),
+    String(f.n_nc ?? 0),
+    num(f.ticket_promedio_usd),
+    num(f.total_usd),
+    pctTxt(f.participacion_pct_cent),
+    f.ultima_compra ? fecha(f.ultima_compra) : "",
+  ]);
+  return {
+    clave: "com-clientes",
+    titulo: "Clientes Frecuentes y Mejores Compradores",
+    periodo: periodo(r),
+    resumen: [
+      ["Clientes activos", String(r.n_clientes ?? filas.length)],
+      ["Total facturado (USD)", num(r.total_usd ?? 0)],
+    ],
+    notas: ["Reporte comercial (no fiscal). Incluye el total neto (facturas menos notas de crédito) y la última fecha de compra."],
+    secciones: [
+      {
+        titulo: "Ranking de clientes por facturación neta",
+        columnas: [izq("RIF / Cédula"), izq("Cliente"), der("Facturas"), der("NC"), der("Ticket prom. (USD)"), der("Total (USD)"), der("% Total"), izq("Última compra")],
+        filas,
+        totales: filas.length ? [["TOTAL", `${filas.length} clientes`, "", "", "", num(r.total_usd ?? 0), "100,00%", ""]] : [],
+      },
+    ],
+  };
+}
+
+function modeloComDiasHoras(r) {
+  const filasDia = (r.por_dia || []).map((d) => [d.dia, String(d.n_facturas ?? 0), num(d.total_usd)]);
+  const filasFranja = (r.por_franja || []).map((f) => [f.etiqueta, String(f.n_facturas ?? 0), num(f.total_usd)]);
+  return {
+    clave: "com-dias-horas",
+    titulo: "Días y Horas con Más y Menos Ventas (VET)",
+    periodo: periodo(r),
+    resumen: [
+      ["Facturas emitidas", String(r.total_facturas ?? 0)],
+      ["Total vendido (USD)", num(r.total_usd ?? 0)],
+    ],
+    notas: ["Reporte comercial (no fiscal). Horarios convertidos automáticamente a hora oficial de Venezuela (VET · UTC-4)."],
+    secciones: [
+      {
+        titulo: "Ventas por día de la semana",
+        columnas: [izq("Día"), der("Facturas"), der("Total (USD)")],
+        filas: filasDia,
+        totales: [["TOTAL", String(r.total_facturas ?? 0), num(r.total_usd ?? 0)]],
+      },
+      {
+        titulo: "Ventas por franja horaria (VET)",
+        columnas: [izq("Franja"), der("Facturas"), der("Total (USD)")],
+        filas: filasFranja,
+        totales: [["TOTAL", String(r.total_facturas ?? 0), num(r.total_usd ?? 0)]],
+      },
+    ],
+  };
+}
+
+function modeloComMeses(r) {
+  const filas = (r.filas || []).map((f) => [
+    f.mes || "",
+    String(f.n_facturas ?? 0),
+    String(f.n_nc ?? 0),
+    num(f.total_usd),
+    varPctTxt(f.variacion_pct_cent),
+  ]);
+  return {
+    clave: "com-meses",
+    titulo: "Mejores y Peores Meses de Venta",
+    periodo: periodo(r),
+    resumen: [
+      ["Meses con movimiento", String(filas.length)],
+      ["Total acumulado (USD)", num(r.total_usd ?? 0)],
+    ],
+    notas: ["Reporte comercial (no fiscal). Muestra la variación porcentual neta respecto al mes inmediatamente anterior."],
+    secciones: [
+      {
+        titulo: "Evolución mensual de ventas netas",
+        columnas: [izq("Mes"), der("Facturas"), der("NC"), der("Total neto (USD)"), der("Variación %")],
+        filas,
+        totales: filas.length ? [["TOTAL", "", "", num(r.total_usd ?? 0), ""]] : [],
+      },
+    ],
+  };
+}
+
+function modeloComProveedores(r) {
+  const filas = (r.filas || []).map((f) => [
+    f.proveedor_rif || "",
+    f.proveedor_nombre || "",
+    String(f.n_compras ?? 0),
+    num(f.total_usd),
+    pctTxt(f.participacion_pct_cent),
+  ]);
+  return {
+    clave: "com-proveedores",
+    titulo: "Proveedores a los que Más Compramos",
+    periodo: periodo(r),
+    resumen: [
+      ["Proveedores", String(filas.length)],
+      ["Total compras (USD)", num(r.total_usd ?? 0)],
+    ],
+    notas: ["Reporte comercial (no fiscal). Agrupa compras y gastos registrados restando notas de crédito de proveedor."],
+    secciones: [
+      {
+        titulo: "Ranking de proveedores por monto comprado",
+        columnas: [izq("RIF"), izq("Proveedor"), der("Documentos"), der("Total (USD)"), der("% Gasto")],
+        filas,
+        totales: filas.length ? [["TOTAL", `${filas.length} proveedores`, "", num(r.total_usd ?? 0), "100,00%"]] : [],
+      },
+    ],
+  };
+}
+
+function modeloComPrecios(r) {
+  const filas = (r.filas || []).map((f) => [
+    f.origen === "COMPRA" ? "Compra" : "Venta",
+    f.descripcion || "",
+    `${num(f.precio_inicial_usd)} (${fecha(f.fecha_inicial)})`,
+    `${num(f.precio_final_usd)} (${fecha(f.fecha_final)})`,
+    num(f.precio_min_usd),
+    num(f.precio_max_usd),
+    String(f.muestras ?? 0),
+    varPctTxt(f.variacion_pct_cent),
+  ]);
+  return {
+    clave: "com-precios",
+    titulo: "Evolución y Variación de Precios",
+    periodo: periodo(r),
+    resumen: [
+      ["Ítems analizados", String(filas.length)],
+    ],
+    notas: ["Reporte comercial (no fiscal). Compara el primer precio y el último precio registrado dentro del período (en USD)."],
+    secciones: [
+      {
+        titulo: "Historial de precios en ventas y compras",
+        columnas: [izq("Origen"), izq("Descripción"), der("Inicial"), der("Final"), der("Mín. (USD)"), der("Máx. (USD)"), der("Muestras"), der("Cambio %")],
+        filas,
+        totales: [],
+      },
+    ],
+  };
+}
+
 export const construirModelo = (clave, datos, opts = {}) => ({
   "cierre-caja": modeloCierreCaja,
   ventas: modeloVentas,
@@ -662,6 +897,13 @@ export const construirModelo = (clave, datos, opts = {}) => ({
   ganancias: modeloGanancias,
   "por-cobrar": modeloPorCobrar,
   inventario: modeloInventario,
+  "com-productos": modeloComProductos,
+  "com-rentabilidad": modeloComRentabilidad,
+  "com-clientes": modeloComClientes,
+  "com-dias-horas": modeloComDiasHoras,
+  "com-meses": modeloComMeses,
+  "com-proveedores": modeloComProveedores,
+  "com-precios": modeloComPrecios,
 })[clave](datos, opts);
 
 // ---------------------------------------------------------------- CSV (separador «;» y coma decimal: abre bien en Excel en español)

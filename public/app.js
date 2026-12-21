@@ -1,21 +1,21 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261220v616";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261220v616";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261220v616";
-import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261220v616";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261220v616";
-import { vistaClientes } from "./clientes.js?v=20261220v616";
-import { vistaCatalogo } from "./catalogo.js?v=20261220v616";
-import { vistaFactura } from "./factura.js?v=20261220v616";
-import { vistaGuias } from "./guias.js?v=20261220v616";
-import { vistaContingencia } from "./contingencia.js?v=20261220v616";
-import { vistaPagos } from "./pagos.js?v=20261220v616";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261220v616";
-import { vistaInformes } from "./informes.js?v=20261220v616";
-import { generarQrSvg } from "./qr.js?v=20261220v616";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261220v616";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261220v616";
-import { vistaInquilinos } from "./inquilinos.js?v=20261220v616";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261220v617";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261220v617";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261220v617";
+import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261220v617";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261220v617";
+import { vistaClientes } from "./clientes.js?v=20261220v617";
+import { vistaCatalogo } from "./catalogo.js?v=20261220v617";
+import { vistaFactura } from "./factura.js?v=20261220v617";
+import { vistaGuias } from "./guias.js?v=20261220v617";
+import { vistaContingencia } from "./contingencia.js?v=20261220v617";
+import { vistaPagos } from "./pagos.js?v=20261220v617";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261220v617";
+import { vistaInformes } from "./informes.js?v=20261220v617";
+import { generarQrSvg } from "./qr.js?v=20261220v617";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261220v617";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261220v617";
+import { vistaInquilinos } from "./inquilinos.js?v=20261220v617";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -68,9 +68,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.16 · rev. 2026-12-20)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v6.0.16 · rev. 2026-12-20</b>: incluye Términos y Privacidad actualizados, casillas de aceptación y descarga/envío de legales y manuales al crear perfil, migración 0033, deploy seguro keep_bindings, ambos manuales PDF, documentación actualizada a 212/215 pruebas y las <b>4 mejoras de seguridad aplicadas</b>: tope streaming 512 KB en webhook de correos, registro exacto de <code>TERMINOS_ACEPTADOS</code>, lectura streaming 8 MB en PDF oficial sin tocar TFHKA/CG/pdf.js y respuestas unificadas con enfriamiento por correo en recuperación de clave; <b>mora automática sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.16 · rev. 2026-12-20)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.17 · rev. 2026-12-21)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v6.0.17 · rev. 2026-12-21</b>: incluye <b>Ronda 1 completa y re-auditoría</b> — detector diario Free/Paid con alerta, facturación SaaS propia con IVA incluido exacto ($5/$10) y promos flexibles hasta 120 meses + botones Convertir en cliente / Borrador factura, <b>7 reportes comerciales</b> no fiscales en Libros e Informes, búsqueda por N.º de control fiscal y filtros en clientes/facturas/pagos, guía de inicio rápido de 5 pasos, portada y documentación/Manual PDF actualizados; sin migraciones de BD, <b>mora automática y conectores TFHKA/CG sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.17 · rev. 2026-12-21)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET: exenetve-pages.zip (v1.0 · sin cambios)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
@@ -543,15 +543,15 @@ function vistaLogin() {
           <article class="bento-card" id="equipos">
             <span class="bento-num">03 · Inventario, gastos y control por roles</span>
             <h3>Delega con tranquilidad y protege tus ganancias</h3>
-            <p>Separa el inventario de tu mercancía de los gastos operativos del negocio. Crea accesos para Administrador, Supervisor, Cajero, Bodega y Contador: los cajeros facturan y cobran rápido sin ver tus costos ni tus márgenes reales.</p>
+            <p>Separa el inventario de tu mercancía de los gastos operativos del negocio. Empieza con la <b>guía interactiva de 5 pasos</b>, ubica documentos al instante por cliente, RIF o N.º de control fiscal y crea accesos para Administrador, Supervisor, Cajero, Bodega y Contador: los cajeros facturan y cobran rápido sin ver tus costos ni tus márgenes reales.</p>
             <p class="bento-ley">Control estricto por usuario validado siempre en el servidor.</p>
           </article>
 
           <article class="bento-card bento-wide bento-con-foto">
             <div class="bento-texto">
-              <span class="bento-num">04 · Libros oficiales y cierre mensual en un clic</span>
-              <h3>Tu contador recibe todo listo para declarar al SENIAT</h3>
-              <p>Descarga en PDF y Excel el Libro de Ventas, Libro de Compras (separando Exento, Exonerado y No Sujeto), Resumen de IVA, Retenciones IVA (75% / 100%, TXT oficial), Retenciones ISLR (XML oficial) y Cierre Diario de Caja (resumen interno tipo Z). Incluso puedes darle a tu contador un acceso de solo lectura o enviarle el paquete mensual directo a su correo.</p>
+              <span class="bento-num">04 · Libros oficiales y 7 reportes comerciales</span>
+              <h3>Tu contador recibe todo listo y tú conoces lo que más vende</h3>
+              <p>Descarga en PDF y Excel el Libro de Ventas, Libro de Compras (separando Exento, Exonerado y No Sujeto), Resumen de IVA, Retenciones IVA (75% / 100%, TXT oficial), Retenciones ISLR (XML oficial) y Cierre Diario de Caja (resumen interno tipo Z). Además, consulta <b>7 reportes comerciales</b> (productos más y menos vendidos, rentabilidad, mejores clientes, días y horas pico, mejores meses, proveedores y evolución de precios), dale acceso de solo lectura a tu contador o envíale el cierre mensual directo a su correo.</p>
               <p class="bento-ley">Cumple Arts. 70 y 72 RLIVA · SNAT/2025/000054 · SNAT/2025/000048 · Decreto 1.808.</p>
             </div>
             <figure class="bento-foto">
@@ -816,6 +816,7 @@ function vistaInicio() {
     ${n.imprenta_en_pruebas && estado.modo !== "PRACTICA" ? `<section class="aviso-anulado" id="inicio-aviso-imprenta-pruebas" data-destino="#/ajustes">⚠️ <b>IMPRENTA DIGITAL EN AMBIENTE PRUEBAS:</b> Tu empresa opera en Modo Real, pero la Imprenta Digital apunta a Pruebas/Calidad. La emisión real está bloqueada hasta configurarla en <b>Producción</b> y verificar conexión en Ajustes.</section>` : ""}
     ${(estado.contingencia_pdf_pendientes || 0) > 0 ? `<section class="aviso-control" id="inicio-aviso-contingencia-pdf" data-destino="#/contingencia">📋 <b>CONTINGENCIA SNAT/2026/00093:</b> Tienes <b>${estado.contingencia_pdf_pendientes}</b> documento(s) de talonario físico con envío de PDF electrónico pendiente (plazo hasta el día siguiente). Toca aquí para gestionar.</section>` : ""}
     ${(estado.facturas_sin_control || 0) > 0 && puede("caja") ? `<section class="aviso-control" id="inicio-aviso-sin-control" data-destino="#/factura?sin_control=1">⏳ <b>FACTURAS SIN N.º DE CONTROL:</b> Tienes <b>${estado.facturas_sin_control}</b> factura(s) emitida(s) pendiente(s) de registrar su N.º de control fiscal. Toca aquí para verlas.</section>` : ""}
+    <div id="onboarding-slot"></div>
     <div class="inicio-resumen">
       <section class="tarjeta tasa ${semTasa.clase}" id="inicio-tasa-card" data-tasa-estado="${semTasa.estado}">
         <div id="tasa-vista">
@@ -853,6 +854,30 @@ function vistaInicio() {
   if (puede("admin")) api("documentos/resumen").then((r) => {
     $("#gan-total").textContent = usd(r.total); $("#gan-det").textContent = `🟣 Servicios: ${usd(r.servicios)} · 🔵 Productos: ${usd(r.productos)} · Toca para ver Libros SENIAT`;
   }).catch(() => {});
+  if (puede("admin") && !localStorage.getItem(`fy_onboarding_oculto_${estado?.inquilino?.codigo || "principal"}`)) {
+    api("onboarding").then((ob) => {
+      const slot = $("#onboarding-slot");
+      if (!slot || !ob?.ok || ob.listo || !Array.isArray(ob.pasos)) return;
+      slot.innerHTML = `<section class="tarjeta" id="onboarding-card" style="border-left:4px solid #006874">
+        <div class="reng-cab">
+          <span class="etiqueta">🚀 PRIMEROS PASOS (${Number(ob.completados || 0)}/${Number(ob.total || 5)})</span>
+          <button type="button" class="icono" id="btn-cerrar-onboarding" aria-label="Ocultar guía" title="Ocultar guía">✕</button>
+        </div>
+        <div style="background:#e2e8f0;border-radius:6px;height:6px;margin:6px 0 10px;overflow:hidden">
+          <div style="background:#006874;height:100%;width:${Math.round((Number(ob.completados || 0) / Math.max(1, Number(ob.total || 5))) * 100)}%"></div>
+        </div>
+        <div class="lista">${ob.pasos.map((p) => `<button type="button" class="fila" data-ob-ruta="${esc(p.ruta)}" style="padding:8px 10px${p.hecho ? ";opacity:0.65" : ""}">
+          <span style="margin-right:8px">${p.hecho ? "✅" : "⬜"}</span>
+          <span class="dato"><strong>${esc(p.titulo)}</strong></span>
+          <span aria-hidden="true">›</span></button>`).join("")}</div>
+      </section>`;
+      slot.querySelectorAll("[data-ob-ruta]").forEach((b) => b.addEventListener("click", () => (location.hash = b.dataset.obRuta)));
+      $("#btn-cerrar-onboarding")?.addEventListener("click", () => {
+        try { localStorage.setItem(`fy_onboarding_oculto_${estado?.inquilino?.codigo || "principal"}`, "1"); } catch {}
+        slot.innerHTML = "";
+      });
+    }).catch(() => {});
+  }
   Promise.all([puede("caja") ? api("pagos/resumen").catch(() => null) : null, puede("inventario") ? api("existencias/alertas").catch(() => null) : null]).then(([r, e]) => {
     const t = $("#alertas-txt"); if (!t) return;
     const lineas = [];

@@ -13,8 +13,11 @@ import {
   calcularCobroSuscripcion,
   emitirYEnviarCobroSaas,
   registrarPagoCobroSaas,
+  sincronizarClienteEnPrincipal,
   type FilaCobroSaas,
 } from "../suscripciones";
+import { desglosarMontoConIvaIncluido } from "../reglas-fiscales";
+import { normalizarTipoContribuyente } from "../regimen";
 import { cifrarSecreto, exigirLlaveMaestra } from "../cifrado";
 import { normalizarHostCg, PROVEEDOR_CG, PROVEEDOR_GENERICO, PROVEEDOR_TFHKA, validarUrlImprentaSegura, type TipoProveedorImprenta } from "../imprenta-cg";
 import { limpiarSucursalCg } from "../imprenta-cg-payloads";
@@ -51,7 +54,7 @@ import {
   listarLogsMantenimiento,
   obtenerChecklistMantenimientoHoy,
 } from "../mantenimiento";
-import { EMAIL, RIF, ahora, auditarPlataforma, falla, fechaCaracas, leerJson, requiereSesion, texto, validarAceptacionTerminos, type Env } from "../comun";
+import { EMAIL, RIF, ahora, auditarPlataforma, falla, fechaCaracas, leerJson, modoActual, requiereSesion, texto, validarAceptacionTerminos, type Env } from "../comun";
 import { enviarCorreo } from "../correo";
 import {
   asegurarTablasMultiTenant,
@@ -402,7 +405,7 @@ inquilinos.post("/", async (c) => {
   const mesesPromoNum = b.meses_promo === undefined || b.meses_promo === null || String(b.meses_promo).trim() === ""
     ? MESES_PROMO_DEFECTO
     : Math.trunc(Number(b.meses_promo));
-  const meses_promo = Number.isInteger(mesesPromoNum) && mesesPromoNum >= 0 && mesesPromoNum <= 36 ? mesesPromoNum : MESES_PROMO_DEFECTO;
+  const meses_promo = Number.isInteger(mesesPromoNum) && mesesPromoNum >= 0 && mesesPromoNum <= 120 ? mesesPromoNum : MESES_PROMO_DEFECTO;
   const cobro_auto_dia1 = b.cobro_auto_dia1 === true || b.cobro_auto_dia1 === 1 || b.cobro_auto_dia1 === "1" || b.cobro_auto_dia1 === "on" ? 1 : 0;
   const ranuraSolicitada = texto(b.ranura_db, 20).toUpperCase();
 
@@ -1076,8 +1079,8 @@ inquilinos.put("/:codigo/suscripcion", async (c) => {
   if (!Number.isInteger(regularCent) || regularCent <= 0 || regularCent > 999_900) return falla(c, 400, "Tarifa regular inválida.");
 
   const mesesPromo = "meses_promo" in b ? Math.trunc(Number(b.meses_promo)) : Number(actual.meses_promo ?? MESES_PROMO_DEFECTO);
-  if (!Number.isInteger(mesesPromo) || mesesPromo < 0 || mesesPromo > 36) {
-    return falla(c, 400, "Los meses promocionales deben estar entre 0 y 36.");
+  if (!Number.isInteger(mesesPromo) || mesesPromo < 0 || mesesPromo > 120) {
+    return falla(c, 400, "Los meses promocionales deben estar entre 0 y 120 (hasta 10 años).");
   }
   const cobroAuto =
     "cobro_auto_dia1" in b
@@ -1107,6 +1110,183 @@ inquilinos.put("/:codigo/suscripcion", async (c) => {
     meses_promo: mesesPromo,
     precio_regular_usd_cent: regularCent,
     cobro_auto_dia1: !!cobroAuto,
+  });
+});
+
+// Convertir un inquilino SaaS en cliente de la empresa principal (idempotente por RIF normalizado)
+inquilinos.post("/:codigo/convertir-cliente", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  await asegurarTablasMultiTenant(rawDb);
+  const codigo = texto(c.req.param("codigo"), 20);
+  if (!codigo || codigo === "principal") return falla(c, 400, "No puedes convertir tu propia empresa principal en cliente.");
+
+  const inq = await rawDb
+    .prepare(`SELECT codigo, nombre_negocio, rif, direccion, telefono, email_dueno FROM _mt_inquilinos WHERE codigo = ?`)
+    .bind(codigo)
+    .first<Record<string, any>>();
+  if (!inq) return falla(c, 404, "Empresa cliente no encontrada.");
+  if (!String(inq.rif || "").trim()) return falla(c, 400, "Esta empresa no tiene RIF cargado.");
+
+  const clienteId = await sincronizarClienteEnPrincipal(rawDb, {
+    rif: String(inq.rif || ""),
+    nombre_negocio: String(inq.nombre_negocio || codigo),
+    direccion: String(inq.direccion || ""),
+    telefono: String(inq.telefono || ""),
+    email_dueno: String(inq.email_dueno || ""),
+  });
+  await auditarPlataforma(c, "SAAS_CONVERTIR_CLIENTE", `${codigo} -> cliente_id=${clienteId}`);
+  return c.json({ ok: true, cliente_id: clienteId, rif: aRifSeniat(String(inq.rif || "")), nombre: String(inq.nombre_negocio || codigo) });
+});
+
+// Generar BORRADOR de factura SaaS en la empresa principal con IVA incluido exacto ($5 o $10 o monto promo manual).
+// Nunca emite fiscalmente de forma automática: deja el borrador listo para revisión y emisión manual en #/factura/<id>.
+inquilinos.post("/:codigo/generar-borrador-factura", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  await asegurarTablasMultiTenant(rawDb);
+  const codigo = texto(c.req.param("codigo"), 20);
+  if (!codigo || codigo === "principal") return falla(c, 400, "No se genera factura SaaS a tu propia empresa principal.");
+
+  const inq = await rawDb
+    .prepare(
+      `SELECT codigo, nombre_negocio, rif, direccion, telefono, email_dueno, creado_en,
+              COALESCE(NULLIF(fecha_alta, ''), substr(creado_en, 1, 10)) AS fecha_alta,
+              COALESCE(precio_promo_usd_cent, 500) AS precio_promo_usd_cent,
+              COALESCE(meses_promo, 3) AS meses_promo,
+              COALESCE(precio_regular_usd_cent, 1000) AS precio_regular_usd_cent
+       FROM _mt_inquilinos WHERE codigo = ?`
+    )
+    .bind(codigo)
+    .first<Record<string, any>>();
+  if (!inq) return falla(c, 404, "Empresa cliente no encontrada.");
+  if (!String(inq.rif || "").trim()) return falla(c, 400, "Esta empresa no tiene RIF cargado.");
+
+  const b = await leerJson(c).catch(() => ({} as Record<string, unknown>));
+  const hoy = fechaCaracas();
+  const periodoRaw = texto(b.periodo_ym, 7);
+  const periodoYm = /^\d{4}-\d{2}$/.test(periodoRaw) ? periodoRaw : hoy.slice(0, 7);
+
+  const perfil = await rawDb
+    .prepare(`SELECT tipo_contribuyente, igtf_activo FROM perfil_emisor WHERE id = 1`)
+    .first<{ tipo_contribuyente?: string; igtf_activo?: number }>()
+    .catch(() => null);
+  const tipoContrib = normalizarTipoContribuyente(perfil?.tipo_contribuyente, perfil?.igtf_activo);
+  const alicuotaCent = tipoContrib === "FORMAL" ? 0 : 1600;
+
+  // Determinar monto TOTAL en USD (con IVA incluido)
+  const fechaAlta = String(inq.fecha_alta || hoy).slice(0, 10);
+  const altaAnio = Number(fechaAlta.slice(0, 4)) || Number(hoy.slice(0, 4));
+  const altaMes = Number(fechaAlta.slice(5, 7)) || Number(hoy.slice(5, 7));
+  const perAnio = Number(periodoYm.slice(0, 4));
+  const perMes = Number(periodoYm.slice(5, 7));
+  const indiceMes = Math.max(1, (perAnio - altaAnio) * 12 + (perMes - altaMes) + 1);
+  const mesesPromo = Math.max(0, Math.trunc(Number(inq.meses_promo ?? MESES_PROMO_DEFECTO)));
+  const promoCent = Math.max(0, Math.trunc(Number(inq.precio_promo_usd_cent ?? PRECIO_PROMO_DEFECTO_CENT)));
+  const regularCent = Math.max(0, Math.trunc(Number(inq.precio_regular_usd_cent ?? PRECIO_REGULAR_DEFECTO_CENT)));
+
+  let esPromo = mesesPromo > 0 && indiceMes <= mesesPromo;
+  let totalUsdCent = esPromo ? promoCent : regularCent;
+
+  if (b.usar_promo === true || b.usar_promo === 1 || b.usar_promo === "1") {
+    esPromo = true;
+    totalUsdCent = promoCent;
+  } else if (b.usar_promo === false || b.usar_promo === 0 || b.usar_promo === "0") {
+    esPromo = false;
+    totalUsdCent = regularCent;
+  }
+
+  if (b.monto_usd_cent !== undefined && b.monto_usd_cent !== null && String(b.monto_usd_cent).trim() !== "") {
+    const ovCent = Math.trunc(Number(b.monto_usd_cent));
+    if (!Number.isInteger(ovCent) || ovCent <= 0 || ovCent > 999_900) {
+      return falla(c, 400, "El monto personalizado en USD debe ser mayor a 0.");
+    }
+    totalUsdCent = ovCent;
+    esPromo = totalUsdCent <= promoCent;
+  } else if (b.monto_usd !== undefined && b.monto_usd !== null && String(b.monto_usd).trim() !== "") {
+    const s = String(b.monto_usd).trim().replace(",", ".");
+    if (!/^\d{1,5}(\.\d{1,2})?$/.test(s)) return falla(c, 400, "El monto en USD no es válido (ejemplo: 5 o 10,00).");
+    const [ent, dec = ""] = s.split(".");
+    const ovCent = Number(ent) * 100 + Number(dec.padEnd(2, "0"));
+    if (!Number.isInteger(ovCent) || ovCent <= 0 || ovCent > 999_900) {
+      return falla(c, 400, "El monto en USD debe ser mayor a 0.");
+    }
+    totalUsdCent = ovCent;
+    esPromo = totalUsdCent <= promoCent;
+  }
+
+  if (totalUsdCent <= 0) return falla(c, 400, "La tarifa configurada debe ser mayor a USD 0,00.");
+
+  const desglose = desglosarMontoConIvaIncluido(totalUsdCent, alicuotaCent);
+
+  // Asegurar cliente en principal.clientes
+  const clienteId = await sincronizarClienteEnPrincipal(rawDb, {
+    rif: String(inq.rif || ""),
+    nombre_negocio: String(inq.nombre_negocio || codigo),
+    direccion: String(inq.direccion || ""),
+    telefono: String(inq.telefono || ""),
+    email_dueno: String(inq.email_dueno || ""),
+  });
+
+  // Asegurar servicio base en principal.catalogo (sin precio fijo para permitir promo o tarifa regular)
+  const NOMBRE_SERVICIO = "Suscripción Mensual FacturaYa Venezuela";
+  let catRow = await rawDb
+    .prepare(`SELECT id FROM catalogo WHERE nombre = ? AND tipo = 'SERVICIO' LIMIT 1`)
+    .bind(NOMBRE_SERVICIO)
+    .first<{ id: number }>();
+  if (!catRow?.id) {
+    const insCat = await rawDb
+      .prepare(`INSERT INTO catalogo (codigo, nombre, tipo, costo_centavos, precio_centavos, alicuota_iva, activo) VALUES ('SAAS-FY', ?, 'SERVICIO', 0, NULL, ?, 1)`)
+      .bind(NOMBRE_SERVICIO, alicuotaCent === 0 ? 0 : 16)
+      .run()
+      .catch(() => null);
+    if (insCat?.meta?.last_row_id) {
+      catRow = { id: Number(insCat.meta.last_row_id) };
+    } else {
+      catRow = await rawDb.prepare(`SELECT id FROM catalogo WHERE codigo = 'SAAS-FY' OR nombre = ? LIMIT 1`).bind(NOMBRE_SERVICIO).first<{ id: number }>();
+    }
+  }
+  const catalogoId = catRow?.id ?? null;
+
+  const modo = await modoActual(rawDb);
+  const etiquetaTarifa = esPromo ? `Promo mes ${indiceMes}${mesesPromo ? `/${mesesPromo}` : ""}` : "Tarifa regular";
+  const concepto = `${NOMBRE_SERVICIO} · ${periodoYm} (${etiquetaTarifa}${alicuotaCent > 0 ? ", IVA incl." : ", Exento"})`;
+  const nota = `Factura SaaS FacturaYa Venezuela (${codigo} · ${periodoYm}). Total acordado: $${(desglose.total_cent / 100).toFixed(2)}${alicuotaCent > 0 ? " IVA incluido" : ""}.`;
+  const u = c.get("usuario");
+
+  const doc = await rawDb
+    .prepare(
+      `INSERT INTO documentos (tipo, estado, modo, cliente_id, nota, subtotal_usd, iva_usd, aplica_igtf, igtf_alicuota_cent, igtf_base_usd, igtf_usd, total_usd, costo_total_usd, creado_por, condicion, dias_credito)
+       VALUES ('FACTURA', 'BORRADOR', ?, ?, ?, ?, ?, 0, 300, 0, 0, ?, 0, ?, 'CONTADO', 0) RETURNING id`
+    )
+    .bind(modo, clienteId, nota, desglose.base_cent, desglose.iva_cent, desglose.total_cent, u.id)
+    .first<{ id: number }>();
+  if (!doc?.id) return c.json({ ok: false, error: "No se pudo crear el borrador de la factura." }, 500);
+
+  await rawDb
+    .prepare(
+      `INSERT INTO documento_renglones (documento_id, orden, catalogo_id, tipo, descripcion, cantidad_milli, precio_usd, costo_usd, alicuota_cent, tipo_exencion, monto_usd)
+       VALUES (?, 1, ?, 'SERVICIO', ?, 1000, ?, NULL, ?, 'EXENTA', ?)`
+    )
+    .bind(doc.id, catalogoId, concepto, desglose.base_cent, alicuotaCent, desglose.base_cent)
+    .run();
+
+  await auditarPlataforma(
+    c,
+    "SAAS_BORRADOR_FACTURA",
+    `${codigo} · doc_id=${doc.id} · ${periodoYm} · total=$${(desglose.total_cent / 100).toFixed(2)} (base=$${(desglose.base_cent / 100).toFixed(2)} + iva=$${(desglose.iva_cent / 100).toFixed(2)})`
+  );
+
+  return c.json({
+    ok: true,
+    documento_id: doc.id,
+    cliente_id: clienteId,
+    catalogo_id: catalogoId,
+    total_usd: desglose.total_cent,
+    base_usd: desglose.base_cent,
+    iva_usd: desglose.iva_cent,
+    alicuota_cent: alicuotaCent,
+    es_promo: esPromo,
+    periodo: periodoYm,
+    concepto,
   });
 });
 

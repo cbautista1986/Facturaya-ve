@@ -1294,6 +1294,14 @@ export type DiagnosticoPlanCloudflare = {
   pbkdf2_iteraciones: number;
   pbkdf2_plan: "Plan Free" | "Plan Paid";
   alertas: string[];
+  alerta_plan_cf: {
+    fecha: string;
+    verificado_en: string;
+    plan_configurado: "FREE" | "PAID";
+    suscripcion_cf: string;
+    tipo: "PAID_CONFIG_PERO_FREE_DETECTADO" | "FREE_CONFIG_PERO_PAID_DETECTADO";
+    mensaje: string;
+  } | null;
   recomendacion: string;
 };
 
@@ -1302,7 +1310,7 @@ export async function obtenerDiagnosticoPlanCloudflare(
   envObj: Record<string, unknown> = {}
 ): Promise<DiagnosticoPlanCloudflare> {
   await asegurarTablasMultiTenant(rawDb, envObj);
-  const [filasRes, cfgCf, pageCountRow, pageSizeRow] = await Promise.all([
+  const [filasRes, cfgCf, pageCountRow, pageSizeRow, alertaCfRow] = await Promise.all([
     rawDb
       .prepare(`SELECT codigo, tipo_db, d1_uuid FROM _mt_inquilinos`)
       .all<{ codigo: string; tipo_db: string; d1_uuid?: string | null }>()
@@ -1315,7 +1323,27 @@ export async function obtenerDiagnosticoPlanCloudflare(
     })),
     rawDb.prepare(`PRAGMA page_count`).first<Record<string, unknown>>().catch(() => null),
     rawDb.prepare(`PRAGMA page_size`).first<Record<string, unknown>>().catch(() => null),
+    rawDb.prepare(`SELECT valor FROM integraciones WHERE clave = 'cf_plan_alerta_json' LIMIT 1`).first<{ valor?: string }>().catch(() => null),
   ]);
+
+  let alertaPlanCf: DiagnosticoPlanCloudflare["alerta_plan_cf"] = null;
+  if (alertaCfRow?.valor) {
+    try {
+      const p = JSON.parse(alertaCfRow.valor);
+      if (p && typeof p === "object" && (p.tipo === "PAID_CONFIG_PERO_FREE_DETECTADO" || p.tipo === "FREE_CONFIG_PERO_PAID_DETECTADO")) {
+        alertaPlanCf = {
+          fecha: String(p.fecha || ""),
+          verificado_en: String(p.verificado_en || ""),
+          plan_configurado: p.plan_configurado === "PAID" ? "PAID" : "FREE",
+          suscripcion_cf: String(p.suscripcion_cf || ""),
+          tipo: p.tipo,
+          mensaje: String(p.mensaje || ""),
+        };
+      }
+    } catch {
+      alertaPlanCf = null;
+    }
+  }
 
   const filas = filasRes.results || [];
   const totalEmpresas = Math.max(1, filas.length);
@@ -1401,6 +1429,7 @@ export async function obtenerDiagnosticoPlanCloudflare(
     pbkdf2_iteraciones: pbkdf2Iteraciones,
     pbkdf2_plan: pbkdf2Plan,
     alertas,
+    alerta_plan_cf: alertaPlanCf,
     recomendacion,
   };
 }

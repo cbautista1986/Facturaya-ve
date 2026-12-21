@@ -1,7 +1,7 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261220v616";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261220v616";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261220v617";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261220v617";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -95,6 +95,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           Tamaño BD principal: <b>${Number(diagPlan.db_principal_mb || 0).toFixed(2)} MB</b> de ${diagPlan.limite_db_mb} MB (<b>${Number(diagPlan.porcentaje_db_principal || 0).toFixed(1)}%</b>)<br>
           Iteraciones PBKDF2 vigentes: <b id="diag-pbkdf2-iter">${Number(diagPlan.pbkdf2_iteraciones || (diagPlan.modo_plan_free ? 50000 : 100000)).toLocaleString("es-VE")}</b> (${esc(diagPlan.pbkdf2_plan || (diagPlan.modo_plan_free ? "Plan Free" : "Plan Paid"))})
         </p>
+        ${diagPlan.alerta_plan_cf?.mensaje ? `<div class="aviso-anulado" id="diag-alerta-desajuste-cf" style="margin:6px 0;border-left:4px solid #d93025">🚨 <b>Alerta automática (${esc(diagPlan.alerta_plan_cf.fecha || "hoy")}):</b> ${esc(diagPlan.alerta_plan_cf.mensaje)}</div>` : ""}
         ${(diagPlan.alertas || []).length ? `<div class="aviso-anulado" style="margin:6px 0">${diagPlan.alertas.map((a) => `<div>⚠️ ${esc(a)}</div>`).join("")}</div>` : ""}
         <div class="correo-caja" id="cf-plan-switch-panel" style="margin-top:10px">
           <div class="reng-cab" style="margin-bottom:6px">
@@ -664,7 +665,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           <div>${campo("fecha_alta", "📅 Fecha de alta", new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(new Date()), "date", "required")}</div>
           <div class="dos-botones">
             <div>${campo("precio_promo_usd", "🏷️ Tarifa promo (USD/mes)", "5", "number", 'min="0" max="999" step="0.01"')}</div>
-            <div>${campo("meses_promo", "🗓️ Meses promocionales", "3", "number", 'min="0" max="36" step="1"')}</div>
+            <div>${campo("meses_promo", "🗓️ Meses promocionales", "3", "number", 'min="0" max="120" step="1"')}</div>
           </div>
           <div class="dos-botones">
             <div>${campo("precio_regular_usd", "💵 Tarifa regular desde mes 4 (USD/mes)", "10", "number", 'min="1" max="999" step="0.01"')}</div>
@@ -1077,15 +1078,31 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
               <form data-suscripcion-form="${esc(inq.codigo)}" style="margin-top:8px">
                 <div class="dos-botones">
                   <div><label>Fecha de alta</label><input type="date" name="fecha_alta" value="${esc(fechaAlta)}" required></div>
-                  <div><label>Meses promo</label><input type="number" name="meses_promo" min="0" max="36" value="${mesesPromo}" required></div>
+                  <div><label>Meses promo</label><input type="number" name="meses_promo" min="0" max="120" value="${mesesPromo}" required></div>
                 </div>
                 <div class="dos-botones">
-                  <div><label>Promo USD</label><input type="number" name="precio_promo_usd" min="0" max="999" step="0.01" value="${esc(promoUsd)}" required></div>
-                  <div><label>Regular USD</label><input type="number" name="precio_regular_usd" min="1" max="999" step="0.01" value="${esc(regUsd)}" required></div>
+                  <div><label>Promo USD (IVA incl.)</label><input type="number" name="precio_promo_usd" min="0" max="999" step="0.01" value="${esc(promoUsd)}" required></div>
+                  <div><label>Regular USD (IVA incl.)</label><input type="number" name="precio_regular_usd" min="1" max="999" step="0.01" value="${esc(regUsd)}" required></div>
                 </div>
+                <p class="pista" style="margin:4px 0">Puedes extender la promo hasta 120 meses o bajar temporalmente un cliente de $10 a $5.</p>
                 <button type="submit" class="boton chico contorno-azul" style="margin-top:6px">💾 Guardar condiciones SaaS</button>
               </form>
             </details>
+            <div class="dos-botones" style="margin-top:8px">
+              <button type="button" class="boton chico contorno-azul" data-convertir-cli="${esc(inq.codigo)}">👤 Convertir en cliente</button>
+              <button type="button" class="boton chico azul" data-abrir-borrador-fac="${esc(inq.codigo)}">🧾 Borrador factura ($ IVA incl.)</button>
+            </div>
+            <form id="form-borrador-fac-${esc(inq.codigo)}" data-borrador-fac-form="${esc(inq.codigo)}" hidden style="margin-top:8px;padding:10px;border:1px solid var(--borde);border-radius:10px">
+              <div class="dos-botones">
+                <div><label>Período</label><input type="month" name="periodo_ym" value="${esc(periodoActual)}" required></div>
+                <div><label>Total USD (IVA incl., opcional)</label><input type="text" name="monto_usd" inputmode="decimal" placeholder="Auto (${esc(inq.estado_suscripcion?.es_promo ? promoUsd : regUsd)})"></div>
+              </div>
+              <p class="pista" style="margin:4px 0">Crea un <b>BORRADOR</b> en tu empresa principal (desglosa base + IVA 16% exacto; $5 = $4,31 + $0,69 · $10 = $8,62 + $1,38). Nunca emite solo.</p>
+              <div class="dos-botones" style="margin-top:6px">
+                <button type="submit" class="boton chico verde">✅ Crear borrador y abrir</button>
+                <button type="button" class="boton chico contorno" data-cerrar-borrador-fac="${esc(inq.codigo)}">Cancelar</button>
+              </div>
+            </form>
           </div>` : ""}
 
           <div class="dos-botones" style="margin-top:8px">
@@ -1228,6 +1245,58 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
             await vistaInquilinos("empresas", ctx);
           } catch (e) {
             aviso(e.message);
+          }
+        });
+      });
+
+      // Convertir inquilino en cliente de la empresa principal (sin duplicar RIF)
+      cont.querySelectorAll("[data-convertir-cli]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const cod = btn.dataset.convertirCli;
+          btn.disabled = true;
+          try {
+            const r = await api(`inquilinos/${encodeURIComponent(cod)}/convertir-cliente`, "POST", {});
+            aviso(`Cliente listo en tu empresa principal: ${r.nombre} (${r.rif}) ✅`);
+          } catch (e) {
+            aviso(e.message);
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+
+      // Generar BORRADOR de factura SaaS con IVA incluido exacto y abrir en editor
+      cont.querySelectorAll("[data-abrir-borrador-fac]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const f = document.getElementById(`form-borrador-fac-${btn.dataset.abrirBorradorFac}`);
+          if (f) f.hidden = !f.hidden;
+        });
+      });
+      cont.querySelectorAll("[data-cerrar-borrador-fac]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const f = document.getElementById(`form-borrador-fac-${btn.dataset.cerrarBorradorFac}`);
+          if (f) f.hidden = true;
+        });
+      });
+      cont.querySelectorAll("[data-borrador-fac-form]").forEach((f) => {
+        f.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const cod = f.dataset.borradorFacForm;
+          const fd = new FormData(f);
+          const btnSub = f.querySelector('button[type="submit"]');
+          if (btnSub) btnSub.disabled = true;
+          try {
+            const montoTxt = String(fd.get("monto_usd") || "").trim();
+            const r = await api(`inquilinos/${encodeURIComponent(cod)}/generar-borrador-factura`, "POST", {
+              periodo_ym: String(fd.get("periodo_ym") || "").trim(),
+              ...(montoTxt ? { monto_usd: montoTxt } : {}),
+            });
+            aviso(`Borrador creado: ${usd(r.base_usd)} + IVA ${usd(r.iva_usd)} = ${usd(r.total_usd)} ✅`);
+            location.hash = `#/factura/${r.documento_id}`;
+          } catch (e) {
+            aviso(e.message);
+          } finally {
+            if (btnSub) btnSub.disabled = false;
           }
         });
       });

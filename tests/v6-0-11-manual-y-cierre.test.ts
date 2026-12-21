@@ -80,7 +80,7 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
   assert.match(manualHtml, /integración con .*The Factory HKA.*CG La Imprenta Digital/s);
   assert.match(manualHtml, /certificada en el ambiente de pruebas del proveedor/);
 
-  assert.match(manualHtml, /Edición 18-dic-2026 · v6\.0\.15/);
+  assert.match(manualHtml, /Edición 21-dic-2026 · v6\.0\.17/);
   assert.match(
     manualHtml,
     /Esta edición cita SNAT\/2011\/0071 y SNAT\/2024\/000102 vigentes hasta la entrada en vigor de la SNAT\/2026\/00093 \(fecha a confirmar, ≈ 19-abr-2027\); revise la edición vigente\./
@@ -124,8 +124,8 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
         `Manual-FacturaYa-VE.pdf no debe contener «${prohibido}»`
       );
     }
-    assert.match(pdfTxt, /18-dic-2026/i);
-    assert.match(pdfTxt, /v6\.0\.15/i);
+    assert.match(pdfTxt, /21-dic-2026|21-\s*dic-2026/i);
+    assert.match(pdfTxt, /v6\.0\.17/i);
     assert.match(pdfTxt, /quincena en curso/i);
     assert.match(pdfTxt, /especificación del SENIAT/i);
     assert.match(pdfTxt, /por confirmar/i);
@@ -134,10 +134,10 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
     assert.match(pdfTxt, /Sistema Digital SENIAT \(4 pasos\)/i);
   }
 
-  // Versión 6.0.15 sincronizada en metadatos y módulos JS
-  assert.equal(pkg.version, "6.0.16");
-  assert.equal(lock.version, "6.0.16");
-  assert.equal(lock.packages?.[""]?.version, "6.0.16");
+  // Versión 6.0.17 sincronizada en metadatos y módulos JS
+  assert.equal(pkg.version, "6.0.17");
+  assert.equal(lock.version, "6.0.17");
+  assert.equal(lock.packages?.[""]?.version, "6.0.17");
 });
 
 test("v6.0.11 (4): GET /api/inquilinos/empresas-afectadas incluye REAL+IMPRENTA+PRUEBAS y excluye PRODUCCION, y UI Paid advierte límite de gasto", async () => {
@@ -220,15 +220,15 @@ test("v6.0.11 (4): GET /api/inquilinos/empresas-afectadas incluye REAL+IMPRENTA+
   // Versión ?v= unificada en todos los archivos JS/HTML del frontend
   const swJs = fs.readFileSync(path.resolve("public/sw.js"), "utf8");
   const indexHtml = fs.readFileSync(path.resolve("public/index.html"), "utf8");
-  assert.match(swJs, /facturaya-shell-v616/);
-  assert.match(indexHtml, /"softwareVersion":\s*"6\.0\.16"/);
-  assert.match(indexHtml, /\?v=20261220v616/);
+  assert.match(swJs, /facturaya-shell-v617/);
+  assert.match(indexHtml, /"softwareVersion":\s*"6\.0\.17"/);
+  assert.match(indexHtml, /\?v=20261220v617/);
   for (const archivo of fs.readdirSync(path.resolve("public"))) {
     if (!archivo.endsWith(".js") || archivo === "sw.js") continue;
     const src = fs.readFileSync(path.resolve("public", archivo), "utf8");
     const importsV = src.match(/from\s+"\.\/[^"]+\?v=[^"]+"/g) || [];
     for (const imp of importsV) {
-      assert.match(imp, /\?v=20261220v616"/, `Import desactualizado en public/${archivo}: ${imp}`);
+      assert.match(imp, /\?v=20261220v617"/, `Import desactualizado en public/${archivo}: ${imp}`);
     }
   }
 });

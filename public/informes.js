@@ -1,7 +1,7 @@
 // Pantallas de INFORMES (Fase 6): menú de informes y cada informe con selector de periodo, vista compacta y exportación CSV / PDF.
 // Todo el contenido sale de informe-tabla.js (mismo modelo para pantalla, CSV y PDF); aquí solo se dibuja y se descarga.
-import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261220v616";
-import { informesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas, esErrorRangoExcedidoInforme, quincenasDePeriodo } from "./informe-tabla.js?v=20261220v616";
+import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261220v617";
+import { informesDisponibles, comercialesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas, esErrorRangoExcedidoInforme, quincenasDePeriodo } from "./informe-tabla.js?v=20261220v617";
 
 let periodo = null; // { preset, desde, hasta }: se recuerda al pasar de un informe a otro
 let pedido = 0;     // contador para ignorar respuestas tardías
@@ -19,6 +19,7 @@ function rangoDe(preset, hoy) {
 
 function menu(estado) {
   const disponibles = informesDisponibles(estado, puede("admin"));
+  const comerciales = comercialesDisponibles(estado, puede("admin"));
   const tipoContrib = estado?.negocio?.tipo_contribuyente || "ORDINARIO";
   const esFormal = tipoContrib === "FORMAL";
   const esEspecial = tipoContrib === "ESPECIAL";
@@ -43,6 +44,12 @@ function menu(estado) {
     <p class="suave">${subtituloInformes}</p>
     <div class="lista">${disponibles.map((i) => `<button type="button" class="fila" data-informe="${i.clave}" data-ayuda="${esc(i.ayuda)}">
       <span class="icono-tipo">${i.icono}</span><span class="dato"><strong>${esc(i.nombre)}</strong><small class="suave">${esc(i.ayuda)}</small></span><span aria-hidden="true">›</span></button>`).join("")}</div>
+    ${comerciales.length ? `<section style="margin-top:18px" id="seccion-comerciales">
+      <h2 style="margin:0 0 6px;font-size:15px">📈 Reportes Comerciales (No fiscales)</h2>
+      <p class="suave" style="margin:0 0 8px">Análisis de ventas, rentabilidad, clientes, horarios, meses, proveedores y precios para tomar mejores decisiones.</p>
+      <div class="lista">${comerciales.map((i) => `<button type="button" class="fila" data-informe="${i.clave}" data-ayuda="${esc(i.ayuda)}">
+        <span class="icono-tipo">${i.icono}</span><span class="dato"><strong>${esc(i.nombre)}</strong><small class="suave">${esc(i.ayuda)}</small></span><span aria-hidden="true">›</span></button>`).join("")}</div>
+    </section>` : ""}
     <section class="tarjeta" id="cierre-correo-card">
       <div class="reng-cab">
         <span class="etiqueta">✉️ CIERRE CONTABLE MENSUAL POR CORREO</span>
@@ -92,7 +99,7 @@ function tabla(s) {
 }
 
 export async function vistaInformes(estado, clave) {
-  const inf = informesDisponibles(estado, puede("admin")).find((i) => i.clave === clave);
+  const inf = [...informesDisponibles(estado, puede("admin")), ...comercialesDisponibles(estado, puede("admin"))].find((i) => i.clave === clave);
   if (!inf) return menu(estado);
   const hoy = hoyCaracas();
   const ocultarAnioFree = Boolean(estado?.modo_plan_free) && clave !== "resumen-iva";
@@ -123,7 +130,8 @@ export async function vistaInformes(estado, clave) {
     const mio = ++pedido;
     $("#exportar").hidden = true; $("#resultado").innerHTML = `<p class="cargando">Cargando…</p>`;
     try {
-      const datos = await api(`informes/${clave}${inf.periodo ? `?desde=${periodo.desde}&hasta=${periodo.hasta}` : ""}`);
+      const rutaApi = inf.apiTipo ? `informes/comercial/${inf.apiTipo}` : `informes/${clave}`;
+      const datos = await api(`${rutaApi}${inf.periodo ? `?desde=${periodo.desde}&hasta=${periodo.hasta}` : ""}`);
       if (mio !== pedido || !$("#resultado")) return; // llegó tarde: el usuario ya cambió de pantalla o de periodo
       const m = construirModelo(clave, datos, { tipo_contribuyente: estado?.negocio?.tipo_contribuyente || "ORDINARIO" }); ultimo = { m, datos };
       $("#resultado").innerHTML = `

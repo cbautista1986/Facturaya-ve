@@ -1,6 +1,6 @@
-# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v6.0.16` (Endurecimiento post-auditoría cerrado)
+# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v6.0.17` · rev. `2026-12-21` (Ronda 1 + Endurecimiento cerrados)
 
-> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v6.0.16`** (20 dic 2026), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
+> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v6.0.17` · rev. `2026-12-21`** (Ronda 1 operativa + re-auditoría + endurecimiento post-auditoría), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
 
 ---
 
@@ -32,16 +32,14 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 
 ---
 
-## 2. ESTADO ACTUAL VERIFICADO (`v6.0.16`)
+## 2. ESTADO ACTUAL VERIFICADO (`v6.0.17` · rev. `2026-12-21`)
 
-- **Versión sincronizada:** **`6.0.16`** en `package.json`, `package-lock.json`, `src/auditoria-sistema.ts`, `public/index.html` (`?v=20261220v616` y Schema.org `softwareVersion`), `public/sw.js` (`facturaya-shell-v616`), `public/*.js` y `README.md` *(el Manual Ilustrado PDF mantiene su edición `18-dic-2026 · v6.0.15`, vigente sin cambios funcionales de usuario)*.
-- **Resultados de verificación tras el cierre de `v6.0.16`:**
-  - `node --check public/*.js` + `python3 -m py_compile scripts/prueba_e2e_workerd_facturaya.py` → **PASS** (0 errores de sintaxis).
-  - `npx tsc --noEmit` → **PASS** (0 errores TypeScript).
-  - `npx tsx --test tests/*.test.ts` → **215 subtests: 212 PASS · 0 FAIL · 3 SKIPPED** *(incluye `tests/v6-0-17-hardening-auditoria.test.ts` con streaming 512 KB en webhooks, streaming 8 MB en PDF oficial sin tocar conectores de imprenta ni `pdf.js`, `validarAceptacionTerminos()` + auditoría `TERMINOS_ACEPTADOS` exacta en instalar/usuarios/inquilinos, y recuperación de clave unificada con enfriamiento por correo entre IPs)*.
+- **Versión sincronizada:** **`6.0.17`** en `package.json`, `package-lock.json`, `src/auditoria-sistema.ts`, `public/index.html` (`?v=20261220v617` y Schema.org `softwareVersion` con `$5/$10` IVA incl. y 7 reportes comerciales), `public/sw.js` (`facturaya-shell-v617`), `public/*.js`, `README.md` y **`public/manual.html` + `public/Manual-FacturaYa-VE.pdf` (`Edición 21-dic-2026 · v6.0.17`)** *(la Guía de Formalización sigue siendo atemporal `2026`, sin cambios)*.
+- **Resultados de verificación tras Ronda 1 + re-auditoría (`v6.0.17` · rev. `2026-12-21`):**
+  - `node --check public/*.js` + `tsc --noEmit` + `compile_applet` → **PASS** (0 errores).
+  - `npx tsx --test tests/*.test.ts` → **219 subtests: 216 PASS · 0 FAIL · 3 SKIPPED** *(incluye `tests/v6-0-17-hardening-auditoria.test.ts` y `tests/v6-0-17-ronda1-mejoras.test.ts`)*.
   - `npm audit --omit=dev` → **0 vulnerabilidades**.
-- **Estado verificado del repositorio público en GitHub (`cbautista1986/Facturaya-ve`):**
-  - El commit `4770a29` en `main` incorporó las 4 mejoras de endurecimiento (CI **5/5 en verde**); **`v6.0.16`** cierra el corte de versión, caché y sincronización documental (la automatización de mora queda pendiente para diseño posterior).
+- **Alcance protegido / sin cambios en esta revisión:** Sin migraciones de BD (`0001`–`0033` intactas), **sin cambios** en `src/imprenta-cg*.ts`, `src/imprenta-tfhka*.ts`, `public/pdf.js` ni triggers SQLite; la automatización del flujo de mora queda pendiente para diseño posterior.
 
 ---
 
@@ -57,7 +55,7 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 | **Imprentas Digitales** | **CG La Imprenta Digital (v14)** + **The Factory HKA (v2.2)** | Conectores productivos listos + modalidad **Sistema Digital SENIAT (`APP_SENIAT`)**. |
 | **Correo Transaccional** | **Brevo → Resend → Zoho ZeptoMail** | Failover automático multi-proveedor, cuotas UTC (`300 / 100 / 10.000`), *circuit breakers*, `Message-ID` RFC 5322, `Idempotency-Key`, bloqueos por HMAC-SHA256 y webhooks fail-closed. Todos los envíos salen desde `facturas@mail.facturayave.com`: en facturas/recibos (`INQUILINO`) el nombre visible es `"<Negocio> (vía FacturaYa Venezuela)"` y el `Reply-To` apunta automáticamente a `perfil_emisor.email` (las respuestas llegan al propio negocio). |
 | **Seguridad Edge** | Turnstile + CSP estricta + HSTS + 2FA TOTP | AES-256-GCM (`MASTER_KEY` + rotación `MASTER_KEY_ANTERIOR`), PBKDF2-SHA256 + *pepper* HMAC (`pbkdf2p$`), CSRF (`Origin`/`Referer` + `Sec-Fetch-Site`), 2FA RFC 6238 con 8 códigos de respaldo (solo `ADMIN` y `SUPER_ADMIN`). |
-| **CI / Pruebas** | `node:test` + `tsx` + `tsc --noEmit` + Wrangler | Node 22 (`.github/workflows/ci.yml`), SQLite nativo `node:sqlite` encapsulado **únicamente** en `tests/d1.ts` (prohibido en `src/`), `node --check public/*.js`, 201 subtests y `wrangler deploy --dry-run`. |
+| **CI / Pruebas** | `node:test` + `tsx` + `tsc --noEmit` + Wrangler | Node 22 (`.github/workflows/ci.yml`), SQLite nativo `node:sqlite` encapsulado **únicamente** en `tests/d1.ts` (prohibido en `src/`), `node --check public/*.js`, **219 subtests (`216 PASS · 0 FAIL · 3 SKIPPED`)** y `wrangler deploy --dry-run`. |
 
 ---
 
@@ -86,7 +84,7 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 
 ---
 
-## 5. CRONOLOGÍA COMPLETA HASTA `v6.0.15` (INCLUYENDO ETAPAS 1, 2, 3 Y AJUSTES)
+## 5. CRONOLOGÍA COMPLETA HASTA `v6.0.17` · rev. `2026-12-21`
 
 | Versión / Hito | Cambios principales implementados y verificados |
 | :--- | :--- |
@@ -101,6 +99,7 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 | **`v6.0.15` (`PROMPT_AJUSTES_v6.0.14` completo)** | Cierre de Tareas 1 y 4: 1) Validación de plausibilidad en `BigInt` al guardar tasa BCV manual (`PUT /api/config`, umbral configurable `MAX_DESVIACION_TASA_MANUAL_PCT = 15%`, bloqueo absurdo `< 1/10` o `> 10×` exclusivo de `SUPER_ADMIN`), auditoría `TASA_BCV_CAMBIO` con anterior/nueva/modo/usuario/rol, correo de alerta a `ADMIN` + `SUPER_ADMIN` cuando un `SUPERVISOR` cambia la tasa, y aviso en vivo en `public/app.js` con confirmación explícita para `ADMIN`; 2) Script reutilizable local `scripts/prueba_e2e_workerd_facturaya.py` (bloqueado contra URLs no locales) y advertencia explícita en `README.md`; 3) Actualización de `public/manual.html` Cap. 9 (`Guardar Tasa`) y `public/Manual-FacturaYa-VE.pdf` (`Edición 18-dic-2026 · v6.0.15`). |
 | **Post-`v6.0.15` (Fase 1 + Demo 6 meses + Endurecimiento pre-lanzamiento + Auditoría en vivo)** | 1) **Migración `0032_pagos_conciliacion_v6_16`:** campos opcionales en `pagos`, índices únicos parciales anti-duplicado, sugerencia automática y contador de billetes/vuelto exacto en enteros; 2) **Migración `0033_indice_compras_modo_fecha`:** índice `idx_compras_modo_fecha ON compras (modo, fecha)`; 3) **Deploy seguro (`scripts/deploy-seguro-cloudflare.mjs`):** `keep_bindings: ["d1", "r2_bucket", "plain_text", "secret_text", "assets"]` + auto-reconexión de `DB_n` desconectados a las 2:00 AM (`src/mantenimiento.ts`); 4) **Exportación portable ZIP (`src/zip-export.ts`):** `respaldo-completo.json` + hojas `csv/` para Excel/otros sistemas; 5) **Punto de Restauración Maestro y por empresa (`src/restaurar-maestro.ts`):** recuperación tipo Windows con SHA-256/HMAC y preservación garantizada de triggers; 6) **Informe de Auditoría Anónimo (`src/auditoria-sistema.ts`, `GET /api/inquilinos/informe-auditoria`):** tarjeta independiente al final de *Súper Admin → Salud BD* con descarga `.json` / copia, contraste nativo claro/oscuro, smoke test de solo lectura, sanitización estricta de PII/secretos y lectura real vía `leerConfigCloudflare()` (incluye `cf_api_token` cifrado en `integraciones`, corrigiendo el falso negativo `tiene_cf_api_token: false`); 7) **Corrección legal de custodia 10 años** en portada, EXENET, Términos, Privacidad, R2 y ambos manuales + fix `/api/correos/panel` en `tests/demo-v4-9.test.ts`; 8) **Blindaje Demo + 6 meses por régimen** y fix UTC → Caracas (`fechaCaracas()`). **Estado real verificado en producción (`2026-12-19`):** `SALUDABLE`, `33/33` migraciones, `18/18` triggers base en `principal`, `idx_compras_modo_fecha` activo, D1 `principal` `8 ms`, `DB_DEMO` `11 ms`, R2 OK, 3 proveedores de correo (`BREVO`, `RESEND`, `ZEPTOMAIL`) sin cortocircuitos, crons nocturnos `OK` diarios. |
 | **Actualización Legal e Higiene (`20-dic-2026` · `63667f6`)** | 1) **5 puntos legales incorporados** en `public/terminos.html` y `public/privacidad.html`: custodia legal de 10 años exclusiva de la Imprenta Digital autorizada, tasa BCV automática oficial y contingencia manual bajo responsabilidad del usuario, mora > 1 mes → bloqueo + 1 mes de gracia → envío de datos al correo del Administrador y eliminación del perfil, nube privada Cloudflare (`enam` / EE.UU.) bajo leyes de Venezuela, y aceptación expresa al crear perfil; 2) **Checkboxes obligatorios y enlaces/descargas** (Términos, Privacidad, Manual PDF y Guía PDF) en instalación inicial, alta de cliente (correo de bienvenida + WhatsApp) y creación de usuario interno + auditoría `TERMINOS_ACEPTADOS`; 3) **Higiene del repositorio:** correo personal retirado de este dossier, `Cache-Control: no-cache` para `/terminos.html` y `/privacidad.html` en `public/_headers`, y ambos manuales/PDFs alineados. *(La automatización del flujo de mora/bloqueo/baja queda pendiente para diseño dedicado posterior).* |
+| **`v6.0.17` + Ronda 1 (`20-dic-2026` / `21-dic-2026`)** | 1) **Endurecimiento post-auditoría (`4770a29`):** `leerBytesLimitados()` en streaming (`512 KB` webhooks, `8 MB` PDF oficial), `validarAceptacionTerminos()` + `TERMINOS_ACEPTADOS` exacto y recuperación unificada por correo con enfriamiento entre IPs; 2) **Detector diario Free/Paid (`src/mantenimiento.ts`, `src/inquilinos.ts`):** `verificarYAlertarDesajustePlanCf()` con 1 alerta/día al Súper Admin y estado en panel Empresas; 3) **Facturación SaaS propia IVA incluido (`src/reglas-fiscales.ts`, `src/rutas/inquilinos.ts`, `public/inquilinos.js`):** `desglosarMontoConIvaIncluido()` en `BigInt` (`$5 = $4,31 + $0,69`, `$10 = $8,62 + $1,38`), `meses_promo` hasta `120` meses y botones **Convertir en cliente** / **Borrador factura ($ IVA incl.)** (siempre `BORRADOR`, con validación de RIF); 4) **7 Reportes Comerciales no fiscales (`src/rutas/informes-comerciales.ts`):** productos, rentabilidad (`ADMIN`), clientes (redondeo `BigInt` con signo seguro), días/horas pico (VET), meses, proveedores y evolución de precios con RBAC y tope 62 días Free; 5) **Búsqueda y filtros:** `Con deuda` + paginación en clientes (reutiliza `PAGADO`), `control_fiscal` en facturas, método/banco en cobros; 6) **Onboarding 5 pasos (`GET /api/onboarding`):** 1 `db.batch()` en Inicio; 7) **Portada + Manual Ilustrado PDF (`Edición 21-dic-2026 · v6.0.17`):** actualizados sin terminología Súper Admin; **Guía de Formalización** intacta (atemporal `2026`). **Suite: 216 PASS · 0 FAIL · 3 SKIPPED (219 subtests).** |
 
 ---
 
@@ -134,19 +133,19 @@ El sistema adapta UI, validaciones, PDFs y libros a `FORMAL` (Art. 8 LIVA), `ORD
 
 ---
 
-## 7. MAPA COMPLETO DEL CÓDIGO, BASE DE DATOS Y API (`v6.0.15`)
+## 7. MAPA COMPLETO DEL CÓDIGO, BASE DE DATOS Y API (`v6.0.17`)
 
 ### 7.1 Inventario de Archivos del Repositorio
 - **Raíz (9):** `.env.example`, `.gitignore`, `CONTEXTO_MAESTRO_EXENET_FACTURAYA.md` *(incluido fuera de `public/` para lectura directa de Claude/Gemini en GitHub sin exponerse en `facturayave.com`)*, `LICENSE`, `README.md`, `package.json`, `package-lock.json`, `tsconfig.json`, `wrangler.toml` *(nota: `server.ts`, `metadata.json` y `bun.lock` pertenecen únicamente al entorno de preview local)*.
 - **CI (1):** `.github/workflows/ci.yml` (`node --check public/*.js` → `tsc --noEmit` → `tsx --test tests/*.test.ts` → `wrangler deploy --dry-run`).
 - **Scripts (3):** `scripts/deploy-seguro-cloudflare.mjs` (deploy vía API preservando `keep_bindings: ["d1", "r2_bucket", "plain_text", "secret_text", "assets"]` y `keep_assets: true`), `scripts/generar-manual-pdf.mjs` (Chromium headless HTML → PDF) y `scripts/prueba_e2e_workerd_facturaya.py` (E2E contra `wrangler dev` local, bloqueado contra producción).
-- **Backend `src/` (30 módulos núcleo + 16 routers en `src/rutas/` = 46 archivos TS):**
-  - *Núcleo (`src/`):* `auditoria-sistema.ts`, `cifrado.ts`, `cloudflare-api.ts`, `comun.ts`, `correo-plataforma.ts`, `correo.ts`, `demo.ts`, `env.d.ts`, `imprenta-cg-payloads.ts`, `imprenta-cg.ts`, `imprenta-tfhka-payloads.ts`, `imprenta-tfhka.ts`, `index.ts`, `inquilinos.ts`, `mantenimiento.ts`, `migraciones.ts`, `permisos.ts`, `recifrado.ts`, `regimen.ts`, `reglas-fiscales.ts`, `respaldos-r2.ts`, `restaurar-maestro.ts`, `salud-bd.ts`, `seguridad-red.ts`, `seguridad.ts`, `stock.ts`, `suscripciones.ts`, `tasa-bcv.ts`, `totp.ts`, `zip-export.ts`.
-  - *Routers (`src/rutas/`):* `catalogo.ts`, `clientes.ts`, `compras.ts`, `contingencia.ts`, `correos.ts`, `demo.ts`, `documentos.ts`, `existencias.ts`, `guias.ts`, `informes.ts`, `inquilinos.ts`, `pagos.ts`, `proveedores.ts`, `restaurar.ts`, `sistema.ts`, `usuarios.ts`.
+- **Backend `src/` (31 archivos raíz incl. `env.d.ts` + 17 routers en `src/rutas/` = 48 archivos TS):**
+  - *Núcleo (`src/`):* `auditoria-sistema.ts`, `cifrado.ts`, `cloudflare-api.ts`, `comun.ts`, `correo-plataforma.ts`, `correo.ts`, `demo.ts`, `env.d.ts`, `imprenta-cg-payloads.ts`, `imprenta-cg.ts`, `imprenta-tfhka-payloads.ts`, `imprenta-tfhka.ts`, `index.ts`, `inquilinos.ts`, `mantenimiento.ts`, `migraciones.ts`, `pagos-conciliacion.ts`, `permisos.ts`, `recifrado.ts`, `regimen.ts`, `reglas-fiscales.ts`, `respaldos-r2.ts`, `restaurar-maestro.ts`, `salud-bd.ts`, `seguridad-red.ts`, `seguridad.ts`, `stock.ts`, `suscripciones.ts`, `tasa-bcv.ts`, `totp.ts`, `zip-export.ts`.
+  - *Routers (`src/rutas/`):* `catalogo.ts`, `clientes.ts`, `compras.ts`, `contingencia.ts`, `correos.ts`, `demo.ts`, `documentos.ts`, `existencias.ts`, `guias.ts`, `informes-comerciales.ts`, `informes.ts`, `inquilinos.ts`, `pagos.ts`, `proveedores.ts`, `restaurar.ts`, `sistema.ts`, `usuarios.ts`.
 - **Frontend `public/`:**
   - *22 ES Modules + SW + Guía:* `app.js`, `catalogo.js`, `clientes.js`, `compras.js`, `comun.js`, `contingencia.js`, `correos.js`, `dinero.js`, `factura.js`, `guia-formalizacion.js`, `guias.js`, `informe-tabla.js`, `informes.js`, `inquilinos.js`, `manual.js`, `medio.js`, `pagos.js`, `pdf.js`, `pwa.js`, `qr.js`, `restaurar-nucleo.js`, `restaurar.js`, `sw.js`, `usuarios.js` (24 archivos `.js`).
   - *Estáticos/PWA/Manual/Guía/Legal:* `index.html`, `manual.html`, `Manual-FacturaYa-VE.pdf`, `manual-img/*` (20 PNGs), `guia-formalizacion.html`, `Guia-Formalizacion-FacturaYa-VE.pdf`, `guia-img/*` (4 JPGs), `terminos.html`, `privacidad.html`, `estilos.css`, `_headers`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `vendor/pdf-lib.min.js`, iconos e imágenes `img/home-*.jpg`.
-- **Pruebas `tests/` (50 archivos):** `d1.ts` + 49 suites `*.test.ts` (incluyendo `v6-0-16-respaldos-y-bindings.test.ts`).
+- **Pruebas `tests/` (53 archivos):** `d1.ts` + 52 suites `*.test.ts` (incluyendo `v6-0-16-respaldos-y-bindings.test.ts`, `v6-0-17-hardening-auditoria.test.ts` y `v6-0-17-ronda1-mejoras.test.ts`).
 - **Sitio EXENET (`exenetve-site/`, 7 archivos raíz + `img/`):** empaquetado en `exenetve-pages.zip` en la raíz (fuera de `public/` para no exponerse en `facturayave.com`).
 
 ### 7.2 Esquema de Base de Datos (D1 / SQLite)
@@ -168,13 +167,14 @@ El sistema adapta UI, validaciones, PDFs y libros a `FORMAL` (Art. 8 LIVA), `ORD
   - `/api/compras`: `catalogo-islr`, `PUT /unidad-tributaria`, CRUD compras, `/:id/retenciones`, `/retenciones/:retId/imprenta-reintentar`, `/retenciones/:retId/imprenta-pdf`, `/retenciones/:retId/anular`, `/:id/anular`.
   - `/api/guias`: listar, detalle, emitir, `/:id/imprenta-reintentar`, `/:id/imprenta-pdf`, `/:id/anular`.
   - `/api/contingencia`: listar, registrar talonario, `/:id/marcar-pdf-enviado`, `/:id/anular`.
-  - `/api/informes`: `ventas`, `compras`, `resumen-iva`, `igtf`, `cierre-caja`, `ganancias`, `por-cobrar`, `inventario`, `islr`, `retenciones-compras`, `retenciones-compras/txt-iva`, `retenciones-compras/xml-islr`, `POST /enviar-cierre`.
-  - `/api/clientes`, `/api/proveedores`, `/api/catalogo`, `/api/existencias` (`alertas`, `/:id/movimientos`, `carga`, `ajuste`).
+  - `/api/informes`: `ventas`, `compras`, `resumen-iva`, `igtf`, `cierre-caja`, `ganancias`, `por-cobrar`, `inventario`, `islr`, `retenciones-compras`, `retenciones-compras/txt-iva`, `retenciones-compras/xml-islr`, `POST /enviar-cierre`, y **`/api/informes/comercial/:tipo`** (`productos`, `rentabilidad`, `clientes`, `dias-horas`, `meses`, `proveedores`, `precios`).
+  - `/api/onboarding`: checklist de 5 pasos en 1 sola consulta `db.batch()`.
+  - `/api/clientes` *(filtro `con_deuda=1` + paginación)*, `/api/proveedores`, `/api/catalogo`, `/api/existencias` (`alertas`, `/:id/movimientos`, `carga`, `ajuste`).
   - `/api/usuarios` + `/api/cuenta` (gestión empleados, reset clave, cambio clave, código recuperación, 2FA `estado`/`iniciar`/`activar`/`desactivar`).
   - `/api/sistema`: `salir-en-vivo`, `medio`, `parametros-fiscales`, `PUT /parametros-fiscales/control-fiscal-formatos`, `imprenta` (`estado`, `recarga`, `probar`, `conciliar`, `numeraciones`, `certificar-tfhka`, `certificar-cg`), `correo` (`probar`), `reiniciar-fabrica`, `respaldo`, y `/api/sistema/restaurar` (`plan`, `validar-archivo`, `estado`, `iniciar`, `lote`, `terminar`, `cancelar`).
   - `/api/correos` + `/api/correo/eventos/:proveedor` (webhooks, historial, panel global, bloqueos, circuitos, límites).
   - `/api/demo`: estado, `crear`, `extender`, `cerrar`.
-  - `/api/inquilinos`: alta/estado/migración/cambio de empresa, `empresas-afectadas`, suscripciones/cobros SaaS, Cloudflare API (`estado`, `config`, `wrangler-toml`, `crear-bd`, `eliminar-bd`, `sincronizar-bindings`, `bindings-snapshots`, `bindings-revertir`, `builds`, `rollback`, `plan-cloudflare/verificar`, `plan-cloudflare/switch`), `salud`, `reparar`, `respaldo-maestro`, `respaldos-r2`, `mantenimiento`.
+  - `/api/inquilinos`: alta/estado/migración/cambio de empresa, `empresas-afectadas`, suscripciones/cobros SaaS (`meses_promo` hasta 120), `/:codigo/convertir-cliente`, `/:codigo/generar-borrador-factura`, Cloudflare API (`estado`, `config`, `wrangler-toml`, `crear-bd`, `eliminar-bd`, `sincronizar-bindings`, `bindings-snapshots`, `bindings-revertir`, `builds`, `rollback`, `plan-cloudflare/verificar`, `plan-cloudflare/switch`), `salud`, `reparar`, `informe-auditoria`, `respaldo-maestro`, `respaldos-r2`, `mantenimiento`.
 
 ---
 

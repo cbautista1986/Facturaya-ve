@@ -1,5 +1,5 @@
 // Módulo CLIENTES (pantallas): lista con búsqueda, formulario de alta y edición.
-import { $, raiz, esc, api, aviso, campo, enviar, navegacion, activar, telefono, ERROR } from "./comun.js?v=20261220v616";
+import { $, raiz, esc, api, aviso, campo, enviar, navegacion, activar, telefono, ERROR } from "./comun.js?v=20261220v617";
 
 export async function vistaClientes(estado, id) {
   if (id === "nuevo") return formulario(null);
@@ -12,17 +12,26 @@ export async function vistaClientes(estado, id) {
 
 const fila = (c) => {
   const t = telefono(c.whatsapp);
+  const deudaHtml = Number(c.saldo_usd || 0) > 0
+    ? `<span class="insignia ambar" style="margin-right:6px">$ ${(Number(c.saldo_usd) / 100).toFixed(2).replace(".", ",")}</span>`
+    : "";
   return `<article class="fila" data-id="${c.id}">
   <div class="dato"><strong>${esc(c.nombre_apellido)}</strong><small class="suave">${esc(c.rif_cedula)}${c.whatsapp ? " · " + esc(t?.bonito ?? c.whatsapp) : ""}</small></div>
-  ${t?.digitos ? `<a class="icono verde" href="https://wa.me/${t.digitos}" target="_blank" rel="noopener" data-ayuda="Escribir por WhatsApp" aria-label="WhatsApp">💬</a>` : ""}
+  ${deudaHtml}${t?.digitos ? `<a class="icono verde" href="https://wa.me/${t.digitos}" target="_blank" rel="noopener" data-ayuda="Escribir por WhatsApp" aria-label="WhatsApp">💬</a>` : ""}
 </article>`;
 };
 
 function lista() {
+  let soloDeuda = false, pagina = 0;
+  const limite = 50;
   raiz.innerHTML = `
     <header class="encabezado"><h1>👥 Clientes</h1><button class="icono azul" id="nuevo" data-ayuda="Agregar un cliente" aria-label="Nuevo cliente">＋</button></header>
-    <input id="buscar" type="search" placeholder="🔎 Buscar por nombre, RIF o WhatsApp" aria-label="Buscar cliente" autocomplete="off">
+    <div class="filtros-barra">
+      <input id="buscar" type="search" placeholder="🔎 Buscar por nombre, RIF o WhatsApp" aria-label="Buscar cliente" autocomplete="off">
+      <button type="button" class="chip" id="filtro-con-deuda">⏳ Con deuda</button>
+    </div>
     <div id="lista" class="lista"><p class="suave">Cargando…</p></div>
+    <div id="paginacion-cli" class="dos-botones" style="margin-top:8px" hidden></div>
     ${navegacion("clientes")}`;
   $("#nuevo").addEventListener("click", () => (location.hash = "#/clientes/nuevo"));
   activar();
@@ -30,17 +39,37 @@ function lista() {
     if (!$("#buscar")) return; // la pantalla ya cambió
     const q = $("#buscar").value;
     try {
-      const { clientes } = await api(`clientes?q=${encodeURIComponent(q)}`);
-      const caja = $("#lista"); if (!caja) return;
+      const { clientes, hay_mas } = await api(`clientes?q=${encodeURIComponent(q)}${soloDeuda ? "&con_deuda=1" : ""}&pagina=${pagina}&limite=${limite}`);
+      const caja = $("#lista"), pagCaja = $("#paginacion-cli"); if (!caja) return;
       caja.innerHTML = clientes.length ? clientes.map(fila).join("")
-        : `<p class="suave">${q ? "Sin resultados." : "Aún no tienes clientes. Toca ＋ para agregar el primero."}</p>`;
+        : `<p class="suave">${q || soloDeuda ? "Sin resultados para este filtro." : "Aún no tienes clientes. Toca ＋ para agregar el primero."}</p>`;
       caja.querySelectorAll("[data-id]").forEach((el) => el.addEventListener("click", (e) => {
         if (!e.target.closest("a")) location.hash = `#/clientes/${el.dataset.id}`;
       }));
+      if (pagCaja) {
+        if (pagina > 0 || hay_mas) {
+          pagCaja.hidden = false;
+          pagCaja.innerHTML = `
+            <button type="button" class="boton chico" id="cli-ant" ${pagina <= 0 ? "disabled" : ""}>← Anterior</button>
+            <span class="suave" style="align-self:center;text-align:center;font-size:13px">Pág. ${pagina + 1}</span>
+            <button type="button" class="boton chico" id="cli-sig" ${!hay_mas ? "disabled" : ""}>Siguiente →</button>`;
+          $("#cli-ant")?.addEventListener("click", () => { if (pagina > 0) { pagina--; cargar(); } });
+          $("#cli-sig")?.addEventListener("click", () => { if (hay_mas) { pagina++; cargar(); } });
+        } else {
+          pagCaja.hidden = true;
+          pagCaja.innerHTML = "";
+        }
+      }
     } catch (e) { if ($("#lista")) $("#lista").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
   };
   let espera;
-  $("#buscar").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(cargar, 250); });
+  $("#buscar").addEventListener("input", () => { clearTimeout(espera); pagina = 0; espera = setTimeout(cargar, 250); });
+  $("#filtro-con-deuda")?.addEventListener("click", (e) => {
+    soloDeuda = !soloDeuda;
+    pagina = 0;
+    e.currentTarget.classList.toggle("activo", soloDeuda);
+    cargar();
+  });
   cargar();
 }
 

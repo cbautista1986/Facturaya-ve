@@ -3,7 +3,7 @@
 // - De 6:00 AM a 9:00 PM (hora Caracas UTC-4) NUNCA corre mantenimiento pesado ni respaldos automáticos.
 // - Las rutinas de auto-sanación JAMÁS modifican ni borran facturas, notas, pagos ni compras reales (SENIAT).
 // - El Modo Mantenimiento para Despliegues revoca sesiones de todas las empresas EXCEPTO el Súper Administrador.
-import { consultarDesplieguesYBuilds, leerConfigCloudflare, sincronizarBindingsD1Cloudflare } from "./cloudflare-api";
+import { consultarDesplieguesYBuilds, leerConfigCloudflare, sincronizarBindingsD1Cloudflare, verificarEstadoPlanCloudflare } from "./cloudflare-api";
 import { ahora, fechaCaracas } from "./comun";
 import { enviarCorreo } from "./correo";
 import { CODIGO_DEMO, limpiarDemoExpiradaSiCorresponde, obtenerDbDemoAislada } from "./demo";
@@ -1596,6 +1596,19 @@ export async function ejecutarMantenimientoNocturno(
     }
   }
 
+  // 6.5) Detector diario automático de desajuste entre plan Cloudflare real (Free vs Paid) y el switch configurado
+  try {
+    const resPlanCf = await verificarYAlertarDesajustePlanCf(rawDb, envObj, { hoyIso });
+    if (resPlanCf.desajuste && resPlanCf.alerta?.mensaje) {
+      alertas.push(resPlanCf.alerta.mensaje);
+      if (resPlanCf.correo_enviado) {
+        accionesSanacion.push("Alerta de desajuste de plan Cloudflare enviada por correo al Súper Admin.");
+      }
+    }
+  } catch (e) {
+    alertas.push(`No se pudo verificar el estado del plan Cloudflare: ${(e as Error).message}`);
+  }
+
   // 7) Limpieza de registros de rate-limit vencidos en base principal (_mt_rate_limit)
   await rawDb
     .prepare(`DELETE FROM _mt_rate_limit WHERE bloqueado_hasta <= ? AND (? - ventana_inicio) > 1800`)
@@ -1736,3 +1749,144 @@ export async function ejecutarMantenimientoNocturno(
     await liberarCandadoNocturno(rawDb, tokenCandado);
   }
 }
+
+export const CLAVE_ALERTA_PLAN_CF = "cf_plan_alerta_json";
+
+export type AlertaDesajustePlanCf = {
+  fecha: string;
+  verificado_en: string;
+  plan_configurado: "FREE" | "PAID";
+  suscripcion_cf: string;
+  tipo: "PAID_CONFIG_PERO_FREE_DETECTADO" | "FREE_CONFIG_PERO_PAID_DETECTADO";
+  mensaje: string;
+  correo_enviado_fecha?: string;
+};
+
+/**
+ * Compara una vez al día el plan configurado en el sistema (cf_plan_override o MODO_PLAN_FREE)
+ * contra el estado real reportado por Cloudflare (verificarEstadoPlanCloudflare).
+ * Guarda o limpia `cf_plan_alerta_json` en `integraciones` (cero migraciones de BD) y envía
+ * como máximo 1 correo de alerta diario al Súper Admin cuando hay desajuste real.
+ */
+export async function verificarYAlertarDesajustePlanCf(
+  rawDb: D1Database,
+  envObj: Record<string, unknown>,
+  opc: { hoyIso?: string; fetchFn?: typeof fetch; forzar?: boolean } = {}
+): Promise<{
+  ok: true;
+  omitido?: boolean;
+  desajuste: boolean;
+  alerta: AlertaDesajustePlanCf | null;
+  correo_enviado: boolean;
+}> {
+  const hoyIso = opc.hoyIso && /^\d{4}-\d{2}-\d{2}$/.test(opc.hoyIso) ? opc.hoyIso : fechaCaracas();
+  const filasRes = await rawDb
+    .prepare(`SELECT clave, valor FROM integraciones WHERE clave IN ('cf_plan_override', ?)`)
+    .bind(CLAVE_ALERTA_PLAN_CF)
+    .all<{ clave: string; valor: string }>()
+    .catch(() => ({ results: [] as { clave: string; valor: string }[] }));
+
+  const mapa = new Map((filasRes.results || []).map((r) => [String(r.clave), String(r.valor || "")]));
+  const rawPrev = mapa.get(CLAVE_ALERTA_PLAN_CF) || "";
+  let prevAlerta: (AlertaDesajustePlanCf & { ultima_verificacion_fecha?: string }) | null = null;
+  if (rawPrev) {
+    try {
+      const p = JSON.parse(rawPrev);
+      if (p && typeof p === "object") prevAlerta = p;
+    } catch {
+      prevAlerta = null;
+    }
+  }
+
+  // Deduplicar para ejecutar como máximo una vez por día en el cron nocturno (salvo forzar: true)
+  if (!opc.forzar && prevAlerta && (prevAlerta.fecha === hoyIso || prevAlerta.ultima_verificacion_fecha === hoyIso)) {
+    const esDesajuste = Boolean(prevAlerta.tipo);
+    return { ok: true, omitido: true, desajuste: esDesajuste, alerta: esDesajuste ? prevAlerta : null, correo_enviado: false };
+  }
+
+  const ovRaw = String(mapa.get("cf_plan_override") || "").trim().toUpperCase();
+  const planConfigurado: "FREE" | "PAID" =
+    ovRaw === "PAID" ? "PAID" : ovRaw === "FREE" ? "FREE" : esModoPlanFree(envObj) ? "FREE" : "PAID";
+
+  const verif = await verificarEstadoPlanCloudflare(rawDb, envObj, opc.fetchFn ?? fetch);
+  const ahoraIso = new Date().toISOString();
+
+  let alerta: AlertaDesajustePlanCf | null = null;
+  if (planConfigurado === "PAID" && verif.suscripcion_cf === "FREE_DETECTADO") {
+    alerta = {
+      fecha: hoyIso,
+      verificado_en: ahoraIso,
+      plan_configurado: "PAID",
+      suscripcion_cf: verif.suscripcion_cf,
+      tipo: "PAID_CONFIG_PERO_FREE_DETECTADO",
+      mensaje:
+        "Desajuste de plan Cloudflare: el sistema está configurado en Workers Paid ($5/mes), pero Cloudflare reporta plan FREE. Riesgo de límite de 10 ms CPU o 50 consultas D1 hasta confirmar el pago o cambiar el switch a Free.",
+    };
+  } else if (planConfigurado === "FREE" && verif.suscripcion_cf === "PAID_CONFIRMADO") {
+    alerta = {
+      fecha: hoyIso,
+      verificado_en: ahoraIso,
+      plan_configurado: "FREE",
+      suscripcion_cf: verif.suscripcion_cf,
+      tipo: "FREE_CONFIG_PERO_PAID_DETECTADO",
+      mensaje:
+        "Desajuste de plan Cloudflare: Cloudflare confirma Workers Paid ($5/mes) activo, pero el sistema sigue en modo FREE (tope 62 días en informes, 50.000 PBKDF2 y 1 emp./turno). Puedes activar el switch Paid desde Súper Admin.",
+    };
+  }
+
+  let correoEnviado = false;
+  if (alerta) {
+    const yaNotificadoHoy = prevAlerta?.correo_enviado_fecha === hoyIso && prevAlerta?.tipo === alerta.tipo;
+    if (!yaNotificadoHoy) {
+      const superAdmin = await obtenerSuperAdminPrincipal(rawDb, envObj).catch(() => null);
+      const destinoEmail = superAdmin?.email || emailSuperAdminConfig(envObj);
+      if (destinoEmail) {
+        const escHtml = (s: unknown) =>
+          String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] || ch);
+        const resMail = await enviarCorreo(rawDb, { ...envObj, __rawDb: rawDb, __inquilinoCodigo: "principal" }, {
+          para: destinoEmail,
+          alcance: "PLATAFORMA",
+          tipo: "ALERTA",
+          inquilinoCodigo: "principal",
+          asunto: `⚠️ Desajuste de Plan Cloudflare (${planConfigurado} vs ${verif.suscripcion_cf}) · FacturaYa`,
+          html: `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:20px;border:1px solid #f59e0b;border-radius:14px;color:#1f2933">
+            <h2 style="margin:0 0 8px;color:#92400e">⚠️ Desajuste detectado en Plan Cloudflare</h2>
+            <p style="margin:0 0 12px">${escHtml(alerta.mensaje)}</p>
+            <p style="margin:0;font-size:13px;color:#475569"><b>Fecha:</b> ${escHtml(hoyIso)} · <b>Configurado en app:</b> ${escHtml(planConfigurado)} · <b>Detectado en Cloudflare:</b> ${escHtml(verif.suscripcion_cf)}</p>
+            <p style="margin:12px 0 0;font-size:12px;color:#64748b">Ingresa a Súper Admin → Empresas → Plan Cloudflare para corregirlo o revisar Billing en Cloudflare.</p>
+          </div>`,
+          texto: `Desajuste de Plan Cloudflare (${hoyIso}): ${alerta.mensaje}`,
+        }).catch(() => ({ ok: false }));
+        correoEnviado = Boolean(resMail?.ok);
+        if (correoEnviado) alerta.correo_enviado_fecha = hoyIso;
+      }
+    } else {
+      alerta.correo_enviado_fecha = prevAlerta?.correo_enviado_fecha;
+    }
+    await rawDb
+      .prepare(
+        `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, ?)
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+      )
+      .bind(CLAVE_ALERTA_PLAN_CF, JSON.stringify({ ...alerta, ultima_verificacion_fecha: hoyIso }), ahoraIso)
+      .run()
+      .catch(() => {});
+    return { ok: true, desajuste: true, alerta, correo_enviado: correoEnviado };
+  }
+
+  // Sin desajuste: guardar marca liviana de verificación diaria para no consultar la API de CF varias veces hoy
+  await rawDb
+    .prepare(
+      `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, ?)
+       ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+    )
+    .bind(
+      CLAVE_ALERTA_PLAN_CF,
+      JSON.stringify({ fecha: hoyIso, ultima_verificacion_fecha: hoyIso, verificado_en: ahoraIso, ok: true, plan_configurado: planConfigurado, suscripcion_cf: verif.suscripcion_cf }),
+      ahoraIso
+    )
+    .run()
+    .catch(() => {});
+  return { ok: true, desajuste: false, alerta: null, correo_enviado: false };
+}
+

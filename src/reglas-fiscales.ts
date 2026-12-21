@@ -1162,4 +1162,31 @@ export function evaluarPlausibilidadTasaManual(params: {
   };
 }
 
+/**
+ * Desglosa un monto TOTAL en centavos con IVA incluido usando aritmética entera BigInt exacta.
+ * Garantiza siempre que `base_cent + iva_cent === total_cent` sin errores de punto flotante.
+ * Ejemplos al 16% (1600):
+ *  - $5,00 (500) -> base 431 ($4,31) + iva 69 ($0,69) = 500
+ *  - $10,00 (1000) -> base 862 ($8,62) + iva 138 ($1,38) = 1000
+ */
+export function desglosarMontoConIvaIncluido(
+  totalCent: number,
+  alicuotaCent = 1600
+): { total_cent: number; base_cent: number; iva_cent: number; alicuota_cent: number } {
+  const totalInt = Math.max(0, Math.trunc(Number(totalCent) || 0));
+  const aliInt = Math.max(0, Math.trunc(Number(alicuotaCent) || 0));
+  if (totalInt === 0 || aliInt === 0) {
+    return { total_cent: totalInt, base_cent: totalInt, iva_cent: 0, alicuota_cent: aliInt };
+  }
+  const total = BigInt(totalInt);
+  const denom = 10000n + BigInt(aliInt);
+  const base = (total * 10000n + denom / 2n) / denom;
+  const iva = total - base;
+  return {
+    total_cent: totalInt,
+    base_cent: Number(base),
+    iva_cent: Number(iva),
+    alicuota_cent: aliInt,
+  };
+}
 

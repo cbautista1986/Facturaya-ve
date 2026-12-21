@@ -400,9 +400,9 @@ documentos.get("/", async (c) => {
 
   const conds: string[] = [
     `(${filtroTipo})`,
-    `(? = '' OR COALESCE(d.cliente_nombre, c.nombre_apellido) LIKE ? ESCAPE '\\' OR COALESCE(d.cliente_rif, c.rif_cedula) LIKE ? ESCAPE '\\' OR CAST(d.numero AS TEXT) LIKE ? ESCAPE '\\')`,
+    `(? = '' OR COALESCE(d.cliente_nombre, c.nombre_apellido) LIKE ? ESCAPE '\\' OR COALESCE(d.cliente_rif, c.rif_cedula) LIKE ? ESCAPE '\\' OR CAST(d.numero AS TEXT) LIKE ? ESCAPE '\\' OR COALESCE(d.control_fiscal, '') LIKE ? ESCAPE '\\')`,
   ];
-  const binds: (string | number)[] = [q, like, like, like];
+  const binds: (string | number)[] = [q, like, like, like, like];
 
   if (sinControl) {
     conds.push(`d.tipo = 'FACTURA' AND d.estado = 'EMITIDO' AND (d.control_fiscal IS NULL OR TRIM(d.control_fiscal) = '')`);

@@ -52,6 +52,7 @@ import guias from "./rutas/guias";
 import contingencia from "./rutas/contingencia";
 import existencias from "./rutas/existencias";
 import informes from "./rutas/informes";
+import informesComerciales from "./rutas/informes-comerciales";
 import inquilinos from "./rutas/inquilinos";
 import demo from "./rutas/demo";
 import correos, { webhookCorreo } from "./rutas/correos";
@@ -1611,6 +1612,35 @@ app.get("/api/imprenta/visor", async (c) => {
   return c.json({ ok: true, ...visor });
 });
 
+// Guía de inicio rápido de 5 pasos (1 db.batch() liviano de solo lectura, exclusivo admin/Súper Admin).
+app.get("/api/onboarding", async (c) => {
+  const u = c.get("usuario");
+  if (!u) return falla(c, 401, "Inicia sesión para consultar la guía de inicio.");
+  const db = c.env.DB;
+  const res = await db.batch([
+    db.prepare(`SELECT nombre_razon_social, rif FROM perfil_emisor WHERE id = 1 LIMIT 1`),
+    db.prepare(`SELECT tasa_bcv FROM perfil_emisor WHERE id = 1 AND tasa_bcv > 0 LIMIT 1`),
+    db.prepare(`SELECT 1 AS ok FROM clientes LIMIT 1`),
+    db.prepare(`SELECT 1 AS ok FROM catalogo LIMIT 1`),
+    db.prepare(`SELECT 1 AS ok FROM documentos WHERE estado = 'EMITIDO' LIMIT 1`),
+  ]);
+  const perfil = (res[0]?.results?.[0] || null) as { nombre_razon_social?: string; rif?: string } | null;
+  const perfilOk = Boolean(perfil && String(perfil.nombre_razon_social || "").trim().length >= 2 && String(perfil.rif || "").trim().length >= 6);
+  const tasaOk = Boolean(res[1]?.results?.length);
+  const clienteOk = Boolean(res[2]?.results?.length);
+  const catalogoOk = Boolean(res[3]?.results?.length);
+  const docOk = Boolean(res[4]?.results?.length);
+  const pasos = [
+    { id: "perfil", titulo: "Completa tu perfil fiscal y RIF", hecho: perfilOk, ruta: "#/ajustes" },
+    { id: "tasa", titulo: "Verifica o sincroniza la tasa BCV", hecho: tasaOk, ruta: "#/ajustes" },
+    { id: "cliente", titulo: "Registra tu primer cliente", hecho: clienteOk, ruta: "#/clientes" },
+    { id: "catalogo", titulo: "Agrega un producto o servicio", hecho: catalogoOk, ruta: "#/catalogo" },
+    { id: "factura", titulo: "Emite tu primera factura o presupuesto", hecho: docOk, ruta: "#/factura" },
+  ];
+  const completados = pasos.filter((p) => p.hecho).length;
+  return c.json({ ok: true, completados, total: pasos.length, listo: completados === pasos.length, pasos });
+});
+
 app.route("/api/inquilinos", inquilinos);
 app.route("/api/demo", demo);
 app.route("/api/clientes", clientes);
@@ -1623,6 +1653,7 @@ app.route("/api/compras", compras);
 app.route("/api/guias", guias);
 app.route("/api/contingencia", contingencia);
 app.route("/api/existencias", existencias);
+app.route("/api/informes/comercial", informesComerciales);
 app.route("/api/informes", informes);
 app.route("/api/usuarios", usuarios);
 app.route("/api/cuenta", cuenta);

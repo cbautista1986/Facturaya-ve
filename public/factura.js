@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261220v616";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261220v616";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261220v616";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261220v616";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261220v617";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261220v617";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261220v617";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261220v617";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -124,8 +124,15 @@ function lista(estado) {
       <a class="boton chico contorno-azul" href="#/contingencia">📋 Contingencia</a>
     </div>
     <div class="filtros-barra">
-      <input id="buscar" type="search" placeholder="🔎 Buscar por cliente, RIF o número" aria-label="Buscar" autocomplete="off">
+      <input id="buscar" type="search" placeholder="🔎 Cliente, RIF, número o control fiscal" aria-label="Buscar" autocomplete="off">
       <input id="filtro-mes" class="filtro-mes" type="month" aria-label="Filtrar por mes" title="Filtrar por período mensual">
+      <select id="filtro-estado" aria-label="Filtrar por estado" title="Filtrar por estado">
+        <option value="">Todos los estados</option>
+        <option value="EMITIDO">Emitido</option>
+        <option value="BORRADOR">Borrador</option>
+        <option value="ANULADO">Anulado</option>
+        <option value="FACTURADO">Facturado</option>
+      </select>
       <button type="button" class="chip ${soloSinControl ? "activo" : ""}" id="filtro-sin-control" ${tab !== "FACTURA" ? "hidden" : ""}>⏳ Sin N.º de control</button>
     </div>
     <div id="lista" class="lista"><p class="suave">Cargando…</p></div>
@@ -137,9 +144,10 @@ function lista(estado) {
     if (!$("#buscar")) return;
     const q = $("#buscar").value;
     const mes = $("#filtro-mes")?.value || "";
+    const estadoDoc = $("#filtro-estado")?.value || "";
     const sinCtrlParam = soloSinControl && tab === "FACTURA" ? "&sin_control=1" : "";
     try {
-      const { documentos, hay_mas } = await api(`documentos?tipo=${tab}&q=${encodeURIComponent(q)}&mes=${encodeURIComponent(mes)}${sinCtrlParam}&pagina=${pagina}&limite=${limite}`);
+      const { documentos, hay_mas } = await api(`documentos?tipo=${tab}&q=${encodeURIComponent(q)}&mes=${encodeURIComponent(mes)}${estadoDoc ? `&estado=${encodeURIComponent(estadoDoc)}` : ""}${sinCtrlParam}&pagina=${pagina}&limite=${limite}`);
       const caja = $("#lista"), pagCaja = $("#paginacion-doc"); if (!caja) return;
       const vacioTxt = soloSinControl && tab === "FACTURA"
         ? "Todas las facturas emitidas ya tienen su N.º de control registrado ✅."
@@ -182,6 +190,7 @@ function lista(estado) {
   let espera;
   $("#buscar").addEventListener("input", () => { clearTimeout(espera); pagina = 0; espera = setTimeout(cargar, 250); });
   $("#filtro-mes").addEventListener("change", () => { pagina = 0; cargar(); });
+  $("#filtro-estado")?.addEventListener("change", () => { pagina = 0; cargar(); });
   cargar();
 }
 

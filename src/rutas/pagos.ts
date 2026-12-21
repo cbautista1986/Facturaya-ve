@@ -142,6 +142,8 @@ pagos.get("/", async (c) => {
   const mes = texto(c.req.query("mes"), 7);
   const desde = texto(c.req.query("desde"), 10);
   const hasta = texto(c.req.query("hasta"), 10);
+  const metodoFiltro = texto(c.req.query("metodo"), 24).toUpperCase();
+  const bancoFiltro = texto(c.req.query("banco"), 60);
   const pagina = Math.max(0, Math.floor(Number(c.req.query("pagina") || 0) || 0));
   const limite = Math.max(1, Math.min(200, Math.floor(Number(c.req.query("limite") || 100) || 100)));
   const offset = pagina * limite;
@@ -152,6 +154,19 @@ pagos.get("/", async (c) => {
   const refLike = `%${comodin(q.toUpperCase().replace(/[^A-Z0-9]/g, "") || q)}%`;
   const binds: (string | number)[] = [q, like, like, like, refLike, like, like, like, like];
 
+  if (metodoFiltro === "RETENCION_IVA") {
+    conds.push(`p.es_retencion_iva = 1`);
+  } else if (metodoFiltro === "RETENCION_ISLR") {
+    conds.push(`COALESCE(p.es_retencion_islr, 0) = 1`);
+  } else if (metodoFiltro && /^[A-Z_]+$/.test(metodoFiltro)) {
+    conds.push(`p.metodo = ? AND p.es_retencion_iva = 0 AND COALESCE(p.es_retencion_islr, 0) = 0`);
+    binds.push(metodoFiltro);
+  }
+  if (bancoFiltro) {
+    const bLike = `%${comodin(bancoFiltro)}%`;
+    conds.push(`(COALESCE(p.banco_emisor, '') LIKE ? ESCAPE '\\' OR COALESCE(p.banco_receptor, '') LIKE ? ESCAPE '\\')`);
+    binds.push(bLike, bLike);
+  }
   if (/^\d{4}-\d{2}$/.test(mes)) {
     conds.push(`substr(p.fecha_pago, 1, 7) = ?`);
     binds.push(mes);

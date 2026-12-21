@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.15`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v6.0.16`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -51,7 +51,7 @@ El motor fiscal adapta automáticamente formularios, validaciones del servidor, 
   - Cifrado en reposo **AES-256-GCM** para credenciales de integraciones externas con rotación sin cortes (`MASTER_KEY_ANTERIOR`).
   - Protección CSRF estricta (`Origin`/`Referer` validado contra `c.req.url` + `Sec-Fetch-Site`), Cloudflare Turnstile, cabeceras de seguridad (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y descarga de PDF remoto de Imprenta Digital con validación manual de cada redirección (`redirect: "manual"`, máx. 3 saltos HTTPS verificados).
   - Páginas legales estáticas (`/terminos.html` y `/privacidad.html` con `Cache-Control: no-cache`) libres de scripts inline (100% conformes con CSP) e indexadas en `public/sitemap.xml`, actualizadas con los 5 criterios legales (custodia legal de 10 años exclusiva de la Imprenta Digital autorizada, tasa BCV automática y contingencia manual, política de mora >1 mes + 1 mes de gracia + envío de datos y eliminación del perfil, nube privada Cloudflare `enam`/EE.UU. bajo leyes de Venezuela, y aceptación obligatoria con descarga/envío de legales y manuales al crear perfil).
-- **Frontend SPA + PWA:** JavaScript modular estándar (22 módulos ES nativos en `public/`, incluidos `guias.js` y `contingencia.js`, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel, Manual Ilustrado de Usuario (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf` vía `npm run manual:pdf`), **Guía de Formalización para Emprendedores** atemporal sin versión de programa (`public/guia-formalizacion.html`, `public/guia-formalizacion.js`, `public/guia-img/*` y `public/Guia-Formalizacion-FacturaYa-VE.pdf` vía `npm run guia:pdf`) y Service Worker *Network-First* (`facturaya-shell-v615`) que jamás cachea rutas `/api/*`.
+- **Frontend SPA + PWA:** JavaScript modular estándar (22 módulos ES nativos en `public/`, incluidos `guias.js` y `contingencia.js`, cero rastreadores publicitarios), generación local de documentos PDF (`pdf-lib`), exportación CSV/Excel, Manual Ilustrado de Usuario (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf` vía `npm run manual:pdf`), **Guía de Formalización para Emprendedores** atemporal sin versión de programa (`public/guia-formalizacion.html`, `public/guia-formalizacion.js`, `public/guia-img/*` y `public/Guia-Formalizacion-FacturaYa-VE.pdf` vía `npm run guia:pdf`) y Service Worker *Network-First* (`facturaya-shell-v616`) que jamás cachea rutas `/api/*`.
 
 ---
 
@@ -135,7 +135,7 @@ Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni alter
 
 ## 7. Pruebas Automatizadas e Integración Continua (CI)
 
-El repositorio cuenta con **206 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`; **209 subtests en total**) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
+El repositorio cuenta con **212 pruebas unitarias y de integración** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`; **215 subtests en total**) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
 
 ```bash
 npm ci
@@ -177,6 +177,12 @@ Cobertura verificada:
 ---
 
 ## 8. Historial Técnico de Actualizaciones Recientes
+
+### `v6.0.16` (2026-12-20) — Endurecimiento de Webhooks, PDFs en Streaming, Aceptación Legal y Recuperación por Correo
+- **Tope estricto en streaming (`src/comun.ts`, `src/rutas/correos.ts`, `src/rutas/documentos.ts`):** Incorpora `leerBytesLimitados()` para cortar lecturas fragmentadas sin `Content-Length`: webhook público de correos limitado a `512 KB` (`HTTP 413`) y descarga remota de PDF oficial limitada en streaming al mismo tope de `8 MB` (sin modificar conectores de The Factory HKA, CG La Imprenta Digital ni `public/pdf.js`).
+- **Registro exacto de aceptación legal (`src/comun.ts`, `src/index.ts`, `src/rutas/usuarios.ts`, `src/rutas/inquilinos.ts`):** `validarAceptacionTerminos()` rechaza valores inválidos (`false`, `null`, `0`, `"false"`) con `HTTP 400`, conserva compatibilidad si el campo se omite sin grabar un evento falso, y registra `TERMINOS_ACEPTADOS` únicamente ante aceptación expresa `true` (incluyendo altas desde `POST /api/inquilinos`).
+- **Recuperación de clave unificada (`src/index.ts`):** `POST /api/recuperar-correo` devuelve la misma respuesta `200` genérica ante cuentas inexistentes, Demo, suspendidas o fallos de envío, añade enfriamiento por correo entre distintas IPs (`reccor_email|<email>`) y muestra dinámicamente el tiempo real de espera (`5 min` / `15 min`).
+- **Cobertura y corte de versión (`tests/v6-0-17-hardening-auditoria.test.ts`):** 6 pruebas dedicadas; suite completa en **212 PASS · 0 FAIL · 3 SKIPPED (215 subtests)**. Versión y etiquetas de caché sincronizadas en `6.0.16` / `facturaya-shell-v616` / `?v=20261220v616` *(el Manual Ilustrado mantiene su edición `18-dic-2026 · v6.0.15`, plenamente vigente para esta revisión)*.
 
 ### Actualización Post-`v6.0.15` (2026-12-18 / 2026-12-19) — Fase 1 Conciliación de Pagos, Cierre Global Demo + 6 Meses y Fix CI Caracas
 - **Fase 1 — Conciliación bancaria opcional, referencias únicas y contador de billetes/vuelto (Migración `0032_pagos_conciliacion_v6_16`):** Campos opcionales en `pagos` (`banco_emisor`, `banco_receptor`, `pagador_nombre`, `pagador_documento`, `pagador_contacto`, `referencia_norm`, `detalle_efectivo_json`) con índices únicos parciales anti-duplicados por banco/referencia (`idx_pagos_ref_banco_unica` e `idx_pagos_ref_global_unica`), sugerencia automática de teléfono/correo del cliente en **Pago Móvil, Transferencia, Zelle, Binance y PayPal**, y desglose exacto de billetes recibidos + cálculo de vuelto en efectivo en enteros exactos.

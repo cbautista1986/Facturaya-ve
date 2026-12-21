@@ -12,7 +12,7 @@ import { obtenerBucketR2 } from "./respaldos-r2";
 import { diagnosticarInquilino } from "./salud-bd";
 
 export const FORMATO_INFORME_AUDITORIA = "facturaya-informe-auditoria/v1";
-const VERSION_PLATAFORMA = "6.0.15";
+const VERSION_PLATAFORMA = "6.0.16";
 
 const PATRON_EMAIL = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 const PATRON_RIF = /\b[JVEGPC]-?\d{6,9}(?:-?\d)?\b/gi;

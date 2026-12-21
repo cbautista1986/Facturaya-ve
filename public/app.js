@@ -1,21 +1,21 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261218v615";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261218v615";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261218v615";
-import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261218v615";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261218v615";
-import { vistaClientes } from "./clientes.js?v=20261218v615";
-import { vistaCatalogo } from "./catalogo.js?v=20261218v615";
-import { vistaFactura } from "./factura.js?v=20261218v615";
-import { vistaGuias } from "./guias.js?v=20261218v615";
-import { vistaContingencia } from "./contingencia.js?v=20261218v615";
-import { vistaPagos } from "./pagos.js?v=20261218v615";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261218v615";
-import { vistaInformes } from "./informes.js?v=20261218v615";
-import { generarQrSvg } from "./qr.js?v=20261218v615";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261218v615";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261218v615";
-import { vistaInquilinos } from "./inquilinos.js?v=20261218v615";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261220v616";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261220v616";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261220v616";
+import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261220v616";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261220v616";
+import { vistaClientes } from "./clientes.js?v=20261220v616";
+import { vistaCatalogo } from "./catalogo.js?v=20261220v616";
+import { vistaFactura } from "./factura.js?v=20261220v616";
+import { vistaGuias } from "./guias.js?v=20261220v616";
+import { vistaContingencia } from "./contingencia.js?v=20261220v616";
+import { vistaPagos } from "./pagos.js?v=20261220v616";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261220v616";
+import { vistaInformes } from "./informes.js?v=20261220v616";
+import { generarQrSvg } from "./qr.js?v=20261220v616";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261220v616";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261220v616";
+import { vistaInquilinos } from "./inquilinos.js?v=20261220v616";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -68,9 +68,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.15 · rev. 2026-12-20)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v6.0.15 · rev. 2026-12-20</b>: incluye Términos y Privacidad actualizados, casillas de aceptación y descarga/envío de legales y manuales al crear perfil, migración 0033, deploy seguro keep_bindings, ambos manuales PDF, y las <b>4 mejoras de seguridad aplicadas</b>: tope streaming 512 KB en webhook de correos, registro exacto de <code>TERMINOS_ACEPTADOS</code>, lectura streaming 8 MB en PDF oficial sin tocar TFHKA/CG/pdf.js y respuestas unificadas con enfriamiento por correo en recuperación de clave; <b>mora automática sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.15 · rev. 2026-12-20)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.16 · rev. 2026-12-20)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v6.0.16 · rev. 2026-12-20</b>: incluye Términos y Privacidad actualizados, casillas de aceptación y descarga/envío de legales y manuales al crear perfil, migración 0033, deploy seguro keep_bindings, ambos manuales PDF, documentación actualizada a 212/215 pruebas y las <b>4 mejoras de seguridad aplicadas</b>: tope streaming 512 KB en webhook de correos, registro exacto de <code>TERMINOS_ACEPTADOS</code>, lectura streaming 8 MB en PDF oficial sin tocar TFHKA/CG/pdf.js y respuestas unificadas con enfriamiento por correo en recuperación de clave; <b>mora automática sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.16 · rev. 2026-12-20)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET: exenetve-pages.zip (v1.0 · sin cambios)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>

@@ -1,6 +1,6 @@
-# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v6.0.15` (Etapa 3 + Ajustes v6.0.14 cerrados)
+# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v6.0.16` (Endurecimiento post-auditoría cerrado)
 
-> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v6.0.15`** (18 dic 2026), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
+> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v6.0.16`** (20 dic 2026), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
 
 ---
 
@@ -32,17 +32,16 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 
 ---
 
-## 2. ESTADO ACTUAL VERIFICADO (`v6.0.15`)
+## 2. ESTADO ACTUAL VERIFICADO (`v6.0.16`)
 
-- **Versión sincronizada:** **`6.0.15`** en `package.json`, `package-lock.json`, `public/index.html` (`?v=20261218v615` y Schema.org `softwareVersion`), `public/sw.js` (`facturaya-shell-v615`), `public/manual.html` y `public/Manual-FacturaYa-VE.pdf` (`Edición 18-dic-2026 · v6.0.15`), y `README.md`.
-- **Resultados de verificación local tras el cierre de `v6.0.15`:**
+- **Versión sincronizada:** **`6.0.16`** en `package.json`, `package-lock.json`, `src/auditoria-sistema.ts`, `public/index.html` (`?v=20261220v616` y Schema.org `softwareVersion`), `public/sw.js` (`facturaya-shell-v616`), `public/*.js` y `README.md` *(el Manual Ilustrado PDF mantiene su edición `18-dic-2026 · v6.0.15`, vigente sin cambios funcionales de usuario)*.
+- **Resultados de verificación tras el cierre de `v6.0.16`:**
   - `node --check public/*.js` + `python3 -m py_compile scripts/prueba_e2e_workerd_facturaya.py` → **PASS** (0 errores de sintaxis).
   - `npx tsc --noEmit` → **PASS** (0 errores TypeScript).
-  - `npx tsx --test tests/*.test.ts` → **209 subtests: 206 PASS · 0 FAIL · 3 SKIPPED** *(incluye `tests/v6-0-16-respaldos-y-bindings.test.ts` con validación de los 5 puntos legales, checkboxes `required`, `POST /api/instalar` y `TERMINOS_ACEPTADOS`, además de `tests/v6-0-15-tasa-manual-y-e2e.test.ts` y `tests/v6-0-15-guia-formalizacion.test.ts` con validación CSP y extracción PDF)*.
-  - `npx wrangler deploy --dry-run` → **PASS** (`1510.03 KiB` / `330.99 KiB` gzip, sin `src/d1.ts` ni `exenetve-pages.zip` en `public/`).
+  - `npx tsx --test tests/*.test.ts` → **215 subtests: 212 PASS · 0 FAIL · 3 SKIPPED** *(incluye `tests/v6-0-17-hardening-auditoria.test.ts` con streaming 512 KB en webhooks, streaming 8 MB en PDF oficial sin tocar conectores de imprenta ni `pdf.js`, `validarAceptacionTerminos()` + auditoría `TERMINOS_ACEPTADOS` exacta en instalar/usuarios/inquilinos, y recuperación de clave unificada con enfriamiento por correo entre IPs)*.
+  - `npm audit --omit=dev` → **0 vulnerabilidades**.
 - **Estado verificado del repositorio público en GitHub (`cbautista1986/Facturaya-ve`):**
-  - El commit `1622473` en `main` (`v6.0.14`) cerró en verde las Etapas 1–3 y las Tareas 2–3 de `PROMPT_AJUSTES_v6.0.14`.
-  - Esta entrega **`v6.0.15`** completa las dos tareas faltantes de `PROMPT_AJUSTES_v6.0.14` (validación/auditoría/alerta de tasa BCV manual + aviso en UI, y script E2E local `scripts/prueba_e2e_workerd_facturaya.py`), manteniendo **`CG_PAYLOAD_V2` activo por defecto** (con opt-out `"0"`) según tu instrucción previa de producción sin comunicación en vivo con CG/HKA.
+  - El commit `4770a29` en `main` incorporó las 4 mejoras de endurecimiento (CI **5/5 en verde**); **`v6.0.16`** cierra el corte de versión, caché y sincronización documental (la automatización de mora queda pendiente para diseño posterior).
 
 ---
 

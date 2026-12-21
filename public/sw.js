@@ -6,8 +6,6 @@ const SHELL_ASSETS = [
   "/",
   "/index.html",
   "/estilos.css",
-  "/guias.js",
-  "/contingencia.js",
   "/logo-oficial.png",
   "/favicon-32x32.png",
   "/favicon.ico",

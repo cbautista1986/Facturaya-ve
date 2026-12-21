@@ -8,3 +8,9 @@ coverage/
 *.log
 .env*
 !.env.example
+public/assets/aistudio/
+public/facturaya-ve-github.zip
+public/exenetve-pages.zip
+exenetve-pages.zip
+__pycache__/
+*.pyc

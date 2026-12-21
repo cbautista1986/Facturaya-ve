@@ -242,7 +242,7 @@ test("v5.10 (7): Migración 0027 protege contra retenciones duplicadas VIGENTE y
 test("v5.10 (8): Salud BD audita 18 candados, descuadre en Bs y repara correlativos de retenciones_compras", async () => {
   const db = crearBaseDatosD1(":memory:");
   await migrar(db);
-  assert.equal(TRIGGERS_INMUTABILIDAD.length, 18);
+  assert.equal(TRIGGERS_INMUTABILIDAD.length, 24);
 
   // Sembrar una retención sin fila correspondiente en tabla correlativos
   await db.prepare(`INSERT INTO proveedores (id, rif, nombre) VALUES (1, 'J-30000002-2', 'Prov Correl')`).run();
@@ -260,7 +260,7 @@ test("v5.10 (8): Salud BD audita 18 candados, descuadre en Bs y repara correlati
     .run();
 
   const diag1 = await diagnosticarInquilino(db, "principal", "Principal");
-  assert.equal(diag1.triggers_esperados, 18);
+  assert.equal(diag1.triggers_esperados, 24);
   assert.equal(diag1.triggers_ok, true);
   assert.ok(
     diag1.problemas.some((p) => p.mensaje.includes("RET_IVA_COMPRA:REAL:202610")),

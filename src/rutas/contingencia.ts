@@ -289,16 +289,20 @@ contingencia.post("/", async (c) => {
     if (igtfBs > 0 && !reglasTipo.cobraIgtf) {
       return falla(c, 400, "Solo Contribuyentes Especiales (SPE) registran IGTF.");
     }
-    iva16Bs = leerBs("iva_16_bs") || (base16Bs > 0 ? Math.round((base16Bs * 1600 + 5000) / 10000) : 0);
-    iva8Bs = leerBs("iva_8_bs") || (base8Bs > 0 ? Math.round((base8Bs * 800 + 5000) / 10000) : 0);
-    iva31Bs = leerBs("iva_31_bs") || (base31Bs > 0 ? Math.round((base31Bs * 3100 + 5000) / 10000) : 0);
+    const calcIvaBs = (base: number, alicCent: number) =>
+      base > 0 ? Number((BigInt(base) * BigInt(alicCent) + 5000n) / 10000n) : 0;
+    iva16Bs = leerBs("iva_16_bs") || calcIvaBs(base16Bs, 1600);
+    iva8Bs = leerBs("iva_8_bs") || calcIvaBs(base8Bs, 800);
+    iva31Bs = leerBs("iva_31_bs") || calcIvaBs(base31Bs, 3100);
     subtotalBs = exentaBs + exoneradaBs + noSujetaBs + base16Bs + base8Bs + base31Bs;
     ivaBs = iva16Bs + iva8Bs + iva31Bs;
     totalBs = subtotalBs + ivaBs + igtfBs;
     if (totalBs <= 0) {
       return falla(c, 400, "Agrega renglones o montos mayores que Bs. 0,00 para registrar el documento de contingencia.");
     }
-    const bsAUsd = (bs: number) => (bs > 0 ? Math.round((bs * 100_000_000 + Math.floor(tasa / 2)) / tasa) : 0);
+    const tasaBig = BigInt(tasa);
+    const bsAUsd = (bs: number) =>
+      bs > 0 && tasaBig > 0n ? Number((BigInt(bs) * 100_000_000n + tasaBig / 2n) / tasaBig) : 0;
     subtotalUsd = bsAUsd(subtotalBs);
     ivaUsd = bsAUsd(ivaBs);
     igtfUsd = bsAUsd(igtfBs);

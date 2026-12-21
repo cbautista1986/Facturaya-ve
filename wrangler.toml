@@ -46,7 +46,7 @@ MODO_PLAN_FREE = "1"
 [triggers]
 crons = ["*/2 6-7 * * *", "0 12,17,22 * * *"]
 
-# Respaldo automático diario (30 días) y archivo mensual fiscal (10 años) en Cloudflare R2 (bucket privado, gratis hasta 10 GB/mes):
+# Respaldo automático diario (30 días) y mensual operativo sin poda automática en Cloudflare R2 (bucket privado; la custodia fiscal legal de 10 años corresponde al contribuyente y a su Imprenta Digital):
 [[r2_buckets]]
 binding = "RESPALDOS_R2"
 bucket_name = "facturaya-respaldos"

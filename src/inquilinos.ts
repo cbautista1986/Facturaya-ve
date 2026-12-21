@@ -1162,6 +1162,10 @@ export async function generarWranglerTomlBindings(rawDb: D1Database, envObj?: Re
     `# Dominio propio conectado en Cloudflare: mantiene *.workers.dev desactivado en cada despliegue`,
     `workers_dev = false`,
     ``,
+    `# Smart Placement (gratis en Cloudflare): ejecuta el Worker junto a la base D1 para reducir latencia`,
+    `[placement]`,
+    `mode = "smart"`,
+    ``,
     `# El front end (carpeta public/) se sirve gratis y sin límite; el Worker solo corre para /api/*`,
     `[assets]`,
     `directory = "./public"`,
@@ -1177,10 +1181,12 @@ export async function generarWranglerTomlBindings(rawDb: D1Database, envObj?: Re
     `TURNSTILE_HOSTNAMES = "facturayave.com,www.facturayave.com"`,
     `EMAIL_REMITENTE = "facturas@mail.facturayave.com"`,
     `EMAIL_NOMBRE_PLATAFORMA = "FacturaYa Venezuela"`,
+    `# Modo Plan Free (cambiar a "0" en Workers Paid)`,
+    `MODO_PLAN_FREE = "${esModoPlanFree(envObj) ? "1" : "0"}"`,
     ``,
-    `# Ventana de Mantenimiento Nocturno (2:00 AM VET = "0 6 * * *" + turnos cada 2 min 2:00..3:58 AM VET = "*/2 6-7 * * *") + Tasa BCV liviana diurna (8 AM, 1 PM, 6 PM VET = "0 12,17,22 * * *")`,
+    `# Ventana de Mantenimiento Nocturno sin solapamiento (cada 2 min 2:00..3:58 AM VET = "*/2 6-7 * * *") + Tasa BCV liviana diurna (8 AM, 1 PM, 6 PM VET = "0 12,17,22 * * *")`,
     `[triggers]`,
-    `crons = ["0 6 * * *", "*/2 6-7 * * *", "0 12,17,22 * * *"]`,
+    `crons = ["*/2 6-7 * * *", "0 12,17,22 * * *"]`,
     ``,
     `# Base de datos principal (Directorio Maestro + Negocio Principal)`,
     `[[d1_databases]]`,
@@ -1194,7 +1200,7 @@ export async function generarWranglerTomlBindings(rawDb: D1Database, envObj?: Re
     `database_name = "facturaya_demo_db"`,
     `database_id = "e9d338be-05e8-4922-8b7c-33d14e8da116"`,
     ``,
-    `# Respaldo automático diario y respaldo mensual operativo en Cloudflare R2 (bucket privado)`,
+    `# Respaldo automático diario (30 días) y mensual operativo sin poda automática en Cloudflare R2 (la custodia fiscal legal de 10 años corresponde al contribuyente y a su Imprenta Digital)`,
     `[[r2_buckets]]`,
     `binding = "RESPALDOS_R2"`,
     `bucket_name = "facturaya-respaldos"`,
@@ -1719,7 +1725,7 @@ export type ResultadoMigracionPrefijoD1 = {
 };
 
 // Migra de forma atómica y verificada un inquilino que opera en modo PREFIJO (dentro de DB) hacia su propia D1 dedicada.
-// Respeta los 18 triggers de inmutabilidad (inserta documentos emitidos/anulados como BORRADOR, copia renglones/impuestos y restaura estado),
+// Respeta los 24 triggers de inmutabilidad (inserta documentos emitidos/anulados como BORRADOR, copia renglones/impuestos y restaura estado),
 // valida conteos de las 27 tablas + sumas exactas en centavos y revierte automáticamente si detecta cualquier discrepancia.
 export async function migrarInquilinoPrefijoADedicada(
   rawDb: D1Database,

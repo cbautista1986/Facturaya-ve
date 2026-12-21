@@ -40,7 +40,7 @@ export type SaludInquilino = {
   reparables: number;
 };
 
-// Definición canónica final (post-migración 0026) de los 18 triggers de inmutabilidad SENIAT.
+// Definición canónica final (post-migración 0032) de los 24 triggers de inmutabilidad SENIAT.
 export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
   {
     nombre: "doc_no_borrar",
@@ -258,6 +258,74 @@ export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
         OR (new.fiscal_serial IS NOT old.fiscal_serial AND old.fiscal_serial IS NOT NULL))
       BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: solo se puede anular.'); END`,
   },
+  {
+    nombre: "guia_no_borrar",
+    sql: `CREATE TRIGGER IF NOT EXISTS guia_no_borrar BEFORE DELETE ON guias_despacho
+      WHEN old.modo = 'REAL'
+      BEGIN SELECT RAISE(ABORT, 'Guía o nota de entrega emitida: no se puede borrar, solo anular.'); END`,
+  },
+  {
+    nombre: "guia_inmutable",
+    sql: `CREATE TRIGGER IF NOT EXISTS guia_inmutable BEFORE UPDATE ON guias_despacho
+      WHEN old.modo = 'REAL' AND (
+        old.estado = 'ANULADA'
+        OR new.estado NOT IN ('EMITIDA', 'ANULADA')
+        OR new.modo IS NOT old.modo OR new.tipo_entrega IS NOT old.tipo_entrega
+        OR new.numero IS NOT old.numero OR new.control_interno IS NOT old.control_interno
+        OR new.documento_id IS NOT old.documento_id OR new.cliente_id IS NOT old.cliente_id
+        OR new.cliente_rif IS NOT old.cliente_rif OR new.cliente_nombre IS NOT old.cliente_nombre
+        OR new.cliente_direccion IS NOT old.cliente_direccion OR new.cliente_whatsapp IS NOT old.cliente_whatsapp OR new.cliente_email IS NOT old.cliente_email
+        OR new.origen IS NOT old.origen OR new.destino IS NOT old.destino OR new.motivo_traslado IS NOT old.motivo_traslado
+        OR new.vehiculo_json IS NOT old.vehiculo_json OR new.conductor_json IS NOT old.conductor_json
+        OR new.renglones_json IS NOT old.renglones_json
+        OR new.subtotal_usd IS NOT old.subtotal_usd OR new.iva_usd IS NOT old.iva_usd OR new.total_usd IS NOT old.total_usd
+        OR new.subtotal_bs IS NOT old.subtotal_bs OR new.iva_bs IS NOT old.iva_bs OR new.total_bs IS NOT old.total_bs
+        OR new.tasa_e8 IS NOT old.tasa_e8 OR new.nota IS NOT old.nota
+        OR new.emisor_json IS NOT old.emisor_json OR new.parametros_json IS NOT old.parametros_json
+        OR new.fecha_emision IS NOT old.fecha_emision OR new.emitido_en IS NOT old.emitido_en
+        OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por
+        OR (new.control_fiscal IS NOT old.control_fiscal AND old.control_fiscal IS NOT NULL)
+        OR (new.fiscal_serial IS NOT old.fiscal_serial AND old.fiscal_serial IS NOT NULL))
+      BEGIN SELECT RAISE(ABORT, 'Guía o nota de entrega emitida: solo se puede anular.'); END`,
+  },
+  {
+    nombre: "contingencia_no_borrar",
+    sql: `CREATE TRIGGER IF NOT EXISTS contingencia_no_borrar BEFORE DELETE ON contingencia_documentos
+      WHEN old.modo = 'REAL'
+      BEGIN SELECT RAISE(ABORT, 'Documento de contingencia registrado: no se puede borrar, solo anular.'); END`,
+  },
+  {
+    nombre: "contingencia_inmutable",
+    sql: `CREATE TRIGGER IF NOT EXISTS contingencia_inmutable BEFORE UPDATE ON contingencia_documentos
+      WHEN old.modo = 'REAL' AND (
+        old.estado = 'ANULADO'
+        OR new.estado NOT IN ('EMITIDO', 'ANULADO')
+        OR new.modo IS NOT old.modo OR new.tipo_documento IS NOT old.tipo_documento
+        OR new.numero_talonario IS NOT old.numero_talonario OR new.control_talonario IS NOT old.control_talonario
+        OR new.fecha_emision IS NOT old.fecha_emision OR new.hora_emision IS NOT old.hora_emision
+        OR new.cliente_id IS NOT old.cliente_id OR new.cliente_rif IS NOT old.cliente_rif OR new.cliente_nombre IS NOT old.cliente_nombre
+        OR new.tasa_e8 IS NOT old.tasa_e8
+        OR new.subtotal_usd IS NOT old.subtotal_usd OR new.iva_usd IS NOT old.iva_usd OR new.igtf_usd IS NOT old.igtf_usd OR new.total_usd IS NOT old.total_usd
+        OR new.exenta_bs IS NOT old.exenta_bs OR new.exonerada_bs IS NOT old.exonerada_bs OR new.no_sujeta_bs IS NOT old.no_sujeta_bs
+        OR new.base_16_bs IS NOT old.base_16_bs OR new.iva_16_bs IS NOT old.iva_16_bs
+        OR new.base_8_bs IS NOT old.base_8_bs OR new.iva_8_bs IS NOT old.iva_8_bs
+        OR new.base_31_bs IS NOT old.base_31_bs OR new.iva_31_bs IS NOT old.iva_31_bs
+        OR new.subtotal_bs IS NOT old.subtotal_bs OR new.iva_bs IS NOT old.iva_bs OR new.igtf_bs IS NOT old.igtf_bs OR new.total_bs IS NOT old.total_bs
+        OR new.motivo_contingencia IS NOT old.motivo_contingencia OR new.observacion IS NOT old.observacion
+        OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por
+        OR (old.pdf_envio_estado = 'ENVIADO' AND (new.pdf_envio_estado IS NOT 'ENVIADO' OR new.pdf_envio_en IS NOT old.pdf_envio_en)))
+      BEGIN SELECT RAISE(ABORT, 'Documento de contingencia registrado: solo se puede marcar PDF enviado o anular.'); END`,
+  },
+  {
+    nombre: "ctrl_fiscal_hist_no_borrar",
+    sql: `CREATE TRIGGER IF NOT EXISTS ctrl_fiscal_hist_no_borrar BEFORE DELETE ON control_fiscal_historial
+      BEGIN SELECT RAISE(ABORT, 'El historial de correcciones del N.º de control es inmutable y solo admite inserciones.'); END`,
+  },
+  {
+    nombre: "ctrl_fiscal_hist_no_cambiar",
+    sql: `CREATE TRIGGER IF NOT EXISTS ctrl_fiscal_hist_no_cambiar BEFORE UPDATE ON control_fiscal_historial
+      BEGIN SELECT RAISE(ABORT, 'El historial de correcciones del N.º de control es inmutable y no se puede editar.'); END`,
+  },
 ];
 
 type SerieCorrelativo = {
@@ -311,6 +379,12 @@ function triggerNecesitaReparacion(
   tieneV614 = false,
   tieneV616 = false
 ): boolean {
+  if (!tieneEtapa2 && (nombre === "guia_no_borrar" || nombre === "guia_inmutable" || nombre === "contingencia_no_borrar" || nombre === "contingencia_inmutable")) {
+    return false;
+  }
+  if (!tieneV614 && (nombre === "ctrl_fiscal_hist_no_borrar" || nombre === "ctrl_fiscal_hist_no_cambiar")) {
+    return false;
+  }
   if (!sqlActual) return true;
   if (tieneV34) {
     if (nombre === "doc_inmutable" && !sqlActual.includes("es_nota_debito")) return true;
@@ -389,7 +463,7 @@ export async function diagnosticarInquilino(
     });
   }
 
-  // 2) Verificar los 18 triggers de inmutabilidad SENIAT (y vigencia post-0015 / post-0024 / post-0025 / post-0030)
+  // 2) Verificar los 24 triggers de inmutabilidad SENIAT (y vigencia post-0015 / post-0024 / post-0026 / post-0030 / post-0031 / post-0032)
   const triggersPresentes = await listarTriggersPresentes(rawDb, dbInq, codigo, envObj).catch(() => new Map<string, string>());
   const tieneV34 = hechas.has("0015_paquete_v3_4");
   const tieneV56 = hechas.has("0024_igtf_parcial_y_exenciones_iva");

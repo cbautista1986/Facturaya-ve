@@ -403,12 +403,16 @@ test("5. Cloudflare API v5.0.0: Fix branch en relanzarBuildCloudflare, Auto-Bind
   assert.equal(syncAbortado.ok, false);
   assert.ok(String(syncAbortado.error || "").includes("DB"));
 
-  // 4) generador wrangler.toml preserva DB_DEMO, RESPALDOS_R2, DB_1 y doble cron
+  // 4) generador wrangler.toml preserva DB_DEMO, RESPALDOS_R2, DB_1, placement, MODO_PLAN_FREE y crons sin duplicar
   const tomlRes = await generarWranglerTomlBindings(db, env);
   assert.ok(tomlRes.toml.includes('binding = "DB_DEMO"'));
   assert.ok(tomlRes.toml.includes('binding = "RESPALDOS_R2"'));
   assert.ok(tomlRes.toml.includes('binding = "DB_1"'));
-  assert.ok(tomlRes.toml.includes('"0 6 * * *"'));
+  assert.ok(tomlRes.toml.includes("[placement]"));
+  assert.ok(tomlRes.toml.includes('mode = "smart"'));
+  assert.ok(tomlRes.toml.includes("MODO_PLAN_FREE = "));
+  assert.ok(tomlRes.toml.includes('"*/2 6-7 * * *"'));
+  assert.equal(tomlRes.toml.includes('"0 6 * * *"'), false);
   assert.ok(tomlRes.toml.includes('"0 12,17,22 * * *"'));
 
   // 5) Protección crítica de facturaya_demo_db (DB_DEMO): jamás aparece como huérfana ni se puede borrar

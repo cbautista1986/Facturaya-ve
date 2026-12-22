@@ -10,6 +10,7 @@ import {
   consultarFuentesBcvOficial,
   extraerFechaValorBcvHtml,
   leerTasaPendienteBcv,
+  notificarFalloBcvPlataforma,
   obtenerTasaBcvGlobal,
   resolverTasaPendienteBcv,
 } from "../src/tasa-bcv";
@@ -132,16 +133,31 @@ test("v5.6 BCV Guardia Anti-Anomalías: variación >15% queda pendiente hasta ap
   const inicial = await obtenerTasaBcvGlobal(db, { forzar: true, permitirRed: true, fetchFn: fetch50, env });
   assert.equal(Number(inicial?.tasa_bcv), 50);
 
-  // Ahora BCV devuelve 80.0000 (+60% > 15% umbral) -> debe retenerse como pendiente y conservar 50 activa
-  const fetch80: typeof fetch = async (input) => {
+  // 1) Salto >15% con DOBLE CONFIRMACIÓN (bcv.org.ve + DolarApi coinciden <= 0.5%) -> se auto-aplica y audita
+  const fetchDoble60: typeof fetch = async (input) => {
+    if (String(input).includes("bcv.org.ve")) {
+      return new Response(`<div id="dolar"><strong>60,0000</strong></div><span class="date-display-single" content="2026-11-20T00:00:00-04:00"></span>`, { status: 200 });
+    }
+    return new Response(JSON.stringify({ promedio: 60.1 }), { status: 200 });
+  };
+  const dobleOk = await obtenerTasaBcvGlobal(db, { forzar: true, permitirRed: true, fetchFn: fetchDoble60, env });
+  assert.ok(dobleOk);
+  assert.equal(Number(dobleOk.tasa_bcv), 60, "Salto >15% confirmado por 2 fuentes independientes debe aplicarse automáticamente");
+  assert.equal(dobleOk.pendiente_aprobacion, undefined);
+  assert.equal(await leerTasaPendienteBcv(db), null);
+  const audConf = await db.prepare(`SELECT accion FROM auditoria WHERE accion = 'TASA_BCV_SALTO_CONFIRMADO' ORDER BY id DESC LIMIT 1`).first<{ accion: string }>();
+  assert.ok(audConf, "Debe auditar TASA_BCV_SALTO_CONFIRMADO cuando se auto-aplica por doble confirmación");
+
+  // 2) Salto >15% de UNA sola fuente (DolarApi caída) -> debe retenerse como pendiente y conservar 60 activa
+  const fetch80UnaFuente: typeof fetch = async (input) => {
     if (String(input).includes("bcv.org.ve")) {
       return new Response(`<div id="dolar"><strong>80,0000</strong></div><span class="date-display-single" content="2026-11-20T00:00:00-04:00"></span>`, { status: 200 });
     }
-    return new Response(JSON.stringify({ promedio: 80.0 }), { status: 200 });
+    return new Response("offline", { status: 503 });
   };
-  const anomala = await obtenerTasaBcvGlobal(db, { forzar: true, permitirRed: true, fetchFn: fetch80, env });
+  const anomala = await obtenerTasaBcvGlobal(db, { forzar: true, permitirRed: true, fetchFn: fetch80UnaFuente, env });
   assert.ok(anomala);
-  assert.equal(Number(anomala.tasa_bcv), 50, "La tasa activa no debe sobreescribirse sin aprobación");
+  assert.equal(Number(anomala.tasa_bcv), 60, "La tasa activa no debe sobreescribirse sin doble confirmación ni aprobación");
   assert.equal(anomala.pendiente_aprobacion, true);
   assert.equal(Number(anomala.tasa_pendiente?.tasa_bcv), 80);
 
@@ -274,5 +290,19 @@ test("v6.0.17 BCV Regresión nocturna: DolarApi T00:00:00-04:00, caché expirado
     .first<{ accion: string; detalle: string }>();
   assert.ok(fallo, "Debe registrar auditoría TASA_BCV_FALLO cuando las 3 fuentes fallan");
   assert.match(fallo.detalle, /948\.4638/);
+
+  // 4) Alerta por correo en caída total BCV: máximo 1 correo por día VET
+  let envios = 0;
+  const envioStub = async () => {
+    envios++;
+    return { ok: true as const, proveedor: "brevo" as const, id: `msg-${envios}` };
+  };
+  const envAlerta: Record<string, unknown> = { SUPER_ADMIN_EMAIL: SUPER_EMAIL };
+  assert.equal(await notificarFalloBcvPlataforma(db, envAlerta, "948.4638", "2026-12-22", envioStub as never), true);
+  assert.equal(await notificarFalloBcvPlataforma(db, envAlerta, "948.4638", "2026-12-22", envioStub as never), false);
+  assert.equal(envios, 1, "No debe enviar más de 1 alerta por correo el mismo día VET");
+  assert.equal(await notificarFalloBcvPlataforma(db, envAlerta, "948.4638", "2026-12-23", envioStub as never), true);
+  assert.equal(envios, 2, "Debe permitir una nueva alerta si el problema persiste al día siguiente");
 });
+
 

@@ -42,7 +42,7 @@ async function porCobrar(
       ? MAX_FILAS_POR_COBRAR_FREE
       : 0;
   const offset = paginado ? (opts!.pagina! - 1) * limite : 0;
-  const sqlBase = `SELECT * FROM (SELECT d.id, d.numero, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.cliente_nombre, d.fecha_emision, d.vence_el, d.condicion, d.dias_credito, d.subtotal_usd, d.subtotal_bs, d.iva_bs, d.tasa_e8, d.total_usd, ${PAGADO} AS pagado_usd
+  const sqlBase = `SELECT * FROM (SELECT d.id, d.numero, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.cliente_nombre, d.cliente_whatsapp, d.fecha_emision, d.vence_el, d.condicion, d.dias_credito, d.subtotal_usd, d.subtotal_bs, d.iva_bs, d.tasa_e8, d.total_usd, ${PAGADO} AS pagado_usd
        FROM documentos d WHERE d.tipo = 'FACTURA' AND d.es_nota_credito = 0 AND d.estado = 'EMITIDO' AND d.modo = ?) WHERE total_usd - pagado_usd > 0 ORDER BY vence_el, id`;
   const { results } = limite > 0
     ? await db.prepare(`${sqlBase} LIMIT ? OFFSET ?`).bind(modo, limite + 1, offset).all<Fila>()

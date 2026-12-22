@@ -68,11 +68,30 @@ export function mensajeDocumento({ D, pagado, saldo, metodos }) {
     + (esF && D.condicion === "CREDITO" ? `\nVence: ${fechaDoc(D.vence_el)}` : "")
     + (!esNC && saldo > 0 && formas.length ? `\n\nFormas de pago:\n${formas.map((l) => "• " + l).join("\n")}` : "") + "\n\nGracias 🙏";
 }
+export function mensajeRecordatorioPorCobrar({ x, nombreNegocio, tasaBcv, metodos }) {
+  const esND = Boolean(x.es_nota_debito);
+  const etDoc = esND ? `la nota de débito ND-${String(x.numero).padStart(8, "0")}` : `la factura ${String(x.numero).padStart(8, "0")}`;
+  const saldoUsd = Math.max(0, Number(x.saldo_usd ?? (x.total_usd - (x.pagado_usd || 0))) || 0);
+  const tasaE8 = (tasaBcv ? aTasaE8(tasaBcv) : 0) || Number(x.tasa_e8 || 0);
+  const saldoBsTxt = tasaE8 > 0 ? ` (Bs. ${bs(usdABs(saldoUsd, tasaE8) / 100)})` : "";
+  const tasaTxt = tasaE8 > 0 ? `\nTasa BCV ref.: Bs. ${bs(tasaE8 / 1e8)}` : "";
+  const estadoVenc = x.vencida
+    ? `\nVenció el ${fechaDoc(x.vence_el)} (${x.dias_atraso} día(s) de atraso).`
+    : x.vence_el
+      ? `\nVence el ${fechaDoc(x.vence_el)}.`
+      : "";
+  const formas = Array.isArray(metodos) ? lineasCobro(metodos) : [];
+  return `Hola ${x.cliente_nombre} 👋\nTe recordamos el saldo pendiente de ${etDoc}${nombreNegocio ? ` de ${nombreNegocio}` : ""}.\n`
+    + `Saldo pendiente: ${usd(saldoUsd)}${saldoBsTxt}${tasaTxt}${estadoVenc}`
+    + (formas.length ? `\n\nFormas de pago:\n${formas.map((l) => "• " + l).join("\n")}` : "")
+    + `\n\nCuando realices el pago, envíanos el comprobante por aquí. ¡Gracias! 🙏`;
+}
 export const enlaceWhatsApp = (numero, texto) => `https://wa.me/${telefono(numero)?.digitos ?? String(numero).replace(/\D/g, "")}?text=${encodeURIComponent(texto)}`;
 
 // ------------------------------------------------------------------ rutas
-let tab = "COBRAR", volverA = null, pedido = 0; // al entrar desde el menú siempre se abre «Por cobrar»; al volver de un recibo o de un método, a su pestaña
+let tab = "COBRAR", volverA = null, pedido = 0, estadoActual = null, porCobrarCache = [], metodosCobroCache = null; // al entrar desde el menú siempre se abre «Por cobrar»; al volver de un recibo o de un método, a su pestaña
 export async function vistaPagos(estado, id, extra) {
+  estadoActual = estado;
   try {
     if (id === "nuevo") return await formPago(estado, extra);
     if (id === "recibo") return await verRecibo(estado, extra);
@@ -82,6 +101,7 @@ export async function vistaPagos(estado, id, extra) {
 }
 
 function hub(estado) {
+  estadoActual = estado;
   tab = volverA ?? "COBRAR"; volverA = null;
   raiz.innerHTML = `
     <header class="encabezado"><h1>💳 Pagos</h1></header>
@@ -104,29 +124,61 @@ async function pintar() {
     if (mio !== pedido || !$("#cuerpo")) return; // llegó tarde: ya cambiaste de pestaña o de pantalla
     $("#cuerpo").innerHTML = html;
     $("#cuerpo").querySelectorAll("[data-ir]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.ir)));
-    if (tab === "COBRAR") enlazarPaginacionPorCobrar();
+    if (tab === "COBRAR") enlazarAccionesPorCobrar();
     if (tab === "COBROS") enlazarFiltrosCobros();
   } catch (e) { if (mio === pedido && $("#cuerpo")) $("#cuerpo").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
 }
 
 let porCobrarHayMas = false;
-function enlazarPaginacionPorCobrar() {
+function enlazarAccionesPorCobrar() {
   $("#pc-ant")?.addEventListener("click", () => { if (porCobrarPagina > 1) { porCobrarPagina--; pintar(); } });
   $("#pc-sig")?.addEventListener("click", () => { if (porCobrarHayMas) { porCobrarPagina++; pintar(); } });
+  $("#cuerpo")?.querySelectorAll("[data-wa-cobrar]").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const id = Number(btn.dataset.waCobrar);
+      const x = porCobrarCache.find((f) => Number(f.id) === id);
+      if (!x) return;
+      if (!x.cliente_whatsapp) {
+        aviso("Este cliente no tiene WhatsApp guardado. Agrégalo en Clientes para enviarle el recordatorio.");
+        return;
+      }
+      if (!metodosCobroCache) {
+        try {
+          const rm = await api("pagos/metodos");
+          metodosCobroCache = rm.metodos || [];
+        } catch {
+          metodosCobroCache = [];
+        }
+      }
+      const msg = mensajeRecordatorioPorCobrar({
+        x,
+        nombreNegocio: estadoActual?.negocio?.nombre_razon_social || "",
+        tasaBcv: estadoActual?.negocio?.tasa_bcv || "",
+        metodos: metodosCobroCache,
+      });
+      abrirEnlace(enlaceWhatsApp(x.cliente_whatsapp, msg));
+    });
+  });
 }
 
 async function htmlPorCobrar() {
   const [pc, r] = await Promise.all([api(`pagos/por-cobrar?pagina=${porCobrarPagina}&limite=50`), api("pagos/resumen")]), hoy = hoyCaracas();
   const facturas = pc.facturas || [];
+  porCobrarCache = facturas;
   porCobrarHayMas = Boolean(pc.hay_mas);
   const resumen = `<section class="tarjeta"><div class="tot"><span>Por cobrar</span><b>${usd(r.por_cobrar_usd)} · ${r.por_cobrar_n} factura(s)</b></div>
     <div class="tot"><span>Vencidas</span><b class="${r.vencidas_n ? "rojo-txt" : ""}">${usd(r.vencidas_usd)} · ${r.vencidas_n}</b></div>
     <div class="tot"><span>Cobrado este mes</span><b>${usd(r.cobrado_mes_usd)}</b></div></section>`;
   const filas = facturas.map((x) => {
     const [txt, color] = x.vencida ? [`Vencida ${x.dias_atraso} d`, "rojo"] : x.vence_el === hoy ? ["Vence hoy", "ambar"] : ["Vigente", "verde"];
-    const etDoc = x.es_nota_debito ? `Nota de Débito ND-${String(x.numero).padStart(8, "0")}` : `Factura ${String(x.numero).padStart(8, "0")}`;
+    const numPad = String(x.numero).padStart(8, "0");
+    const etDoc = x.es_nota_debito ? `Nota de Débito ND-${numPad}` : `Factura ${numPad}`;
+    const tieneWa = Boolean(x.cliente_whatsapp);
     return `<article class="fila" data-ir="#/pagos/nuevo/${x.id}"><div class="dato"><strong>${esc(etDoc)} · ${esc(x.cliente_nombre)}</strong>
-      <small class="suave">${x.vence_el ? "Vence " + fechaDoc(x.vence_el) + " · " : ""}Saldo ${usd(x.saldo_usd)} de ${usd(x.total_usd)}</small></div><span class="insignia ${color}">${txt}</span></article>`;
+      <small class="suave">${x.vence_el ? "Vence " + fechaDoc(x.vence_el) + " · " : ""}Saldo ${usd(x.saldo_usd)} de ${usd(x.total_usd)}</small></div>
+      <div style="display:flex;align-items:center;gap:6px;flex:none"><span class="insignia ${color}">${txt}</span>
+      <button type="button" class="icono${tieneWa ? " verde" : ""}" data-wa-cobrar="${x.id}" aria-label="${esc(`Enviar recordatorio por WhatsApp a ${x.cliente_nombre} por ${etDoc}`)}" title="${tieneWa ? "Recordar por WhatsApp" : "Sin WhatsApp guardado"}">💬</button></div></article>`;
   }).join("");
   const pagHtml = (porCobrarPagina > 1 || porCobrarHayMas)
     ? `<div class="dos-botones" id="pc-paginacion" style="margin-top:10px;align-items:center">
@@ -134,7 +186,7 @@ async function htmlPorCobrar() {
         <span class="suave" style="align-self:center;text-align:center;font-size:13px">Pág. ${porCobrarPagina}</span>
         <button type="button" class="boton chico" id="pc-sig" ${!porCobrarHayMas ? "disabled" : ""}>Siguiente →</button>
       </div>` : "";
-  return resumen + (filas ? `<div class="lista">${filas}</div>${pagHtml}<p class="pista">Toca una factura para registrar un pago.</p>` : `<p class="suave">No hay nada por cobrar. ✅</p>`);
+  return resumen + (filas ? `<div class="lista">${filas}</div>${pagHtml}<p class="pista">Toca una factura para registrar un pago o 💬 para recordar por WhatsApp.</p>` : `<p class="suave">No hay nada por cobrar. ✅</p>`);
 }
 
 async function cargarCobrosLista() {
@@ -251,6 +303,7 @@ async function editarMetodo(metodo) {
     const datos = { nota: v.nota };
     for (const [k, , tipo] of campos) datos[k] = tipo === "banco" ? ($(`#${k}_sel`).value === "OTRO" ? v[`${k}_otro`] : $(`#${k}_sel`).value) : v[k];
     await api(`pagos/metodos/${metodo}`, "PUT", { activo: v.activo === "on", datos });
+    metodosCobroCache = null;
     aviso("Guardado ✅"); volverA = "DATOS"; location.hash = "#/pagos";
   });
 }

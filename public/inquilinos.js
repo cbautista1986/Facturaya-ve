@@ -61,6 +61,23 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           </div>
         </details>` : ""}
       </section>
+      ${data.tasa_bcv_pendiente ? (() => {
+        const tp = data.tasa_bcv_pendiente;
+        return `<section class="tarjeta" id="card-tasa-bcv-pendiente" style="border-left:4px solid #d93025">
+          <div class="reng-cab">
+            <span class="etiqueta">⚠️ TASA BCV PENDIENTE DE APROBACIÓN</span>
+            <span class="insignia rojo">${tp.variacion_pct > 0 ? `+${Number(tp.variacion_pct).toFixed(2)}%` : `${Number(tp.variacion_pct).toFixed(2)}%`}</span>
+          </div>
+          <p class="suave" style="margin:6px 0 10px">
+            Se retuvo una variación sin doble confirmación: de <b>Bs. ${esc(tp.tasa_anterior)}</b> a <b>Bs. ${esc(tp.tasa_bcv)}</b>.<br>
+            Fuente: <b>${esc(tp.fuente)}</b> · Fecha valor: <b>${esc(tp.fecha_valor || "—")}</b>
+          </p>
+          <div class="dos-botones">
+            <button type="button" class="boton chico verde" id="btn-bcv-aprobar">✅ Aprobar tasa</button>
+            <button type="button" class="boton chico contorno-azul" id="btn-bcv-rechazar">✕ Rechazar</button>
+          </div>
+        </section>`;
+      })() : ""}
       ${diagPlan ? (() => {
         const esPaidAct = !diagPlan.modo_plan_free || diagPlan.plan_d1 === "PRO_5USD";
         const destinoOpuesto = esPaidAct ? "FREE" : "PAID";
@@ -345,6 +362,23 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
     $("#btn-verificar-plan-cf")?.addEventListener("click", () => {
       ejecutarVerificacionPlan(true);
     });
+
+    const resolverBcvPendiente = async (aprobar) => {
+      const bAp = $("#btn-bcv-aprobar"), bRe = $("#btn-bcv-rechazar");
+      if (bAp) bAp.disabled = true;
+      if (bRe) bRe.disabled = true;
+      try {
+        const r = await api("sistema/tasa-bcv/aprobar-pendiente", "POST", { aprobar });
+        $("#card-tasa-bcv-pendiente")?.remove();
+        aviso(aprobar ? `Tasa BCV aprobada: Bs. ${r.tasa?.tasa_bcv ?? ""} ✅` : "Tasa BCV pendiente rechazada.");
+      } catch (e) {
+        if (bAp) bAp.disabled = false;
+        if (bRe) bRe.disabled = false;
+        aviso(e.message || ERROR);
+      }
+    };
+    $("#btn-bcv-aprobar")?.addEventListener("click", () => resolverBcvPendiente(true));
+    $("#btn-bcv-rechazar")?.addEventListener("click", () => resolverBcvPendiente(false));
 
     swToggle?.addEventListener("change", () => {
       const cambioSolicitado = swToggle.checked !== estPaidIni;

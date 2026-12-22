@@ -43,6 +43,8 @@ export type ResultadoConsultaBcv = {
   fuente: string;
   fecha_valor: string;
   fecha_valor_asumida: number;
+  confirmada_doble?: boolean;
+  fuente_confirmacion?: string;
   alerta_discrepancia?: string;
 };
 
@@ -50,6 +52,7 @@ const TTL_CACHE_BCV_MS = 4 * 60 * 60 * 1000; // 4 horas entre consultas externas
 export const COOLDOWN_SYNC_BCV_MS = 10 * 60 * 1000; // 10 minutos de enfriamiento global ante clics manuales repetidos
 const CLAVE_FERIADOS_BCV = "tasa_bcv_feriados";
 const CLAVE_TASA_PENDIENTE_BCV = "tasa_bcv_pendiente";
+const CLAVE_ALERTA_FALLO_BCV = "tasa_bcv_alerta_fallo_fecha";
 const FECHA_ISO_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 const ahoraSqlUtc = () => new Date().toISOString().slice(0, 19).replace("T", " ");
@@ -297,11 +300,13 @@ export async function consultarFuentesBcvOficial(
       if (diffPct > 0.5) {
         return {
           ...oficial,
+          confirmada_doble: false,
           alerta_discrepancia: `Discrepancia de ${diffPct.toFixed(2)}% entre ${oficial.fuente} (${oficial.tasa_bcv}) y ${dolarApi.fuente} (${dolarApi.tasa_bcv}). Se aplicó la fuente oficial BCV.`,
         };
       }
+      return { ...oficial, confirmada_doble: true, fuente_confirmacion: dolarApi.fuente };
     }
-    return oficial;
+    return { ...oficial, confirmada_doble: false };
   }
 
   // Si bcv.org.ve no respondió, consultamos PyDolarVE para validación cruzada con DolarApi (o respaldo si DolarApi falló)
@@ -311,13 +316,15 @@ export async function consultarFuentesBcvOficial(
     if (diffPct > 0.5) {
       return {
         ...dolarApi,
+        confirmada_doble: false,
         alerta_discrepancia: `Discrepancia de ${diffPct.toFixed(2)}% entre ${dolarApi.fuente} (${dolarApi.tasa_bcv}) y ${pyDolar.fuente} (${pyDolar.tasa_bcv}) con bcv.org.ve no disponible.`,
       };
     }
-    return dolarApi;
+    return { ...dolarApi, confirmada_doble: true, fuente_confirmacion: pyDolar.fuente };
   }
 
-  return dolarApi ?? pyDolar ?? null;
+  const unica = dolarApi ?? pyDolar ?? null;
+  return unica ? { ...unica, confirmada_doble: false } : null;
 }
 
 async function registrarAuditoriaGlobal(rawDb: D1Database, accion: string, detalle: string): Promise<void> {
@@ -326,6 +333,68 @@ async function registrarAuditoriaGlobal(rawDb: D1Database, accion: string, detal
     .bind(accion, detalle.slice(0, 400))
     .run()
     .catch(() => {});
+}
+
+// Envía como máximo 1 correo al día (fecha VET) al Súper Admin cuando fallan todas las fuentes BCV.
+export async function notificarFalloBcvPlataforma(
+  rawDb: D1Database,
+  env: Record<string, unknown> | undefined,
+  tasaConservada: string,
+  hoyVet: string,
+  enviarCorreoFn: typeof enviarCorreo = enviarCorreo
+): Promise<boolean> {
+  if (!env) return false;
+  const emailCfg = emailSuperAdminConfig(env);
+  let destino = emailCfg && EMAIL.test(emailCfg) ? emailCfg : "";
+  if (!destino) {
+    const fila = await rawDb
+      .prepare(
+        `SELECT email FROM usuarios WHERE activo = 1 AND rol IN ('SUPER_ADMIN','ADMIN')
+         ORDER BY CASE rol WHEN 'SUPER_ADMIN' THEN 0 ELSE 1 END, id ASC LIMIT 1`
+      )
+      .first<{ email: string }>()
+      .catch(() => null);
+    if (fila?.email && EMAIL.test(fila.email)) destino = fila.email;
+  }
+  if (!destino) return false;
+
+  const prev = await rawDb
+    .prepare(`SELECT valor FROM integraciones WHERE clave = ?`)
+    .bind(CLAVE_ALERTA_FALLO_BCV)
+    .first<{ valor: string }>()
+    .catch(() => null);
+  if (prev?.valor === hoyVet) return false;
+
+  // Marca el día antes de enviar para evitar duplicados ante crons concurrentes (máximo 1 intento/día)
+  const reclamo = await rawDb
+    .prepare(
+      `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, datetime('now'))
+       ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en
+       WHERE COALESCE(integraciones.valor, '') <> ?`
+    )
+    .bind(CLAVE_ALERTA_FALLO_BCV, hoyVet, hoyVet)
+    .run()
+    .catch(() => null);
+  if (!reclamo || Number(reclamo.meta?.changes ?? 0) === 0) return false;
+
+  const escHtml = (s: unknown) =>
+    String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] || ch);
+  const envConDb = { ...env, __rawDb: rawDb, __inquilinoCodigo: "principal" };
+  const res = await enviarCorreoFn(rawDb, envConDb, {
+    para: destino,
+    alcance: "PLATAFORMA",
+    tipo: "ALERTA",
+    inquilinoCodigo: "principal",
+    asunto: `Alerta BCV (${hoyVet}): sin respuesta de fuentes · FacturaYa Venezuela`,
+    html: `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:20px;border:1px solid #fecaca;border-radius:14px;color:#1f2933">
+      <h2 style="margin:0 0 10px;color:#991b1b">⚠️ No se pudo actualizar la tasa BCV automáticamente</h2>
+      <p style="margin:0 0 10px">Ninguna de las fuentes oficiales/respaldo respondió hoy (<b>${escHtml(hoyVet)}</b>): bcv.org.ve, DolarApi VE y PyDolarVE.</p>
+      <p style="margin:0 0 12px"><b>Tasa conservada temporalmente:</b> ${escHtml(tasaConservada)}</p>
+      <p style="margin:0;font-size:13px;color:#475569">Puedes actualizar la tasa manualmente desde Ajustes si necesitas facturar en modo REAL. Este aviso se envía como máximo 1 vez al día.</p>
+    </div>`,
+    texto: `Alerta BCV (${hoyVet}): No respondieron bcv.org.ve, DolarApi VE ni PyDolarVE. Se conserva: ${tasaConservada}. Actualízala manualmente desde Ajustes si es necesario (máximo 1 aviso al día).`,
+  }).catch(() => ({ ok: false }));
+  return Boolean(res?.ok);
 }
 
 export async function leerConfigSemaforoBcv(rawDb: D1Database): Promise<ConfigSemaforoBcv> {
@@ -480,50 +549,58 @@ export async function obtenerTasaBcvGlobal(
       await registrarAuditoriaGlobal(rawDb, "TASA_BCV_DISCREPANCIA", externa.alerta_discrepancia);
     }
 
-    // Guardia de salto anómalo (por defecto 15% respecto a la tasa vigente)
+    // Guardia de salto anómalo (por defecto 15% respecto a la tasa vigente).
+    // Si 2 fuentes independientes coinciden (<= 0.5%), se aplica automáticamente y se deja registro en auditoría.
+    // Si solo respondió 1 fuente o discrepan, queda retenida para aprobación manual de Súper Admin.
     const maxVar = Number(opc?.maxVariacionPct ?? opc?.env?.BCV_MAX_VARIACION_PCT ?? 15);
     const topePct = Number.isFinite(maxVar) && maxVar > 0 ? maxVar : 15;
+    let saltoConfirmadoDetalle: string | null = null;
     if (actual?.tasa_bcv) {
       const nPrev = Number(actual.tasa_bcv);
       const nNueva = Number(externa.tasa_bcv);
       if (Number.isFinite(nPrev) && nPrev > 0 && Number.isFinite(nNueva) && nNueva > 0) {
         const varPct = (Math.abs(nNueva - nPrev) / nPrev) * 100;
         if (varPct > topePct) {
-          const pendiente: TasaPendienteBcv = {
-            tasa_bcv: externa.tasa_bcv,
-            fuente: externa.fuente,
-            fecha_valor: externa.fecha_valor,
-            fecha_valor_asumida: externa.fecha_valor_asumida,
-            tasa_anterior: actual.tasa_bcv,
-            variacion_pct: Number(varPct.toFixed(2)),
-            detectada_en: ahoraSqlUtc(),
-          };
-          await rawDb
-            .prepare(
-              `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, datetime('now'))
-               ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
-            )
-            .bind(CLAVE_TASA_PENDIENTE_BCV, JSON.stringify(pendiente))
-            .run()
-            .catch(() => {});
-          await registrarAuditoriaGlobal(
-            rawDb,
-            "TASA_BCV_SALTO_ANOMALO",
-            `Retenida tasa ${externa.tasa_bcv} (${externa.fuente}): variación de ${varPct.toFixed(2)}% respecto a ${actual.tasa_bcv} supera el tope de ${topePct}%.`
-          );
-          return {
-            ...actual,
-            actualizado_en: String(actual.actualizado_en),
-            desde_cache: true,
-            pendiente_aprobacion: true,
-            tasa_pendiente: pendiente,
-            ...(externa.alerta_discrepancia ? { alerta_discrepancia: externa.alerta_discrepancia } : {}),
-          };
+          if (externa.confirmada_doble) {
+            saltoConfirmadoDetalle = `Auto-aplicada tasa ${externa.tasa_bcv} (+${varPct.toFixed(2)}% respecto a ${actual.tasa_bcv}, tope ${topePct}%) por doble confirmación: ${externa.fuente} + ${externa.fuente_confirmacion || "respaldo"}.`;
+          } else {
+            const pendiente: TasaPendienteBcv = {
+              tasa_bcv: externa.tasa_bcv,
+              fuente: externa.fuente,
+              fecha_valor: externa.fecha_valor,
+              fecha_valor_asumida: externa.fecha_valor_asumida,
+              tasa_anterior: actual.tasa_bcv,
+              variacion_pct: Number(varPct.toFixed(2)),
+              detectada_en: ahoraSqlUtc(),
+            };
+            await rawDb
+              .prepare(
+                `INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, datetime('now'))
+                 ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`
+              )
+              .bind(CLAVE_TASA_PENDIENTE_BCV, JSON.stringify(pendiente))
+              .run()
+              .catch(() => {});
+            await registrarAuditoriaGlobal(
+              rawDb,
+              "TASA_BCV_SALTO_ANOMALO",
+              `Retenida tasa ${externa.tasa_bcv} (${externa.fuente}): variación de ${varPct.toFixed(2)}% respecto a ${actual.tasa_bcv} supera el tope de ${topePct}% sin doble confirmación.`
+            );
+            return {
+              ...actual,
+              actualizado_en: String(actual.actualizado_en),
+              desde_cache: true,
+              pendiente_aprobacion: true,
+              tasa_pendiente: pendiente,
+              ...(externa.alerta_discrepancia ? { alerta_discrepancia: externa.alerta_discrepancia } : {}),
+            };
+          }
         }
       }
     }
 
     const ts = ahoraSqlUtc();
+    const fuenteGuardar = saltoConfirmadoDetalle ? `${externa.fuente} [Doble confirm.]` : externa.fuente;
     await rawDb
       .prepare(
         `INSERT INTO _mt_tasa_bcv_global (id, tasa_bcv, fuente, fecha_valor, fecha_valor_asumida, actualizado_en)
@@ -535,13 +612,16 @@ export async function obtenerTasaBcvGlobal(
            fecha_valor_asumida = excluded.fecha_valor_asumida,
            actualizado_en = excluded.actualizado_en`
       )
-      .bind(externa.tasa_bcv, externa.fuente, externa.fecha_valor, externa.fecha_valor_asumida, ts)
+      .bind(externa.tasa_bcv, fuenteGuardar, externa.fecha_valor, externa.fecha_valor_asumida, ts)
       .run();
-    // Si había una pendiente previa y llegó una tasa normal dentro del rango, limpiamos la pendiente obsoleta
+    if (saltoConfirmadoDetalle) {
+      await registrarAuditoriaGlobal(rawDb, "TASA_BCV_SALTO_CONFIRMADO", saltoConfirmadoDetalle);
+    }
+    // Si había una pendiente previa y llegó una tasa normal o doblemente confirmada, limpiamos la pendiente obsoleta
     await rawDb.prepare(`DELETE FROM integraciones WHERE clave = ?`).bind(CLAVE_TASA_PENDIENTE_BCV).run().catch(() => {});
     return {
       tasa_bcv: externa.tasa_bcv,
-      fuente: externa.fuente,
+      fuente: fuenteGuardar,
       fecha_valor: externa.fecha_valor,
       fecha_valor_asumida: externa.fecha_valor_asumida,
       actualizado_en: ts,
@@ -550,11 +630,13 @@ export async function obtenerTasaBcvGlobal(
     };
   }
 
+  const tasaConservada = actual?.tasa_bcv ?? "sin tasa";
   await registrarAuditoriaGlobal(
     rawDb,
     "TASA_BCV_FALLO",
-    `No se pudo obtener tasa BCV de ninguna fuente (bcv.org.ve, DolarApi VE, PyDolarVE). Se conserva: ${actual?.tasa_bcv ?? "sin tasa"}.`
+    `No se pudo obtener tasa BCV de ninguna fuente (bcv.org.ve, DolarApi VE, PyDolarVE). Se conserva: ${tasaConservada}.`
   );
+  await notificarFalloBcvPlataforma(rawDb, opc?.env, tasaConservada, hoyVet).catch(() => false);
   return actual ? { ...actual, actualizado_en: String(actual.actualizado_en), desde_cache: true } : null;
 }
 

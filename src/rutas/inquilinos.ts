@@ -88,6 +88,7 @@ import { diagnosticarTodoElSistema, generarRespaldoMaestro, generarRespaldoNegoc
 import { restaurarEmpresaDesdeRespaldo, restaurarPuntoRestauracionMaestro } from "../restaurar-maestro";
 import { generarExportacionPortableZip } from "../zip-export";
 import { generarInformeAuditoriaSistema } from "../auditoria-sistema";
+import { leerTasaPendienteBcv } from "../tasa-bcv";
 import { claveFalsaPara, claveTemporal, codigoRecuperacion, hashClave, normalizarCodigo, sha256, verificarClave } from "../seguridad";
 
 const inquilinos = new Hono<Env>();
@@ -161,10 +162,11 @@ inquilinos.get("/", async (c) => {
     .all<{ email: string; inquilino_codigo: string; rol: string; nombre_negocio: string }>();
 
   const ocupadas = new Map(results.map((r) => [r.codigo.toUpperCase(), r]));
-  const [cfgCf, diagnostico_plan, empresas_afectadas] = await Promise.all([
+  const [cfgCf, diagnostico_plan, empresas_afectadas, tasa_bcv_pendiente] = await Promise.all([
     leerConfigCloudflare(rawDb, envObj),
     obtenerDiagnosticoPlanCloudflare(rawDb, envObj),
     listarEmpresasImprentaAfectadas(rawDb, envObj),
+    leerTasaPendienteBcv(rawDb),
   ]);
   const envExplicitPaid = String(envObj.MODO_PLAN_FREE ?? "").trim() === "0";
   const esPlan5Usd =
@@ -269,6 +271,7 @@ inquilinos.get("/", async (c) => {
     empresas_afectadas,
     periodo_actual: periodoActual,
     tasa_bcv_principal: Number(perfilPrin?.tasa_bcv || 0),
+    tasa_bcv_pendiente,
     medio_principal: perfilPrin?.medio_facturacion === "IMPRENTA_DIGITAL" ? "IMPRENTA_DIGITAL" : "APP_SENIAT",
   });
 });

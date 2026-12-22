@@ -1561,20 +1561,29 @@ export async function verificarEstadoPlanCloudflare(
         if (jSub?.success && Array.isArray(jSub.result)) {
           billingApiDisponible = true;
           const textoSubs = jSub.result.map((s) => JSON.stringify(s));
-          const tienePaid = jSub.result.some((s) => {
-            const rateId = String((s.rate_plan as Record<string, unknown> | undefined)?.id ?? "");
-            const rateName = String((s.rate_plan as Record<string, unknown> | undefined)?.public_name ?? "");
+          const planPaidMatch = jSub.result.find((s) => {
+            const rp = s.rate_plan as Record<string, unknown> | undefined;
+            const rateId = String(rp?.id ?? "");
+            const rateName = String(rp?.public_name ?? "");
             const prod = String((s.product as Record<string, unknown> | undefined)?.name ?? "");
             const state = String(s.state ?? "");
+            const rawPrice = s.price ?? rp?.price;
+            const priceNum = rawPrice === null || rawPrice === undefined || rawPrice === "" ? NaN : Number(rawPrice);
+            if (Number.isFinite(priceNum) && priceNum <= 0) return false;
             if (/cancel/i.test(state) || /free/i.test(rateId) || /free/i.test(rateName)) return false;
             const esWorkers = /workers/i.test(`${rateId} ${rateName} ${prod}`);
             const esPlanPago = /paid|standard|bundled|unbound/i.test(`${rateId} ${rateName}`);
             return esWorkers && esPlanPago;
           });
+          const tienePaid = Boolean(planPaidMatch);
           const tieneFree = textoSubs.some((t) => /workers[_ -]?free/i.test(t));
           if (tienePaid || (basesD1Remotas !== null && basesD1Remotas > CUOTA_D1_GRATIS)) {
             suscripcionCf = "PAID_CONFIRMADO";
-            suscripcionDetalle = "Suscripción Workers Paid ($5/mes) detectada y activa en tu cuenta Cloudflare.";
+            const rpMatch = planPaidMatch?.rate_plan as Record<string, unknown> | undefined;
+            const etiquetaPlan = [rpMatch?.public_name, rpMatch?.id].map((x) => String(x || "").trim()).filter(Boolean).join(" / ");
+            suscripcionDetalle = etiquetaPlan
+              ? `Suscripción Workers de pago detectada en Cloudflare: ${etiquetaPlan}.`
+              : `Se detectaron ${basesD1Remotas} bases D1 en Cloudflare (> 10), confirmando Workers Paid activo.`;
           } else {
             suscripcionCf = "FREE_DETECTADO";
             suscripcionDetalle = tieneFree

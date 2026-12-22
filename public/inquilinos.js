@@ -298,7 +298,14 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           </div>
           ${avisoExtra}
           ${itemsHtml}`;
-        if (manual) aviso("Verificación de Cloudflare y salud completada ✅");
+        const elAlertaPlan = $("#diag-alerta-desajuste-cf");
+        const nuevaAlerta = res.diagnostico_plan?.alerta_plan_cf;
+        if (elAlertaPlan && !nuevaAlerta?.mensaje) {
+          elAlertaPlan.remove();
+        } else if (elAlertaPlan && nuevaAlerta?.mensaje) {
+          elAlertaPlan.innerHTML = `🚨 <b>Alerta automática (${esc(nuevaAlerta.fecha || "hoy")}):</b> ${esc(nuevaAlerta.mensaje)}`;
+        }
+        if (manual) aviso(nuevaAlerta?.mensaje ? "Verificación completada: sigue detectando desajuste ⚠️" : "Verificación completada: sin desajuste ✅");
         return res;
       } catch (e) {
         box.innerHTML = `<p class="error">${esc(e.message)}</p>`;

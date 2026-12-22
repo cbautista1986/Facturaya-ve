@@ -3,7 +3,7 @@
 // - De 6:00 AM a 9:00 PM (hora Caracas UTC-4) NUNCA corre mantenimiento pesado ni respaldos automáticos.
 // - Las rutinas de auto-sanación JAMÁS modifican ni borran facturas, notas, pagos ni compras reales (SENIAT).
 // - El Modo Mantenimiento para Despliegues revoca sesiones de todas las empresas EXCEPTO el Súper Administrador.
-import { consultarDesplieguesYBuilds, leerConfigCloudflare, sincronizarBindingsD1Cloudflare, verificarEstadoPlanCloudflare } from "./cloudflare-api";
+import { consultarDesplieguesYBuilds, leerConfigCloudflare, sincronizarBindingsD1Cloudflare, verificarEstadoPlanCloudflare, type VerificacionPlanCloudflare } from "./cloudflare-api";
 import { ahora, fechaCaracas } from "./comun";
 import { enviarCorreo } from "./correo";
 import { CODIGO_DEMO, limpiarDemoExpiradaSiCorresponde, obtenerDbDemoAislada } from "./demo";
@@ -1771,7 +1771,7 @@ export type AlertaDesajustePlanCf = {
 export async function verificarYAlertarDesajustePlanCf(
   rawDb: D1Database,
   envObj: Record<string, unknown>,
-  opc: { hoyIso?: string; fetchFn?: typeof fetch; forzar?: boolean } = {}
+  opc: { hoyIso?: string; fetchFn?: typeof fetch; forzar?: boolean; preVerificacion?: VerificacionPlanCloudflare } = {}
 ): Promise<{
   ok: true;
   omitido?: boolean;
@@ -1808,7 +1808,7 @@ export async function verificarYAlertarDesajustePlanCf(
   const planConfigurado: "FREE" | "PAID" =
     ovRaw === "PAID" ? "PAID" : ovRaw === "FREE" ? "FREE" : esModoPlanFree(envObj) ? "FREE" : "PAID";
 
-  const verif = await verificarEstadoPlanCloudflare(rawDb, envObj, opc.fetchFn ?? fetch);
+  const verif = opc.preVerificacion ?? (await verificarEstadoPlanCloudflare(rawDb, envObj, opc.fetchFn ?? fetch));
   const ahoraIso = new Date().toISOString();
 
   let alerta: AlertaDesajustePlanCf | null = null;
@@ -1830,7 +1830,7 @@ export async function verificarYAlertarDesajustePlanCf(
       suscripcion_cf: verif.suscripcion_cf,
       tipo: "FREE_CONFIG_PERO_PAID_DETECTADO",
       mensaje:
-        "Desajuste de plan Cloudflare: Cloudflare confirma Workers Paid ($5/mes) activo, pero el sistema sigue en modo FREE (tope 62 días en informes, 50.000 PBKDF2 y 1 emp./turno). Puedes activar el switch Paid desde Súper Admin.",
+        `Desajuste de plan Cloudflare: Cloudflare reporta Workers Paid ($5/mes) activo, pero el sistema sigue en modo FREE (tope 62 días en informes, 50.000 PBKDF2 y 1 emp./turno). Detalle: ${verif.suscripcion_detalle} Puedes activar el switch Paid desde Súper Admin.`,
     };
   }
 

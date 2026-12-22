@@ -249,7 +249,7 @@ test("v6.0.9 (2): verificarEstadoPlanCloudflare inspecciona D1/Worker/Billing si
   assert.equal(vFreeEmpty.suscripcion_cf, "FREE_DETECTADO");
   assert.match(vFreeEmpty.suscripcion_detalle, /API Billing conectada/i);
 
-  // 2.4c Suscripciones pagadas de OTROS productos (R2, dominio/Registrar, zona Pro) NO deben dar falso positivo de Workers Paid
+  // 2.4c Suscripciones pagadas de OTROS productos (R2, dominio/Registrar) o $0 NO deben dar falso positivo de Workers Paid
   const mockOtrosPaid: typeof fetch = async (input) => {
     const url = String(input);
     if (url.includes("/d1/database")) {
@@ -265,6 +265,7 @@ test("v6.0.9 (2): verificarEstadoPlanCloudflare inspecciona D1/Worker/Billing si
           result: [
             { rate_plan: { id: "r2_paid", public_name: "R2 Paid" }, product: { name: "r2" }, state: "Paid" },
             { rate_plan: { id: "registrar_domain", public_name: "Domain Registration" }, state: "Paid" },
+            { rate_plan: { id: "workers_standard", public_name: "Workers Standard", price: 0 }, product: { name: "workers" }, state: "Paid" },
             { rate_plan: { id: "workers_free", public_name: "Workers Free" }, product: { name: "workers" }, state: "Active" },
           ],
         }),
@@ -276,6 +277,7 @@ test("v6.0.9 (2): verificarEstadoPlanCloudflare inspecciona D1/Worker/Billing si
   const vOtros = await verificarEstadoPlanCloudflare(db, env, mockOtrosPaid);
   assert.equal(vOtros.billing_api_disponible, true);
   assert.equal(vOtros.suscripcion_cf, "FREE_DETECTADO");
+  assert.match(vPaid.suscripcion_detalle, /workers_paid/i);
 
   // 2.5 Más de 10 bases D1 remotas auto-confirma PAID incluso sin Billing API
   const mock12D1: typeof fetch = async (input) => {

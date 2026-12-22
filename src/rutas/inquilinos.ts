@@ -53,6 +53,7 @@ import {
   leerEstadoMantenimiento,
   listarLogsMantenimiento,
   obtenerChecklistMantenimientoHoy,
+  verificarYAlertarDesajustePlanCf,
 } from "../mantenimiento";
 import { EMAIL, RIF, ahora, auditarPlataforma, falla, fechaCaracas, leerJson, modoActual, requiereSesion, texto, validarAceptacionTerminos, type Env } from "../comun";
 import { enviarCorreo } from "../correo";
@@ -1670,10 +1671,9 @@ inquilinos.post("/plan-cloudflare/verificar", async (c) => {
   const rawDb = c.get("rawDb") || c.env.DB;
   const envObj = c.env as unknown as Record<string, unknown>;
   await asegurarTablasMultiTenant(rawDb, envObj);
-  const [diagnostico_plan, verificacion] = await Promise.all([
-    obtenerDiagnosticoPlanCloudflare(rawDb, envObj),
-    verificarEstadoPlanCloudflare(rawDb, envObj),
-  ]);
+  const verificacion = await verificarEstadoPlanCloudflare(rawDb, envObj);
+  await verificarYAlertarDesajustePlanCf(rawDb, envObj, { forzar: true, preVerificacion: verificacion }).catch(() => null);
+  const diagnostico_plan = await obtenerDiagnosticoPlanCloudflare(rawDb, envObj);
   return c.json({
     ok: true,
     diagnostico_plan,

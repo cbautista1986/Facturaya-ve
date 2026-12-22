@@ -1314,7 +1314,9 @@ function vistaAjustes() {
       btn.textContent = "⏳ Consultando BCV…";
       try {
         const r = await api("sistema/tasa-bcv/sincronizar", "POST", {});
-        if (r.enfriamiento_activo) {
+        if (r.pendiente_aprobacion && r.tasa_pendiente) {
+          aviso(`⚠️ Tasa retenida por variación alta (${r.tasa_pendiente.variacion_pct}%): Bs. ${bs(Number(r.tasa_pendiente.tasa_bcv))} requiere aprobación del Súper Admin. Sigue vigente Bs. ${bs(Number(r.tasa_bcv))}.`);
+        } else if (r.enfriamiento_activo) {
           const hace = r.minutos_hace > 0 ? `hace ${r.minutos_hace} min` : "hace menos de 1 min";
           aviso(`Tasa BCV al día (${hace}): Bs. ${bs(Number(r.tasa_bcv))} (${r.fuente}) ✅`);
         } else {

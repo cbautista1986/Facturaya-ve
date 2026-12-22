@@ -1566,8 +1566,10 @@ export async function verificarEstadoPlanCloudflare(
             const rateName = String((s.rate_plan as Record<string, unknown> | undefined)?.public_name ?? "");
             const prod = String((s.product as Record<string, unknown> | undefined)?.name ?? "");
             const state = String(s.state ?? "");
-            const blob = `${rateId} ${rateName} ${prod} ${state}`;
-            return /workers[_ -]?paid|workers.*standard|paid/i.test(blob) && !/free/i.test(rateId) && !/cancel/i.test(state);
+            if (/cancel/i.test(state) || /free/i.test(rateId) || /free/i.test(rateName)) return false;
+            const esWorkers = /workers/i.test(`${rateId} ${rateName} ${prod}`);
+            const esPlanPago = /paid|standard|bundled|unbound/i.test(`${rateId} ${rateName}`);
+            return esWorkers && esPlanPago;
           });
           const tieneFree = textoSubs.some((t) => /workers[_ -]?free/i.test(t));
           if (tienePaid || (basesD1Remotas !== null && basesD1Remotas > CUOTA_D1_GRATIS)) {

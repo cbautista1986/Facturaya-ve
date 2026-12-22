@@ -157,33 +157,46 @@ export function extraerFechaValorBcvHtml(html: string): string | null {
 }
 
 export function extraerTasaUsdBcvHtml(html: string): { tasa: string; fecha_valor: string | null } | null {
-  const bloqueDolar = ventanaTexto(html, ['id="dolar"', "id='dolar'", ">USD<", "USD"], 100, 1200);
+  const bloqueDolar = ventanaTexto(html, ['id="dolar"', "id='dolar'", ">USD<", "USD"], 100, 1800);
   const m =
-    bloqueDolar.match(/id=["']dolar["'][\s\S]{0,600}?<strong>\s*([0-9]+[.,][0-9]+)\s*<\/strong>/i) ||
-    bloqueDolar.match(/USD[\s\S]{0,300}?<strong>\s*([0-9]+[.,][0-9]+)\s*<\/strong>/i);
+    bloqueDolar.match(/id=["']dolar["'][\s\S]{0,1200}?<strong\b[^>]*>\s*([0-9]+[.,][0-9]+)\s*<\/strong>/i) ||
+    bloqueDolar.match(/USD[\s\S]{0,600}?<strong\b[^>]*>\s*([0-9]+[.,][0-9]+)\s*<\/strong>/i);
   if (!m?.[1]) return null;
   const tasa = normalizarTasaTexto(m[1]);
   if (!tasa) return null;
   return { tasa, fecha_valor: extraerFechaValorBcvHtml(html) };
 }
 
+const UA_BCV = "Mozilla/5.0 (compatible; FacturaYaVE/6.0; +https://facturayave.com)";
+const FECHA_VALOR_VET_MEDIANOCHE_RE = /^(\d{4}-\d{2}-\d{2})T00:00:00-04:00$/;
+
 async function consultarBcvDirecto(fetchFn: typeof fetch, hoy: string): Promise<ResultadoConsultaBcv | null> {
   try {
     const r = await fetchFn("https://www.bcv.org.ve/", {
-      headers: { Accept: "text/html" },
-      signal: AbortSignal.timeout(4000),
+      headers: {
+        Accept: "text/html,application/xhtml+xml",
+        "User-Agent": UA_BCV,
+      },
+      signal: AbortSignal.timeout(5500),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      console.warn(`[tasa-bcv] bcv.org.ve HTTP ${r.status}`);
+      return null;
+    }
     const html = await r.text();
     const extraido = extraerTasaUsdBcvHtml(html);
-    if (!extraido) return null;
+    if (!extraido) {
+      console.warn(`[tasa-bcv] bcv.org.ve HTML sin tasa USD reconocible (${html.length} bytes)`);
+      return null;
+    }
     return {
       tasa_bcv: extraido.tasa,
       fuente: "BCV Oficial (bcv.org.ve)",
       fecha_valor: extraido.fecha_valor ?? hoy,
       fecha_valor_asumida: extraido.fecha_valor ? 0 : 1,
     };
-  } catch {
+  } catch (e) {
+    console.warn(`[tasa-bcv] bcv.org.ve fallo: ${String((e as Error)?.message || e).slice(0, 120)}`);
     return null;
   }
 }
@@ -191,22 +204,37 @@ async function consultarBcvDirecto(fetchFn: typeof fetch, hoy: string): Promise<
 async function consultarDolarApi(fetchFn: typeof fetch, hoy: string): Promise<ResultadoConsultaBcv | null> {
   try {
     const r = await fetchFn("https://ve.dolarapi.com/v1/dolares/oficial", {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(3500),
+      headers: {
+        Accept: "application/json",
+        "User-Agent": UA_BCV,
+      },
+      signal: AbortSignal.timeout(5000),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      console.warn(`[tasa-bcv] dolarapi HTTP ${r.status}`);
+      return null;
+    }
     const j = (await r.json()) as { promedio?: unknown; fechaActualizacion?: string; fechaValor?: string };
     const tasa = normalizarTasaTexto(j?.promedio);
-    if (!tasa) return null;
+    if (!tasa) {
+      console.warn("[tasa-bcv] dolarapi respuesta sin promedio válido");
+      return null;
+    }
     const fvExplicita = typeof j.fechaValor === "string" ? validarFechaIso(j.fechaValor.slice(0, 10)) : null;
-    const fvAct = typeof j.fechaActualizacion === "string" ? validarFechaIso(j.fechaActualizacion.slice(0, 10)) : null;
+    const rawAct = typeof j.fechaActualizacion === "string" ? j.fechaActualizacion.trim() : "";
+    const fvMedianocheVet = !fvExplicita && FECHA_VALOR_VET_MEDIANOCHE_RE.test(rawAct)
+      ? validarFechaIso(rawAct.slice(0, 10))
+      : null;
+    const fvAct = rawAct ? validarFechaIso(rawAct.slice(0, 10)) : null;
+    const esFechaValorReal = Boolean(fvExplicita || fvMedianocheVet);
     return {
       tasa_bcv: tasa,
       fuente: "BCV Oficial (DolarApi VE)",
-      fecha_valor: fvExplicita ?? fvAct ?? hoy,
-      fecha_valor_asumida: fvExplicita ? 0 : 1,
+      fecha_valor: fvExplicita ?? fvMedianocheVet ?? fvAct ?? hoy,
+      fecha_valor_asumida: esFechaValorReal ? 0 : 1,
     };
-  } catch {
+  } catch (e) {
+    console.warn(`[tasa-bcv] dolarapi fallo: ${String((e as Error)?.message || e).slice(0, 120)}`);
     return null;
   }
 }
@@ -214,24 +242,34 @@ async function consultarDolarApi(fetchFn: typeof fetch, hoy: string): Promise<Re
 async function consultarPyDolarVe(fetchFn: typeof fetch, hoy: string): Promise<ResultadoConsultaBcv | null> {
   try {
     const r = await fetchFn("https://pydolarve.org/api/v1/dollar?page=bcv", {
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        "User-Agent": UA_BCV,
+      },
       signal: AbortSignal.timeout(3500),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      console.warn(`[tasa-bcv] pydolarve HTTP ${r.status}`);
+      return null;
+    }
     const j = (await r.json()) as {
       monitors?: { usd?: { price?: unknown; last_update?: string } };
       price?: unknown;
     };
     const precio = j?.monitors?.usd?.price ?? j?.price;
     const tasa = normalizarTasaTexto(precio);
-    if (!tasa) return null;
+    if (!tasa) {
+      console.warn("[tasa-bcv] pydolarve respuesta sin precio válido");
+      return null;
+    }
     return {
       tasa_bcv: tasa,
       fuente: "BCV Oficial (PyDolarVE)",
       fecha_valor: hoy,
       fecha_valor_asumida: 1,
     };
-  } catch {
+  } catch (e) {
+    console.warn(`[tasa-bcv] pydolarve fallo: ${String((e as Error)?.message || e).slice(0, 120)}`);
     return null;
   }
 }
@@ -406,7 +444,15 @@ export async function obtenerTasaBcvGlobal(
   const ahoraMs = Date.now();
   const actMs = parsearFechaUtcMs(actual?.actualizado_en);
   const edadMs = actMs > 0 ? Math.max(0, ahoraMs - actMs) : Number.POSITIVE_INFINITY;
-  const cacheVigente = !!actual?.tasa_bcv && edadMs < TTL_CACHE_BCV_MS;
+  const hoyVet = fechaCaracas(new Date(ahoraMs));
+  const fechaEfectivaCache =
+    actual && actual.fecha_valor_asumida === 0 && actual.fecha_valor && FECHA_ISO_RE.test(actual.fecha_valor)
+      ? actual.fecha_valor
+      : actMs > 0
+        ? fechaCaracas(new Date(actMs))
+        : "";
+  const diaCambioPendiente = !fechaEfectivaCache || fechaEfectivaCache < hoyVet;
+  const cacheVigente = !!actual?.tasa_bcv && edadMs < TTL_CACHE_BCV_MS && !diaCambioPendiente;
 
   // Enfriamiento global para clics repetidos del botón "Sincronizar con BCV ahora":
   // evita consumir llamadas externas si otro usuario actualizó hace menos de cooldownMs (10 min por defecto).
@@ -504,6 +550,11 @@ export async function obtenerTasaBcvGlobal(
     };
   }
 
+  await registrarAuditoriaGlobal(
+    rawDb,
+    "TASA_BCV_FALLO",
+    `No se pudo obtener tasa BCV de ninguna fuente (bcv.org.ve, DolarApi VE, PyDolarVE). Se conserva: ${actual?.tasa_bcv ?? "sin tasa"}.`
+  );
   return actual ? { ...actual, actualizado_en: String(actual.actualizado_en), desde_cache: true } : null;
 }
 
@@ -550,11 +601,17 @@ export async function sincronizarTasaInquilinoSiAuto(
     : global.actualizado_en;
   const fechaInqMs = parsearFechaUtcMs(perfil.tasa_bcv_fecha);
   const fechaGlobMs = parsearFechaUtcMs(global.actualizado_en);
+  const fechaInqIso = perfil.tasa_bcv_fecha ? String(perfil.tasa_bcv_fecha).trim().slice(0, 10) : "";
+  const fechaValorMasNueva =
+    global.fecha_valor_asumida === 0 &&
+    Boolean(global.fecha_valor && FECHA_ISO_RE.test(global.fecha_valor)) &&
+    (!FECHA_ISO_RE.test(fechaInqIso) || global.fecha_valor > fechaInqIso);
   const necesitaActualizar =
     opc?.forzarRed ||
     !perfil.tasa_bcv ||
     String(perfil.tasa_bcv) !== String(global.tasa_bcv) ||
     !perfil.tasa_bcv_fecha ||
+    fechaValorMasNueva ||
     (fechaGlobMs > 0 && fechaGlobMs > fechaInqMs);
 
   if (necesitaActualizar) {

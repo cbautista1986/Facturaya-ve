@@ -51,6 +51,33 @@ test("v5.6 BCV Fuentes: bcv.org.ve es prioridad #1 y extrae fecha_valor real sin
   assert.equal(res.fecha_valor, "2026-11-20");
   assert.equal(res.fecha_valor_asumida, 0);
   assert.equal(res.alerta_discrepancia, undefined);
+
+  // Regresión 2026-12-21: BCV agregó class="strong-tb" y >500 caracteres entre id="dolar" y el monto
+  const htmlBcvClaseStrong = `
+    <html><body>
+      <div id="dolar" class="col-sm-12 col-xs-12 ">
+        <div class="field-content"><div class="row recuadrotsmc">
+          <div class="col-sm-6 col-xs-6">${" ".repeat(480)}<span> USD</span></div>
+          <div class="col-sm-6 col-xs-6 centrado textp" style="padding-top:2px; font-weight: bold;">
+            <strong class="strong-tb">948,46380000</strong>
+          </div>
+        </div></div>
+      </div>
+      <div class="pull-right dinpro center">
+        Fecha Valor: <span property="dc:date" content="2026-12-22T00:00:00-04:00" class="date-display-single">Martes, 22 Diciembre 2026</span>
+      </div>
+    </body></html>
+  `;
+  const resClase = await consultarFuentesBcvOficial(async (input) => {
+    const url = String(input);
+    if (url.includes("bcv.org.ve")) return new Response(htmlBcvClaseStrong, { status: 200 });
+    return new Response("offline", { status: 503 });
+  });
+  assert.ok(resClase);
+  assert.equal(resClase.fuente, "BCV Oficial (bcv.org.ve)");
+  assert.equal(resClase.tasa_bcv, "948.4638");
+  assert.equal(resClase.fecha_valor, "2026-12-22");
+  assert.equal(resClase.fecha_valor_asumida, 0);
 });
 
 test("v5.6 BCV Fuentes: fallback a DolarApi cuando bcv.org.ve cae y cross-check >0.5% prioriza BCV oficial", async () => {
@@ -172,3 +199,80 @@ test("v5.6 BCV Guardia Anti-Anomalías: variación >15% queda pendiente hasta ap
   const rVacio = await resolverTasaPendienteBcv(db, false);
   assert.equal(rVacio.ok, false);
 });
+
+test("v6.0.17 BCV Regresión nocturna: DolarApi T00:00:00-04:00, caché expirado al cambiar día VET y auditoría TASA_BCV_FALLO", async () => {
+  // 1) DolarApi con fechaActualizacion en medianoche Caracas (formato oficial fecha_valor BCV) -> fecha_valor_asumida = 0
+  const resDolarApi = await consultarFuentesBcvOficial(async (input) => {
+    const url = String(input);
+    if (url.includes("bcv.org.ve")) return new Response("err", { status: 503 });
+    if (url.includes("dolarapi.com")) {
+      return new Response(
+        JSON.stringify({ promedio: 948.4638, fechaActualizacion: "2026-12-22T00:00:00-04:00" }),
+        { status: 200 }
+      );
+    }
+    return new Response("bad gateway", { status: 502 });
+  });
+  assert.ok(resDolarApi);
+  assert.equal(resDolarApi.fuente, "BCV Oficial (DolarApi VE)");
+  assert.equal(resDolarApi.tasa_bcv, "948.4638");
+  assert.equal(resDolarApi.fecha_valor, "2026-12-22");
+  assert.equal(resDolarApi.fecha_valor_asumida, 0);
+
+  // 2) Caché con fecha de ayer (< 4h) debe expirar automáticamente al cambiar el día VET
+  const db = crearBaseDatosD1(":memory:");
+  await migrar(db);
+  await asegurarTablasMultiTenant(db);
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS _mt_tasa_bcv_global (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        tasa_bcv TEXT NOT NULL,
+        fuente TEXT NOT NULL,
+        fecha_valor TEXT NOT NULL,
+        fecha_valor_asumida INTEGER NOT NULL DEFAULT 0,
+        actualizado_en TEXT NOT NULL
+      )`
+    )
+    .run();
+  // Sembrar tasa de hace 10 minutos pero con fecha_valor de hace 3 días (simula cruce de medianoche VET)
+  const hace10Min = new Date(Date.now() - 10 * 60 * 1000).toISOString().slice(0, 19).replace("T", " ");
+  await db
+    .prepare(
+      `INSERT OR REPLACE INTO _mt_tasa_bcv_global (id, tasa_bcv, fuente, fecha_valor, fecha_valor_asumida, actualizado_en)
+       VALUES (1, '900', 'BCV Oficial (DolarApi VE)', '2020-01-01', 0, ?)`
+    )
+    .bind(hace10Min)
+    .run();
+
+  let consultoRed = false;
+  const actualizada = await obtenerTasaBcvGlobal(db, {
+    permitirRed: true,
+    fetchFn: async (input) => {
+      consultoRed = true;
+      if (String(input).includes("dolarapi.com")) {
+        return new Response(
+          JSON.stringify({ promedio: 948.4638, fechaActualizacion: "2099-01-01T00:00:00-04:00" }),
+          { status: 200 }
+        );
+      }
+      return new Response("down", { status: 503 });
+    },
+  });
+  assert.equal(consultoRed, true, "Debe refrescar aunque edad < 4h si la fecha efectiva es anterior a hoy VET");
+  assert.equal(actualizada?.tasa_bcv, "948.4638");
+  assert.equal(actualizada?.fecha_valor, "2099-01-01");
+
+  // 3) Si todas las fuentes fallan, debe registrar TASA_BCV_FALLO en auditoría
+  await obtenerTasaBcvGlobal(db, {
+    forzar: true,
+    permitirRed: true,
+    fetchFn: async () => new Response("offline", { status: 503 }),
+  });
+  const fallo = await db
+    .prepare(`SELECT accion, detalle FROM auditoria WHERE accion = 'TASA_BCV_FALLO' ORDER BY id DESC LIMIT 1`)
+    .first<{ accion: string; detalle: string }>();
+  assert.ok(fallo, "Debe registrar auditoría TASA_BCV_FALLO cuando las 3 fuentes fallan");
+  assert.match(fallo.detalle, /948\.4638/);
+});
+

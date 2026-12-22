@@ -1282,7 +1282,7 @@ export async function ejecutarMantenimientoNocturno(
       }
 
       // 2) Tasa BCV oficial global (1 consulta externa al inicio de la ventana)
-      const bcvGlobal = await obtenerTasaBcvGlobal(rawDb, { forzar: true, permitirRed: true }).catch(() => null);
+      const bcvGlobal = await obtenerTasaBcvGlobal(rawDb, { forzar: true, permitirRed: true, env: envObj }).catch(() => null);
       if (bcvGlobal?.tasa_bcv) {
         const nTasa = Number(bcvGlobal.tasa_bcv);
         tasaBcvActualizada = Number.isFinite(nTasa) && nTasa > 0 ? nTasa : null;

@@ -68,9 +68,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.17 · rev. 2026-12-21)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v6.0.17 · rev. 2026-12-21</b>: incluye <b>Ronda 1 + 5 ajustes de auditoría + 3 de consistencia + Etapa 2 tamaño optimizado</b> — detector diario Free/Paid, facturación SaaS IVA incluido ($5/$10) y promos hasta 120 meses, <b>7 reportes comerciales</b>, búsqueda por N.º de control fiscal y filtros, guía de inicio rápido, <b>24 triggers</b> verificados en Salud BD, matemática entera exacta, SW/caché unificados y <b>PDFs e imágenes optimizados sin perder calidad</b>; sin migraciones de BD, <b>mora automática y conectores TFHKA/CG sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.17 · rev. 2026-12-21)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.17 · rev. 2026-12-22)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v6.0.17 · rev. 2026-12-22</b>: incluye <b>todo lo de v6.0.17 + los ajustes del 22-dic</b> — BCV parser y doble confirmación automática (>15% con 2 fuentes) + tarjeta <b>Aprobar/Rechazar</b> en Súper Admin, alerta diaria por correo si caen todas las fuentes BCV, detector Workers Paid sin falsos positivos, botón <b>WhatsApp en Por cobrar</b>, <code>/api/estado</code> en paralelo con <code>charset=utf-8</code> y portada EXENET con redacción directa verificable; sin migraciones de BD, <b>mora automática y conectores TFHKA/CG sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.17 · rev. 2026-12-22)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET: exenetve-pages.zip (v1.0 · sin cambios)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
@@ -642,7 +642,7 @@ function vistaLogin() {
           <div>
             <p class="portada-kicker">RESPALDADO POR EXENET · SOLUCIONES DE INFRAESTRUCTURA E INGENIERÍA TI</p>
             <h2 id="tit-exenet">¿También necesitas blindar las redes, servidores o equipos de tu empresa?</h2>
-            <p class="portada-sec-sub">FacturaYa Venezuela forma parte del ecosistema tecnológico de <b>EXENET</b>. Además de tu facturación digital SENIAT, nuestro equipo de ingeniería certificada acompaña la operación tecnológica completa de comercios, consultorios y PYMEs bajo estándares <b>ITIL / ISO</b>.</p>
+            <p class="portada-sec-sub">FacturaYa Venezuela forma parte del ecosistema tecnológico de <b>EXENET</b>. Además de tu facturación digital SENIAT, brindamos acompañamiento técnico directo para la operación de comercios, consultorios y PYMEs siguiendo buenas prácticas <b>ITIL / ISO</b>.</p>
           </div>
           <a class="portada-exenet-cta" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Conocer servicios de EXENET →</a>
         </div>
@@ -671,7 +671,7 @@ function vistaLogin() {
         <div class="portada-exenet-pie">
           <div class="portada-exenet-sello">
             <img src="/logo-oficial.png?v=20261220v617" alt="EXENET Venezuela" width="32" height="32">
-            <span><b>EXENET Venezuela</b> · 10+ años de experiencia · Certificación CompTIA A+</span>
+            <span><b>EXENET Venezuela</b> · Soporte directo de ingeniería · Certificación CompTIA A+</span>
           </div>
           <a class="portada-exenet-link" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Explorar exenetve.facturayave.com ↗</a>
         </div>

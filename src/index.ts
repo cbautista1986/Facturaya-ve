@@ -201,6 +201,9 @@ app.use("/api/*", async (c, next) => {
   c.res.headers.set("Referrer-Policy", "no-referrer");
   c.res.headers.set("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
   c.res.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  if ((c.res.headers.get("Content-Type") || "").trim().toLowerCase() === "application/json") {
+    c.res.headers.set("Content-Type", "application/json; charset=utf-8");
+  }
 });
 
 function digitosWhatsappContacto(raw?: string): string | null {
@@ -333,8 +336,13 @@ app.get("/api/estado", async (c) => {
   const turnstileKey = String(c.env.TURNSTILE_SITE_KEY ?? "").trim() || null;
   const whatsappContacto = digitosWhatsappContacto(c.env.WHATSAPP_CONTACTO) ? { activo: true } : null;
   const tieneSid = Boolean(getCookie(c, "sid"));
-  let mantEstado = await leerEstadoMantenimiento(rawDb);
-  let hayAdmin: Record<string, unknown> | null = tieneSid ? { x: 1 } : await rawDb.prepare(`SELECT 1 AS x FROM usuarios LIMIT 1`).first();
+  const [mantEstado, adminInit] = await Promise.all([
+    leerEstadoMantenimiento(rawDb),
+    tieneSid
+      ? Promise.resolve({ x: 1 } as Record<string, unknown>)
+      : rawDb.prepare(`SELECT 1 AS x FROM usuarios LIMIT 1`).first<Record<string, unknown>>(),
+  ]);
+  let hayAdmin: Record<string, unknown> | null = adminInit;
   if (!hayAdmin) return c.json({ instalado: false, turnstile_site_key: turnstileKey, providencia_vigente: resolverProvidenciaFacturacionVigente(fechaCaracas()), ...(whatsappContacto ? { whatsapp_contacto: whatsappContacto } : {}) });
   let tenantRoto = false;
   let usuario = tieneSid

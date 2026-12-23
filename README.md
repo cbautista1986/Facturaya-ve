@@ -194,6 +194,8 @@ Cobertura verificada:
   1. **BCV doble confirmación + panel Súper Admin (`#2`):** si un salto `>15%` coincide en 2 fuentes independientes (`≤0,5%`), se aplica automáticamente y audita `TASA_BCV_SALTO_CONFIRMADO`; si proviene de 1 sola fuente o discrepan, queda retenido con tarjeta **Aprobar / Rechazar** en *Mis Inquilinos* (cero peticiones HTTP extra).
   2. **Alerta por correo en caída total BCV (`#3`):** cuando fallan todas las fuentes, envía como máximo **1 correo al día (VET)** al Súper Admin (`alcance: "PLATAFORMA"`).
   3. **Botón WhatsApp en *Por cobrar* (`#5`):** recordatorio instantáneo `wa.me` por factura con saldo en USD/Bs, tasa BCV, vencimiento y formas de pago cargadas solo al pulsar (0 consultas D1 extra al abrir la lista).
+  4. **Mini-ajustes `/api/estado` (`src/index.ts`):** lectura paralela (`Promise.all`) de estado de mantenimiento + verificación de instalación y cabecera `Content-Type: application/json; charset=utf-8` en respuestas JSON.
+  5. **Ajuste de textos en portada (`public/app.js`):** reemplazo de frases no verificables (*«nuestro equipo de ingeniería certificada»* y *«10+ años de experiencia»*) por redacción directa acorde a la operación real de EXENET (CompTIA A+).
 - **Cobertura (`tests/v6-0-17-ronda1-mejoras.test.ts` + `tests/v6-0-17-hardening-auditoria.test.ts`):** Suite completa en **217 PASS · 0 FAIL · 3 SKIPPED (220 subtests)** + regresiones de doble confirmación BCV, alerta diaria y detector Workers Paid. Sin migraciones de BD (`0001`–`0033`); conectores `imprenta-cg*.ts`, `imprenta-tfhka*.ts`, `public/pdf.js` y flujo de mora automática sin cambios.
 
 ### Actualización Post-`v6.0.15` (2026-12-18 / 2026-12-19) — Fase 1 Conciliación de Pagos, Cierre Global Demo + 6 Meses y Fix CI Caracas

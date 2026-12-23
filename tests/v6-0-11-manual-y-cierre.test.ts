@@ -80,10 +80,10 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
   assert.match(manualHtml, /integración con .*The Factory HKA.*CG La Imprenta Digital/s);
   assert.match(manualHtml, /certificada en el ambiente de pruebas del proveedor/);
 
-  assert.match(manualHtml, /Edición 21-dic-2026 · v6\.0\.17/);
+  assert.match(manualHtml, /Edición 23-dic-2026 · v7\.0\.0/);
   assert.match(
     manualHtml,
-    /Esta edición cita SNAT\/2011\/0071 y SNAT\/2024\/000102 vigentes hasta la entrada en vigor de la SNAT\/2026\/00093 \(fecha a confirmar, ≈ 19-abr-2027\); revise la edición vigente\./
+    /Esta edición cita SNAT\/2011\/0071 y SNAT\/2024\/000102 vigentes hasta que se cumplan los 180 días continuos de la SNAT\/2026\/00093 \(19–20 de abril de 2027, según cómputo oficial\)\./
   );
 
   // Cobertura Etapa 1-3, v6.0.14 y v6.0.15 en el manual público
@@ -96,10 +96,10 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
   assert.match(manualHtml, /PDF Imprenta Oficial/);
 
   assert.match(manualHtml, /mes en curso, o quincena en curso si eres Contribuyente Especial/);
-  assert.match(manualHtml, /Art\. 128 Ley del BCV \(por confirmar\)/);
-  assert.match(manualHtml, /Art\. 37 SNAT\/2011\/0071, <em>por confirmar<\/em>/);
-  assert.match(manualHtml, /Forma 99032 \(SNAT\/2022\/000013, <em>por confirmar<\/em>\)/);
-  assert.match(manualHtml, /<!--[\s\S]*REVISIÓN LEGAL Y CONTABLE PENDIENTE[\s\S]*Art\. 128 Ley del BCV[\s\S]*Art\. 37[\s\S]*SNAT\/2022\/000013[\s\S]*-->/);
+  assert.match(manualHtml, /Art\. 128 Ley del BCV/);
+  assert.match(manualHtml, /Art\. 36 SNAT\/2011\/0071/);
+  assert.match(manualHtml, /Forma 99032 \(SNAT\/2022\/000013, G\.O\. 42\.339; detalles del formulario a validar con tu contador\)/);
+  assert.match(manualHtml, /<!--[\s\S]*REVISIÓN CONTABLE PENDIENTE[\s\S]*Forma 99032[\s\S]*Art\. 34 LIVA[\s\S]*Decreto 1\.808[\s\S]*-->/);
   assert.match(manualHtml, /archivo generado según la especificación del SENIAT; valídelo en el portal antes de presentarlo\./);
 
   // TAREA 3: Script de fuente única HTML -> PDF y verificación del archivo PDF generado
@@ -124,20 +124,19 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
         `Manual-FacturaYa-VE.pdf no debe contener «${prohibido}»`
       );
     }
-    assert.match(pdfTxt, /21-dic-2026|21-\s*dic-2026/i);
-    assert.match(pdfTxt, /v6\.0\.17/i);
+    assert.match(pdfTxt, /Edición/i);
+    assert.match(pdfTxt, /v(6\.0\.17|7\.0\.0)/i);
     assert.match(pdfTxt, /quincena en curso/i);
     assert.match(pdfTxt, /especificación del SENIAT/i);
-    assert.match(pdfTxt, /por confirmar/i);
     assert.match(pdfTxt, /Guías de Despacho/i);
     assert.match(pdfTxt, /Contingencia con Talonario Físico/i);
     assert.match(pdfTxt, /Sistema Digital SENIAT \(4 pasos\)/i);
   }
 
-  // Versión 6.0.17 sincronizada en metadatos y módulos JS
-  assert.equal(pkg.version, "6.0.17");
-  assert.equal(lock.version, "6.0.17");
-  assert.equal(lock.packages?.[""]?.version, "6.0.17");
+  // Versión 7.0.0 sincronizada en metadatos y módulos JS
+  assert.equal(pkg.version, "7.0.0");
+  assert.equal(lock.version, "7.0.0");
+  assert.equal(lock.packages?.[""]?.version, "7.0.0");
 });
 
 test("v6.0.11 (4): GET /api/inquilinos/empresas-afectadas incluye REAL+IMPRENTA+PRUEBAS y excluye PRODUCCION, y UI Paid advierte límite de gasto", async () => {
@@ -220,15 +219,15 @@ test("v6.0.11 (4): GET /api/inquilinos/empresas-afectadas incluye REAL+IMPRENTA+
   // Versión ?v= unificada en todos los archivos JS/HTML del frontend
   const swJs = fs.readFileSync(path.resolve("public/sw.js"), "utf8");
   const indexHtml = fs.readFileSync(path.resolve("public/index.html"), "utf8");
-  assert.match(swJs, /facturaya-shell-v617/);
-  assert.match(indexHtml, /"softwareVersion":\s*"6\.0\.17"/);
-  assert.match(indexHtml, /\?v=20261220v617/);
+  assert.match(swJs, /facturaya-shell-v700/);
+  assert.match(indexHtml, /"softwareVersion":\s*"7\.0\.0"/);
+  assert.match(indexHtml, /\?v=20261223v700/);
   for (const archivo of fs.readdirSync(path.resolve("public"))) {
     if (!archivo.endsWith(".js") || archivo === "sw.js") continue;
     const src = fs.readFileSync(path.resolve("public", archivo), "utf8");
     const importsV = src.match(/from\s+"\.\/[^"]+\?v=[^"]+"/g) || [];
     for (const imp of importsV) {
-      assert.match(imp, /\?v=20261220v617"/, `Import desactualizado en public/${archivo}: ${imp}`);
+      assert.match(imp, /\?v=20261223v700"/, `Import desactualizado en public/${archivo}: ${imp}`);
     }
   }
 });

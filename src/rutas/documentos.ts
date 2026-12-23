@@ -761,58 +761,73 @@ documentos.post("/:id/emitir", async (c) => {
   };
 
   // Existencias: los productos con control descuentan lo vendido; si no alcanza, no se emite.
+  // v7.0.0: reintento automático breve (máx. 4 intentos) cuando varios cajeros venden el mismo producto en simultáneo.
   const idsProd = [...new Set(lineas.filter((l: Fila) => l.catalogo_id).map((l: Fila) => l.catalogo_id as number))];
   const salidas = new Map<number, { nombre: string; cant: number }>();
   if (doc.tipo === "FACTURA" && !doc.es_nota_credito && idsProd.length) {
     const { results: ctrl } = await db.prepare(`SELECT id, nombre FROM catalogo WHERE tipo = 'PRODUCTO' AND controla_stock = 1 AND id IN (${idsProd.map(() => "?").join(",")})`).bind(...idsProd).all<Fila>();
     for (const p of ctrl) salidas.set(p.id, { nombre: p.nombre, cant: lineas.filter((l: Fila) => l.catalogo_id === p.id).reduce((t: number, l: Fila) => t + l.cantidad_milli, 0) });
   }
-  const sal = await saldos(db, [...salidas.keys()]);
-  for (const [pid, sd] of salidas) {
-    const hay = sal.get(pid)!.stock;
-    if (hay < sd.cant) return falla(c, 409, `No hay existencias suficientes de «${sd.nombre}»: hay ${cantidadTexto(Math.max(hay, 0))} y quieres vender ${cantidadTexto(sd.cant)}.`);
-  }
+  const MAX_INTENTOS_STOCK = salidas.size > 0 ? 4 : 1;
+  let emitidoOk = false;
+  for (let intento = 1; intento <= MAX_INTENTOS_STOCK; intento++) {
+    const sal = await saldos(db, [...salidas.keys()]);
+    for (const [pid, sd] of salidas) {
+      const hay = sal.get(pid)!.stock;
+      if (hay < sd.cant) return falla(c, 409, `No hay existencias suficientes de «${sd.nombre}»: hay ${cantidadTexto(Math.max(hay, 0))} y quieres vender ${cantidadTexto(sd.cant)}.`);
+    }
 
-  const pasos: D1PreparedStatement[] = [];
-  if (stmtLogo) pasos.push(stmtLogo);
-  pasos.push(db.prepare(`UPDATE contadores SET valor = valor + 1 WHERE clave = ? AND ${sigueBorrador}`).bind(claveNum, id));
-  if (esFactura) pasos.push(db.prepare(`UPDATE contadores SET valor = valor + 1 WHERE clave = ? AND ${sigueBorrador}`).bind(claveCtl, id));
-  calc.renglones.forEach((r: Fila, i: number) => pasos.push(
-    db.prepare(`UPDATE documento_renglones SET monto_usd = ?, monto_bs = ? WHERE id = ?`).bind(r.monto_usd, r.monto_bs, lineas[i].id)));
-  calc.impuestos.forEach((x: Fila) => pasos.push(
-    db.prepare(`INSERT INTO documento_impuestos (documento_id, alicuota_cent, base_usd, iva_usd, base_bs, iva_bs, exonerada_usd, exonerada_bs, no_sujeta_usd, no_sujeta_bs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(id, x.alicuota_cent, x.base_usd, x.iva_usd, x.base_bs, x.iva_bs, x.exonerada_usd ?? 0, x.exonerada_bs ?? 0, x.no_sujeta_usd ?? 0, x.no_sujeta_bs ?? 0)));
-  for (const [pid, sd] of salidas) {
-    const saldo = sal.get(pid)!;
-    pasos.push(guardaSaldo(db, pid, saldo), movimiento(db, { producto_id: pid, modo: doc.modo, tipo: "VENTA", cantidad_milli: -sd.cant, valor_usd: -valorSalida(saldo, sd.cant), documento_id: id, fecha, uid: u.id }));
-  }
-  const posEmision = pasos.length;
-  pasos.push(db.prepare(
-    `UPDATE documentos SET estado = 'EMITIDO', numero = (SELECT valor FROM contadores WHERE clave = ?),
-       control_interno = ${esFactura ? "(SELECT valor FROM contadores WHERE clave = ?)" : "NULL"},
-       cliente_rif = ?, cliente_nombre = ?, cliente_direccion = ?, cliente_whatsapp = ?, cliente_email = ?,
-       fecha_emision = ?, emitido_en = ?, tasa_e8 = ?, tasa_cargada_en = ?,
-       subtotal_usd = ?, iva_usd = ?, igtf_alicuota_cent = ?, igtf_base_usd = ?, igtf_usd = ?, total_usd = ?,
-       subtotal_bs = ?, iva_bs = ?, igtf_base_bs = ?, igtf_bs = ?, total_bs = ?, costo_total_usd = ?,
-       parametros_json = ?, emisor_json = ?, vence_el = ?, medio = ?
-     WHERE id = ? AND estado = 'BORRADOR'`
-  ).bind(...[claveNum, ...(esFactura ? [claveCtl] : []), cli.rif_cedula, cli.nombre_apellido, cli.direccion, cli.whatsapp, cli.email,
-    fecha, new Date().toISOString(), tasa, perfil!.tasa_bcv_fecha,
-    calc.subtotal_usd, calc.iva_usd, calc.igtf_alicuota_cent, calc.igtf_base_usd ?? 0, calc.igtf_usd, calc.total_usd,
-    calc.subtotal_bs, calc.iva_bs, calc.igtf_base_bs ?? 0, calc.igtf_bs ?? 0, calc.total_bs, calc.costo_total_usd,
-    JSON.stringify(reglas), JSON.stringify(emisor), vence, esFactura && perfil!.medio_facturacion !== "SIN_DEFINIR" ? perfil!.medio_facturacion : null, id]));
-  if (esFactura && doc.presupuesto_id)
-    pasos.push(db.prepare(`UPDATE documentos SET estado = 'FACTURADO' WHERE id = ? AND estado = 'EMITIDO'`).bind(doc.presupuesto_id));
+    const pasos: D1PreparedStatement[] = [];
+    if (stmtLogo) pasos.push(stmtLogo);
+    pasos.push(db.prepare(`UPDATE contadores SET valor = valor + 1 WHERE clave = ? AND ${sigueBorrador}`).bind(claveNum, id));
+    if (esFactura) pasos.push(db.prepare(`UPDATE contadores SET valor = valor + 1 WHERE clave = ? AND ${sigueBorrador}`).bind(claveCtl, id));
+    calc.renglones.forEach((r: Fila, i: number) => pasos.push(
+      db.prepare(`UPDATE documento_renglones SET monto_usd = ?, monto_bs = ? WHERE id = ?`).bind(r.monto_usd, r.monto_bs, lineas[i].id)));
+    calc.impuestos.forEach((x: Fila) => pasos.push(
+      db.prepare(`INSERT INTO documento_impuestos (documento_id, alicuota_cent, base_usd, iva_usd, base_bs, iva_bs, exonerada_usd, exonerada_bs, no_sujeta_usd, no_sujeta_bs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(id, x.alicuota_cent, x.base_usd, x.iva_usd, x.base_bs, x.iva_bs, x.exonerada_usd ?? 0, x.exonerada_bs ?? 0, x.no_sujeta_usd ?? 0, x.no_sujeta_bs ?? 0)));
+    for (const [pid, sd] of salidas) {
+      const saldo = sal.get(pid)!;
+      pasos.push(guardaSaldo(db, pid, saldo), movimiento(db, { producto_id: pid, modo: doc.modo, tipo: "VENTA", cantidad_milli: -sd.cant, valor_usd: -valorSalida(saldo, sd.cant), documento_id: id, fecha, uid: u.id }));
+    }
+    const posEmision = pasos.length;
+    pasos.push(db.prepare(
+      `UPDATE documentos SET estado = 'EMITIDO', numero = (SELECT valor FROM contadores WHERE clave = ?),
+         control_interno = ${esFactura ? "(SELECT valor FROM contadores WHERE clave = ?)" : "NULL"},
+         cliente_rif = ?, cliente_nombre = ?, cliente_direccion = ?, cliente_whatsapp = ?, cliente_email = ?,
+         fecha_emision = ?, emitido_en = ?, tasa_e8 = ?, tasa_cargada_en = ?,
+         subtotal_usd = ?, iva_usd = ?, igtf_alicuota_cent = ?, igtf_base_usd = ?, igtf_usd = ?, total_usd = ?,
+         subtotal_bs = ?, iva_bs = ?, igtf_base_bs = ?, igtf_bs = ?, total_bs = ?, costo_total_usd = ?,
+         parametros_json = ?, emisor_json = ?, vence_el = ?, medio = ?
+       WHERE id = ? AND estado = 'BORRADOR'`
+    ).bind(...[claveNum, ...(esFactura ? [claveCtl] : []), cli.rif_cedula, cli.nombre_apellido, cli.direccion, cli.whatsapp, cli.email,
+      fecha, new Date().toISOString(), tasa, perfil!.tasa_bcv_fecha,
+      calc.subtotal_usd, calc.iva_usd, calc.igtf_alicuota_cent, calc.igtf_base_usd ?? 0, calc.igtf_usd, calc.total_usd,
+      calc.subtotal_bs, calc.iva_bs, calc.igtf_base_bs ?? 0, calc.igtf_bs ?? 0, calc.total_bs, calc.costo_total_usd,
+      JSON.stringify(reglas), JSON.stringify(emisor), vence, esFactura && perfil!.medio_facturacion !== "SIN_DEFINIR" ? perfil!.medio_facturacion : null, id]));
+    if (esFactura && doc.presupuesto_id)
+      pasos.push(db.prepare(`UPDATE documentos SET estado = 'FACTURADO' WHERE id = ? AND estado = 'EMITIDO'`).bind(doc.presupuesto_id));
 
-  try {
-    const r = await db.batch(pasos);
-    if (!r?.[posEmision]?.meta?.changes) return falla(c, 409, "Este documento ya fue emitido.");
-  } catch (e) {
-    if (/Documento emitido|UNIQUE|PRIMARY KEY/.test(String(e))) return falla(c, 409, "Este documento ya fue emitido.");
-    if (/CHECK constraint failed/.test(String(e))) return falla(c, 409, "Las existencias cambiaron mientras emitías. Revisa y vuelve a intentarlo.");
-    console.error("[emitir] db.batch:", e);
-    throw e;
+    try {
+      const r = await db.batch(pasos);
+      if (!r?.[posEmision]?.meta?.changes) return falla(c, 409, "Este documento ya fue emitido.");
+      emitidoOk = true;
+      break;
+    } catch (e) {
+      if (/Documento emitido|UNIQUE|PRIMARY KEY/.test(String(e))) return falla(c, 409, "Este documento ya fue emitido.");
+      if (/CHECK constraint failed/.test(String(e))) {
+        if (intento < MAX_INTENTOS_STOCK) {
+          const esperaMs = 15 * intento + Math.floor(Math.random() * 20);
+          await new Promise((res) => setTimeout(res, esperaMs));
+          continue;
+        }
+        return falla(c, 409, "Las existencias cambiaron mientras emitías. Revisa y vuelve a intentarlo.");
+      }
+      console.error("[emitir] db.batch:", e);
+      throw e;
+    }
   }
+  if (!emitidoOk) return falla(c, 409, "No se pudo completar la emisión por alta concurrencia. Vuelve a intentarlo.");
   const f = await db.prepare(`SELECT numero, control_interno FROM documentos WHERE id = ?`).bind(id).first<Fila>();
   let controlFiscalAsignado: string | null = null;
   let imprentaPdfUrl: string | null = null;

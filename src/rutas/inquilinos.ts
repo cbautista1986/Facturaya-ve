@@ -124,6 +124,7 @@ inquilinos.get("/", async (c) => {
               COALESCE(precio_promo_usd_cent, 500) AS precio_promo_usd_cent,
               COALESCE(meses_promo, 3) AS meses_promo,
               COALESCE(precio_regular_usd_cent, 1000) AS precio_regular_usd_cent,
+              COALESCE(limite_usuarios, 5) AS limite_usuarios,
               COALESCE(cobro_auto_dia1, 0) AS cobro_auto_dia1,
               COALESCE(motivo_suspension, '') AS motivo_suspension,
               activo, creado_en, d1_uuid, d1_nombre
@@ -395,7 +396,6 @@ inquilinos.post("/", async (c) => {
   if (!tipo_contribuyente) return falla(c, 400, "Tipo de contribuyente no válido. Elige FORMAL, ORDINARIO o ESPECIAL.");
   const igtf_activo = tipo_contribuyente === "ESPECIAL" ? 1 : 0;
   const modo_inicial = texto(b.modo_inicial, 12) === "PRACTICA" ? "PRACTICA" : "REAL";
-  const plan_usd = Math.max(0, Math.min(999, Number(b.plan_usd ?? b.precio_regular_usd ?? 10) || 10));
   const fechaAltaRaw = texto(b.fecha_alta, 20);
   const fecha_alta = /^\d{4}-\d{2}-\d{2}$/.test(fechaAltaRaw) ? fechaAltaRaw : fechaCaracas();
   const aCentUsd = (val: unknown, defecto: number) => {
@@ -404,8 +404,23 @@ inquilinos.post("/", async (c) => {
     if (!Number.isFinite(n) || n < 0 || n > 9999) return defecto;
     return Math.round(n * 100);
   };
-  const precio_promo_usd_cent = aCentUsd(b.precio_promo_usd, PRECIO_PROMO_DEFECTO_CENT);
-  const precio_regular_usd_cent = aCentUsd(b.precio_regular_usd ?? b.plan_usd, PRECIO_REGULAR_DEFECTO_CENT);
+  const aCentDesdeCentODol = (campoCent: unknown, campoDol: unknown, defecto: number): number => {
+    if (campoCent !== undefined && campoCent !== null && String(campoCent).trim() !== "") {
+      const n = Number(campoCent);
+      if (Number.isFinite(n) && n >= 0 && n <= 999999) return Math.trunc(n);
+    }
+    return aCentUsd(campoDol, defecto);
+  };
+  const precio_promo_usd_cent = aCentDesdeCentODol(b.precio_promo_usd_cent, b.precio_promo_usd, PRECIO_PROMO_DEFECTO_CENT);
+  const precio_regular_usd_cent = aCentDesdeCentODol(b.precio_regular_usd_cent, b.precio_regular_usd ?? b.plan_usd, PRECIO_REGULAR_DEFECTO_CENT);
+  const plan_usd = Math.max(0, Math.min(999, Math.round(precio_regular_usd_cent / 100)));
+  const limUsrRaw = b.limite_usuarios === undefined || b.limite_usuarios === null || String(b.limite_usuarios).trim() === ""
+    ? 5
+    : Math.trunc(Number(b.limite_usuarios));
+  if (!Number.isInteger(limUsrRaw) || limUsrRaw < 1 || limUsrRaw > 30) {
+    return falla(c, 400, "El límite de usuarios debe estar entre 1 y 30.");
+  }
+  const limite_usuarios = limUsrRaw;
   const mesesPromoNum = b.meses_promo === undefined || b.meses_promo === null || String(b.meses_promo).trim() === ""
     ? MESES_PROMO_DEFECTO
     : Math.trunc(Number(b.meses_promo));
@@ -789,9 +804,9 @@ inquilinos.post("/", async (c) => {
   try {
     await rawDb.batch([
       rawDb.prepare(
-        `INSERT INTO _mt_inquilinos (codigo, tipo_db, nombre_negocio, rif, direccion, telefono, nombre_dueno, email_dueno, medio_facturacion, tipo_contribuyente, plan_usd, fecha_alta, precio_promo_usd_cent, meses_promo, precio_regular_usd_cent, cobro_auto_dia1, motivo_suspension, activo, d1_uuid, d1_nombre, cedula_dueno, zona_postal, firma_personal)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 1, ?, ?, ?, ?, ?)`
-      ).bind(codigo, tipo_db, nombre_negocio, rif, direccion, telefono, nombre_dueno, email_dueno, medio_facturacion, tipo_contribuyente, plan_usd, fecha_alta, precio_promo_usd_cent, meses_promo, precio_regular_usd_cent, cobro_auto_dia1, d1Uuid, d1Nombre, cedula_dueno || "", zona_postal || "", firma_personal || ""),
+        `INSERT INTO _mt_inquilinos (codigo, tipo_db, nombre_negocio, rif, direccion, telefono, nombre_dueno, email_dueno, medio_facturacion, tipo_contribuyente, plan_usd, limite_usuarios, fecha_alta, precio_promo_usd_cent, meses_promo, precio_regular_usd_cent, cobro_auto_dia1, motivo_suspension, activo, d1_uuid, d1_nombre, cedula_dueno, zona_postal, firma_personal)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 1, ?, ?, ?, ?, ?)`
+      ).bind(codigo, tipo_db, nombre_negocio, rif, direccion, telefono, nombre_dueno, email_dueno, medio_facturacion, tipo_contribuyente, plan_usd, limite_usuarios, fecha_alta, precio_promo_usd_cent, meses_promo, precio_regular_usd_cent, cobro_auto_dia1, d1Uuid, d1Nombre, cedula_dueno || "", zona_postal || "", firma_personal || ""),
     ]);
   } catch (errReg) {
     await rollbackD1Nueva();
@@ -883,6 +898,7 @@ inquilinos.post("/", async (c) => {
     rif,
     tipo_contribuyente,
     fecha_alta,
+    limite_usuarios,
     precio_promo_usd_cent,
     meses_promo,
     precio_regular_usd_cent,
@@ -1050,6 +1066,7 @@ inquilinos.put("/:codigo/suscripcion", async (c) => {
               COALESCE(precio_promo_usd_cent, 500) AS precio_promo_usd_cent,
               COALESCE(meses_promo, 3) AS meses_promo,
               COALESCE(precio_regular_usd_cent, 1000) AS precio_regular_usd_cent,
+              COALESCE(limite_usuarios, 5) AS limite_usuarios,
               COALESCE(cobro_auto_dia1, 0) AS cobro_auto_dia1
        FROM _mt_inquilinos WHERE codigo = ?`
     )
@@ -1066,7 +1083,7 @@ inquilinos.put("/:codigo/suscripcion", async (c) => {
   const parseCent = (val: unknown, fallback: number, label: string) => {
     if (val === undefined || val === null || String(val).trim() === "") return fallback;
     const n = Number(String(val).replace(",", "."));
-    if (!Number.isFinite(n) || n <= 0 || n > 9999) throw new Error(`${label} debe ser un monto válido en USD.`);
+    if (!Number.isFinite(n) || n < 0 || n > 9999) throw new Error(`${label} debe ser un monto válido en USD (0 o mayor).`);
     return Math.round(n * 100);
   };
   let promoCent = Number(actual.precio_promo_usd_cent ?? PRECIO_PROMO_DEFECTO_CENT);
@@ -1080,11 +1097,17 @@ inquilinos.put("/:codigo/suscripcion", async (c) => {
     return falla(c, 400, (e as Error).message);
   }
   if (!Number.isInteger(promoCent) || promoCent < 0 || promoCent > 999_900) return falla(c, 400, "Tarifa promocional inválida.");
-  if (!Number.isInteger(regularCent) || regularCent <= 0 || regularCent > 999_900) return falla(c, 400, "Tarifa regular inválida.");
+  if (!Number.isInteger(regularCent) || regularCent < 0 || regularCent > 999_900) return falla(c, 400, "Tarifa regular inválida.");
 
   const mesesPromo = "meses_promo" in b ? Math.trunc(Number(b.meses_promo)) : Number(actual.meses_promo ?? MESES_PROMO_DEFECTO);
   if (!Number.isInteger(mesesPromo) || mesesPromo < 0 || mesesPromo > 120) {
     return falla(c, 400, "Los meses promocionales deben estar entre 0 y 120 (hasta 10 años).");
+  }
+  const limiteUsuarios = "limite_usuarios" in b && String(b.limite_usuarios ?? "").trim() !== ""
+    ? Math.trunc(Number(b.limite_usuarios))
+    : Math.max(1, Math.min(30, Number(actual.limite_usuarios ?? 5) || 5));
+  if (!Number.isInteger(limiteUsuarios) || limiteUsuarios < 1 || limiteUsuarios > 30) {
+    return falla(c, 400, "El límite de usuarios debe estar entre 1 y 30.");
   }
   const cobroAuto =
     "cobro_auto_dia1" in b
@@ -1096,16 +1119,16 @@ inquilinos.put("/:codigo/suscripcion", async (c) => {
   await rawDb
     .prepare(
       `UPDATE _mt_inquilinos
-       SET fecha_alta = ?, precio_promo_usd_cent = ?, meses_promo = ?, precio_regular_usd_cent = ?, plan_usd = ?, cobro_auto_dia1 = ?
+       SET fecha_alta = ?, precio_promo_usd_cent = ?, meses_promo = ?, precio_regular_usd_cent = ?, plan_usd = ?, limite_usuarios = ?, cobro_auto_dia1 = ?
        WHERE codigo = ?`
     )
-    .bind(fechaAlta, promoCent, mesesPromo, regularCent, Math.round(regularCent / 100), cobroAuto, codigo)
+    .bind(fechaAlta, promoCent, mesesPromo, regularCent, Math.round(regularCent / 100), limiteUsuarios, cobroAuto, codigo)
     .run();
   invalidarCacheInquilinos(rawDb);
   await auditarPlataforma(
     c,
     "SAAS_SUSCRIPCION_CONFIG",
-    `${codigo} · alta=${fechaAlta} · promo=$${(promoCent / 100).toFixed(2)}x${mesesPromo}m · reg=$${(regularCent / 100).toFixed(2)} · autoDia1=${cobroAuto}`
+    `${codigo} · alta=${fechaAlta} · promo=$${(promoCent / 100).toFixed(2)}x${mesesPromo}m · reg=$${(regularCent / 100).toFixed(2)} · usr=${limiteUsuarios} · autoDia1=${cobroAuto}`
   );
   return c.json({
     ok: true,
@@ -1113,6 +1136,7 @@ inquilinos.put("/:codigo/suscripcion", async (c) => {
     precio_promo_usd_cent: promoCent,
     meses_promo: mesesPromo,
     precio_regular_usd_cent: regularCent,
+    limite_usuarios: limiteUsuarios,
     cobro_auto_dia1: !!cobroAuto,
   });
 });
@@ -1176,18 +1200,23 @@ inquilinos.post("/:codigo/generar-borrador-factura", async (c) => {
   const tipoContrib = normalizarTipoContribuyente(perfil?.tipo_contribuyente, perfil?.igtf_activo);
   const alicuotaCent = tipoContrib === "FORMAL" ? 0 : 1600;
 
-  // Determinar monto TOTAL en USD (con IVA incluido)
+  // Determinar monto TOTAL en USD (con IVA incluido), respetando la regla v7.0.0:
+  // si el alta fue después del día 1, ese mes parcial no consume un mes completo de promoción.
   const fechaAlta = String(inq.fecha_alta || hoy).slice(0, 10);
   const altaAnio = Number(fechaAlta.slice(0, 4)) || Number(hoy.slice(0, 4));
   const altaMes = Number(fechaAlta.slice(5, 7)) || Number(hoy.slice(5, 7));
+  const altaDia = Number(fechaAlta.slice(8, 10)) || 1;
   const perAnio = Number(periodoYm.slice(0, 4));
   const perMes = Number(periodoYm.slice(5, 7));
   const indiceMes = Math.max(1, (perAnio - altaAnio) * 12 + (perMes - altaMes) + 1);
+  const esAltaParcial = altaDia > 1;
+  const esMesAltaParcial = esAltaParcial && perAnio === altaAnio && perMes === altaMes;
+  const mesPromoNum = esAltaParcial ? (esMesAltaParcial ? 0 : Math.max(1, indiceMes - 1)) : indiceMes;
   const mesesPromo = Math.max(0, Math.trunc(Number(inq.meses_promo ?? MESES_PROMO_DEFECTO)));
   const promoCent = Math.max(0, Math.trunc(Number(inq.precio_promo_usd_cent ?? PRECIO_PROMO_DEFECTO_CENT)));
   const regularCent = Math.max(0, Math.trunc(Number(inq.precio_regular_usd_cent ?? PRECIO_REGULAR_DEFECTO_CENT)));
 
-  let esPromo = mesesPromo > 0 && indiceMes <= mesesPromo;
+  let esPromo = mesesPromo > 0 && (esMesAltaParcial || mesPromoNum <= mesesPromo);
   let totalUsdCent = esPromo ? promoCent : regularCent;
 
   if (b.usar_promo === true || b.usar_promo === 1 || b.usar_promo === "1") {
@@ -1217,7 +1246,7 @@ inquilinos.post("/:codigo/generar-borrador-factura", async (c) => {
     esPromo = totalUsdCent <= promoCent;
   }
 
-  if (totalUsdCent <= 0) return falla(c, 400, "La tarifa configurada debe ser mayor a USD 0,00.");
+  if (totalUsdCent <= 0) return falla(c, 400, "Esta empresa tiene plan de cortesía ($0,00): no requiere borrador de factura. Indica un monto manual si deseas facturar.");
 
   const desglose = desglosarMontoConIvaIncluido(totalUsdCent, alicuotaCent);
 
@@ -1251,7 +1280,11 @@ inquilinos.post("/:codigo/generar-borrador-factura", async (c) => {
   const catalogoId = catRow?.id ?? null;
 
   const modo = await modoActual(rawDb);
-  const etiquetaTarifa = esPromo ? `Promo mes ${indiceMes}${mesesPromo ? `/${mesesPromo}` : ""}` : "Tarifa regular";
+  const etiquetaTarifa = esMesAltaParcial
+    ? "Prorrateo inicial (no consume mes promo)"
+    : esPromo
+      ? `Promo mes ${mesPromoNum}${mesesPromo ? `/${mesesPromo}` : ""}`
+      : "Tarifa regular";
   const concepto = `${NOMBRE_SERVICIO} · ${periodoYm} (${etiquetaTarifa}${alicuotaCent > 0 ? ", IVA incl." : ", Exento"})`;
   const nota = `Factura SaaS FacturaYa Venezuela (${codigo} · ${periodoYm}). Total acordado: $${(desglose.total_cent / 100).toFixed(2)}${alicuotaCent > 0 ? " IVA incluido" : ""}.`;
   const u = c.get("usuario");
@@ -1314,8 +1347,10 @@ inquilinos.post("/:codigo/cobrar", async (c) => {
     if (!soloVistaPrevia) {
       await auditarPlataforma(
         c,
-        forzarReenvioCorreo ? "SAAS_COBRO_REENVIAR" : "SAAS_COBRAR",
-        `${codigo} · ${res.calculo.periodo_ym} · Fac #${res.cobro?.numero_factura ?? "-"} · USD ${(res.calculo.total_usd_cent / 100).toFixed(2)}`
+        res.cortesia ? "SAAS_COBRO_CORTESIA" : forzarReenvioCorreo ? "SAAS_COBRO_REENVIAR" : "SAAS_COBRAR",
+        res.cortesia
+          ? `${codigo} · ${res.calculo?.periodo_ym || periodoYm || ""} · Cortesía ($0,00 · omitido)`
+          : `${codigo} · ${res.calculo.periodo_ym} · Fac #${res.cobro?.numero_factura ?? "-"} · USD ${(res.calculo.total_usd_cent / 100).toFixed(2)}`
       );
     }
     return c.json(res);

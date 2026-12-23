@@ -222,7 +222,7 @@ test("v6.0.3 (1): Fix definitivo MODO PRÁCTICA — instalar, reiniciar-fabrica 
     .bind(ahoraSeg)
     .run();
 
-  assert.equal(MT_ESQUEMA_VERSION, "v603");
+  assert.equal(MT_ESQUEMA_VERSION, "v700");
   await asegurarTablasMultiTenant(rawDbProd);
   const modoCurado = await rawDbProd
     .prepare(`SELECT valor FROM ajustes WHERE clave = 'modo'`)

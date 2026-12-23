@@ -18,7 +18,8 @@ import {
 
 export const usuarios = new Hono<Env>();
 export const cuenta = new Hono<Env>();
-const MAX_USUARIOS = 30;
+const MAX_USUARIOS_TOPE = 30;
+const MAX_USUARIOS_DEFECTO_CLIENTE = 5;
 const mata = (db: D1Database, id: number, salvo?: string) => // cierra las sesiones de una persona (todas, o todas menos la de este navegador)
   salvo ? db.prepare(`DELETE FROM sesiones WHERE usuario_id = ? AND token_hash <> ?`).bind(id, salvo) : db.prepare(`DELETE FROM sesiones WHERE usuario_id = ?`).bind(id);
 
@@ -56,8 +57,30 @@ usuarios.post("/", async (c) => {
     return falla(c, 409, "Ese correo ya está registrado en otro negocio del sistema. Usa un correo único.");
   }
   const esSuper = esSuperAdmin(yo.rol, yo.email, envObj);
+  let limiteUsuarios = MAX_USUARIOS_TOPE;
+  if (inqCod !== "principal") {
+    const cfgLim = await rawDb
+      .prepare(`SELECT COALESCE(limite_usuarios, ?) AS limite_usuarios FROM _mt_inquilinos WHERE codigo = ?`)
+      .bind(MAX_USUARIOS_DEFECTO_CLIENTE, inqCod)
+      .first<{ limite_usuarios?: number }>()
+      .catch(() => null);
+    const nLim = Math.trunc(Number(cfgLim?.limite_usuarios ?? MAX_USUARIOS_DEFECTO_CLIENTE));
+    if (Number.isInteger(nLim) && nLim >= 1 && nLim <= MAX_USUARIOS_TOPE) {
+      limiteUsuarios = nLim;
+    } else {
+      limiteUsuarios = MAX_USUARIOS_DEFECTO_CLIENTE;
+    }
+  }
   const n = await db.prepare(esSuper ? `SELECT COUNT(*) AS n FROM usuarios` : `SELECT COUNT(*) AS n FROM usuarios WHERE rol <> 'SUPER_ADMIN'`).first<{ n: number }>();
-  if ((n?.n ?? 0) >= MAX_USUARIOS) return falla(c, 409, `Ya hay ${MAX_USUARIOS} usuarios: desactiva o reutiliza alguno.`);
+  if ((n?.n ?? 0) >= limiteUsuarios) {
+    return falla(
+      c,
+      409,
+      inqCod === "principal"
+        ? `Ya hay ${limiteUsuarios} usuarios: desactiva o reutiliza alguno.`
+        : `Tu plan permite hasta ${limiteUsuarios} usuario(s). Desactiva alguno o solicita ampliar tu límite a soporte.`
+    );
+  }
   const temporal = claveTemporal();
   try {
     const r = await db.prepare(`INSERT INTO usuarios (nombre, email, password_hash, rol, debe_cambiar_clave) VALUES (?, ?, ?, ?, 1) RETURNING id`)

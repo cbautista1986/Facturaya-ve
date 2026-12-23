@@ -100,7 +100,7 @@
     },
     ESPECIAL: {
       titulo: "Contribuyente Especial / SPE (el más estricto)",
-      resumen: "Empresas o comercios designados expresamente por el SENIAT por su volumen de operación (referencia SNAT/2026/00099, por confirmar en Gaceta).",
+      resumen: "Empresas o comercios designados expresamente por el SENIAT por su volumen de operación (SNAT/2026/00099, G.O. 43.485 · vigente 01/11/2026; excluye durante sus primeros 3 años a emprendimientos en el RNE).",
       cobra: "Hace todo lo de un Ordinario y suma tres deberes clave: cobrar IGTF 3% en pagos en divisas (total o parcial), retener IVA (75% o 100%) y operar por quincenas.",
       leyenda: "Las retenciones de IVA se rigen por la vigente SNAT/2025/000054 (G.O. 43.171), que derogó la antigua SNAT/2015/0049.",
       ejemplo: "En una venta de $100 + $16 de IVA ($116) cobrada totalmente en efectivo USD, se agrega $3,48 de IGTF 3%. Si paga $50 en divisas y $66 en Bs, el 3% solo aplica a los $50 ($1,50).",
@@ -237,7 +237,7 @@
       clase = "ok";
       titulo = "Caso 1: Puedes anular directamente (si tu medio lo permite)";
       explicacion = `No hay pagos ni retenciones y la factura pertenece ${enMisma}. Si aún no fue contabilizada por el cliente ni cerrada en máquina fiscal o imprenta, márcala como «Anulada» indicando el motivo.`;
-      detalle = "Conserva siempre el original y copias sin tachaduras (Art. 37 SNAT/2011/0071, por confirmar). En el Libro de Ventas queda en Bs. 0,00 para no dejar saltos. Si ya no admite anulación directa, emite una Nota de Crédito total.";
+      detalle = "Conserva siempre el original y copias sin tachaduras (Art. 36 SNAT/2011/0071). En el Libro de Ventas queda en Bs. 0,00 para no dejar saltos. Si ya no admite anulación directa, emite una Nota de Crédito total.";
     } else if (wizEstado.pago === "SI" && wizEstado.periodo === "ABIERTO") {
       clase = "nc";
       titulo = "Caso 2: Emite una Nota de Crédito total + devolución del dinero";

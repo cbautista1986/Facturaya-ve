@@ -9,228 +9,40 @@ import { esModoPlanFree, resolverIteracionesPbkdf2 } from "./seguridad";
 import { marcarTablaLimitesRedAsegurada } from "./seguridad-red";
 import { marcarTablaTasaBcvGlobalAsegurada } from "./tasa-bcv";
 
-export const MT_ESQUEMA_VERSION = "v603";
+import {
+  TABLAS_INQUILINO,
+  TRIGGERS_CONOCIDOS_INQUILINO,
+  OBJETOS_ESQUEMA_INQUILINO,
+  verificarAislamientoPrefijo,
+  reescribirSqlInquilino,
+  prefijoTablaDeCodigo,
+  crearDbInquilino,
+  tieneBindingDedicado,
+  obtenerDbInquilino,
+  obtenerDbInquilinoSeguro,
+  ErrorBaseDedicadaNoDisponible,
+  esTipoDbDedicada,
+  esErrorBaseDedicadaNoDisponible,
+} from "./inquilinos-db";
+
+export {
+  TABLAS_INQUILINO,
+  TRIGGERS_CONOCIDOS_INQUILINO,
+  OBJETOS_ESQUEMA_INQUILINO,
+  verificarAislamientoPrefijo,
+  reescribirSqlInquilino,
+  prefijoTablaDeCodigo,
+  crearDbInquilino,
+  tieneBindingDedicado,
+  obtenerDbInquilino,
+  obtenerDbInquilinoSeguro,
+  ErrorBaseDedicadaNoDisponible,
+  esTipoDbDedicada,
+  esErrorBaseDedicadaNoDisponible,
+};
+
+export const MT_ESQUEMA_VERSION = "v700";
 export const RANURAS_ESTANDAR_D1 = ["DB_1", "DB_2", "DB_3", "DB_4", "DB_5", "DB_6", "DB_7", "DB_8", "DB_9"] as const;
-
-export const TABLAS_INQUILINO = [
-  "_migraciones",
-  "perfil_emisor",
-  "emisor_logos",
-  "usuarios",
-  "sesiones",
-  "intentos_login",
-  "auditoria",
-  "clientes",
-  "catalogo",
-  "ajustes",
-  "contadores",
-  "parametros_fiscales",
-  "documentos",
-  "documento_renglones",
-  "documento_impuestos",
-  "pagos",
-  "metodos_cobro",
-  "verificaciones",
-  "proveedores",
-  "compras",
-  "compras_vieja",
-  "movimientos_stock",
-  "compra_impuestos",
-  "medio_historial",
-  "integraciones",
-  "correo_envios",
-  "imprenta_envios",
-  "imprenta_plan_recargas",
-  "retenciones_compras",
-  "guias_despacho",
-  "contingencia_documentos",
-  "control_fiscal_historial",
-] as const;
-
-export const TRIGGERS_CONOCIDOS_INQUILINO = [
-  "doc_no_borrar",
-  "doc_inmutable",
-  "documento_renglones_insert_emitido",
-  "documento_renglones_update_emitido",
-  "documento_renglones_delete_emitido",
-  "documento_impuestos_insert_emitido",
-  "documento_impuestos_update_emitido",
-  "documento_impuestos_delete_emitido",
-  "renglon_no_cambiar",
-  "renglon_no_borrar",
-  "impuesto_no_cambiar",
-  "impuesto_no_borrar",
-  "pago_no_borrar",
-  "pago_inmutable",
-  "mov_no_cambiar",
-  "mov_no_borrar",
-  "compra_no_borrar",
-  "compra_inmutable",
-  "compra_impuestos_no_cambiar",
-  "compra_impuestos_no_borrar",
-  "retencion_compra_no_borrar",
-  "retencion_compra_inmutable",
-  "guia_no_borrar",
-  "guia_inmutable",
-  "contingencia_no_borrar",
-  "contingencia_inmutable",
-  "ctrl_fiscal_hist_no_borrar",
-  "ctrl_fiscal_hist_no_cambiar",
-] as const;
-
-export const OBJETOS_ESQUEMA_INQUILINO = [
-  ...TABLAS_INQUILINO,
-  "documento_pagos",
-  ...TRIGGERS_CONOCIDOS_INQUILINO,
-  "idx_catalogo_codigo",
-  "idx_doc_numero",
-  "idx_doc_control",
-  "idx_doc_cliente",
-  "idx_doc_estado",
-  "idx_doc_afectada",
-  "documentos_fiscal_unico",
-  "idx_pago_numero",
-  "idx_pago_documento",
-  "idx_compra_factura",
-  "idx_compras_afectada",
-  "idx_mov_producto",
-  "idx_mov_documento",
-  "idx_renglones_doc",
-  "idx_doc_modo_fecha",
-  "idx_doc_por_cobrar",
-  "idx_pagos_modo_fecha",
-  "idx_auditoria_fecha",
-  "idx_sesiones_expira",
-  "idx_correo_envios_fecha",
-  "idx_correo_envios_msgid",
-  "idx_imprenta_envios_estado",
-  "idx_imprenta_envios_control",
-  "idx_imprenta_recargas_fecha",
-  "idx_doc_borrador_notas",
-  "idx_ret_compras_compra",
-  "idx_ret_compras_comprobante",
-  "idx_ret_compras_fecha",
-  "idx_ret_compras_vigente_unica",
-  "idx_guias_numero",
-  "idx_guias_fecha",
-  "idx_guias_doc",
-  "idx_cont_talonario",
-  "idx_cont_fecha",
-  "idx_cont_pendiente_pdf",
-  "idx_ctrl_fiscal_hist_doc",
-] as const;
-
-const REGEX_OBJETOS = new RegExp(`\\b(${[...OBJETOS_ESQUEMA_INQUILINO].sort((a, b) => b.length - a.length).join("|")})\\b`, "g");
-const REGEX_TABLAS_PLATAFORMA = /\b_mt_[a-z0-9_]+\b/i;
-
-const REGEX_OBJETO_LITERAL_EXACTO = new RegExp(`^'(${[...OBJETOS_ESQUEMA_INQUILINO].sort((a, b) => b.length - a.length).join("|")})'$`);
-const REGEX_CATALOGO_SQLITE = /\bsqlite_master\b|^\s*PRAGMA\s+table_info\s*\(/i;
-
-// Separa literales entre comillas simples ('...' con escape '') para nunca alterar mensajes ni valores dentro de triggers/SQL.
-function recorrerSegmentosSql(
-  sql: string,
-  transformarCodigo: (codigo: string) => string,
-  transformarLiteral?: (literal: string) => string
-): string {
-  let out = "";
-  let i = 0;
-  let inicioCodigo = 0;
-  while (i < sql.length) {
-    if (sql[i] === "'") {
-      if (i > inicioCodigo) {
-        out += transformarCodigo(sql.slice(inicioCodigo, i));
-      }
-      let j = i + 1;
-      while (j < sql.length) {
-        if (sql[j] === "'") {
-          if (sql[j + 1] === "'") {
-            j += 2;
-            continue;
-          }
-          j++;
-          break;
-        }
-        j++;
-      }
-      const lit = sql.slice(i, j);
-      out += transformarLiteral ? transformarLiteral(lit) : lit;
-      i = j;
-      inicioCodigo = i;
-      continue;
-    }
-    i++;
-  }
-  if (inicioCodigo < sql.length) {
-    out += transformarCodigo(sql.slice(inicioCodigo));
-  }
-  return out;
-}
-
-export function verificarAislamientoPrefijo(sql: string): void {
-  recorrerSegmentosSql(sql, (seg) => {
-    if (REGEX_TABLAS_PLATAFORMA.test(seg)) {
-      throw new Error("Aislamiento de inquilino: acceso denegado a tablas globales de plataforma (_mt_*) desde modo PREFIJO.");
-    }
-    return seg;
-  });
-}
-
-export function reescribirSqlInquilino(sql: string, prefijo: string): string {
-  if (!prefijo) return sql;
-  const esCatalogo = REGEX_CATALOGO_SQLITE.test(sql);
-  return recorrerSegmentosSql(
-    sql,
-    (seg) => seg.replace(REGEX_OBJETOS, `${prefijo}$1`),
-    esCatalogo ? (lit) => lit.replace(REGEX_OBJETO_LITERAL_EXACTO, `'${prefijo}$1'`) : undefined
-  );
-}
-
-export function prefijoTablaDeCodigo(codigo: string): string {
-  if (!codigo || codigo === "principal") return "";
-  if (/^DB_(\d+)$/i.test(codigo)) {
-    const num = codigo.replace(/^DB_/i, "");
-    return `db${num}_`;
-  }
-  if (/^t\d+$/i.test(codigo)) {
-    return `${codigo.toLowerCase()}_`;
-  }
-  return `${codigo.toLowerCase().replace(/[^a-z0-9]/g, "")}_`;
-}
-
-// Envuelve una base D1 física para que todas las consultas operen sobre el espacio de tablas aislado del inquilino (ej. db1_documentos o t2_documentos)
-export function crearDbInquilino(rawDb: D1Database, prefijo: string): D1Database {
-  if (!prefijo) return rawDb;
-  const r = rawDb as unknown as Record<string, (...args: unknown[]) => unknown>;
-  return {
-    prepare(query: string) {
-      verificarAislamientoPrefijo(query);
-      const sqlReescrito = reescribirSqlInquilino(query, prefijo);
-      const stmt = rawDb.prepare(sqlReescrito);
-      if (/sqlite_master/i.test(query)) {
-        const bindOrig = stmt.bind.bind(stmt);
-        stmt.bind = (...values: unknown[]) =>
-          bindOrig(...values.map((v) => (typeof v === "string" ? reescribirSqlInquilino(v, prefijo) : v)));
-      }
-      return stmt;
-    },
-    batch(statements: D1PreparedStatement[]) {
-      return rawDb.batch(statements);
-    },
-    exec(query: string) {
-      verificarAislamientoPrefijo(query);
-      return typeof r.exec === "function" ? r.exec(reescribirSqlInquilino(query, prefijo)) : Promise.resolve({ count: 0, duration: 0 });
-    },
-    dump() {
-      return typeof r.dump === "function" ? r.dump() : Promise.resolve(new ArrayBuffer(0));
-    },
-  } as unknown as D1Database;
-}
-
-// Verifica si un código de inquilino tiene un binding D1 dedicado activo en `env` (nativo de Cloudflare o hidratado vía API D1)
-export function tieneBindingDedicado(env: Record<string, unknown>, codigo: string): boolean {
-  if (!codigo || codigo === "principal") return false;
-  return Boolean(env[codigo] && typeof (env[codigo] as D1Database).prepare === "function");
-}
 
 // Caché en memoria de Isolate (TTL 60s) para evitar consultar `integraciones` y `_mt_inquilinos` en cada petición de 500 usuarios concurrentes
 type CacheHidratacion = {
@@ -403,19 +215,6 @@ export async function hidratarBindingsCloudflare(rawDb: D1Database, envObj: Reco
   }
 }
 
-export function obtenerDbInquilino(env: Record<string, unknown>, codigo: string): D1Database {
-  const basePrincipal = env.DB as D1Database;
-  if (!codigo || codigo === "principal") return basePrincipal;
-  if (tieneBindingDedicado(env, codigo)) {
-    return env[codigo] as D1Database;
-  }
-  const prefijo = prefijoTablaDeCodigo(codigo);
-  if (prefijo) {
-    return crearDbInquilino(basePrincipal, prefijo);
-  }
-  return basePrincipal;
-}
-
 export type InquilinoInfo = {
   codigo: string;
   tipo_db: "PRINCIPAL" | "BINDING" | "CLOUDFLARE_API" | "PREFIJO";
@@ -434,6 +233,7 @@ export type InquilinoInfo = {
   medio_facturacion: string;
   tipo_contribuyente?: string;
   plan_usd: number;
+  limite_usuarios?: number;
   fecha_alta?: string | null;
   precio_promo_usd_cent?: number;
   meses_promo?: number;
@@ -496,6 +296,7 @@ export async function asegurarTablasMultiTenant(rawDb: D1Database, env: Record<s
         medio_facturacion TEXT NOT NULL DEFAULT 'APP_SENIAT',
         tipo_contribuyente TEXT NOT NULL DEFAULT 'ORDINARIO',
         plan_usd INTEGER NOT NULL DEFAULT 10,
+        limite_usuarios INTEGER NOT NULL DEFAULT 5,
         fecha_alta TEXT DEFAULT '',
         precio_promo_usd_cent INTEGER NOT NULL DEFAULT 500,
         meses_promo INTEGER NOT NULL DEFAULT 3,
@@ -670,6 +471,7 @@ export async function asegurarTablasMultiTenant(rawDb: D1Database, env: Record<s
     await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN precio_regular_usd_cent INTEGER NOT NULL DEFAULT 1000`).run().catch(() => {});
     await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN cobro_auto_dia1 INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
     await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN motivo_suspension TEXT DEFAULT ''`).run().catch(() => {});
+    await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN limite_usuarios INTEGER NOT NULL DEFAULT 5`).run().catch(() => {});
     await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_asumida INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
     // Auto-sanación única v6.0.3: si la base principal fue reiniciada e instalada y quedó atrapada en modo PRACTICA sin documentos de práctica emitidos,
     // pasarla automáticamente a modo REAL (el modo Práctica fue reemplazado por el Entorno Demo aislado DB_DEMO).
@@ -1077,7 +879,11 @@ export async function registrarCorreoDirectorio(rawDb: D1Database, email: string
   ).bind(limpio, destino, rol).run();
 }
 
-export async function buscarInquilinoPorCorreo(rawDb: D1Database, email: string, env: Record<string, unknown>): Promise<{ codigo: string; activo: boolean; nombre_negocio: string; motivo_suspension?: string }> {
+export async function buscarInquilinoPorCorreo(
+  rawDb: D1Database,
+  email: string,
+  env: Record<string, unknown>
+): Promise<{ codigo: string; activo: boolean; nombre_negocio: string; motivo_suspension?: string; tipo_db?: string; d1_uuid?: string | null }> {
   const limpio = String(email || "").trim().toLowerCase();
   await asegurarTablasMultiTenant(rawDb, env);
   if (await esCorreoSuperAdmin(rawDb, limpio, env)) {
@@ -1087,13 +893,23 @@ export async function buscarInquilinoPorCorreo(rawDb: D1Database, email: string,
     if (codCrudo === "DB_DEMO") {
       await rawDb.prepare(`UPDATE _mt_super_vista SET inquilino_codigo = 'principal', actualizado_en = datetime('now') WHERE email = ?`).bind(limpio).run().catch(() => {});
     }
-    const info = await rawDb.prepare(`SELECT nombre_negocio FROM _mt_inquilinos WHERE codigo = ?`).bind(cod).first<{ nombre_negocio: string }>();
-    return { codigo: cod, activo: true, nombre_negocio: info?.nombre_negocio || "Negocio Principal", motivo_suspension: "" };
+    const info = await rawDb
+      .prepare(`SELECT nombre_negocio, tipo_db, d1_uuid FROM _mt_inquilinos WHERE codigo = ?`)
+      .bind(cod)
+      .first<{ nombre_negocio: string; tipo_db?: string; d1_uuid?: string | null }>();
+    return {
+      codigo: cod,
+      activo: true,
+      nombre_negocio: info?.nombre_negocio || "Negocio Principal",
+      motivo_suspension: "",
+      tipo_db: info?.tipo_db,
+      d1_uuid: info?.d1_uuid ?? null,
+    };
   }
   const dir = await rawDb.prepare(`SELECT inquilino_codigo FROM _mt_directorio WHERE email = ?`).bind(limpio).first<{ inquilino_codigo: string }>();
   const codigo = dir?.inquilino_codigo || "principal";
   if (codigo === "principal") {
-    return { codigo: "principal", activo: true, nombre_negocio: "Negocio Principal", motivo_suspension: "" };
+    return { codigo: "principal", activo: true, nombre_negocio: "Negocio Principal", motivo_suspension: "", tipo_db: "PRINCIPAL", d1_uuid: null };
   }
   if (codigo === "DB_DEMO") {
     const demo = await rawDb
@@ -1107,14 +923,23 @@ export async function buscarInquilinoPorCorreo(rawDb: D1Database, email: string,
       activo: vigente,
       nombre_negocio: demo?.nombre_negocio || "Entorno Demo",
       motivo_suspension: vigente ? "" : "DEMO_EXPIRADO",
+      tipo_db: "BINDING",
+      d1_uuid: null,
     };
   }
   const inq = await rawDb
-    .prepare(`SELECT activo, nombre_negocio, COALESCE(motivo_suspension, '') AS motivo_suspension FROM _mt_inquilinos WHERE codigo = ?`)
+    .prepare(`SELECT activo, nombre_negocio, tipo_db, d1_uuid, COALESCE(motivo_suspension, '') AS motivo_suspension FROM _mt_inquilinos WHERE codigo = ?`)
     .bind(codigo)
-    .first<{ activo: number; nombre_negocio: string; motivo_suspension?: string }>();
-  if (!inq) return { codigo: "principal", activo: true, nombre_negocio: "Negocio Principal", motivo_suspension: "" };
-  return { codigo, activo: inq.activo === 1, nombre_negocio: inq.nombre_negocio, motivo_suspension: String(inq.motivo_suspension || "") };
+    .first<{ activo: number; nombre_negocio: string; tipo_db?: string; d1_uuid?: string | null; motivo_suspension?: string }>();
+  if (!inq) return { codigo: "principal", activo: true, nombre_negocio: "Negocio Principal", motivo_suspension: "", tipo_db: "PRINCIPAL", d1_uuid: null };
+  return {
+    codigo,
+    activo: inq.activo === 1,
+    nombre_negocio: inq.nombre_negocio,
+    motivo_suspension: String(inq.motivo_suspension || ""),
+    tipo_db: inq.tipo_db,
+    d1_uuid: inq.d1_uuid ?? null,
+  };
 }
 
 export async function fijarVistaSuperAdmin(rawDb: D1Database, codigo: string, emailSuper: string | undefined, env: Record<string, unknown>) {

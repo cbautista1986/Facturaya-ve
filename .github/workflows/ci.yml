@@ -29,6 +29,9 @@ jobs:
             node --check "$f"
           done
 
+      - name: Validar sintaxis Python del script E2E
+        run: python3 -m py_compile scripts/prueba_e2e_workerd_facturaya.py
+
       - name: Verificar tipos TypeScript (tsc --noEmit)
         run: npx tsc --noEmit
 

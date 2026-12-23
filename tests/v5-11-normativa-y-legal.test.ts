@@ -35,9 +35,9 @@ async function reqApi(
 test("v6.0.11 (1): Higiene de versión (6.0.11 + lockfile), ausencia de RIF personal, sitemap/README, portada HKA+CG, PDF redirect manual y login 2FA opcional", () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8"));
   const lock = JSON.parse(fs.readFileSync(path.resolve("package-lock.json"), "utf8"));
-  assert.equal(pkg.version, "6.0.17");
-  assert.equal(lock.version, "6.0.17");
-  assert.equal(lock.packages?.[""]?.version, "6.0.17");
+  assert.equal(pkg.version, "7.0.0");
+  assert.equal(lock.version, "7.0.0");
+  assert.equal(lock.packages?.[""]?.version, "7.0.0");
   assert.equal(NORMATIVA_FACTURACION_ACTUAL, "SNAT/2026/00093");
 
   // Verificar por SHA-256 (sin texto legible en pruebas) que no existan RIF ni dirección personal en src/, tests/, public/, exenetve-site/ ni README
@@ -99,8 +99,10 @@ test("v6.0.11 (1): Higiene de versión (6.0.11 + lockfile), ausencia de RIF pers
   assert.match(indexHtml, /CG La Imprenta Digital/);
   assert.match(sitemap, /https:\/\/facturayave\.com\/terminos\.html/);
   assert.match(sitemap, /https:\/\/facturayave\.com\/privacidad\.html/);
-  assert.match(readme, /v5\.11\.2/);
-  assert.match(readme, /0029_snat_2026_00093_y_ut_v5_11/);
+  const changelog = fs.readFileSync(path.resolve("CHANGELOG.md"), "utf8");
+  assert.match(changelog, /v5\.11\.2/);
+  assert.match(readme, /CHANGELOG\.md/);
+  assert.match(changelog, /0029_snat_2026_00093_y_ut_v5_11/);
   assert.match(readme, /The Factory HKA/);
   assert.match(readme, /CG La Imprenta Digital/);
   assert.match(docsTs, /redirect:\s*"manual"/);

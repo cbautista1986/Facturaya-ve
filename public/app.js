@@ -1,21 +1,21 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261220v617";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261220v617";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261220v617";
-import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261220v617";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261220v617";
-import { vistaClientes } from "./clientes.js?v=20261220v617";
-import { vistaCatalogo } from "./catalogo.js?v=20261220v617";
-import { vistaFactura } from "./factura.js?v=20261220v617";
-import { vistaGuias } from "./guias.js?v=20261220v617";
-import { vistaContingencia } from "./contingencia.js?v=20261220v617";
-import { vistaPagos } from "./pagos.js?v=20261220v617";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261220v617";
-import { vistaInformes } from "./informes.js?v=20261220v617";
-import { generarQrSvg } from "./qr.js?v=20261220v617";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261220v617";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261220v617";
-import { vistaInquilinos } from "./inquilinos.js?v=20261220v617";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261223v700";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261223v700";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261223v700";
+import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261223v700";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261223v700";
+import { vistaClientes } from "./clientes.js?v=20261223v700";
+import { vistaCatalogo } from "./catalogo.js?v=20261223v700";
+import { vistaFactura } from "./factura.js?v=20261223v700";
+import { vistaGuias } from "./guias.js?v=20261223v700";
+import { vistaContingencia } from "./contingencia.js?v=20261223v700";
+import { vistaPagos } from "./pagos.js?v=20261223v700";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261223v700";
+import { vistaInformes } from "./informes.js?v=20261223v700";
+import { generarQrSvg } from "./qr.js?v=20261223v700";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261223v700";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261223v700";
+import { vistaInquilinos } from "./inquilinos.js?v=20261223v700";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -68,9 +68,9 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
 
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v6.0.17 · rev. 2026-12-22)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v6.0.17 · rev. 2026-12-22</b>: incluye <b>todo lo de v6.0.17 + los ajustes del 22-dic</b> — BCV parser y doble confirmación automática (>15% con 2 fuentes) + tarjeta <b>Aprobar/Rechazar</b> en Súper Admin, alerta diaria por correo si caen todas las fuentes BCV, detector Workers Paid sin falsos positivos, botón <b>WhatsApp en Por cobrar</b>, <code>/api/estado</code> en paralelo con <code>charset=utf-8</code> y portada EXENET con redacción directa verificable; sin migraciones de BD, <b>mora automática y conectores TFHKA/CG sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v6.0.17 · rev. 2026-12-22)</button>
+const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v7.0.0 · rev. 2026-12-23)</span>
+  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v7.0.0 · rev. 2026-12-23</b>: incorpora los <b>11 ajustes de cierre</b> — IVA incluido en cobro automático SaaS (<code>$5 = $4,31 + $0,69</code> · <code>$10 = $8,62 + $1,38</code>), HTTP <code>503</code> seguro si falta un binding D1 dedicado, script E2E <code>workerd</code> reparado y validado en CI, cita legal corregida a <b>Art. 36 SNAT/2011/0071</b>, limpieza de «por confirmar» verificados (Gacetas 43.485 / 43.435 / 42.339 / 43.484 y Art. 128 BCV), <b>límite configurable de usuarios</b> por empresa (1–30, defecto 5), mes parcial de alta que no consume mes promo, <b>tarifa cortesía $0,00</b>, reintento automático ante concurrencia de stock, historial extraído a <b><code>CHANGELOG.md</code></b> y modularización en <code>src/inquilinos-db.ts</code> + <code>public/inquilinos-suscripcion.js</code>; sin migraciones de BD, <b>mora automática y conectores TFHKA/CG sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
+  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v7.0.0 · rev. 2026-12-23)</button>
   <div class="dos-botones" style="margin-top:10px">
     <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET: exenetve-pages.zip (v1.0 · sin cambios)</button>
     <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
@@ -332,7 +332,7 @@ function barraSuper() {
 function vistaInstalar() {
   raiz.innerHTML = `<section class="tarjeta">
     <div class="instalar-marca">
-      <img src="/logo-oficial.png?v=20261220v617" alt="FacturaYa Venezuela" width="52" height="52">
+      <img src="/logo-oficial.png?v=20261223v700" alt="FacturaYa Venezuela" width="52" height="52">
       <div>
         <h1 style="margin:0">Bienvenido a FacturaYa Venezuela</h1>
         <p class="suave" style="margin:4px 0 0">Configuración inicial del contribuyente conforme a la normativa SENIAT (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))}).</p>
@@ -411,7 +411,7 @@ function vistaLogin() {
     <div class="portada">
       <header class="portada-topbar" id="inicio-portada">
         <button type="button" class="portada-marca" data-scroll="inicio-portada" aria-label="FacturaYa Venezuela">
-          <img src="/logo-oficial.png?v=20261220v617" alt="FacturaYa Venezuela" width="38" height="38">
+          <img src="/logo-oficial.png?v=20261223v700" alt="FacturaYa Venezuela" width="38" height="38">
           <span>FacturaYa Venezuela</span>
         </button>
         <nav class="portada-nav" aria-label="Secciones principales">
@@ -451,7 +451,7 @@ function vistaLogin() {
           <div class="doc-demo" aria-hidden="true">
             <div class="doc-demo-cab">
               <div class="doc-demo-emisor">
-                <img src="/logo-oficial.png?v=20261220v617" alt="FacturaYa Venezuela" width="36" height="36">
+                <img src="/logo-oficial.png?v=20261223v700" alt="FacturaYa Venezuela" width="36" height="36">
                 <div>
                   <strong>Tu Empresa C.A.</strong>
                   <span>RIF J-00000000-0 · Imprenta Digital</span>
@@ -601,7 +601,7 @@ function vistaLogin() {
         <div class="legal-lista">
           <div class="legal-item">
             <strong>Providencia SNAT/2026/00093</strong>
-            <p>Régimen general de facturación digital (Gaceta 43.484 · 21-oct-2026, adecuación de 180 días hasta ~19-abr-2027): libre elección de medio, correlativos atómicos, hora exacta de emisión, guías de despacho y contingencia con talonario físico.</p>
+            <p>Régimen general de facturación digital (Gaceta 43.484 · 21-oct-2026, adecuación de 180 días hasta 19–20 abr. 2027): libre elección de medio, correlativos atómicos, hora exacta de emisión, guías de despacho y contingencia con talonario físico.</p>
           </div>
           <div class="legal-item">
             <strong>Transición SNAT/2024/000102</strong>
@@ -670,7 +670,7 @@ function vistaLogin() {
         </div>
         <div class="portada-exenet-pie">
           <div class="portada-exenet-sello">
-            <img src="/logo-oficial.png?v=20261220v617" alt="EXENET Venezuela" width="32" height="32">
+            <img src="/logo-oficial.png?v=20261223v700" alt="EXENET Venezuela" width="32" height="32">
             <span><b>EXENET Venezuela</b> · Soporte directo de ingeniería · Certificación CompTIA A+</span>
           </div>
           <a class="portada-exenet-link" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Explorar exenetve.facturayave.com ↗</a>
@@ -705,7 +705,7 @@ function vistaLogin() {
       </section>
 
       <footer class="portada-pie">
-        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261220v617" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
+        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261223v700" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
         <div class="portada-pie-enlaces">
           <a href="/manual.html" target="_blank" rel="noopener noreferrer">Manual ilustrado</a>
           <a href="/guia-formalizacion.html" target="_blank" rel="noopener noreferrer">Guía de formalización</a>

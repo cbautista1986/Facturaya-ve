@@ -207,21 +207,31 @@ def main() -> int:
         ("Contador E2E", EMAIL_CONT, "CONTADOR"),
         ("Bodega E2E", EMAIL_BOD, "BODEGA"),
     ]
+    claves_temp: dict[str, str] = {}
     for nom, em, rol in empleados:
-        st, _, res_u = s_super.json("POST", "/api/usuarios", {"nombre": nom, "email": em, "clave": CLAVE_EMP, "rol": rol})
+        st, _, res_u = s_super.json("POST", "/api/usuarios", {"nombre": nom, "email": em, "rol": rol, "acepto_terminos": True})
         v.check(f"Crear usuario {rol}", st in (200, 409), f"status={st} resp={res_u}")
+        if st == 200 and res_u.get("clave_temporal"):
+            claves_temp[em] = str(res_u["clave_temporal"])
 
-    # Sesiones por rol (si venían con debe_cambiar_clave o no)
-    s_sup = SesionHttp(base_url)
-    st, _, _ = s_sup.json("POST", "/api/login", {"email": EMAIL_SUP, "clave": CLAVE_EMP})
-    v.check("Login Supervisor -> 200", st == 200, f"status={st}")
+    def abrir_sesion_rol(email: str, etiqueta: str) -> SesionHttp:
+        ses = SesionHttp(base_url)
+        clave_ini = claves_temp.get(email, CLAVE_EMP)
+        st_l, _, r_l = ses.json("POST", "/api/login", {"email": email, "clave": clave_ini})
+        if st_l != 200 and clave_ini != CLAVE_EMP:
+            st_l, _, r_l = ses.json("POST", "/api/login", {"email": email, "clave": CLAVE_EMP})
+            clave_ini = CLAVE_EMP
+        if st_l == 200 and r_l.get("debe_cambiar_clave"):
+            st_c, _, r_c = ses.json("POST", "/api/cuenta/clave", {"actual": clave_ini, "nueva": CLAVE_EMP})
+            v.check(f"Activar clave personal {etiqueta} -> 200", st_c == 200, f"status={st_c} resp={r_c}")
+        v.check(f"Login {etiqueta} -> 200", st_l == 200, f"status={st_l} resp={r_l}")
+        return ses
 
-    s_caj = SesionHttp(base_url)
-    s_caj.json("POST", "/api/login", {"email": EMAIL_CAJ, "clave": CLAVE_EMP})
-    s_cont = SesionHttp(base_url)
-    s_cont.json("POST", "/api/login", {"email": EMAIL_CONT, "clave": CLAVE_EMP})
-    s_bod = SesionHttp(base_url)
-    s_bod.json("POST", "/api/login", {"email": EMAIL_BOD, "clave": CLAVE_EMP})
+    # Sesiones por rol (activando clave temporal cuando el usuario es recién creado)
+    s_sup = abrir_sesion_rol(EMAIL_SUP, "Supervisor")
+    s_caj = abrir_sesion_rol(EMAIL_CAJ, "Cajero")
+    s_cont = abrir_sesion_rol(EMAIL_CONT, "Contador")
+    s_bod = abrir_sesion_rol(EMAIL_BOD, "Bodega")
 
     # Plausibilidad tasa manual
     st, _, r_4 = s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": "104,00"})
@@ -324,16 +334,15 @@ def main() -> int:
         "POST",
         "/api/contingencia",
         {
-            "tipo": "FACTURA",
-            "numero_fisico": num_cont,
-            "control_fisico": "00-99000001",
+            "tipo_documento": "FACTURA",
+            "numero_talonario": num_cont,
+            "control_talonario": "00-99000001",
             "fecha_emision": hoy,
             "cliente_nombre": "Cliente Contingencia",
             "cliente_rif": "V-12345678-1",
-            "subtotal_usd": "50,00",
-            "iva_usd": "8,00",
             "tasa_bcv": "100,00",
-            "motivo": "Falla eléctrica local E2E",
+            "motivo_contingencia": "Falla eléctrica local E2E",
+            "lineas": [{"descripcion": "Servicio de contingencia E2E", "cantidad": "1", "precio_usd": "50,00", "alicuota_iva": 16}],
         },
     )
     cont_id = (r_cont.get("documento") or {}).get("id")
@@ -348,13 +357,13 @@ def main() -> int:
         "POST",
         "/api/guias",
         {
-            "tipo": "GUIA_DESPACHO",
-            "fecha_emision": hoy,
-            "destinatario_nombre": "Almacén Destino E2E",
-            "destinatario_rif": "J-30112233-4",
-            "destinatario_direccion": "Valencia",
+            "tipo_entrega": "GUIA_DESPACHO",
+            "cliente_nombre": "Almacén Destino E2E",
+            "cliente_rif": "J-30112233-4",
+            "origen": "Caracas, Distrito Capital",
+            "destino": "Valencia, Carabobo",
             "motivo_traslado": "VENTA",
-            "lineas": [{"descripcion": "Caja prueba", "cantidad": "2", "unidad": "UND"}],
+            "lineas": [{"descripcion": "Caja prueba", "cantidad": "2", "precio_usd": "10,00"}],
         },
     )
     v.check("Guía de Despacho creada -> 200", st == 200, f"resp={r_guia}")

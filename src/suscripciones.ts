@@ -5,11 +5,12 @@
 // 3. Tarifa escalonada por defecto: $5 (500 centavos) los primeros 3 meses -> $10 (1000 centavos) desde el mes 4, a tasa BCV.
 // 4. Reutiliza el motor fiscal atómico de la empresa principal (correlativos atómicos + PDF o Imprenta Digital API si está activa).
 // 5. Idempotencia por (inquilino_codigo, periodo_ym) y NUNCA suspende cuentas automáticamente.
-import { aRifSeniat, aTasaE8, calcular, redondear } from "../public/dinero.js";
+import { aRifSeniat, aTasaE8, calcular, redondear, usdABs } from "../public/dinero.js";
 import { PAGADO, fechaCaracas, masDias, modoActual, parametrosVigentes } from "./comun";
 import { enviarCorreo } from "./correo";
 import { asegurarTablasMultiTenant } from "./inquilinos";
 import { normalizarTipoContribuyente, reglasRegimen } from "./regimen";
+import { desglosarMontoConIvaIncluido } from "./reglas-fiscales";
 import { solicitarControlImprentaDigital } from "./rutas/sistema";
 import { esModoPlanFree, sha256 } from "./seguridad";
 
@@ -27,12 +28,15 @@ export type EntradaCalculoSuscripcion = {
   precio_regular_usd_cent?: number;
   tasa_e8: number;
   alicuota_cent?: number; // 0 (Formal) o 1600 (Ordinario/Especial)
+  iva_incluido?: boolean; // v7.0.0: true por defecto (tarifa anunciada $5/$10 IVA incluido)
 };
 
 export type ResultadoCalculoSuscripcion = {
   periodo_ym: string;
   indice_mes: number;
+  mes_promo_num: number;
   es_promo: boolean;
+  cortesia: boolean;
   prorrateado: boolean;
   dias_cobrados: number;
   dias_mes: number;
@@ -44,6 +48,7 @@ export type ResultadoCalculoSuscripcion = {
   iva_bs_cent: number;
   total_bs_cent: number;
   alicuota_cent: number;
+  iva_incluido: boolean;
   concepto: string;
 };
 
@@ -85,47 +90,100 @@ export function calcularCobroSuscripcion(entrada: EntradaCalculoSuscripcion): Re
   const precioPromo = Math.max(0, Math.trunc(Number(entrada.precio_promo_usd_cent ?? PRECIO_PROMO_DEFECTO_CENT)));
   const mesesPromo = Math.max(0, Math.trunc(Number(entrada.meses_promo ?? MESES_PROMO_DEFECTO)));
   const precioRegular = Math.max(0, Math.trunc(Number(entrada.precio_regular_usd_cent ?? PRECIO_REGULAR_DEFECTO_CENT)));
-  const esPromo = mesesPromo > 0 && indiceMes <= mesesPromo;
+  const altaEsParcial = alta.dia > 1;
+  const prorrateado = indiceMes === 1 && altaEsParcial;
+  // v7.0.0: si el cliente se dio de alta después del día 1, el mes parcial de alta NO quema un mes promocional.
+  // Los meses promocionales completos corren desde el primer mes calendario completo (indiceMes - 1).
+  const mesPromoNum = prorrateado ? 0 : altaEsParcial ? indiceMes - 1 : indiceMes;
+  const esPromo = mesesPromo > 0 && (prorrateado || mesPromoNum <= mesesPromo);
   const tarifaMensual = esPromo ? precioPromo : precioRegular;
-  if (tarifaMensual <= 0) {
-    throw new Error("La tarifa mensual configurada para esta empresa debe ser mayor a USD 0,00.");
-  }
-
+  const alicuotaCent = Number(entrada.alicuota_cent ?? 0) === 1600 ? 1600 : Number(entrada.alicuota_cent ?? 0) === 800 ? 800 : 0;
+  const ivaIncluido = entrada.iva_incluido !== false;
   const dMes = diasEnMes(per.anio, per.mes);
-  const prorrateado = indiceMes === 1 && alta.dia > 1;
   const diaInicio = prorrateado ? Math.min(alta.dia, dMes) : 1;
   const diasCobrados = prorrateado ? Math.max(1, dMes - diaInicio + 1) : dMes;
-  const montoBaseUsdCent = prorrateado
+
+  // v7.0.0: soporte nativo de tarifa de cortesía / piloto (USD 0,00) sin lanzar error ni emitir factura en cero.
+  if (tarifaMensual === 0) {
+    return {
+      periodo_ym: entrada.periodo_ym,
+      indice_mes: indiceMes,
+      mes_promo_num: mesPromoNum,
+      es_promo: esPromo,
+      cortesia: true,
+      prorrateado,
+      dias_cobrados: diasCobrados,
+      dias_mes: dMes,
+      tarifa_mensual_usd_cent: 0,
+      subtotal_usd_cent: 0,
+      iva_usd_cent: 0,
+      total_usd_cent: 0,
+      subtotal_bs_cent: 0,
+      iva_bs_cent: 0,
+      total_bs_cent: 0,
+      alicuota_cent: alicuotaCent,
+      iva_incluido: ivaIncluido,
+      concepto: `Suscripción cortesía / piloto FacturaYa Venezuela (${entrada.periodo_ym} · USD 0,00)`,
+    };
+  }
+
+  const montoAcordadoUsdCent = prorrateado
     ? Math.max(1, Number((2n * BigInt(tarifaMensual) * BigInt(diasCobrados) + BigInt(dMes)) / (2n * BigInt(dMes))))
     : tarifaMensual;
 
-  const alicuotaCent = Number(entrada.alicuota_cent ?? 0) === 1600 ? 1600 : Number(entrada.alicuota_cent ?? 0) === 800 ? 800 : 0;
   const pad2 = (n: number) => String(n).padStart(2, "0");
   const concepto = prorrateado
-    ? `Suscripción FacturaYa Venezuela (${entrada.periodo_ym} · Prorrateo ${pad2(diaInicio)}/${pad2(per.mes)} al ${pad2(dMes)}/${pad2(per.mes)} · ${diasCobrados}/${dMes} días)`
-    : `Suscripción mensual FacturaYa Venezuela (${entrada.periodo_ym} · ${esPromo ? `Tarifa promocional mes ${indiceMes} de ${mesesPromo}` : "Tarifa regular"})`;
+    ? `Suscripción FacturaYa Venezuela (${entrada.periodo_ym} · Prorrateo ${pad2(diaInicio)}/${pad2(per.mes)} al ${pad2(dMes)}/${pad2(per.mes)} · ${diasCobrados}/${dMes} días${mesesPromo > 0 ? " · no consume mes promo" : ""})`
+    : `Suscripción mensual FacturaYa Venezuela (${entrada.periodo_ym} · ${esPromo ? `Tarifa promocional mes ${mesPromoNum} de ${mesesPromo}` : "Tarifa regular"})`;
 
-  const calc = calcular(
-    [{ cantidad_milli: 1000, precio_usd: montoBaseUsdCent, alicuota_cent: alicuotaCent, costo_usd: null }],
-    entrada.tasa_e8,
-    { aplica_igtf: false, igtf_alicuota_cent: 300 }
-  );
+  let subtotalUsdCent: number;
+  let ivaUsdCent: number;
+  let totalUsdCent: number;
+  let subtotalBsCent: number;
+  let ivaBsCent: number;
+  let totalBsCent: number;
+
+  if (ivaIncluido && alicuotaCent > 0) {
+    // v7.0.0: desglose exacto con IVA incluido (ej. $5,00 -> $4,31 + $0,69; $10,00 -> $8,62 + $1,38)
+    const desg = desglosarMontoConIvaIncluido(montoAcordadoUsdCent, alicuotaCent);
+    subtotalUsdCent = desg.base_cent;
+    ivaUsdCent = desg.iva_cent;
+    totalUsdCent = desg.total_cent;
+    totalBsCent = usdABs(totalUsdCent, entrada.tasa_e8);
+    subtotalBsCent = usdABs(subtotalUsdCent, entrada.tasa_e8);
+    ivaBsCent = totalBsCent - subtotalBsCent;
+  } else {
+    const calc = calcular(
+      [{ cantidad_milli: 1000, precio_usd: montoAcordadoUsdCent, alicuota_cent: alicuotaCent, costo_usd: null }],
+      entrada.tasa_e8,
+      { aplica_igtf: false, igtf_alicuota_cent: 300 }
+    );
+    subtotalUsdCent = calc.subtotal_usd;
+    ivaUsdCent = calc.iva_usd;
+    totalUsdCent = calc.total_usd;
+    subtotalBsCent = calc.subtotal_bs;
+    ivaBsCent = calc.iva_bs;
+    totalBsCent = calc.total_bs;
+  }
 
   return {
     periodo_ym: entrada.periodo_ym,
     indice_mes: indiceMes,
+    mes_promo_num: mesPromoNum,
     es_promo: esPromo,
+    cortesia: false,
     prorrateado,
     dias_cobrados: diasCobrados,
     dias_mes: dMes,
     tarifa_mensual_usd_cent: tarifaMensual,
-    subtotal_usd_cent: calc.subtotal_usd,
-    iva_usd_cent: calc.iva_usd,
-    total_usd_cent: calc.total_usd,
-    subtotal_bs_cent: calc.subtotal_bs,
-    iva_bs_cent: calc.iva_bs,
-    total_bs_cent: calc.total_bs,
+    subtotal_usd_cent: subtotalUsdCent,
+    iva_usd_cent: ivaUsdCent,
+    total_usd_cent: totalUsdCent,
+    subtotal_bs_cent: subtotalBsCent,
+    iva_bs_cent: ivaBsCent,
+    total_bs_cent: totalBsCent,
     alicuota_cent: alicuotaCent,
+    iva_incluido: ivaIncluido,
     concepto,
   };
 }
@@ -338,6 +396,9 @@ export async function emitirYEnviarCobroSaas(
   ok: true;
   vista_previa?: boolean;
   ya_existia?: boolean;
+  cortesia?: boolean;
+  omitido?: boolean;
+  motivo?: string;
   calculo: ResultadoCalculoSuscripcion;
   cobro?: FilaCobroSaas;
   metodos: MetodoCobroResumen[];
@@ -406,7 +467,22 @@ export async function emitirYEnviarCobroSaas(
       ok: true,
       vista_previa: true,
       ya_existia: Boolean(existentePrev),
+      cortesia: calculo.cortesia,
       cobro: existentePrev || undefined,
+      calculo,
+      metodos,
+      emisor_medio: emisorMedio,
+      tasa_bcv: Number(perfil.tasa_bcv),
+    };
+  }
+
+  // v7.0.0: plan de cortesía / piloto ($0,00) -> no genera factura ni error
+  if (calculo.cortesia) {
+    return {
+      ok: true,
+      cortesia: true,
+      omitido: true,
+      motivo: "Tarifa de cortesía (USD 0,00): no se genera factura de cobro.",
       calculo,
       metodos,
       emisor_medio: emisorMedio,
@@ -933,7 +1009,7 @@ export async function ejecutarCobroAutomaticoDia1(
         periodoYm,
         usuarioId: superUsr.id,
       });
-      if (!res.ya_existia) ejecutados++;
+      if (!res.ya_existia && !res.omitido) ejecutados++;
     } catch (e) {
       errores++;
       console.error(`[cobro-saas-cron] ${r.codigo}:`, e);

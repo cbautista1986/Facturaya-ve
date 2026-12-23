@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261220v617">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261220v617">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261223v700">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261223v700">
   <style>
     :root {
       --papel: #FBF9F5;
@@ -715,7 +715,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a class="topbar-brand" href="/">
-        <img src="/logo-oficial.png?v=20261220v617" alt="FacturaYa Venezuela" width="32" height="32">
+        <img src="/logo-oficial.png?v=20261223v700" alt="FacturaYa Venezuela" width="32" height="32">
         <span>FacturaYa Venezuela</span>
       </a>
       <nav class="topbar-nav" aria-label="Navegación del manual">
@@ -753,7 +753,7 @@
 
     <main>
       <section class="portada-libro">
-        <p class="kicker">Manual Ilustrado de Operación · Edición 21-dic-2026 · v6.0.17 · FacturaYa Venezuela</p>
+        <p class="kicker">Manual Ilustrado de Operación · Edición 23-dic-2026 · v7.0.0 · FacturaYa Venezuela</p>
         <h1>Guía visual paso a paso: cada pantalla y cada botón explicado</h1>
         <p class="portada-lead">Este manual funciona como un libro de consulta rápida para empresarios, cajeros, administradores y contadores en Venezuela. Cada capítulo muestra capturas reales de la plataforma con pines numerados sobre el botón exacto que debes presionar y la regla tributaria SENIAT correspondiente.</p>
         <div class="portada-acciones">
@@ -763,16 +763,14 @@
         </div>
         <div class="libro-meta">
           <span>Compatibilidad: Integración con The Factory HKA · CG La Imprenta Digital (certificada en el ambiente de pruebas del proveedor) · Sistema Digital SENIAT</span>
-          <span>Normativa: SNAT/2011/0071 · SNAT/2024/000102 · SNAT/2026/00093 · SNAT/2022/000013 (por confirmar) · Arts. 70 y 72 RLIVA</span>
-          <span>Esta edición cita SNAT/2011/0071 y SNAT/2024/000102 vigentes hasta la entrada en vigor de la SNAT/2026/00093 (fecha a confirmar, ≈ 19-abr-2027); revise la edición vigente.</span>
+          <span>Normativa: SNAT/2011/0071 · SNAT/2024/000102 · SNAT/2026/00084 (G.O. 43.435) · SNAT/2026/00093 (G.O. 43.484) · SNAT/2026/00099 (G.O. 43.485) · SNAT/2022/000013 (G.O. 42.339) · Arts. 70 y 72 RLIVA</span>
+          <span>Esta edición cita SNAT/2011/0071 y SNAT/2024/000102 vigentes hasta que se cumplan los 180 días continuos de la SNAT/2026/00093 (19–20 de abril de 2027, según cómputo oficial).</span>
         </div>
       </section>
       <!--
-        REVISIÓN LEGAL Y CONTABLE PENDIENTE («POR CONFIRMAR» CON CONTADOR O ABOGADO):
-        1. Art. 128 Ley del BCV: confirmar texto y alcance vigente como base legal de la doble expresión en Bolívares y referencia en divisas.
-        2. Art. 37 Providencia SNAT/2011/0071: confirmar artículo exacto aplicable a anulación conservando original y copias sin entregar, y su aplicación frente a períodos mensuales vs. quincenales (SPE).
-        3. Providencia SNAT/2022/000013 y Forma 99032: confirmar vigencia, alícuota y formulario oficial aplicable a la declaración quincenal de IGTF (3%) en el portal SENIAT.
-        4. Providencia SNAT/2026/00093: confirmar fecha definitiva de entrada en vigor tras el período de adecuación (estimada ~19-abr-2027) y alcance exacto respecto a SNAT/2011/0071 y SNAT/2024/000102.
+        REVISIÓN CONTABLE PENDIENTE (CON CONTADOR O ABOGADO):
+        1. Forma 99032 (IGTF 3%): confirmar campos vigentes del formulario en el portal SENIAT.
+        2. Art. 34 LIVA (Prorrata de IVA) y tabla de 16 códigos Decreto 1.808 (ISLR): validar aplicación con el contador del contribuyente.
       -->
 
       <div class="herramientas-libro">
@@ -801,7 +799,7 @@
       <!-- CAPÍTULO 1 -->
       <article class="capitulo" id="cap-1">
         <header class="cap-cabecera">
-          <p class="cap-meta">Capítulo 01 · Pantalla Principal · Art. 128 Ley del BCV (por confirmar)</p>
+          <p class="cap-meta">Capítulo 01 · Pantalla Principal · Art. 128 Ley del BCV</p>
           <h2>Panel de Inicio, Tasa Oficial BCV y Menú Diario</h2>
           <p class="cap-resumen">Al iniciar sesión llegas al panel principal. Desde aquí verificas la tasa BCV del día, observas la ganancia del mes (visible solo para Administradores) y entras con un toque a cualquier módulo.</p>
         </header>
@@ -1049,7 +1047,7 @@
                 <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">EMITIR NOTA DE DÉBITO</span></td><td>Genera el comprobante <code>ND-</code> vinculado a la factura, sumando débito fiscal al Libro de Ventas y saldo por cobrar al cliente.</td></tr>
               </tbody>
             </table>
-            <div class="nota-box"><strong>¿Cuándo aparece el botón ⛔ Anular?</strong> Únicamente en facturas del período fiscal abierto (<strong>mes en curso, o quincena en curso si eres Contribuyente Especial</strong>) sin pagos registrados y sin Notas asociadas, siempre confirmando que conservas original y copias sin entregar (Art. 37 SNAT/2011/0071, <em>por confirmar</em>).</div>
+            <div class="nota-box"><strong>¿Cuándo aparece el botón ⛔ Anular?</strong> Únicamente en facturas del período fiscal abierto (<strong>mes en curso, o quincena en curso si eres Contribuyente Especial</strong>) sin pagos registrados y sin Notas asociadas, siempre confirmando que conservas original y copias sin entregar (Art. 36 SNAT/2011/0071).</div>
           </div>
         </div>
       </article>
@@ -1265,7 +1263,7 @@
                 <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Libro de Compras (Art. 70 RLIVA)</span></td><td>Resume facturas de proveedores, NC/ND, DUA de importación y crédito fiscal Total o por Prorrata (Art. 34 LIVA).</td></tr>
                 <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Resumen mensual de IVA y Alcaldía</span></td><td>Calcula débito fiscal menos crédito fiscal y retenciones del período, más la base de Ingresos Brutos Municipales.</td></tr>
                 <tr><td><span class="pin-num">5</span></td><td><span class="btn-nombre">Retenciones Practicadas (IVA / ISLR)</span></td><td>Lista tus comprobantes emitidos y habilita la descarga directa de <strong>TXT IVA (16 columnas)</strong> y <strong>XML ISLR</strong>; cada uno es un archivo generado según la especificación del SENIAT; valídelo en el portal antes de presentarlo.</td></tr>
-                <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">Declaración de IGTF (3% SENIAT)</span></td><td>Auxiliar Forma 99032 (SNAT/2022/000013, <em>por confirmar</em>) con bases cobradas en divisas (incluyendo IGTF parcial) e impuesto percibido (visible para SPE).</td></tr>
+                <tr><td><span class="pin-num">6</span></td><td><span class="btn-nombre">Declaración de IGTF (3% SENIAT)</span></td><td>Auxiliar Forma 99032 (SNAT/2022/000013, G.O. 42.339; detalles del formulario a validar con tu contador) con bases cobradas en divisas (incluyendo IGTF parcial) e impuesto percibido (visible para SPE).</td></tr>
                 <tr><td><span class="pin-num">7</span></td><td><span class="btn-nombre">Enviar Libros Contables del Mes</span></td><td>Elige el mes (ej. mes anterior) y envía los 4 archivos CSV listos al Administrador y Contadores (o al correo que indiques).</td></tr>
               </tbody>
             </table>
@@ -1438,8 +1436,8 @@
 
   <footer class="pie-libro">
     <div>
-      <span>© 2026 FacturaYa Venezuela · Respaldado por EXENET · Manual Ilustrado de Usuario · Edición 21-dic-2026 · v6.0.17</span><br>
-      <small>Esta edición cita SNAT/2011/0071 y SNAT/2024/000102 vigentes hasta la entrada en vigor de la SNAT/2026/00093 (fecha a confirmar, ≈ 19-abr-2027); revise la edición vigente.</small>
+      <span>© 2026 FacturaYa Venezuela · Respaldado por EXENET · Manual Ilustrado de Usuario · Edición 23-dic-2026 · v7.0.0</span><br>
+      <small>Esta edición cita SNAT/2011/0071 y SNAT/2024/000102 vigentes durante los 180 días continuos de adecuación de la SNAT/2026/00093 (19–20 de abril de 2027).</small>
     </div>
     <nav aria-label="Enlaces del manual">
       <a href="/">Volver a la plataforma</a>

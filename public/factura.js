@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261220v617";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261220v617";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261220v617";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261220v617";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261223v700";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261223v700";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261223v700";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261223v700";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -731,7 +731,7 @@ async function ver(estado, id, advertenciasPrevias = []) {
       <h2>⛔ Anular ${esc(nom.toLowerCase())}</h2>
       ${bloqueoAnularFactura ? `<p class="error">${esc(bloqueoAnularFactura)}</p>
         ${tieneDisponibleDevolver ? `<button type="button" class="boton morado" id="ir-a-nc">↩️ Emitir Nota de Crédito en su lugar</button>` : ""}` : `
-      <p class="pista">⚠️ <b>Art. 37 Providencia SNAT/2011/0071:</b> Solo procede en el mismo mes fiscal cuando se conservan todos los ejemplares sin entregar al cliente. En caso contrario, emite Nota de Crédito.</p>
+      <p class="pista">⚠️ <b>Art. 36 Providencia SNAT/2011/0071:</b> Solo procede en el mismo mes fiscal cuando se conservan todos los ejemplares sin entregar al cliente. En caso contrario, emite Nota de Crédito.</p>
       ${D.tipo === "FACTURA" && !esNc ? `<label class="opcion"><input type="checkbox" id="confirmar_ejemplares" required> Confirmo conservar original y copias sin entregar al cliente</label>` : ""}
       ${campo("motivo", "Motivo de la anulación", "", "text", 'required minlength="5" maxlength="200" placeholder="Ej: Error de transcripción"')}
       ${ERROR}<button class="boton rojo" type="submit">CONFIRMAR ANULACIÓN</button>`}</form>`;

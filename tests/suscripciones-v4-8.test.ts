@@ -108,7 +108,8 @@ test("1. Reglas puras calcularCobroSuscripcion: prorrateo día 1 en centavos ent
   assert.equal(cDia2.subtotal_usd_cent, 483);
   assert.equal(cDia2.total_bs_cent, 24150); // 483 * 50 = Bs 241,50 exactos
 
-  // Mes 3 (2027-01) sigue en promo $5.00
+  // Alta 2026-11-15 -> 2026-11 es mes parcial (mes_promo_num = 0, no quema mes promo)
+  // Por lo tanto 2027-01 es el mes promocional 2 y sigue en $5.00 (IVA incl.)
   const cMes3 = calcularCobroSuscripcion({
     fecha_alta: "2026-11-15",
     periodo_ym: "2027-01",
@@ -116,23 +117,25 @@ test("1. Reglas puras calcularCobroSuscripcion: prorrateo día 1 en centavos ent
     alicuota_cent: 0,
   });
   assert.equal(cMes3.indice_mes, 3);
+  assert.equal(cMes3.mes_promo_num, 2);
   assert.equal(cMes3.es_promo, true);
   assert.equal(cMes3.prorrateado, false);
   assert.equal(cMes3.subtotal_usd_cent, 500);
 
-  // Mes 4 (2027-02) pasa automáticamente a tarifa regular $10.00 (1000 centavos) + IVA 16% (contribuyente ordinario)
+  // Alta 2026-11-15 -> 2027-02 es mes promocional 3 (no quema mes parcial)
+  // Alta 2026-11-01 -> 2027-02 es mes 4 regular ($10,00 IVA incluido = $8,62 + $1,38)
   const cMes4Iva = calcularCobroSuscripcion({
-    fecha_alta: "2026-11-15",
+    fecha_alta: "2026-11-01",
     periodo_ym: "2027-02",
     tasa_e8: tasa50,
     alicuota_cent: 1600,
   });
   assert.equal(cMes4Iva.indice_mes, 4);
   assert.equal(cMes4Iva.es_promo, false);
-  assert.equal(cMes4Iva.subtotal_usd_cent, 1000);
-  assert.equal(cMes4Iva.iva_usd_cent, 160);
-  assert.equal(cMes4Iva.total_usd_cent, 1160);
-  assert.equal(cMes4Iva.total_bs_cent, 58000); // Bs 580,00 exactos
+  assert.equal(cMes4Iva.subtotal_usd_cent, 862);
+  assert.equal(cMes4Iva.iva_usd_cent, 138);
+  assert.equal(cMes4Iva.total_usd_cent, 1000);
+  assert.equal(cMes4Iva.total_bs_cent, 50000); // Bs 500,00 exactos
 
   // Período anterior a la fecha de alta lanza error claro
   assert.throws(

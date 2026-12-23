@@ -7,7 +7,7 @@ import { claveFalsaPara, claveTemporal, codigoRecuperacion, esModoPlanFree, hash
 import { evaluarPlausibilidadTasaManual, formatearTasaE8, resolverMaxDesviacionTasaManualPct, resolverProvidenciaFacturacionVigente } from "./reglas-fiscales";
 import { NOMBRE_ROL, emailSuperAdminConfig, esSuperAdmin, permisosDe, permitido, sinCostos, tiene, veCostos } from "./permisos";
 import { enviarCorreo } from "./correo";
-import { aplicarOverridePlanEnv, asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, leerOverridePlanCacheado, obtenerDbInquilino, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
+import { aplicarOverridePlanEnv, asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, esErrorBaseDedicadaNoDisponible, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, leerOverridePlanCacheado, obtenerDbInquilinoSeguro, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
 import { usuarios, cuenta } from "./rutas/usuarios";
 import { estaRestaurandoCacheado, restaurar } from "./rutas/restaurar";
 import { EMAIL, ErrorPayloadGrande, RIF, ahora, auditar, auditarPlataforma, falla, fechaCaracas, ip, leerJson, modoActual, usuarioActual, validarAceptacionTerminos, type Ctx, type Env } from "./comun";
@@ -164,14 +164,26 @@ app.use("/api/*", async (c, next) => {
       c.env = { ...c.env, DB: dbDemo, __rawDb: rawDb, __inquilinoCodigo: CODIGO_DEMO } as Env["Bindings"];
     }
   } else if (inqCookie !== "principal") {
-    const existeInq = tieneBindingDedicado(envObj, inqCookie)
-      || Boolean(await rawDb.prepare(`SELECT 1 FROM _mt_inquilinos WHERE codigo = ?`).bind(inqCookie).first().catch(() => null));
+    const filaInq = await rawDb
+      .prepare(`SELECT tipo_db, d1_uuid FROM _mt_inquilinos WHERE codigo = ?`)
+      .bind(inqCookie)
+      .first<{ tipo_db?: string; d1_uuid?: string | null }>()
+      .catch(() => null);
+    const existeInq = tieneBindingDedicado(envObj, inqCookie) || Boolean(filaInq);
     if (!existeInq) {
       await fijarVistaSuperAdmin(rawDb, "principal", undefined, envObj).catch(() => {});
       fijarCookieInquilino(c, "principal");
       inqCookie = "principal";
     } else {
-      const dbInq = obtenerDbInquilino(envObj, inqCookie);
+      let dbInq: D1Database;
+      try {
+        dbInq = obtenerDbInquilinoSeguro(envObj, inqCookie, filaInq?.tipo_db, filaInq?.d1_uuid);
+      } catch (errDb) {
+        if (esErrorBaseDedicadaNoDisponible(errDb)) {
+          return c.json({ ok: false, codigo: errDb.codigo, error: errDb.message }, 503);
+        }
+        throw errDb;
+      }
       let setInq = migradosPorDb.get(rawDb);
       if (!setInq) {
         setInq = new Set(["principal"]);
@@ -829,7 +841,15 @@ app.post("/api/login", async (c) => {
   if (!infoInq.activo) {
     return falla(c, 403, mensajeSuspension(infoInq.motivo_suspension));
   }
-  let db = obtenerDbInquilino({ ...envObjLogin, DB: rawDb }, infoInq.codigo);
+  let db: D1Database;
+  try {
+    db = obtenerDbInquilinoSeguro({ ...envObjLogin, DB: rawDb }, infoInq.codigo, infoInq.tipo_db, infoInq.d1_uuid);
+  } catch (errDb) {
+    if (esErrorBaseDedicadaNoDisponible(errDb)) {
+      return c.json({ ok: false, codigo: errDb.codigo, error: errDb.message }, 503);
+    }
+    throw errDb;
+  }
   await migrar(db).catch(() => {});
   if (infoInq.codigo !== "principal" && esSuperLogin) {
     const tienePerfil = await db.prepare(`SELECT 1 FROM perfil_emisor WHERE id = 1`).first().catch(() => null);
@@ -1028,7 +1048,15 @@ app.post("/api/recuperar", async (c) => {
   const infoInq = await buscarInquilinoPorCorreo(rawDb, email, envObjRec);
   if (infoInq.codigo === CODIGO_DEMO) return falla(c, 403, "La recuperación de contraseña no está disponible en el Entorno Demo.");
   if (!infoInq.activo) return falla(c, 403, mensajeSuspension(infoInq.motivo_suspension));
-  const db = obtenerDbInquilino({ ...envObjRec, DB: rawDb }, infoInq.codigo);
+  let db: D1Database;
+  try {
+    db = obtenerDbInquilinoSeguro({ ...envObjRec, DB: rawDb }, infoInq.codigo, infoInq.tipo_db, infoInq.d1_uuid);
+  } catch (errDb) {
+    if (esErrorBaseDedicadaNoDisponible(errDb)) {
+      return c.json({ ok: false, codigo: errDb.codigo, error: errDb.message }, 503);
+    }
+    throw errDb;
+  }
   await migrar(db).catch(() => {});
   c.env = { ...c.env, DB: db };
 
@@ -1117,7 +1145,15 @@ app.post("/api/recuperar-correo", async (c) => {
   if (infoInq.codigo === CODIGO_DEMO || !infoInq.activo) {
     return c.json({ ok: true, mensaje: msgGenerico });
   }
-  const db = obtenerDbInquilino({ ...envObjRecCor, DB: rawDb }, infoInq.codigo);
+  let db: D1Database;
+  try {
+    db = obtenerDbInquilinoSeguro({ ...envObjRecCor, DB: rawDb }, infoInq.codigo, infoInq.tipo_db, infoInq.d1_uuid);
+  } catch (errDb) {
+    if (esErrorBaseDedicadaNoDisponible(errDb)) {
+      return c.json({ ok: false, codigo: errDb.codigo, error: errDb.message }, 503);
+    }
+    throw errDb;
+  }
   await migrar(db).catch(() => {});
   c.env = { ...c.env, DB: db };
 

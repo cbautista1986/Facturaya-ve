@@ -5,6 +5,20 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.1.0` · rev. `2026-12-23` — Desacoplamiento Preview, Manual PDF Actualizado y Modularización
+
+- **1. Tarjeta de descargas preview desacoplada (`server.ts` ↔ `public/app.js`):** Se retiraron `esEntornoPreview`, `TARJETA_GITHUB_ZIP`, sus tres inserciones en plantillas y el listener `[data-dl-cf]` de `public/app.js`. El entorno preview ahora inyecta `/__preview_downloads.js` exclusivamente desde `server.ts`, dejando `public/app.js` 100% libre de texto o botones de ZIP en producción/GitHub.
+- **2. Manual PDF regenerado a `v7.1.0` (`public/Manual-FacturaYa-VE.pdf`):** Regenerado directamente desde `public/manual.html` con Chromium headless (`scripts/generar-manual-pdf.mjs --solo-manual`, 2.029,6 KB), alineando edición `23-dic-2026 · v7.1.0`, `SNAT/2026/00093 (G.O. 43.484 · 19–20 abr. 2027)` y verificación sin fugas de Súper Admin ni textos «fecha a confirmar».
+- **3. Modularización de los 4 archivos más grandes (sin cambios de comportamiento ni rutas):**
+  - `src/rutas/sistema.ts` (`2.021 → 1.248` líneas) → helpers/pasarelas de Imprenta Digital extraídos a **`src/rutas/sistema-imprenta.ts`** (con re-exportaciones intactas).
+  - `src/rutas/inquilinos.ts` (`2.416 → 1.710` líneas) → sub-rutas de Cloudflare API, Switch de plan, Salud BD, Auditoría, Respaldos R2 y Mantenimiento extraídas a **`src/rutas/inquilinos-infra.ts`**.
+  - `src/rutas/documentos.ts` (`2.216 → 1.654` líneas) → sub-rutas de Nota de Crédito (`POST /:id/devolver`) y Nota de Débito (`POST /:id/nota-debito`) extraídas a **`src/rutas/documentos-notas.ts`**.
+  - `public/inquilinos.js` (`2.706 → 2.162` líneas) → subvistas operativas de Despliegues/Builds y Mantenimiento Nocturno extraídas a **`public/inquilinos-ops.js`**.
+- **4. Limpieza de archivos preview en GitHub (acción manual documentada):** `server.ts`, `metadata.json` y `bun.lock` se conservan en el entorno preview local (no se borran aquí), listos para retirarse del repositorio GitHub vía `git rm server.ts metadata.json bun.lock`.
+- **5. Alcance protegido sin cambios:** Sin migraciones nuevas (`0001`–`0033`), `src/imprenta-cg*.ts`, `src/imprenta-tfhka*.ts`, `public/vendor/pdf-lib.min.js`, lógica de `public/pdf.js` (solo tag `?v=` sincronizado), mora automática y `exenetve-pages.zip` intactos.
+
+---
+
 ## `v7.0.0` · rev. `2026-12-23` — Cierre de los 11 Ajustes Operativos, Legales, Concurrencia y Modularización
 
 - **1. IVA incluido en cobro automático SaaS (`src/suscripciones.ts`):** El cron/cobro mensual automático usa `desglosarMontoConIvaIncluido()` en `BigInt` (`$5,00 = $4,31 + $0,69` · `$10,00 = $8,62 + $1,38`), igualando el borrador manual y la portada comercial.

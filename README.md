@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v7.0.0`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v7.1.0`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -135,7 +135,7 @@ Actualizar el código del sistema en GitHub o Cloudflare **jamás borra ni alter
 
 ## 7. Pruebas Automatizadas e Integración Continua (CI)
 
-El repositorio cuenta con **221 pruebas unitarias y de integración en verde** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`; **224 subtests en total**) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
+El repositorio cuenta con **224 pruebas unitarias y de integración en verde** (más **3 benchmarks *opt-in* de presupuesto Plan Free** activables con `RUN_PRESUPUESTO_GRATIS=1`; **227 subtests en total**) en `tests/` ejecutadas automáticamente en cada `push`/`PR` mediante `.github/workflows/ci.yml` (Node.js 22):
 
 ```bash
 npm ci

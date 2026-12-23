@@ -35,9 +35,9 @@ async function reqApi(
 test("v6.0.11 (1): Higiene de versión (6.0.11 + lockfile), ausencia de RIF personal, sitemap/README, portada HKA+CG, PDF redirect manual y login 2FA opcional", () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8"));
   const lock = JSON.parse(fs.readFileSync(path.resolve("package-lock.json"), "utf8"));
-  assert.equal(pkg.version, "7.0.0");
-  assert.equal(lock.version, "7.0.0");
-  assert.equal(lock.packages?.[""]?.version, "7.0.0");
+  assert.equal(pkg.version, "7.1.0");
+  assert.equal(lock.version, "7.1.0");
+  assert.equal(lock.packages?.[""]?.version, "7.1.0");
   assert.equal(NORMATIVA_FACTURACION_ACTUAL, "SNAT/2026/00093");
 
   // Verificar por SHA-256 (sin texto legible en pruebas) que no existan RIF ni dirección personal en src/, tests/, public/, exenetve-site/ ni README

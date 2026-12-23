@@ -532,7 +532,10 @@ test("v6.0.2 (7): Configuración Plan Free en wrangler.toml, legales actualizado
   const wrangler = fs.readFileSync(path.resolve("wrangler.toml"), "utf8");
   const terminos = fs.readFileSync(path.resolve("public/terminos.html"), "utf8");
   const privacidad = fs.readFileSync(path.resolve("public/privacidad.html"), "utf8");
-  const inquilinosJs = fs.readFileSync(path.resolve("public/inquilinos.js"), "utf8");
+  const inquilinosJs =
+    fs.readFileSync(path.resolve("public/inquilinos.js"), "utf8") +
+    "\n" +
+    fs.readFileSync(path.resolve("public/inquilinos-ops.js"), "utf8");
 
   assert.match(wrangler, /MODO_PLAN_FREE\s*=\s*"1"/);
   assert.ok(wrangler.includes(CRON_MANTENIMIENTO_NOCTURNO));

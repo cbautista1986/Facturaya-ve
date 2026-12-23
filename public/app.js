@@ -1,21 +1,21 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261223v700";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261223v700";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261223v700";
-import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261223v700";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261223v700";
-import { vistaClientes } from "./clientes.js?v=20261223v700";
-import { vistaCatalogo } from "./catalogo.js?v=20261223v700";
-import { vistaFactura } from "./factura.js?v=20261223v700";
-import { vistaGuias } from "./guias.js?v=20261223v700";
-import { vistaContingencia } from "./contingencia.js?v=20261223v700";
-import { vistaPagos } from "./pagos.js?v=20261223v700";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261223v700";
-import { vistaInformes } from "./informes.js?v=20261223v700";
-import { generarQrSvg } from "./qr.js?v=20261223v700";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261223v700";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261223v700";
-import { vistaInquilinos } from "./inquilinos.js?v=20261223v700";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261223v710";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261223v710";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261223v710";
+import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261223v710";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261223v710";
+import { vistaClientes } from "./clientes.js?v=20261223v710";
+import { vistaCatalogo } from "./catalogo.js?v=20261223v710";
+import { vistaFactura } from "./factura.js?v=20261223v710";
+import { vistaGuias } from "./guias.js?v=20261223v710";
+import { vistaContingencia } from "./contingencia.js?v=20261223v710";
+import { vistaPagos } from "./pagos.js?v=20261223v710";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261223v710";
+import { vistaInformes } from "./informes.js?v=20261223v710";
+import { generarQrSvg } from "./qr.js?v=20261223v710";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261223v710";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261223v710";
+import { vistaInquilinos } from "./inquilinos.js?v=20261223v710";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -28,7 +28,6 @@ const NEGOCIO = [
 ];
 let estado = {};
 
-const esEntornoPreview = location.hostname.endsWith(".run.app") || location.hostname === "localhost" || location.hostname === "127.0.0.1";
 const URL_PORTAL_OFICIAL = "https://facturayave.com";
 const ICONO_WA_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.15 1.59 5.95L0 24l6.33-1.66a11.84 11.84 0 0 0 5.73 1.46h.01c6.56 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42ZM12.07 21.8h-.01a9.87 9.87 0 0 1-5.04-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.84 9.84 0 0 1-1.51-5.26c0-5.45 4.44-9.89 9.91-9.89 2.65 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.44 9.89-9.89 9.89Zm5.42-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.21 5.08 4.5.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.69.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35Z"/></svg>`;
 
@@ -67,23 +66,6 @@ const opcionesRegimenHtml = (actual = "ORDINARIO") => [
   ["FORMAL", "🩺 Contribuyente Formal (Médicos / Psicólogos / Exentos — IVA 0%, sin IGTF)"],
   ["ESPECIAL", "⭐ Contribuyente Especial / SPE (Designado SENIAT — IVA + IGTF 3%)"],
 ].map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${t}</option>`).join("");
-
-const TARJETA_GITHUB_ZIP = esEntornoPreview ? `<section class="tarjeta" style="margin-top:24px"><span class="etiqueta">📦 DESCARGAS LISTAS PARA GITHUB / CLOUDFLARE (v7.0.0 · rev. 2026-12-23)</span>
-  <p class="suave">Descarga <b>facturaya-ve-github.zip</b> (<b>v7.0.0 · rev. 2026-12-23</b>: incorpora los <b>11 ajustes de cierre</b> — IVA incluido en cobro automático SaaS (<code>$5 = $4,31 + $0,69</code> · <code>$10 = $8,62 + $1,38</code>), HTTP <code>503</code> seguro si falta un binding D1 dedicado, script E2E <code>workerd</code> reparado y validado en CI, cita legal corregida a <b>Art. 36 SNAT/2011/0071</b>, limpieza de «por confirmar» verificados (Gacetas 43.485 / 43.435 / 42.339 / 43.484 y Art. 128 BCV), <b>límite configurable de usuarios</b> por empresa (1–30, defecto 5), mes parcial de alta que no consume mes promo, <b>tarifa cortesía $0,00</b>, reintento automático ante concurrencia de stock, historial extraído a <b><code>CHANGELOG.md</code></b> y modularización en <code>src/inquilinos-db.ts</code> + <code>public/inquilinos-suscripcion.js</code>; sin migraciones de BD, <b>mora automática y conectores TFHKA/CG sin cambios</b>) y <b>exenetve-pages.zip</b> (sin cambios):</p>
-  <button type="button" class="boton verde" data-dl-cf="facturaya-ve-github.zip">⬇️ Descargar FacturaYa: facturaya-ve-github.zip (v7.0.0 · rev. 2026-12-23)</button>
-  <div class="dos-botones" style="margin-top:10px">
-    <button type="button" class="boton" data-dl-cf="exenetve-pages.zip">⬇️ Descargar Web EXENET: exenetve-pages.zip (v1.0 · sin cambios)</button>
-    <a class="boton contorno-azul" href="/exenetve-preview/" target="_blank" rel="noopener noreferrer">👁️ Ver vista previa web EXENET</a>
-  </div>
-  <div class="dos-botones" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:12px">
-    <button type="button" class="boton chico contorno-azul" data-dl-cf="tasa-bcv.ts">⬇️ src/tasa-bcv.ts</button>
-    <button type="button" class="boton chico contorno-azul" data-dl-cf="mantenimiento.ts">⬇️ src/mantenimiento.ts</button>
-    <button type="button" class="boton chico contorno-azul" data-dl-cf="respaldos-r2.ts">⬇️ src/respaldos-r2.ts</button>
-    <button type="button" class="boton chico contorno-azul" data-dl-cf="salud-bd.ts">⬇️ src/salud-bd.ts</button>
-    <button type="button" class="boton chico contorno-azul" data-dl-cf="permisos.ts">⬇️ src/permisos.ts</button>
-    <button type="button" class="boton chico contorno-azul" data-dl-cf="index.ts">⬇️ src/index.ts</button>
-  </div>
-</section>` : "";
 
 function correoCorporativo(usuario) {
   // Ensamblado dinámico para evitar que bots raspadores lean correos en texto plano en el HTML estático.
@@ -134,30 +116,6 @@ document.addEventListener("click", async (e) => {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    return;
-  }
-  const btnDl = e.target.closest("[data-dl-cf]");
-  if (btnDl) {
-    const nombre = btnDl.dataset.dlCf;
-    btnDl.disabled = true;
-    try {
-      const r = await fetch(`/descargar-cf/${encodeURIComponent(nombre)}`);
-      if (!r.ok) throw new Error("No se pudo descargar el archivo.");
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = nombre === "rutas-inquilinos.ts" ? "inquilinos.ts" : nombre === "rutas-demo.ts" ? "demo.ts" : nombre;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-      aviso(`Descargado: ${nombre} ✅`);
-    } catch (err) {
-      aviso(err.message);
-    } finally {
-      btnDl.disabled = false;
-    }
     return;
   }
 });
@@ -332,7 +290,7 @@ function barraSuper() {
 function vistaInstalar() {
   raiz.innerHTML = `<section class="tarjeta">
     <div class="instalar-marca">
-      <img src="/logo-oficial.png?v=20261223v700" alt="FacturaYa Venezuela" width="52" height="52">
+      <img src="/logo-oficial.png?v=20261223v710" alt="FacturaYa Venezuela" width="52" height="52">
       <div>
         <h1 style="margin:0">Bienvenido a FacturaYa Venezuela</h1>
         <p class="suave" style="margin:4px 0 0">Configuración inicial del contribuyente conforme a la normativa SENIAT (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))}).</p>
@@ -367,7 +325,7 @@ function vistaInstalar() {
       </div>
       <div id="ts-instalar" class="ts-caja"></div>
       ${ERROR}<button class="boton" type="submit">CREAR SISTEMA Y ENTRAR ➔</button>
-    </form></section>${TARJETA_GITHUB_ZIP}`;
+    </form></section>`;
   $("#tipo_contribuyente")?.addEventListener("change", (e) => {
     const p = $("#inst-regimen-pista");
     if (p) p.textContent = infoRegimen(e.target.value).ayuda;
@@ -411,7 +369,7 @@ function vistaLogin() {
     <div class="portada">
       <header class="portada-topbar" id="inicio-portada">
         <button type="button" class="portada-marca" data-scroll="inicio-portada" aria-label="FacturaYa Venezuela">
-          <img src="/logo-oficial.png?v=20261223v700" alt="FacturaYa Venezuela" width="38" height="38">
+          <img src="/logo-oficial.png?v=20261223v710" alt="FacturaYa Venezuela" width="38" height="38">
           <span>FacturaYa Venezuela</span>
         </button>
         <nav class="portada-nav" aria-label="Secciones principales">
@@ -451,7 +409,7 @@ function vistaLogin() {
           <div class="doc-demo" aria-hidden="true">
             <div class="doc-demo-cab">
               <div class="doc-demo-emisor">
-                <img src="/logo-oficial.png?v=20261223v700" alt="FacturaYa Venezuela" width="36" height="36">
+                <img src="/logo-oficial.png?v=20261223v710" alt="FacturaYa Venezuela" width="36" height="36">
                 <div>
                   <strong>Tu Empresa C.A.</strong>
                   <span>RIF J-00000000-0 · Imprenta Digital</span>
@@ -670,7 +628,7 @@ function vistaLogin() {
         </div>
         <div class="portada-exenet-pie">
           <div class="portada-exenet-sello">
-            <img src="/logo-oficial.png?v=20261223v700" alt="EXENET Venezuela" width="32" height="32">
+            <img src="/logo-oficial.png?v=20261223v710" alt="EXENET Venezuela" width="32" height="32">
             <span><b>EXENET Venezuela</b> · Soporte directo de ingeniería · Certificación CompTIA A+</span>
           </div>
           <a class="portada-exenet-link" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Explorar exenetve.facturayave.com ↗</a>
@@ -705,7 +663,7 @@ function vistaLogin() {
       </section>
 
       <footer class="portada-pie">
-        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261223v700" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
+        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261223v710" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
         <div class="portada-pie-enlaces">
           <a href="/manual.html" target="_blank" rel="noopener noreferrer">Manual ilustrado</a>
           <a href="/guia-formalizacion.html" target="_blank" rel="noopener noreferrer">Guía de formalización</a>
@@ -716,7 +674,7 @@ function vistaLogin() {
           <button type="button" class="portada-pie-btn" data-correo-comercial>Correo de solicitudes</button>
         </div>
       </footer>
-    </div>${TARJETA_GITHUB_ZIP}`;
+    </div>`;
 
   enlazarBotonesPwa(raiz, aviso);
   $("#mant-reintentar-btn")?.addEventListener("click", () => ruta());
@@ -1037,8 +995,7 @@ function vistaAjustes() {
           : ""}
         <label class="opcion"><input type="checkbox" name="confirmo_reinicio" required> Confirmo borrar los datos de esta empresa.</label>
         ${ERROR}<button class="boton rojo" type="submit">🗑️ ${codActivo === "principal" ? "BORRAR Y REINSTALAR" : "ELIMINAR EMPRESA"}</button>
-      </form></section>
-      ${TARJETA_GITHUB_ZIP}` : ""}` : ""}
+      </form></section>` : ""}` : ""}
     <section class="tarjeta" id="card-soporte">
       <h2>🛠️ Soporte y Atención al Cliente</h2>
       <p class="suave">¿Necesitas ayuda técnica con tu cuenta, facturas, libros SENIAT o gestión de tu suscripción? Escríbenos a nuestros canales oficiales:</p>

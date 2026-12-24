@@ -1,7 +1,7 @@
-// Service Worker seguro de FacturaYa Venezuela (v7.1.2)
+// Service Worker seguro de FacturaYa Venezuela (v7.1.3)
 // REGLA FISCAL INQUEBRANTABLE: JAMÁS cachea /api/*, /descargar-cf/* ni peticiones POST/PUT/DELETE.
 // Solo resguarda la carcasa estática para arranque instantáneo y aviso limpio cuando no hay internet.
-const CACHE_NAME = "facturaya-shell-v712";
+const CACHE_NAME = "facturaya-shell-v713";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
@@ -52,10 +52,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Estrategia Network-First para HTML, JS y CSS: siempre toma la versión más fresca en producción
-  // y solo recurre al caché si no hay conexión a internet.
+  // Estrategia Network-First con revalidación HTTP en HTML/JS/CSS: siempre toma la versión más fresca en producción
+  // (evita que la PWA de PC o móvil se quede pegada con caché de disco) y solo recurre al caché si no hay conexión.
+  const esShellCodigo =
+    req.mode === "navigate" ||
+    url.pathname === "/" ||
+    /\.(?:html|js|css)$/i.test(url.pathname);
+  const reqRed = esShellCodigo ? new Request(req, { cache: "no-cache" }) : req;
   event.respondWith(
-    fetch(req)
+    fetch(reqRed)
       .then((res) => {
         if (res && res.ok && res.type === "basic") {
           const copia = res.clone();

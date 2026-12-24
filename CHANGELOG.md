@@ -5,6 +5,15 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.1.3` · rev. `2026-12-24` — Actualización Rápida de PWA (PC y Móvil)
+
+- **1. Revalidación de HTML/JS/CSS en Service Worker (`public/sw.js`):** Las navegaciones y archivos `.html`/`.js`/`.css` ahora se consultan con `cache: "no-cache"`, evitando que la PWA en PC o móvil muestre código antiguo retenido en caché de disco (solo cae a caché si no hay internet).
+- **2. Detección automática y aviso no intrusivo (`public/pwa.js`):** Registra `/sw.js` con `updateViaCache: "none"`, ejecuta `reg.update()` al abrir y al volver a la ventana (`visibilitychange` / `online`, con enfriamiento de 2 min), y muestra el aviso **«Nueva versión disponible · Actualizar»** en `controllerchange` sin recargar a la fuerza ni perder formularios abiertos.
+- **3. Refresco silencioso del Inicio (`public/app.js`):** Al regresar a la PWA sobre la pantalla de Inicio, consulta `/api/estado` en segundo plano y repinta la tarjeta BCV si cambió tasa, fecha o modo (nunca interrumpe facturas ni formularios abiertos).
+- **4. Prueba de regresión (`tests/v7-1-3-pwa-actualizacion.test.ts`):** Blinda `no-cache`, `updateViaCache: "none"`, `controllerchange`, `visibilitychange`, `facturaya:app-resume` y exclusión de formularios.
+
+---
+
 ## `v7.1.2` · rev. `2026-12-24` — Calendario Bancario Perpetuo SUDEBAN (2028+)
 
 - **1. Feriados bancarios perpetuos con cero costo (`public/dinero.js`):** Mantiene exactas las circulares oficiales publicadas de **2026 y 2027** (`FERIADOS_SUDEBAN_POR_ANIO`) y agrega cálculo matemático perpetuo cacheado por año (`calcularPascuaUtc()` + `obtenerFeriadosSudebanAnio()`) para cualquier año futuro (`2028`, `2029`, `2030`…): 10 feriados fijos (`MM-DD`), 6 móviles por Pascua (Carnaval, Semana Santa, Ascensión y Corpus Christi), San José (`19/03`) y lunes bancarios religiosos trasladables (Reyes, Divina Pastora, San Pedro y San Pablo, Asunción, Virgen de Coromoto, San José Gregorio Hernández, Todos los Santos, Chiquinquirá e Inmaculada Concepción).

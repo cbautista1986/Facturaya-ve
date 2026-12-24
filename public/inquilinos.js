@@ -1,9 +1,9 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261224v712";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261224v712";
-import { renderVistaBuilds, renderVistaMantenimiento } from "./inquilinos-ops.js?v=20261224v712";
-import { renderCajaSuscripcionEmpresa, enlazarEventosSuscripcion } from "./inquilinos-suscripcion.js?v=20261224v712";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261224v713";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261224v713";
+import { renderVistaBuilds, renderVistaMantenimiento } from "./inquilinos-ops.js?v=20261224v713";
+import { renderCajaSuscripcionEmpresa, enlazarEventosSuscripcion } from "./inquilinos-suscripcion.js?v=20261224v713";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {

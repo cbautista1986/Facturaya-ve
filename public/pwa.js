@@ -105,7 +105,7 @@ export function botonInstalarPwaHtml(variante = "portada") {
   }
   if (variante === "inicio") {
     return `<button type="button" class="pwa-banner-btn" data-pwa-instalar${ocultoAttr}>
-      <img src="/pwa-192x192.png?v=20261224v712" alt="FacturaYa Venezuela" width="40" height="40" class="pwa-banner-logo">
+      <img src="/pwa-192x192.png?v=20261224v713" alt="FacturaYa Venezuela" width="40" height="40" class="pwa-banner-logo">
       <span class="pwa-banner-txt"><strong>Instalar FacturaYa en tu equipo</strong><small>Acceso directo en pantalla de inicio · Pantalla completa</small></span>
       <span class="pwa-banner-cta">Instalar</span>
     </button>`;
@@ -186,7 +186,7 @@ export function abrirGuiaInstalacionPwa() {
     <div class="pwa-modal">
       <div class="pwa-modal-cab">
         <div class="pwa-modal-marca">
-          <img src="/pwa-192x192.png?v=20261224v712" alt="FacturaYa Venezuela" width="48" height="48">
+          <img src="/pwa-192x192.png?v=20261224v713" alt="FacturaYa Venezuela" width="48" height="48">
           <div>
             <h2 id="pwa-modal-tit">Instalar FacturaYa Venezuela</h2>
             <p class="suave" style="margin:2px 0 0;font-size:13px">${ios ? "Guía rápida para iPhone y iPad (Safari)" : "Instala la aplicación en 2 pasos"}</p>
@@ -311,18 +311,73 @@ function esConexionLentaApi() {
   return false;
 }
 
+function mostrarAvisoActualizacionPwa() {
+  if (typeof document === "undefined") return;
+  if (document.getElementById("pwa-update-banner")) return;
+  const bar = document.createElement("div");
+  bar.id = "pwa-update-banner";
+  bar.className = "barra-red barra-red-ok";
+  bar.setAttribute("role", "status");
+  bar.setAttribute("aria-live", "polite");
+  bar.style.cssText = "position:fixed;left:12px;right:12px;bottom:14px;z-index:9999;max-width:520px;margin:0 auto;border-radius:12px;display:flex;align-items:center;gap:10px;justify-content:space-between;box-shadow:0 8px 24px rgba(11,39,50,.28);";
+  bar.innerHTML = `<span style="font-size:13px"><strong>🔄 Nueva versión disponible.</strong> Actualiza cuando termines tu operación.</span>
+    <span style="display:flex;gap:6px;flex-shrink:0">
+      <button type="button" class="boton chico" id="pwa-upd-btn" style="padding:6px 10px;min-height:0">Actualizar</button>
+      <button type="button" class="icono" id="pwa-upd-cerrar" aria-label="Cerrar aviso de actualización" style="width:28px;height:28px;font-size:14px">✕</button>
+    </span>`;
+  document.body.appendChild(bar);
+  document.getElementById("pwa-upd-btn")?.addEventListener("click", () => location.reload());
+  document.getElementById("pwa-upd-cerrar")?.addEventListener("click", () => bar.remove());
+}
+
+const INTERVALO_REVISION_PWA_MS = 2 * 60 * 1000; // 2 min mínimo entre revisiones al volver a la ventana
+let ultimaRevisionPwaMs = 0;
+
 export function registrarServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   // En entornos HTTPS o localhost registramos el Service Worker para instalabilidad PWA
   const esLocal = location.hostname === "localhost" || location.hostname === "127.0.0.1";
   if (location.protocol !== "https:" && !esLocal) return;
+
+  const yaTeniaControlador = Boolean(navigator.serviceWorker.controller);
+  let avisoMostrado = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    // Solo avisar cuando un SW nuevo reemplaza a uno existente (nunca en la primera instalación).
+    if (!yaTeniaControlador || avisoMostrado) return;
+    avisoMostrado = true;
+    mostrarAvisoActualizacionPwa();
+  });
+
+  let registroSw = null;
+  const revisarActualizacion = (forzarEvento = false) => {
+    const ahora = Date.now();
+    if (ahora - ultimaRevisionPwaMs < INTERVALO_REVISION_PWA_MS) return;
+    if (navigator.onLine === false) return;
+    ultimaRevisionPwaMs = ahora;
+    registroSw?.update?.().catch(() => {});
+    if (forzarEvento) {
+      try { window.dispatchEvent(new CustomEvent("facturaya:app-resume")); } catch {}
+    }
+  };
+
   const registrar = () => {
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
-      // Silencioso si el navegador bloquea SW (modo incógnito estricto o iframe restringido)
-    });
+    navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .then((reg) => {
+        registroSw = reg;
+        // Fuerza búsqueda inmediata de una versión más reciente al abrir la PWA
+        reg.update?.().catch(() => {});
+      })
+      .catch(() => {
+        // Silencioso si el navegador bloquea SW (modo incógnito estricto o iframe restringido)
+      });
   };
   if (document.readyState === "complete") registrar();
   else window.addEventListener("load", registrar, { once: true });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") revisarActualizacion(true);
+  });
+  window.addEventListener("online", () => revisarActualizacion(true));
 }
 
 export function iniciarPwaYConectividad() {

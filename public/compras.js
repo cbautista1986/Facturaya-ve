@@ -1,9 +1,9 @@
 // Módulo COMPRAS (pantallas): facturas de compra, proveedores y existencias de cada producto.
 // Las existencias y el costo promedio los calcula el servidor; aquí solo se muestran y se registran movimientos.
-import { $, raiz, esc, usd, bs, api, aviso, campo, enviar, navegacion, activar, telefono, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261224v712";
-import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto, redondear } from "./dinero.js?v=20261224v712";
-import { construirPdfComprobanteRetencion, nombreComprobanteRetencion } from "./pdf.js?v=20261224v712";
-import { fijarFiltro } from "./catalogo.js?v=20261224v712";
+import { $, raiz, esc, usd, bs, api, aviso, campo, enviar, navegacion, activar, telefono, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261224v713";
+import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto, redondear } from "./dinero.js?v=20261224v713";
+import { construirPdfComprobanteRetencion, nombreComprobanteRetencion } from "./pdf.js?v=20261224v713";
+import { fijarFiltro } from "./catalogo.js?v=20261224v713";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (Art. 17–19 LIVA)"],

@@ -1,6 +1,6 @@
 // Submódulo UI de suscripciones SaaS, cortesía ($0,00) y límite de usuarios por empresa (v7.0.0).
 // Extraído de public/inquilinos.js para mantener el panel multi-inquilino más ligero y mantenible.
-import { esc, bs, usd, api, aviso } from "./comun.js?v=20261224v711";
+import { esc, bs, usd, api, aviso } from "./comun.js?v=20261224v712";
 
 export function renderCajaSuscripcionEmpresa(inq, periodoActual) {
   const fechaAlta = String(inq.fecha_alta || inq.creado_en || "").slice(0, 10) || "—";

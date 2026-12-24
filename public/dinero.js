@@ -188,45 +188,131 @@ export const FERIADOS_FIJOS_BCV_MMDD = new Set([
   "12-31", // Fin de Año (asueto bancario SUDEBAN)
 ]);
 
-// Feriados móviles y lunes bancarios oficiales SUDEBAN (2026 y 2027).
+// Feriados móviles y lunes bancarios oficiales SUDEBAN publicados (tienen prioridad sobre el cálculo perpetuo).
+export const FERIADOS_SUDEBAN_POR_ANIO = {
+  2026: new Set([
+    "2026-01-12", // Día de Reyes (lunes bancario)
+    "2026-01-19", // Divina Pastora (lunes bancario)
+    "2026-02-16", // Lunes de Carnaval
+    "2026-02-17", // Martes de Carnaval
+    "2026-04-02", // Jueves Santo
+    "2026-04-03", // Viernes Santo
+    "2026-05-18", // Ascensión del Señor (lunes bancario)
+    "2026-06-08", // Corpus Christi (lunes bancario)
+    "2026-06-29", // San Pedro y San Pablo (lunes bancario)
+    "2026-09-14", // Virgen de Coromoto (lunes bancario)
+    "2026-10-26", // San José Gregorio Hernández (lunes bancario)
+    "2026-11-23", // Virgen del Rosario de Chiquinquirá (lunes bancario)
+    "2026-12-14", // Inmaculada Concepción (lunes bancario)
+  ]),
+  2027: new Set([
+    "2027-01-11", // Día de Reyes (lunes bancario)
+    "2027-01-18", // Divina Pastora (lunes bancario)
+    "2027-02-08", // Lunes de Carnaval
+    "2027-02-09", // Martes de Carnaval
+    "2027-03-19", // Día de San José (feriado bancario en su fecha)
+    "2027-03-25", // Jueves Santo
+    "2027-03-26", // Viernes Santo
+    "2027-05-10", // Ascensión del Señor (lunes bancario)
+    "2027-05-31", // Corpus Christi (lunes bancario)
+    "2027-06-28", // San Pedro y San Pablo (lunes bancario)
+    "2027-10-25", // San José Gregorio Hernández (lunes bancario)
+    "2027-11-01", // Día de Todos los Santos (feriado bancario en su fecha)
+    "2027-11-22", // Virgen del Rosario de Chiquinquirá (lunes bancario)
+    "2027-12-13", // Inmaculada Concepción (lunes bancario)
+  ]),
+};
+
+// Se conserva por compatibilidad (unión de años con circular oficial cargada).
 export const FERIADOS_SUDEBAN_VE = new Set([
-  // 2026
-  "2026-01-12", // Día de Reyes (lunes bancario)
-  "2026-01-19", // Divina Pastora (lunes bancario)
-  "2026-02-16", // Lunes de Carnaval
-  "2026-02-17", // Martes de Carnaval
-  "2026-04-02", // Jueves Santo
-  "2026-04-03", // Viernes Santo
-  "2026-05-18", // Ascensión del Señor (lunes bancario)
-  "2026-06-08", // Corpus Christi (lunes bancario)
-  "2026-06-29", // San Pedro y San Pablo (lunes bancario)
-  "2026-09-14", // Virgen de Coromoto (lunes bancario)
-  "2026-10-26", // San José Gregorio Hernández (lunes bancario)
-  "2026-11-23", // Virgen del Rosario de Chiquinquirá (lunes bancario)
-  "2026-12-14", // Inmaculada Concepción (lunes bancario)
-  // 2027
-  "2027-01-11", // Día de Reyes (lunes bancario)
-  "2027-01-18", // Divina Pastora (lunes bancario)
-  "2027-02-08", // Lunes de Carnaval
-  "2027-02-09", // Martes de Carnaval
-  "2027-03-19", // Día de San José (feriado bancario en su fecha)
-  "2027-03-25", // Jueves Santo
-  "2027-03-26", // Viernes Santo
-  "2027-05-10", // Ascensión del Señor (lunes bancario)
-  "2027-05-31", // Corpus Christi (lunes bancario)
-  "2027-06-28", // San Pedro y San Pablo (lunes bancario)
-  "2027-10-25", // San José Gregorio Hernández (lunes bancario)
-  "2027-11-01", // Día de Todos los Santos (feriado bancario en su fecha)
-  "2027-11-22", // Virgen del Rosario de Chiquinquirá (lunes bancario)
-  "2027-12-13", // Inmaculada Concepción (lunes bancario)
+  ...FERIADOS_SUDEBAN_POR_ANIO[2026],
+  ...FERIADOS_SUDEBAN_POR_ANIO[2027],
 ]);
+
+const DIA_UTC_MS = 24 * 60 * 60 * 1000;
+const isoDesdeUtcMs = (ms) => new Date(ms).toISOString().slice(0, 10);
+const cacheFeriadosSudebanAnio = new Map();
+
+// Algoritmo gregoriano de Meeus/Jones/Butcher para Domingo de Pascua (válido perpetuamente).
+export function calcularPascuaUtc(anio) {
+  const y = Math.trunc(Number(anio));
+  const a = y % 19;
+  const b = Math.floor(y / 100);
+  const c = y % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31);
+  const dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return Date.UTC(y, mes - 1, dia);
+}
+
+// Regla SUDEBAN estándar: mar-vie se traslada al lunes siguiente; lun se mantiene; sáb-dom no se traslada.
+function trasladarALunesBancario(ms) {
+  const dow = new Date(ms).getUTCDay(); // 0=Dom, 1=Lun .. 5=Vie, 6=Sáb
+  if (dow === 0 || dow === 6) return null;
+  if (dow === 1) return isoDesdeUtcMs(ms);
+  return isoDesdeUtcMs(ms + (8 - dow) * DIA_UTC_MS);
+}
+
+export function obtenerFeriadosSudebanAnio(anio) {
+  const y = Math.trunc(Number(anio));
+  if (!Number.isFinite(y) || y < 1900 || y > 2200) return new Set();
+  const hit = cacheFeriadosSudebanAnio.get(y);
+  if (hit) return hit;
+
+  const oficial = FERIADOS_SUDEBAN_POR_ANIO[y];
+  let set;
+  if (oficial) {
+    set = oficial;
+  } else {
+    set = new Set();
+    const pascua = calcularPascuaUtc(y);
+    // Móviles exactos dependientes de Pascua
+    set.add(isoDesdeUtcMs(pascua - 48 * DIA_UTC_MS)); // Lunes de Carnaval
+    set.add(isoDesdeUtcMs(pascua - 47 * DIA_UTC_MS)); // Martes de Carnaval
+    set.add(isoDesdeUtcMs(pascua - 3 * DIA_UTC_MS));  // Jueves Santo
+    set.add(isoDesdeUtcMs(pascua - 2 * DIA_UTC_MS));  // Viernes Santo
+    set.add(isoDesdeUtcMs(pascua + 43 * DIA_UTC_MS)); // Ascensión del Señor (lunes siguiente)
+    set.add(isoDesdeUtcMs(pascua + 64 * DIA_UTC_MS)); // Corpus Christi (lunes siguiente)
+    // Día de San José (en su fecha si cae de lunes a viernes)
+    const sanJose = Date.UTC(y, 2, 19);
+    const sjDow = new Date(sanJose).getUTCDay();
+    if (sjDow >= 1 && sjDow <= 5) set.add(isoDesdeUtcMs(sanJose));
+    // Feriados bancarios religiosos trasladables al lunes bancario SUDEBAN
+    for (const [mes0, dia] of [
+      [0, 6],   // Día de Reyes
+      [0, 14],  // Divina Pastora
+      [5, 29],  // San Pedro y San Pablo
+      [7, 15],  // Asunción de Nuestra Señora
+      [8, 11],  // Virgen de Coromoto
+      [9, 26],  // San José Gregorio Hernández
+      [10, 1],  // Día de Todos los Santos
+      [10, 18], // Virgen del Rosario de Chiquinquirá
+      [11, 8],  // Inmaculada Concepción
+    ]) {
+      const movido = trasladarALunesBancario(Date.UTC(y, mes0, dia));
+      if (movido) set.add(movido);
+    }
+  }
+  if (cacheFeriadosSudebanAnio.size >= 64) cacheFeriadosSudebanAnio.clear();
+  cacheFeriadosSudebanAnio.set(y, set);
+  return set;
+}
 
 export function esFeriadoBancarioVe(iso, feriadosExtra = [], incluirCalendarioBancario = true) {
   const f = String(iso || "").trim().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return false;
   if (Array.isArray(feriadosExtra) && feriadosExtra.includes(f)) return true;
   if (!incluirCalendarioBancario) return false;
-  return FERIADOS_FIJOS_BCV_MMDD.has(f.slice(5)) || FERIADOS_SUDEBAN_VE.has(f);
+  if (FERIADOS_FIJOS_BCV_MMDD.has(f.slice(5))) return true;
+  return obtenerFeriadosSudebanAnio(Number(f.slice(0, 4))).has(f);
 }
 
 // Semáforo visual de la Tasa Oficial BCV en hora de Venezuela (Caracas UTC-4, sin horario de verano):
@@ -288,7 +374,8 @@ export function estadoSemaforoTasaBcv(tasa, tasaFecha, ahoraMs = Date.now(), opc
   const incluirCalendarioBancario = opciones?.incluirCalendarioBancario !== false;
   const esFeriado = (iso) =>
     feriadosSet.has(iso) ||
-    (incluirCalendarioBancario && (FERIADOS_FIJOS_BCV_MMDD.has(iso.slice(5)) || FERIADOS_SUDEBAN_VE.has(iso)));
+    (incluirCalendarioBancario &&
+      (FERIADOS_FIJOS_BCV_MMDD.has(iso.slice(5)) || obtenerFeriadosSudebanAnio(Number(iso.slice(0, 4))).has(iso)));
   const sinPubHoy = String(opciones?.sinPublicacionHoy || "").trim().slice(0, 10) === hoyIso;
   const esFeriadoHoy = esFeriado(hoyIso);
 

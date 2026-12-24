@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v7.1.1`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v7.1.2`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 

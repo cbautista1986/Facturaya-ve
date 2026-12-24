@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { consultarFuentesBcvOficial } from "../src/tasa-bcv";
-import { esFeriadoBancarioVe, estadoSemaforoTasaBcv } from "../public/dinero.js";
+import { calcularPascuaUtc, esFeriadoBancarioVe, estadoSemaforoTasaBcv, obtenerFeriadosSudebanAnio } from "../public/dinero.js";
 
 test("Cotizave API v2: respaldo y validación cruzada con X-API-Key sin gastar cuota si bcv.org.ve + DolarApi responden", async () => {
   // 1) Si bcv.org.ve y DolarApi responden, Cotizave NO se consulta (ahorra cuota mensual)
@@ -110,4 +110,41 @@ test("Calendario bancario SUDEBAN 2026-2027 y fechaLocal sin desfase UTC-4", () 
   const comunJs = fs.readFileSync("public/comun.js", "utf8");
   assert.match(comunJs, /const soloFecha = s\.match\(\/\^\(\\d\{4\}\)-\(\\d\{2\}\)-\(\\d\{2\}\)\$\/\);/);
   assert.match(comunJs, /return `\$\{soloFecha\[3\]\}\/\$\{soloFecha\[2\]\}\/\$\{soloFecha\[1\]\}`;/);
+});
+
+test("Calendario bancario perpetuo (Computus Pascua + regla lunes SUDEBAN para 2028, 2029, 2030 y 2035)", () => {
+  // Pascuas astronómicas gregorianas conocidas
+  assert.equal(new Date(calcularPascuaUtc(2026)).toISOString().slice(0, 10), "2026-04-05");
+  assert.equal(new Date(calcularPascuaUtc(2027)).toISOString().slice(0, 10), "2027-03-28");
+  assert.equal(new Date(calcularPascuaUtc(2028)).toISOString().slice(0, 10), "2028-04-16");
+  assert.equal(new Date(calcularPascuaUtc(2029)).toISOString().slice(0, 10), "2029-04-01");
+  assert.equal(new Date(calcularPascuaUtc(2030)).toISOString().slice(0, 10), "2030-04-21");
+
+  // 2028: Carnaval Lun 28/02 y Mar 29/02 (año bisiesto!), Jueves Santo 13/04, Viernes Santo 14/04
+  assert.equal(esFeriadoBancarioVe("2028-02-28"), true);
+  assert.equal(esFeriadoBancarioVe("2028-02-29"), true);
+  assert.equal(esFeriadoBancarioVe("2028-04-13"), true);
+  assert.equal(esFeriadoBancarioVe("2028-04-14"), true);
+  // Semáforo en Viernes Santo 2028 con tasa del miércoles 2028-04-12 -> amarillo automático
+  assert.equal(
+    estadoSemaforoTasaBcv("100.00", "2028-04-12", Date.UTC(2028, 3, 14, 15, 0, 0)).estado,
+    "amarillo"
+  );
+  // 2028: Ascensión (16/04 + 43 = 2028-05-29 Lun), Corpus Christi (16/04 + 64 = 2028-06-19 Lun)
+  assert.equal(esFeriadoBancarioVe("2028-05-29"), true);
+  assert.equal(esFeriadoBancarioVe("2028-06-19"), true);
+  // 2028: Reyes (06/01 Jue -> 10/01 Lun)
+  assert.equal(esFeriadoBancarioVe("2028-01-10"), true);
+
+  // 2030: Jueves Santo 18/04, Viernes Santo 19/04 (coincide con fecha patria), Carnaval 04/03 y 05/03
+  assert.equal(esFeriadoBancarioVe("2030-03-04"), true);
+  assert.equal(esFeriadoBancarioVe("2030-03-05"), true);
+  assert.equal(esFeriadoBancarioVe("2030-04-18"), true);
+  assert.equal(esFeriadoBancarioVe("2030-04-19"), true);
+
+  // 2035: fijos y móviles siguen operando sin editar tablas
+  assert.equal(esFeriadoBancarioVe("2035-12-24"), true);
+  assert.ok(obtenerFeriadosSudebanAnio(2035).size >= 10);
+  // Día hábil común futuro sigue dando no-feriado
+  assert.equal(esFeriadoBancarioVe("2028-04-12"), false);
 });

@@ -1,6 +1,6 @@
-# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v7.1.1` · rev. `2026-12-24`
+# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v7.1.2` · rev. `2026-12-24`
 
-> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v7.1.1` · rev. `2026-12-24`** (respaldo BCV Cotizave API v2 vía secreto `COTIZAVE_API_KEY`, calendario bancario oficial SUDEBAN 2026–2027, fix de fecha pura `YYYY-MM-DD` en `fechaLocal()` y base `v7.1.0` modularizada), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
+> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v7.1.2` · rev. `2026-12-24`** (calendario bancario perpetuo SUDEBAN 2026–2027 exactos + proyección automática Computus 2028+, respaldo BCV Cotizave API v2 vía secreto `COTIZAVE_API_KEY`, fix `fechaLocal()` y base `v7.1.0` modularizada), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
 
 ---
 

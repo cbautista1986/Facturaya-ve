@@ -5,6 +5,13 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.1.2` · rev. `2026-12-24` — Calendario Bancario Perpetuo SUDEBAN (2028+)
+
+- **1. Feriados bancarios perpetuos con cero costo (`public/dinero.js`):** Mantiene exactas las circulares oficiales publicadas de **2026 y 2027** (`FERIADOS_SUDEBAN_POR_ANIO`) y agrega cálculo matemático perpetuo cacheado por año (`calcularPascuaUtc()` + `obtenerFeriadosSudebanAnio()`) para cualquier año futuro (`2028`, `2029`, `2030`…): 10 feriados fijos (`MM-DD`), 6 móviles por Pascua (Carnaval, Semana Santa, Ascensión y Corpus Christi), San José (`19/03`) y lunes bancarios religiosos trasladables (Reyes, Divina Pastora, San Pedro y San Pablo, Asunción, Virgen de Coromoto, San José Gregorio Hernández, Todos los Santos, Chiquinquirá e Inmaculada Concepción).
+- **2. Pruebas perpetuas (`tests/v7-1-1-bcv-cotizave-feriados.test.ts`):** Verifican Pascua astronómica 2026–2030, año bisiesto 2028 (Carnaval 28–29/02, Viernes Santo 14/04 amarillo automático), 2030 y 2035.
+
+---
+
 ## `v7.1.1` · rev. `2026-12-24` — Respaldo Cotizave API, Calendario SUDEBAN 2026–2027 y Fix Fecha BCV
 
 - **1. Respaldo BCV Cotizave API v2 (`src/tasa-bcv.ts`, `.env.example`, `wrangler.toml`):** Se agrega `https://api.cotizave.com/v2/fx/VE/rates/ve-bcv` como fuente #3 con autenticación por header `X-API-Key` leída exclusivamente desde el secreto **`COTIZAVE_API_KEY`** en Cloudflare (cero claves en el código). Solo se consulta cuando `bcv.org.ve` o DolarApi fallan (cuida la cuota mensual gratuita de 800 req/mes) y participa en doble confirmación (`≤ 0,5%`).

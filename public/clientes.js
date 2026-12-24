@@ -1,5 +1,5 @@
 // Módulo CLIENTES (pantallas): lista con búsqueda, formulario de alta y edición.
-import { $, raiz, esc, api, aviso, campo, enviar, navegacion, activar, telefono, ERROR } from "./comun.js?v=20261224v711";
+import { $, raiz, esc, api, aviso, campo, enviar, navegacion, activar, telefono, ERROR } from "./comun.js?v=20261224v712";
 
 export async function vistaClientes(estado, id) {
   if (id === "nuevo") return formulario(null);

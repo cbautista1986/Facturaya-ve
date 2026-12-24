@@ -5,6 +5,15 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.1.1` · rev. `2026-12-24` — Respaldo Cotizave API, Calendario SUDEBAN 2026–2027 y Fix Fecha BCV
+
+- **1. Respaldo BCV Cotizave API v2 (`src/tasa-bcv.ts`, `.env.example`, `wrangler.toml`):** Se agrega `https://api.cotizave.com/v2/fx/VE/rates/ve-bcv` como fuente #3 con autenticación por header `X-API-Key` leída exclusivamente desde el secreto **`COTIZAVE_API_KEY`** en Cloudflare (cero claves en el código). Solo se consulta cuando `bcv.org.ve` o DolarApi fallan (cuida la cuota mensual gratuita de 800 req/mes) y participa en doble confirmación (`≤ 0,5%`).
+- **2. Calendario bancario SUDEBAN 2026–2027 (`public/dinero.js`):** `estadoSemaforoTasaBcv()` incorpora automáticamente los feriados nacionales/bancarios fijos (`01-01`, `04-19`, `05-01`, `06-24`, `07-05`, `07-24`, `10-12`, `12-24`, `12-25`, `12-31`) y los feriados móviles/lunes bancarios oficiales SUDEBAN 2026 y 2027 (Carnaval, Semana Santa, Reyes, Divina Pastora, Ascensión, Corpus Christi, San Pedro y San Pablo, Virgen de Coromoto, San José Gregorio Hernández, Chiquinquirá, Todos los Santos e Inmaculada Concepción), mostrando **🟡 Feriado BCV** cuando rige la tasa del último día hábil y manteniendo **🔴 Sin actualizar** si es anterior.
+- **3. Fix de formato de fecha BCV (`public/comun.js`):** `fechaLocal()` ahora formatea fechas puras `YYYY-MM-DD` directamente como `DD/MM/YYYY` sin agregar `Z`, evitando el desfase visual UTC−4 (`2026-12-23` → `22/12/26, 8:00 p. m.`).
+- **4. Pruebas nuevas y ajuste de regresión (`tests/v7-1-1-bcv-cotizave-feriados.test.ts`, `tests/v5-6-tasa-fiscal.test.ts`):** Verifican ahorro de cuota Cotizave, header `X-API-Key`, doble confirmación DolarApi + Cotizave, `fecha_valor` desde `04:00:00Z`, feriados SUDEBAN 2026–2027 y `fechaLocal()`.
+
+---
+
 ## `v7.1.0` · rev. `2026-12-23` — Desacoplamiento Preview, Manual PDF Actualizado y Modularización
 
 - **1. Tarjeta de descargas preview desacoplada (`server.ts` ↔ `public/app.js`):** Se retiraron `esEntornoPreview`, `TARJETA_GITHUB_ZIP`, sus tres inserciones en plantillas y el listener `[data-dl-cf]` de `public/app.js`. El entorno preview ahora inyecta `/__preview_downloads.js` exclusivamente desde `server.ts`, dejando `public/app.js` 100% libre de texto o botones de ZIP en producción/GitHub.

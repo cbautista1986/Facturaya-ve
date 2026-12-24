@@ -277,6 +277,66 @@ async function consultarPyDolarVe(fetchFn: typeof fetch, hoy: string): Promise<R
   }
 }
 
+const FECHA_VALOR_COTIZAVE_VET_RE = /^(\d{4}-\d{2}-\d{2})T04:00:00(?:\.000)?Z$/;
+
+async function consultarCotizave(
+  fetchFn: typeof fetch,
+  hoy: string,
+  apiKey?: string
+): Promise<ResultadoConsultaBcv | null> {
+  const key = String(apiKey || "").trim();
+  if (!key) return null;
+  try {
+    const r = await fetchFn("https://api.cotizave.com/v2/fx/VE/rates/ve-bcv", {
+      headers: {
+        Accept: "application/json",
+        "X-API-Key": key,
+        "User-Agent": UA_BCV,
+      },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) {
+      console.warn(`[tasa-bcv] cotizave HTTP ${r.status}`);
+      return null;
+    }
+    const j = (await r.json()) as {
+      rate?: unknown;
+      mid?: unknown;
+      price?: unknown;
+      updated_at?: string;
+      effective_date?: string;
+      value_date?: string;
+      stale?: boolean;
+    };
+    const tasa = normalizarTasaTexto(j?.rate ?? j?.mid ?? j?.price);
+    if (!tasa) {
+      console.warn("[tasa-bcv] cotizave respuesta sin tasa válida");
+      return null;
+    }
+    const fvExpRaw = String(j.effective_date || j.value_date || "").trim().slice(0, 10);
+    const fvExplicita = fvExpRaw ? validarFechaIso(fvExpRaw) : null;
+    const rawUpd = typeof j.updated_at === "string" ? j.updated_at.trim() : "";
+    const fvMedianocheVet = !fvExplicita && (FECHA_VALOR_VET_MEDIANOCHE_RE.test(rawUpd) || FECHA_VALOR_COTIZAVE_VET_RE.test(rawUpd))
+      ? validarFechaIso(rawUpd.slice(0, 10))
+      : null;
+    let fvUpd: string | null = null;
+    if (!fvExplicita && !fvMedianocheVet && rawUpd) {
+      const ms = Date.parse(rawUpd);
+      fvUpd = Number.isFinite(ms) ? validarFechaIso(fechaCaracas(new Date(ms))) : validarFechaIso(rawUpd.slice(0, 10));
+    }
+    const esFechaValorReal = Boolean(fvExplicita || fvMedianocheVet);
+    return {
+      tasa_bcv: tasa,
+      fuente: "BCV Oficial (Cotizave API)",
+      fecha_valor: fvExplicita ?? fvMedianocheVet ?? fvUpd ?? hoy,
+      fecha_valor_asumida: esFechaValorReal ? 0 : 1,
+    };
+  } catch (e) {
+    console.warn(`[tasa-bcv] cotizave fallo: ${String((e as Error)?.message || e).slice(0, 120)}`);
+    return null;
+  }
+}
+
 function diferenciaRelativaPct(a: string, b: string): number {
   const na = Number(a), nb = Number(b);
   if (!Number.isFinite(na) || !Number.isFinite(nb) || na <= 0 || nb <= 0) return 0;
@@ -284,46 +344,55 @@ function diferenciaRelativaPct(a: string, b: string): number {
 }
 
 export async function consultarFuentesBcvOficial(
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  opc?: { cotizaveApiKey?: string }
 ): Promise<ResultadoConsultaBcv | null> {
   const hoy = fechaCaracas();
+  const cotizaveKey = String(opc?.cotizaveApiKey || "").trim();
 
-  // Orden oficial SENIAT/BCV: 1) bcv.org.ve directo, 2) DolarApi VE (cruce y respaldo), 3) PyDolarVE (segundo respaldo).
+  // Orden oficial SENIAT/BCV:
+  // 1) bcv.org.ve directo (TLS estricto), 2) DolarApi VE (cruce y respaldo),
+  // 3) Cotizave API v2 (requiere secreto COTIZAVE_API_KEY), 4) PyDolarVE (último respaldo).
   const [oficial, dolarApi] = await Promise.all([
     consultarBcvDirecto(fetchFn, hoy),
     consultarDolarApi(fetchFn, hoy),
   ]);
 
   if (oficial) {
-    if (dolarApi) {
-      const diffPct = diferenciaRelativaPct(oficial.tasa_bcv, dolarApi.tasa_bcv);
+    const cruce = dolarApi ?? (cotizaveKey ? await consultarCotizave(fetchFn, hoy, cotizaveKey) : null);
+    if (cruce) {
+      const diffPct = diferenciaRelativaPct(oficial.tasa_bcv, cruce.tasa_bcv);
       if (diffPct > 0.5) {
         return {
           ...oficial,
           confirmada_doble: false,
-          alerta_discrepancia: `Discrepancia de ${diffPct.toFixed(2)}% entre ${oficial.fuente} (${oficial.tasa_bcv}) y ${dolarApi.fuente} (${dolarApi.tasa_bcv}). Se aplicó la fuente oficial BCV.`,
+          alerta_discrepancia: `Discrepancia de ${diffPct.toFixed(2)}% entre ${oficial.fuente} (${oficial.tasa_bcv}) y ${cruce.fuente} (${cruce.tasa_bcv}). Se aplicó la fuente oficial BCV.`,
         };
       }
-      return { ...oficial, confirmada_doble: true, fuente_confirmacion: dolarApi.fuente };
+      return { ...oficial, confirmada_doble: true, fuente_confirmacion: cruce.fuente };
     }
     return { ...oficial, confirmada_doble: false };
   }
 
-  // Si bcv.org.ve no respondió, consultamos PyDolarVE para validación cruzada con DolarApi (o respaldo si DolarApi falló)
-  const pyDolar = await consultarPyDolarVe(fetchFn, hoy);
-  if (dolarApi && pyDolar) {
-    const diffPct = diferenciaRelativaPct(dolarApi.tasa_bcv, pyDolar.tasa_bcv);
+  // Si bcv.org.ve no respondió, consultamos Cotizave API (si está configurada) para validación cruzada o respaldo.
+  const cotizave = cotizaveKey ? await consultarCotizave(fetchFn, hoy, cotizaveKey) : null;
+  const pyDolar = dolarApi && cotizave ? null : await consultarPyDolarVe(fetchFn, hoy);
+  const disponibles = [dolarApi, cotizave, pyDolar].filter((x): x is ResultadoConsultaBcv => Boolean(x));
+
+  if (disponibles.length >= 2) {
+    const [primera, segunda] = disponibles;
+    const diffPct = diferenciaRelativaPct(primera.tasa_bcv, segunda.tasa_bcv);
     if (diffPct > 0.5) {
       return {
-        ...dolarApi,
+        ...primera,
         confirmada_doble: false,
-        alerta_discrepancia: `Discrepancia de ${diffPct.toFixed(2)}% entre ${dolarApi.fuente} (${dolarApi.tasa_bcv}) y ${pyDolar.fuente} (${pyDolar.tasa_bcv}) con bcv.org.ve no disponible.`,
+        alerta_discrepancia: `Discrepancia de ${diffPct.toFixed(2)}% entre ${primera.fuente} (${primera.tasa_bcv}) y ${segunda.fuente} (${segunda.tasa_bcv}) con bcv.org.ve no disponible.`,
       };
     }
-    return { ...dolarApi, confirmada_doble: true, fuente_confirmacion: pyDolar.fuente };
+    return { ...primera, confirmada_doble: true, fuente_confirmacion: segunda.fuente };
   }
 
-  const unica = dolarApi ?? pyDolar ?? null;
+  const unica = disponibles[0] ?? null;
   return unica ? { ...unica, confirmada_doble: false } : null;
 }
 
@@ -388,11 +457,11 @@ export async function notificarFalloBcvPlataforma(
     asunto: `Alerta BCV (${hoyVet}): sin respuesta de fuentes · FacturaYa Venezuela`,
     html: `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:20px;border:1px solid #fecaca;border-radius:14px;color:#1f2933">
       <h2 style="margin:0 0 10px;color:#991b1b">⚠️ No se pudo actualizar la tasa BCV automáticamente</h2>
-      <p style="margin:0 0 10px">Ninguna de las fuentes oficiales/respaldo respondió hoy (<b>${escHtml(hoyVet)}</b>): bcv.org.ve, DolarApi VE y PyDolarVE.</p>
+      <p style="margin:0 0 10px">Ninguna de las fuentes oficiales/respaldo respondió hoy (<b>${escHtml(hoyVet)}</b>): bcv.org.ve, DolarApi VE, Cotizave API y PyDolarVE.</p>
       <p style="margin:0 0 12px"><b>Tasa conservada temporalmente:</b> ${escHtml(tasaConservada)}</p>
       <p style="margin:0;font-size:13px;color:#475569">Puedes actualizar la tasa manualmente desde Ajustes si necesitas facturar en modo REAL. Este aviso se envía como máximo 1 vez al día.</p>
     </div>`,
-    texto: `Alerta BCV (${hoyVet}): No respondieron bcv.org.ve, DolarApi VE ni PyDolarVE. Se conserva: ${tasaConservada}. Actualízala manualmente desde Ajustes si es necesario (máximo 1 aviso al día).`,
+    texto: `Alerta BCV (${hoyVet}): No respondieron bcv.org.ve, DolarApi VE, Cotizave API ni PyDolarVE. Se conserva: ${tasaConservada}. Actualízala manualmente desde Ajustes si es necesario (máximo 1 aviso al día).`,
   }).catch(() => ({ ok: false }));
   return Boolean(res?.ok);
 }
@@ -543,7 +612,8 @@ export async function obtenerTasaBcvGlobal(
     return actual ? { ...actual, actualizado_en: String(actual.actualizado_en), desde_cache: true } : null;
   }
 
-  const externa = await consultarFuentesBcvOficial(opc?.fetchFn);
+  const cotizaveApiKey = typeof opc?.env?.COTIZAVE_API_KEY === "string" ? opc.env.COTIZAVE_API_KEY : undefined;
+  const externa = await consultarFuentesBcvOficial(opc?.fetchFn, { cotizaveApiKey });
   if (externa) {
     if (externa.alerta_discrepancia) {
       await registrarAuditoriaGlobal(rawDb, "TASA_BCV_DISCREPANCIA", externa.alerta_discrepancia);

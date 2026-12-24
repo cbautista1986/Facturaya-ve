@@ -174,6 +174,61 @@ export function aRifSeniat(valor) {
   return limpioRif;
 }
 
+// Feriados nacionales y bancarios fijos de Venezuela (MM-DD) sin mesa de cambio BCV.
+export const FERIADOS_FIJOS_BCV_MMDD = new Set([
+  "01-01", // Año Nuevo
+  "04-19", // Movimiento Precursor de la Independencia
+  "05-01", // Día del Trabajador
+  "06-24", // Batalla de Carabobo
+  "07-05", // Día de la Independencia
+  "07-24", // Natalicio del Libertador
+  "10-12", // Día de la Resistencia Indígena
+  "12-24", // Nochebuena (asueto bancario SUDEBAN)
+  "12-25", // Navidad
+  "12-31", // Fin de Año (asueto bancario SUDEBAN)
+]);
+
+// Feriados móviles y lunes bancarios oficiales SUDEBAN (2026 y 2027).
+export const FERIADOS_SUDEBAN_VE = new Set([
+  // 2026
+  "2026-01-12", // Día de Reyes (lunes bancario)
+  "2026-01-19", // Divina Pastora (lunes bancario)
+  "2026-02-16", // Lunes de Carnaval
+  "2026-02-17", // Martes de Carnaval
+  "2026-04-02", // Jueves Santo
+  "2026-04-03", // Viernes Santo
+  "2026-05-18", // Ascensión del Señor (lunes bancario)
+  "2026-06-08", // Corpus Christi (lunes bancario)
+  "2026-06-29", // San Pedro y San Pablo (lunes bancario)
+  "2026-09-14", // Virgen de Coromoto (lunes bancario)
+  "2026-10-26", // San José Gregorio Hernández (lunes bancario)
+  "2026-11-23", // Virgen del Rosario de Chiquinquirá (lunes bancario)
+  "2026-12-14", // Inmaculada Concepción (lunes bancario)
+  // 2027
+  "2027-01-11", // Día de Reyes (lunes bancario)
+  "2027-01-18", // Divina Pastora (lunes bancario)
+  "2027-02-08", // Lunes de Carnaval
+  "2027-02-09", // Martes de Carnaval
+  "2027-03-19", // Día de San José (feriado bancario en su fecha)
+  "2027-03-25", // Jueves Santo
+  "2027-03-26", // Viernes Santo
+  "2027-05-10", // Ascensión del Señor (lunes bancario)
+  "2027-05-31", // Corpus Christi (lunes bancario)
+  "2027-06-28", // San Pedro y San Pablo (lunes bancario)
+  "2027-10-25", // San José Gregorio Hernández (lunes bancario)
+  "2027-11-01", // Día de Todos los Santos (feriado bancario en su fecha)
+  "2027-11-22", // Virgen del Rosario de Chiquinquirá (lunes bancario)
+  "2027-12-13", // Inmaculada Concepción (lunes bancario)
+]);
+
+export function esFeriadoBancarioVe(iso, feriadosExtra = [], incluirCalendarioBancario = true) {
+  const f = String(iso || "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return false;
+  if (Array.isArray(feriadosExtra) && feriadosExtra.includes(f)) return true;
+  if (!incluirCalendarioBancario) return false;
+  return FERIADOS_FIJOS_BCV_MMDD.has(f.slice(5)) || FERIADOS_SUDEBAN_VE.has(f);
+}
+
 // Semáforo visual de la Tasa Oficial BCV en hora de Venezuela (Caracas UTC-4, sin horario de verano):
 // - verde: día hábil (lun–vie, no feriado) con tasa actualizada hoy.
 // - amarillo: fin de semana (sáb–dom), feriado bancario o día sin publicación BCV con tasa vigente desde el último día hábil.
@@ -230,15 +285,19 @@ export function estadoSemaforoTasaBcv(tasa, tasaFecha, ahoraMs = Date.now(), opc
       ? opciones.feriados.map((x) => String(x || "").trim().slice(0, 10)).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x))
       : []
   );
+  const incluirCalendarioBancario = opciones?.incluirCalendarioBancario !== false;
+  const esFeriado = (iso) =>
+    feriadosSet.has(iso) ||
+    (incluirCalendarioBancario && (FERIADOS_FIJOS_BCV_MMDD.has(iso.slice(5)) || FERIADOS_SUDEBAN_VE.has(iso)));
   const sinPubHoy = String(opciones?.sinPublicacionHoy || "").trim().slice(0, 10) === hoyIso;
-  const esFeriadoHoy = feriadosSet.has(hoyIso);
+  const esFeriadoHoy = esFeriado(hoyIso);
 
   const ultimoDiaHabilAntesDe = (baseMsVet) => {
     for (let i = 1; i <= 14; i++) {
       const cand = new Date(baseMsVet - i * DIA_MS);
       const dow = cand.getUTCDay();
       const iso = cand.toISOString().slice(0, 10);
-      if (dow !== 0 && dow !== 6 && !feriadosSet.has(iso)) return iso;
+      if (dow !== 0 && dow !== 6 && !esFeriado(iso)) return iso;
     }
     return new Date(baseMsVet - DIA_MS).toISOString().slice(0, 10);
   };

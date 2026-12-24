@@ -18,6 +18,8 @@ export const aTexto = (centavos) => (centavos == null ? "" : (centavos / 100).to
 export const fechaLocal = (f) => {
   if (f == null || f === "") return "—";
   const s = String(f).trim();
+  const soloFecha = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (soloFecha) return `${soloFecha[3]}/${soloFecha[2]}/${soloFecha[1]}`;
   if (/^\d{9,13}$/.test(s)) {
     const n = Number(s);
     return new Date(s.length <= 10 ? n * 1000 : n).toLocaleString("es-VE", { dateStyle: "short", timeStyle: "short" });

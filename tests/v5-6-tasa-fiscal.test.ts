@@ -61,10 +61,13 @@ test("v5.6 Semáforo Tasa BCV (dinero.js): hoy, vencida, fin de semana, feriado 
   assert.equal(estadoSemaforoTasaBcv(50, "2026-11-20", sabado).estado, "amarillo");
   assert.equal(estadoSemaforoTasaBcv(50, "2026-11-18", sabado).estado, "rojo");
 
-  // Lunes feriado 2026-11-23 con tasa del viernes 2026-11-20 -> amarillo (válido) si está marcado feriado
-  const lunes = Date.UTC(2026, 10, 23, 16, 0, 0);
-  assert.equal(estadoSemaforoTasaBcv(50, "2026-11-20", lunes).estado, "rojo");
-  assert.equal(estadoSemaforoTasaBcv(50, "2026-11-20", lunes, { feriados: ["2026-11-23"] }).estado, "amarillo");
+  // Lunes no feriado 2026-11-30 con tasa del viernes 2026-11-27 -> rojo salvo si se marca feriado manual
+  const lunesNoFeriado = Date.UTC(2026, 10, 30, 16, 0, 0);
+  assert.equal(estadoSemaforoTasaBcv(50, "2026-11-27", lunesNoFeriado).estado, "rojo");
+  assert.equal(estadoSemaforoTasaBcv(50, "2026-11-27", lunesNoFeriado, { feriados: ["2026-11-30"] }).estado, "amarillo");
+  // Lunes bancario oficial SUDEBAN 2026-11-23 (Chiquinquirá) con tasa del viernes 2026-11-20 -> amarillo automático
+  const lunesChiquinquira = Date.UTC(2026, 10, 23, 16, 0, 0);
+  assert.equal(estadoSemaforoTasaBcv(50, "2026-11-20", lunesChiquinquira).estado, "amarillo");
 
   // Día hábil con sinPublicacionHoy -> acepta tasa del día hábil anterior (amarillo, no rojo)
   assert.equal(estadoSemaforoTasaBcv(50, "2026-11-17", miercoles, { sinPublicacionHoy: "2026-11-18" }).estado, "amarillo");

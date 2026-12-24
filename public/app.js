@@ -1,21 +1,21 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261223v710";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261223v710";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261223v710";
-import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261223v710";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261223v710";
-import { vistaClientes } from "./clientes.js?v=20261223v710";
-import { vistaCatalogo } from "./catalogo.js?v=20261223v710";
-import { vistaFactura } from "./factura.js?v=20261223v710";
-import { vistaGuias } from "./guias.js?v=20261223v710";
-import { vistaContingencia } from "./contingencia.js?v=20261223v710";
-import { vistaPagos } from "./pagos.js?v=20261223v710";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261223v710";
-import { vistaInformes } from "./informes.js?v=20261223v710";
-import { generarQrSvg } from "./qr.js?v=20261223v710";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261223v710";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261223v710";
-import { vistaInquilinos } from "./inquilinos.js?v=20261223v710";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261224v711";
+import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261224v711";
+import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261224v711";
+import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261224v711";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261224v711";
+import { vistaClientes } from "./clientes.js?v=20261224v711";
+import { vistaCatalogo } from "./catalogo.js?v=20261224v711";
+import { vistaFactura } from "./factura.js?v=20261224v711";
+import { vistaGuias } from "./guias.js?v=20261224v711";
+import { vistaContingencia } from "./contingencia.js?v=20261224v711";
+import { vistaPagos } from "./pagos.js?v=20261224v711";
+import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261224v711";
+import { vistaInformes } from "./informes.js?v=20261224v711";
+import { generarQrSvg } from "./qr.js?v=20261224v711";
+import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261224v711";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261224v711";
+import { vistaInquilinos } from "./inquilinos.js?v=20261224v711";
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -290,7 +290,7 @@ function barraSuper() {
 function vistaInstalar() {
   raiz.innerHTML = `<section class="tarjeta">
     <div class="instalar-marca">
-      <img src="/logo-oficial.png?v=20261223v710" alt="FacturaYa Venezuela" width="52" height="52">
+      <img src="/logo-oficial.png?v=20261224v711" alt="FacturaYa Venezuela" width="52" height="52">
       <div>
         <h1 style="margin:0">Bienvenido a FacturaYa Venezuela</h1>
         <p class="suave" style="margin:4px 0 0">Configuración inicial del contribuyente conforme a la normativa SENIAT (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))}).</p>
@@ -369,7 +369,7 @@ function vistaLogin() {
     <div class="portada">
       <header class="portada-topbar" id="inicio-portada">
         <button type="button" class="portada-marca" data-scroll="inicio-portada" aria-label="FacturaYa Venezuela">
-          <img src="/logo-oficial.png?v=20261223v710" alt="FacturaYa Venezuela" width="38" height="38">
+          <img src="/logo-oficial.png?v=20261224v711" alt="FacturaYa Venezuela" width="38" height="38">
           <span>FacturaYa Venezuela</span>
         </button>
         <nav class="portada-nav" aria-label="Secciones principales">
@@ -409,7 +409,7 @@ function vistaLogin() {
           <div class="doc-demo" aria-hidden="true">
             <div class="doc-demo-cab">
               <div class="doc-demo-emisor">
-                <img src="/logo-oficial.png?v=20261223v710" alt="FacturaYa Venezuela" width="36" height="36">
+                <img src="/logo-oficial.png?v=20261224v711" alt="FacturaYa Venezuela" width="36" height="36">
                 <div>
                   <strong>Tu Empresa C.A.</strong>
                   <span>RIF J-00000000-0 · Imprenta Digital</span>
@@ -628,7 +628,7 @@ function vistaLogin() {
         </div>
         <div class="portada-exenet-pie">
           <div class="portada-exenet-sello">
-            <img src="/logo-oficial.png?v=20261223v710" alt="EXENET Venezuela" width="32" height="32">
+            <img src="/logo-oficial.png?v=20261224v711" alt="EXENET Venezuela" width="32" height="32">
             <span><b>EXENET Venezuela</b> · Soporte directo de ingeniería · Certificación CompTIA A+</span>
           </div>
           <a class="portada-exenet-link" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Explorar exenetve.facturayave.com ↗</a>
@@ -663,7 +663,7 @@ function vistaLogin() {
       </section>
 
       <footer class="portada-pie">
-        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261223v710" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
+        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261224v711" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
         <div class="portada-pie-enlaces">
           <a href="/manual.html" target="_blank" rel="noopener noreferrer">Manual ilustrado</a>
           <a href="/guia-formalizacion.html" target="_blank" rel="noopener noreferrer">Guía de formalización</a>

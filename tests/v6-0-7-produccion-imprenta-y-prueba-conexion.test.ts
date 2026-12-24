@@ -535,8 +535,8 @@ test("v6.0.7 (4): UI medio.js, inquilinos.js, factura.js, pdf.js, app.js y cache
   assert.match(pdfSrc, /imprenta_en_pruebas/);
 
   assert.match(appSrc, /inicio-aviso-imprenta-pruebas/);
-  assert.match(swSrc, /facturaya-shell-v710/);
-  assert.match(indexSrc, /v=20261223v710/);
+  assert.match(swSrc, /facturaya-shell-v711/);
+  assert.match(indexSrc, /v=20261224v711/);
 });
 
 test("v6.0.7 (5): Alta sin clave preserva proveedor/PRODUCCION y emisión completa CG + TFHKA en PRODUCCION funciona sin regresiones", async () => {

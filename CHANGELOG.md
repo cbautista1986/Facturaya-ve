@@ -5,6 +5,17 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.2.1` · rev. `2026-12-25` — Plan Único en Portada, FAQ Limpia y Actualización Corporativa Obligatoria
+
+- **1. Un solo Plan en portada (`public/app.js` + `public/estilos.css`):** Se unificaron las dos tarjetas anteriores en una sola tarjeta corporativa (**Plan Único FacturaYa · Todo incluido**) con las dos etapas de precio claramente conectadas (**`USD 5/mes`** meses 1–3 → **`USD 10/mes`** desde el mes 4, IVA incluido a tasa BCV) y todas las funciones reunidas en una cuadrícula limpia.
+- **2. FAQ #5 simplificada (`public/app.js` + `public/index.html`):** Se eliminó el paréntesis `(sin ver costos ni ganancias)` tanto en la vista pública como en el JSON-LD `FAQPage` para mantener paridad exacta con Google.
+- **3. Aviso corporativo de actualización obligatoria sin falsos positivos (`public/pwa.js` + `public/sw.js` + `public/index.html` + `public/estilos.css`):**
+  - Se agregó `<meta name="app-version" content="facturaya-shell-v721">` y mensajería `GET_VERSION` / `SW_UPDATED` en `public/sw.js`. Si la página ya cargó la misma versión que el Service Worker nuevo (por ejemplo, al abrir la app tras haber cerrado todo), la actualización ocurre en silencio sin mostrar aviso.
+  - Se reemplazó el banner verde estirado (bug de `top: 0` heredado de `.barra-red`) por un **modal corporativo compacto** en modo claro y oscuro, **sin botón `×`**, con botón **`Actualizar versión`**, que garantiza que los usuarios con la app abierta actualicen ante cambios legales/SENIAT.
+- **4. Prueba de regresión (`tests/v7-2-1-plan-unico-y-pwa-obligatoria.test.ts`):** Verifica tarjeta única de plan, ausencia del paréntesis en FAQ #5, `meta[name="app-version"]`, protocolo `GET_VERSION` / `SW_UPDATED`, modal corporativo sin botón `×` y cero reutilización de `.barra-red`.
+
+---
+
 ## `v7.2.0` · rev. `2026-12-25` — Fase 2 SEO, Carga Bajo Demanda y Control de Costos Cloudflare
 
 - **1. Portada alineada con SEO de Google (`public/app.js` + `public/estilos.css`):** Se agregaron las secciones visibles de **Planes (`USD 5/mes` primeros 3 meses · `USD 10/mes` desde el mes 4, IVA incluido a tasa BCV)** y las **5 Preguntas Frecuentes (`<details>` accesibles)** idénticas al JSON-LD (`Offer` y `FAQPage`) de `public/index.html`, más enlaces directos **Planes** y **Preguntas** en la barra superior.

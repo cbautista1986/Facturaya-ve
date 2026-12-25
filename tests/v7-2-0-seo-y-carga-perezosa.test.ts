@@ -46,7 +46,7 @@ test("v7.2.0 (2): public/app.js carga módulos autenticados bajo demanda (import
   for (const mod of modulosLazy) {
     const estatico = new RegExp(`^import\\s+[^;]*from\\s+"\\.\\/${mod.replace(".", "\\.")}`, "m");
     assert.doesNotMatch(appJs, estatico, `El módulo interno ${mod} no debe importarse estáticamente en el arranque`);
-    const dinamico = new RegExp(`import\\("\\.\\/${mod.replace(".", "\\.")}\\?v=20261225v720"\\)`);
+    const dinamico = new RegExp(`import\\("\\.\\/${mod.replace(".", "\\.")}\\?v=20261225v721"\\)`);
     assert.match(appJs, dinamico, `Falta import() dinámico versionado para ${mod}`);
   }
   assert.doesNotMatch(appJs, /vistaPanelCorreosPlataforma/, "Import sin uso debe permanecer eliminado");

@@ -1,7 +1,7 @@
-// Service Worker seguro de FacturaYa Venezuela (v7.2.0)
+// Service Worker seguro de FacturaYa Venezuela (v7.2.1)
 // REGLA FISCAL INQUEBRANTABLE: JAMÁS cachea /api/*, /descargar-cf/* ni peticiones POST/PUT/DELETE.
 // Solo resguarda la carcasa estática para arranque instantáneo y aviso limpio cuando no hay internet.
-const CACHE_NAME = "facturaya-shell-v720";
+const CACHE_NAME = "facturaya-shell-v721";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
@@ -33,7 +33,19 @@ self.addEventListener("activate", (event) => {
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
+      .then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+      .then((clients) => {
+        for (const client of clients) {
+          client.postMessage({ type: "SW_UPDATED", cache: CACHE_NAME });
+        }
+      })
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "GET_VERSION") {
+    event.ports?.[0]?.postMessage({ type: "SW_VERSION", cache: CACHE_NAME });
+  }
 });
 
 self.addEventListener("fetch", (event) => {

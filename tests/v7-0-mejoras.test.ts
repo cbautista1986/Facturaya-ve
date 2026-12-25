@@ -351,10 +351,11 @@ test("v7.0.0 (6, 9): limite_usuarios configurable por empresa (defecto 5) y rein
 
 test("v7.0.0 (3, 4, 5, 10, 11): E2E Python válido, Art. 36, Gacetas verificadas, CHANGELOG.md y módulos divididos", () => {
   // 3) Script E2E Python compilable y con campos exactos
-  const pyCheck = spawnSync("python3", ["-m", "py_compile", "scripts/prueba_e2e_workerd_facturaya.py"], {
+  const pyBin = ["python3", "python", "py"].find((cmd) => spawnSync(cmd, ["--version"], { encoding: "utf8" }).status === 0) ?? "python3";
+  const pyCheck = spawnSync(pyBin, ["-m", "py_compile", "scripts/prueba_e2e_workerd_facturaya.py"], {
     encoding: "utf8",
   });
-  assert.equal(pyCheck.status, 0, pyCheck.stderr);
+  assert.equal(pyCheck.status, 0, String(pyCheck.stderr ?? pyCheck.error?.message ?? "Error ejecutando Python"));
   const e2eSrc = fs.readFileSync(path.resolve("scripts/prueba_e2e_workerd_facturaya.py"), "utf8");
   for (const token of ["acepto_terminos", "abrir_sesion_rol", "tipo_documento", "numero_talonario", "tipo_entrega", "origen", "destino"]) {
     assert.ok(e2eSrc.includes(token), `Falta token en prueba_e2e_workerd_facturaya.py: ${token}`);
@@ -392,5 +393,5 @@ test("v7.0.0 (3, 4, 5, 10, 11): E2E Python válido, Art. 36, Gacetas verificadas
   assert.ok(fs.existsSync(path.resolve("src/inquilinos-db.ts")));
   assert.ok(fs.existsSync(path.resolve("public/inquilinos-suscripcion.js")));
   assert.match(fs.readFileSync(path.resolve("src/inquilinos.ts"), "utf8"), /from "\.\/inquilinos-db"/);
-  assert.match(fs.readFileSync(path.resolve("public/inquilinos.js"), "utf8"), /inquilinos-suscripcion\.js\?v=20261224v713/);
+  assert.match(fs.readFileSync(path.resolve("public/inquilinos.js"), "utf8"), /inquilinos-suscripcion\.js\?v=20261224v714/);
 });

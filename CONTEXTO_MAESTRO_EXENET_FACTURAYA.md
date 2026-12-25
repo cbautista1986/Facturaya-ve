@@ -1,6 +1,6 @@
-# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v7.1.3` · rev. `2026-12-24`
+# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v7.1.4` · rev. `2026-12-24`
 
-> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v7.1.3` · rev. `2026-12-24`** (actualización rápida de PWA en PC y móvil con aviso no intrusivo + refresco silencioso de tasa BCV al volver al Inicio, calendario bancario perpetuo SUDEBAN 2026–2027/2028+, respaldo BCV Cotizave API v2, fix `fechaLocal()` y base `v7.1.0` modularizada), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
+> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`) hasta el cierre de **`v7.1.4` · rev. `2026-12-24`** (cierre de fuga de costos al `SUPERVISOR` en `/api/informes/comercial/precios`, `CAMPO_PRIVADO` ampliado, script E2E real reparado, portabilidad Windows en tests, `package.json`/`tsconfig.json` limpios en GitHub, actualización rápida de PWA en PC y móvil, calendario bancario perpetuo SUDEBAN 2026–2027/2028+ y respaldo BCV Cotizave API v2), incluyendo qué está 100% verificado en código/pruebas, qué quedó pendiente fuera del software y exactamente dónde enfocar una segunda opinión crítica y recomendaciones.
 
 ---
 
@@ -8,7 +8,7 @@
 
 Cuando leas este dossier para auditar el repositorio (`https://github.com/cbautista1986/Facturaya-ve.git`):
 1. **No inventes verificación en vivo:** Ninguna IA tuvo acceso a credenciales productivas reales de The Factory HKA, CG La Imprenta Digital, Cloudflare Account del dueño ni al validador oficial del portal SENIAT. Distingue siempre entre lo verificado en código/SQLite/workerd local y lo que requiere prueba real externa.
-2. **Respeta el contrato fiscal inquebrantable (Sección 4):** Nunca propongas usar punto flotante (`number` con decimales) para dinero, tasas o impuestos, nunca propongas editar/borrar documentos emitidos en `REAL`, ni modificar migraciones ya desplegadas (`0001`–`0032`).
+2. **Respeta el contrato fiscal inquebrantable (Sección 4):** Nunca propongas usar punto flotante (`number` con decimales) para dinero, tasas o impuestos, nunca propongas editar/borrar documentos emitidos en `REAL`, ni modificar migraciones ya desplegadas (`0001`–`0033`).
 3. **Qué espera el dueño de ti como supervisor:**
    - Detectar posibles **riesgos fiscales, legales, de seguridad o de escala** que se nos hayan escapado entre `v6.0.12`, `v6.0.13`, `v6.0.14` y Etapa 3.
    - Revisar especialmente la **estrategia de salida a producción** (con 20 primeros clientes hacia 100 clientes × 5 usuarios), el manejo de **Imprentas Digitales (CG v14 / TFHKA v2)** vs **Sistema Digital SENIAT (`APP_SENIAT`)**, el límite del plan gratuito de Cloudflare (`MODO_PLAN_FREE`) y las consultas pendientes con **contador** y **abogado**.

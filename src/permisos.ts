@@ -113,8 +113,8 @@ export const permitido = (rol: string, metodo: string, ruta: string, email: stri
 
 // Red de seguridad secundaria (v5.6.0): además de la lista blanca SQL/DTO por rol en cada ruta,
 // elimina recursivamente cualquier campo de costos, valoración de inventario, márgenes o utilidades.
-export const CAMPO_PRIVADO = /^(costos?|ganancias?|valor_usd|valor_total_usd|margen(es)?|utilidad(es)?|precio_compra|promedio)(_|$)/i;
-const CAMPO_PRIVADO_RENGLON_COMPRA = /^(costos?|ganancias?|valor_usd|valor_total_usd|margen(es)?|utilidad(es)?|precio_compra|promedio|monto_usd|monto_bs)(_|$)/i;
+export const CAMPO_PRIVADO = /^(costos?|ganancias?|total_costos?|total_ganancias?|valor_usd|valor_total_usd|margen(es)?|utilidad(es)?|precio_compra|promedio)(_|$)/i;
+const CAMPO_PRIVADO_RENGLON_COMPRA = /^(costos?|ganancias?|total_costos?|total_ganancias?|valor_usd|valor_total_usd|margen(es)?|utilidad(es)?|precio_compra|promedio|monto_usd|monto_bs)(_|$)/i;
 
 function limpiarRenglonesCompraJson(raw: string): string {
   try {

@@ -281,10 +281,11 @@ test("v6.0.15 UI y E2E workerd: advertencia previa en app.js, script prueba_e2e_
   assert.match(readme, /prueba_e2e_workerd_facturaya\.py/);
   assert.match(readme, /NO ejecutar contra producción/);
 
-  const pyCheck = spawnSync("python3", ["-m", "py_compile", scriptPath], { encoding: "utf8" });
-  assert.equal(pyCheck.status, 0, `Error de sintaxis Python: ${pyCheck.stderr}`);
+  const pyBin = ["python3", "python", "py"].find((cmd) => spawnSync(cmd, ["--version"], { encoding: "utf8" }).status === 0) ?? "python3";
+  const pyCheck = spawnSync(pyBin, ["-m", "py_compile", scriptPath], { encoding: "utf8" });
+  assert.equal(pyCheck.status, 0, `Error de sintaxis Python: ${pyCheck.stderr ?? pyCheck.error?.message ?? ""}`);
 
-  const pyProdGuard = spawnSync("python3", [scriptPath, "--base-url", "https://facturayave.com"], { encoding: "utf8" });
+  const pyProdGuard = spawnSync(pyBin, [scriptPath, "--base-url", "https://facturayave.com"], { encoding: "utf8" });
   assert.notEqual(pyProdGuard.status, 0, "Debe negarse a ejecutarse contra producción");
-  assert.match(`${pyProdGuard.stdout}\n${pyProdGuard.stderr}`, /BLOQUEADO POR SEGURIDAD/);
+  assert.match(`${pyProdGuard.stdout ?? ""}\n${pyProdGuard.stderr ?? ""}`, /BLOQUEADO POR SEGURIDAD/);
 });

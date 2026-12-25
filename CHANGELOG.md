@@ -5,6 +5,16 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.1.4` · rev. `2026-12-24` — Fase 1 Auditoría: Blindaje RBAC de Costos, E2E Real y Portabilidad Windows
+
+- **1. Cierre de fuga de costos al `SUPERVISOR` (`src/rutas/informes-comerciales.ts`):** `/api/informes/comercial/precios` ahora usa `veCostos(rol, email, env)` en lugar de `tiene(..., "inventario")`, garantizando que `SUPERVISOR` y `CAJERO` jamás reciban filas con `origen: "COMPRA"`.
+- **2. Red de seguridad `CAMPO_PRIVADO` ampliada (`src/permisos.ts`):** `CAMPO_PRIVADO` y `CAMPO_PRIVADO_RENGLON_COMPRA` ahora cubren también `total_costos?` y `total_ganancias?` (defensa en profundidad).
+- **3. Script E2E real reparado (`scripts/prueba_e2e_workerd_facturaya.py`):** `abrir_sesion_rol()` ahora verifica `GET /api/estado` para activar claves temporales antes de las pruebas RBAC; corrige rutas `/api/informes/ventas` y `/api/contingencia/{id}/marcar-pdf-enviado`, valida `total_usd` vía `GET /api/documentos/{id}`, espera `409` en sobredevolución y verifica explícitamente que `SUPERVISOR` reciba `0` filas `COMPRA` en `/api/informes/comercial/precios`.
+- **4. Portabilidad Windows y limpieza GitHub (`tests/` + empaquetado):** Los 3 tests que fallaban en Windows ahora invocan `tsc` vía `process.execPath` y detectan `python3`/`python`/`py` sin pasar `undefined` como mensaje. En el paquete de GitHub, `package.json` y `tsconfig.json` quedan sin referencias huérfanas a `server.ts`.
+- **5. Prueba de regresión (`tests/v7-1-4-rbac-costos-y-e2e.test.ts`):** Blinda `total_costo_usd`/`total_ganancia_usd`, `veCostos()`, script E2E, portabilidad Windows y pulido móvil/accesibilidad de `exenetve-site`.
+
+---
+
 ## `v7.1.3` · rev. `2026-12-24` — Actualización Rápida de PWA (PC y Móvil)
 
 - **1. Revalidación de HTML/JS/CSS en Service Worker (`public/sw.js`):** Las navegaciones y archivos `.html`/`.js`/`.css` ahora se consultan con `cache: "no-cache"`, evitando que la PWA en PC o móvil muestre código antiguo retenido en caché de disco (solo cae a caché si no hay internet).

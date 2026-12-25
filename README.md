@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v7.1.3`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v7.1.4`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -153,7 +153,7 @@ npm run guia:pdf     # regenera únicamente Guia-Formalizacion-FacturaYa-VE.pdf
 ```
 
 ### Documentación y Manuales Incluidos en la App
-- **Manual Ilustrado paso a paso (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf`):** Recorrido visual (`Edición 23-dic-2026 · v7.0.0`) con 20 capturas reales de interfaz de usuario (`ADMIN`, sin pantallas de Súper Admin): acceso/2FA/PWA, guía de inicio rápido (5 pasos), clientes con filtro *Con deuda*, catálogo, facturas con búsqueda por N.º de control fiscal, cobros con filtros por método/banco, compras/retenciones IVA e ISLR, libros SENIAT por quincena, **7 reportes comerciales**, ajustes de tasa BCV/modalidad digital y **Cap. 10 (Guías y Contingencia)**. Citas legales actualizadas (`Art. 36 SNAT/2011/0071`, Gacetas `43.484`, `43.485`, `43.435`, `42.339` y `Art. 128 Ley del BCV`). *(El PDF binario se regenera con `npm run manual:pdf` cuando haya Chromium disponible).*
+- **Manual Ilustrado paso a paso (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf`):** Recorrido visual (`Edición 24-dic-2026 · v7.1.4`) con 20 capturas reales de interfaz de usuario (`ADMIN`, sin pantallas de Súper Admin): acceso/2FA/PWA, guía de inicio rápido (5 pasos), clientes con filtro *Con deuda*, catálogo, facturas con búsqueda por N.º de control fiscal, cobros con filtros por método/banco, compras/retenciones IVA e ISLR, libros SENIAT por quincena, **7 reportes comerciales**, ajustes de tasa BCV/modalidad digital y **Cap. 10 (Guías y Contingencia)**. Citas legales actualizadas (`Art. 36 SNAT/2011/0071`, Gacetas `43.484`, `43.485`, `43.435`, `42.339` y `Art. 128 Ley del BCV`). *(El PDF binario se regenera con `npm run manual:pdf` cuando haya Chromium disponible).*
 - **Guía de Formalización para Emprendedores (`public/guia-formalizacion.html` + `public/Guia-Formalizacion-FacturaYa-VE.pdf`):** Guía financiera y legal interactiva de 15 páginas (edición atemporal `2026`, sin número de versión del sistema) con lista de arranque, selector de contribuyente (`Formal` / `Ordinario` / `Especial`), simulador de pago mixto con IGTF 3% y asistente *¿Anular o Nota de Crédito?* — con marcas honestas *«por confirmar»* únicamente en los puntos pendientes de contador (`Art. 34 LIVA`, 16 códigos `Decreto 1.808` y campos `Forma 99032`).
 - **Entorno Demo aislado (`DB_DEMO`):** Crea empresas ficticias con **6 meses completos de historial realista** (48 facturas, 18 compras/gastos, NC/ND, presupuestos, pagos Fase 1 con referencias únicas y efectivo/vuelto, guías de despacho, contingencia y retenciones IVA/ISLR en `ESPECIAL`). Al vencer el contador o cerrarse manualmente desde Súper Admin, **cierra sesión en todos los dispositivos** (revocando `sesiones` y borrando cookies `sid`/`inq`) y vacía `DB_DEMO` por completo.
 
@@ -178,9 +178,12 @@ Cobertura verificada:
 
 ## 8. Historial de Versiones
 
-El historial completo de lanzamientos (desde `v5.8.0` hasta la versión actual **`v7.0.0`**) se mantiene en [`CHANGELOG.md`](CHANGELOG.md).
+El historial completo de lanzamientos (desde `v5.8.0` hasta la versión actual **`v7.1.4`**) se mantiene en [`CHANGELOG.md`](CHANGELOG.md).
 
-### Resumen de `v7.0.0` · rev. `2026-12-23`
+### Resumen de `v7.1.4` · rev. `2026-12-24` (y base `v7.0.0`–`v7.1.3`)
+
+- **RBAC y pruebas (`v7.1.4`):** cierre de fuga de costos de compra al `SUPERVISOR` en `/api/informes/comercial/precios` (`veCostos()`), `CAMPO_PRIVADO` ampliado (`total_costo`/`total_ganancia`), script E2E real reparado (`/api/informes/ventas`, `/marcar-pdf-enviado`, `409`, `GET /api/documentos/{id}`, activación de clave temporal por `/api/estado`) y portabilidad Windows en los 3 tests de CI.
+- **PWA, BCV y feriados (`v7.1.1`–`v7.1.3`):** actualización rápida de PWA (`cache: "no-cache"`, `updateViaCache: "none"`, aviso no intrusivo y refresco silencioso en Inicio), calendario bancario perpetuo SUDEBAN (2026–2027 oficiales + cálculo perpetuo 2028+) y respaldo Cotizave API v2 (`COTIZAVE_API_KEY` solo en Secrets).
 1. **IVA incluido en cobro automático SaaS** (`$5 = $4,31 + $0,69`, `$10 = $8,62 + $1,38`).
 2. **HTTP `503` seguro** si una base D1 dedicada pierde su binding (`DB_DEDICADA_NO_DISPONIBLE`).
 3. **Script E2E local reparado** (`scripts/prueba_e2e_workerd_facturaya.py`) y chequeo `py_compile` en CI.

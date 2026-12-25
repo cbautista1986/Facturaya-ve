@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { falla, fechaCaracas, modoActual, requiereSesion, type Ctx, type Env } from "../comun";
 import { MAX_DIAS_INFORME_FREE } from "./informes";
 import { esModoPlanFree } from "../seguridad";
-import { tiene } from "../permisos";
+import { tiene, veCostos } from "../permisos";
 
 const comerciales = new Hono<Env>();
 comerciales.use("*", requiereSesion);
@@ -408,8 +408,8 @@ comerciales.get("/:tipo", async (c) => {
     for (const v of ventasRes.results || []) {
       registrar("VENTA", String(v.descripcion || ""), String(v.fecha || ""), Number(v.precio_usd || 0));
     }
-    const adminPuedeVerCostos = esAdmin(c);
-    if (adminPuedeVerCostos || tiene(c.get("usuario").rol, "inventario", c.get("usuario").email, c.env as unknown as Record<string, unknown>) || tiene(c.get("usuario").rol, "informes_contador", c.get("usuario").email, c.env as unknown as Record<string, unknown>)) {
+    const usuarioPrecios = c.get("usuario");
+    if (veCostos(usuarioPrecios.rol, usuarioPrecios.email, c.env as unknown as Record<string, unknown>)) {
       for (const co of comprasRes.results || []) {
         let items: Fila[] = [];
         try {

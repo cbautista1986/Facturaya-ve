@@ -115,12 +115,12 @@ test("v5.9 (2): Modularización limpia (app.js, inquilinos.js, imprenta-cg-paylo
 
   // Verificar con TypeScript (--allowJs --checkJs) que ningún módulo en public/*.js tenga identificadores sin importar (TS2304/TS2552)
   const modFiles = jsFiles.filter((f) => f !== "sw.js").map((f) => path.join(pubDir, f));
-  const tscBin = path.join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "tsc.cmd" : "tsc");
+  const tscScript = path.join(ROOT, "node_modules", "typescript", "bin", "tsc");
   const baseArgs = ["--noEmit", "--allowJs", "--checkJs", "--target", "ES2022", "--module", "ES2022", "--lib", "ES2022,DOM,DOM.Iterable", ...modFiles];
-  let tscRes = spawnSync(tscBin, baseArgs, { encoding: "utf8" });
+  let tscRes = spawnSync(process.execPath, [tscScript, ...baseArgs], { encoding: "utf8" });
   let tscOut = `${tscRes.stdout ?? ""}\n${tscRes.stderr ?? ""}`;
   if (/TS5112/.test(tscOut)) {
-    tscRes = spawnSync(tscBin, ["--ignoreConfig", ...baseArgs], { encoding: "utf8" });
+    tscRes = spawnSync(process.execPath, [tscScript, "--ignoreConfig", ...baseArgs], { encoding: "utf8" });
     tscOut = `${tscRes.stdout ?? ""}\n${tscRes.stderr ?? ""}`;
   }
   assert.equal(tscRes.error, undefined, `No se pudo ejecutar tsc: ${tscRes.error?.message}`);

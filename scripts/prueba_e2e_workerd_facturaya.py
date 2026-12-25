@@ -221,9 +221,15 @@ def main() -> int:
         if st_l != 200 and clave_ini != CLAVE_EMP:
             st_l, _, r_l = ses.json("POST", "/api/login", {"email": email, "clave": CLAVE_EMP})
             clave_ini = CLAVE_EMP
-        if st_l == 200 and r_l.get("debe_cambiar_clave"):
-            st_c, _, r_c = ses.json("POST", "/api/cuenta/clave", {"actual": clave_ini, "nueva": CLAVE_EMP})
-            v.check(f"Activar clave personal {etiqueta} -> 200", st_c == 200, f"status={st_c} resp={r_c}")
+        if st_l == 200:
+            debe_cambiar = bool(r_l.get("debe_cambiar_clave") or r_l.get("cambiar_clave"))
+            if not debe_cambiar:
+                st_e, _, r_e = ses.json("GET", "/api/estado")
+                if st_e == 200:
+                    debe_cambiar = bool((r_e.get("usuario") or {}).get("debe_cambiar_clave"))
+            if debe_cambiar:
+                st_c, _, r_c = ses.json("POST", "/api/cuenta/clave", {"actual": clave_ini, "nueva": CLAVE_EMP})
+                v.check(f"Activar clave personal {etiqueta} -> 200", st_c == 200, f"status={st_c} resp={r_c}")
         v.check(f"Login {etiqueta} -> 200", st_l == 200, f"status={st_l} resp={r_l}")
         return ses
 
@@ -270,8 +276,11 @@ def main() -> int:
     v.check("Cajero bloqueado en Ganancias -> 403", st == 403, f"status={st}")
     st, _, _ = s_cont.json("POST", "/api/clientes", {"rif_cedula": "V-12345678-1", "nombre_apellido": "Bloqueo Contador"})
     v.check("Contador solo lectura -> 403 al escribir", st == 403, f"status={st}")
-    st, _, _ = s_bod.json("GET", "/api/informes/libro-ventas")
+    st, _, _ = s_bod.json("GET", "/api/informes/ventas")
     v.check("Bodega sin informes -> 403", st == 403, f"status={st}")
+    st_pr, _, r_pr = s_sup.json("GET", f"/api/informes/comercial/precios?desde={hoy}&hasta={hoy}")
+    filas_compra_sup = [f for f in (r_pr.get("filas") or []) if f.get("origen") == "COMPRA"] if isinstance(r_pr, dict) else []
+    v.check("Supervisor NO recibe costos de compra en /comercial/precios", st_pr == 200 and len(filas_compra_sup) == 0, f"status={st_pr} compras={filas_compra_sup[:1]}")
 
     st, _, r_cli = s_super.json("POST", "/api/clientes", {"rif_cedula": "J-30112233-4", "nombre_apellido": "Cliente Prueba E2E C.A.", "direccion": "Caracas"})
     v.check("Crear cliente", st == 200, f"resp={r_cli}")
@@ -287,7 +296,9 @@ def main() -> int:
     v.check("Borrador factura -> 200", st == 200 and bool(fac_id), f"resp={r_fac}")
 
     st, _, r_em = s_super.json("POST", f"/api/documentos/{fac_id}/emitir", {})
-    v.check("Emitir factura REAL -> 200 ($232,00)", st == 200 and r_em.get("total_usd") == 23200, f"resp={r_em}")
+    st_doc, _, r_doc = s_super.json("GET", f"/api/documentos/{fac_id}")
+    doc_total_usd = (r_doc.get("documento") or r_doc).get("total_usd") if st_doc == 200 else None
+    v.check("Emitir factura REAL -> 200 ($232,00)", st == 200 and st_doc == 200 and doc_total_usd == 23200, f"emit={r_em} doc_status={st_doc} total_usd={doc_total_usd}")
 
     # Doble emisión -> 409
     st, _, _ = s_super.json("POST", f"/api/documentos/{fac_id}/emitir", {})
@@ -318,14 +329,14 @@ def main() -> int:
     v.check("Nota de Crédito parcial (1 unidad) -> 200", st == 200, f"resp={r_nc}")
 
     st, _, _ = s_super.json("POST", f"/api/documentos/{fac_id}/devolver", {"motivo": "Exceso", "lineas": [{"orden": 1, "cantidad": "2"}]})
-    v.check("Sobredevolución rechazada -> 400", st == 400, f"status={st}")
+    v.check("Sobredevolución rechazada -> 409", st == 409, f"status={st}")
 
     # Nota de Débito
     st, _, r_nd = s_super.json("POST", f"/api/documentos/{fac_id}/nota-debito", {"motivo": "Flete adicional E2E", "lineas": [{"descripcion": "Flete", "cantidad": "1", "precio_usd": "20,00", "alicuota_iva": 16}]})
     v.check("Nota de Débito -> 200", st == 200, f"resp={r_nd}")
 
     # Libros
-    st, _, lib_v = s_cont.json("GET", f"/api/informes/libro-ventas?desde={hoy}&hasta={hoy}")
+    st, _, lib_v = s_cont.json("GET", f"/api/informes/ventas?desde={hoy}&hasta={hoy}")
     v.check("Libro de Ventas legible por Contador -> 200", st == 200 and len(lib_v.get("filas", [])) >= 3, f"status={st}")
 
     # 8. Contingencia y Guías de Despacho
@@ -348,9 +359,9 @@ def main() -> int:
     cont_id = (r_cont.get("documento") or {}).get("id")
     v.check("Contingencia creada -> 200", st == 200 and bool(cont_id), f"resp={r_cont}")
     if cont_id:
-        st, _, _ = s_super.json("POST", f"/api/contingencia/{cont_id}/enviar-pdf", {"canal": "DESCARGA"})
+        st, _, _ = s_super.json("POST", f"/api/contingencia/{cont_id}/marcar-pdf-enviado", {"referencia": "DESCARGA"})
         v.check("Contingencia marcar PDF enviado -> 200", st == 200, f"status={st}")
-        st, _, _ = s_super.json("POST", f"/api/contingencia/{cont_id}/enviar-pdf", {"canal": "DESCARGA"})
+        st, _, _ = s_super.json("POST", f"/api/contingencia/{cont_id}/marcar-pdf-enviado", {"referencia": "DESCARGA"})
         v.check("Contingencia segundo envío PDF -> 409", st == 409, f"status={st}")
 
     st, _, r_guia = s_super.json(

@@ -1,6 +1,6 @@
 // Subvistas operativas Súper Admin: Despliegues/Builds + Modo Mantenimiento + Mantenimiento Nocturno.
 // Extraído de public/inquilinos.js en v7.1.0 sin cambios de comportamiento.
-import { $, raiz, esc, fechaLocal, api, aviso, campo, enviar, ERROR } from "./comun.js?v=20261224v714";
+import { $, raiz, esc, fechaLocal, api, aviso, campo, enviar, ERROR } from "./comun.js?v=20261225v720";
 
 export async function renderVistaBuilds({ barraVolverInq, estado, ruta }) {
     raiz.innerHTML = `

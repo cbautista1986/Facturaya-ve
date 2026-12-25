@@ -5,6 +5,15 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.2.0` · rev. `2026-12-25` — Fase 2 SEO, Carga Bajo Demanda y Control de Costos Cloudflare
+
+- **1. Portada alineada con SEO de Google (`public/app.js` + `public/estilos.css`):** Se agregaron las secciones visibles de **Planes (`USD 5/mes` primeros 3 meses · `USD 10/mes` desde el mes 4, IVA incluido a tasa BCV)** y las **5 Preguntas Frecuentes (`<details>` accesibles)** idénticas al JSON-LD (`Offer` y `FAQPage`) de `public/index.html`, más enlaces directos **Planes** y **Preguntas** en la barra superior.
+- **2. Carga bajo demanda de módulos internos (`public/app.js`):** Los 13 módulos autenticados (`restaurar.js`, `medio.js`, `clientes.js`, `catalogo.js`, `factura.js`, `guias.js`, `contingencia.js`, `pagos.js`, `compras.js`, `informes.js`, `qr.js`, `correos.js`, `inquilinos.js`) ahora se descargan mediante `import()` dinámico versionado solo al abrir su sección o iniciar sesión; se eliminó el import muerto `vistaPanelCorreosPlataforma`.
+- **3. Control de costos en Cloudflare (`wrangler.toml`):** Se agregó `[observability.traces]` con `enabled = false` por defecto (mantiene logs activos en Free Tier `$0/mes` y evita cobros extra al migrar a Workers Paid, dejando documentado `head_sampling_rate = 0.05` para activar puntualmente).
+- **4. Prueba de regresión (`tests/v7-2-0-seo-y-carga-perezosa.test.ts`):** Valida las 5 FAQ exactas, la sección de planes, los 13 `import()` dinámicos versionados y `enabled = false` en `traces`.
+
+---
+
 ## `v7.1.4` · rev. `2026-12-24` — Fase 1 Auditoría: Blindaje RBAC de Costos, E2E Real y Portabilidad Windows
 
 - **1. Cierre de fuga de costos al `SUPERVISOR` (`src/rutas/informes-comerciales.ts`):** `/api/informes/comercial/precios` ahora usa `veCostos(rol, email, env)` en lugar de `tiene(..., "inventario")`, garantizando que `SUPERVISOR` y `CAJERO` jamás reciban filas con `origen: "COMPRA"`.

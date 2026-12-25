@@ -28,6 +28,12 @@ database_id = "e9d338be-05e8-4922-8b7c-33d14e8da116"
 [observability]
 enabled = true
 
+# Trazas desactivadas por defecto para proteger el presupuesto (0 costo extra).
+# Si algún día necesitas depurar o pasas a Workers Paid, activa con head_sampling_rate bajo (ej. 0.05 = 5%):
+[observability.traces]
+enabled = false
+# head_sampling_rate = 0.05
+
 # Turnstile anti-bots (clave pública segura para el repositorio; las claves secretas y datos de contacto van SOLO en Cloudflare -> Variables and Secrets)
 [vars]
 TURNSTILE_SITE_KEY = "0x4AAAAAAGBXwZFePzf-zu4f"

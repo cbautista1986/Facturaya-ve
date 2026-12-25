@@ -1,21 +1,24 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261224v714";
-import { tarjetaRestaurar, vistaRestaurar, pantallaOcupado } from "./restaurar.js?v=20261224v714";
-import { tarjetaMedio, enlazarMedio } from "./medio.js?v=20261224v714";
-import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261224v714";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261224v714";
-import { vistaClientes } from "./clientes.js?v=20261224v714";
-import { vistaCatalogo } from "./catalogo.js?v=20261224v714";
-import { vistaFactura } from "./factura.js?v=20261224v714";
-import { vistaGuias } from "./guias.js?v=20261224v714";
-import { vistaContingencia } from "./contingencia.js?v=20261224v714";
-import { vistaPagos } from "./pagos.js?v=20261224v714";
-import { vistaCompras, vistaProveedores, vistaExistencias } from "./compras.js?v=20261224v714";
-import { vistaInformes } from "./informes.js?v=20261224v714";
-import { generarQrSvg } from "./qr.js?v=20261224v714";
-import { renderHistorialCorreoInquilino, vistaPanelCorreosPlataforma } from "./correos.js?v=20261224v714";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261224v714";
-import { vistaInquilinos } from "./inquilinos.js?v=20261224v714";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261225v720";
+import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261225v720";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261225v720";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261225v720";
+
+// Carga bajo demanda (v7.2.0): los módulos internos solo se descargan tras iniciar sesión o abrir su sección,
+// acelerando la portada pública en móviles y datos lentos.
+const modRestaurar = () => import("./restaurar.js?v=20261225v720");
+const modMedio = () => import("./medio.js?v=20261225v720");
+const modClientes = () => import("./clientes.js?v=20261225v720");
+const modCatalogo = () => import("./catalogo.js?v=20261225v720");
+const modFactura = () => import("./factura.js?v=20261225v720");
+const modGuias = () => import("./guias.js?v=20261225v720");
+const modContingencia = () => import("./contingencia.js?v=20261225v720");
+const modPagos = () => import("./pagos.js?v=20261225v720");
+const modCompras = () => import("./compras.js?v=20261225v720");
+const modInformes = () => import("./informes.js?v=20261225v720");
+const modQr = () => import("./qr.js?v=20261225v720");
+const modCorreos = () => import("./correos.js?v=20261225v720");
+const modInquilinos = () => import("./inquilinos.js?v=20261225v720");
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -290,7 +293,7 @@ function barraSuper() {
 function vistaInstalar() {
   raiz.innerHTML = `<section class="tarjeta">
     <div class="instalar-marca">
-      <img src="/logo-oficial.png?v=20261224v714" alt="FacturaYa Venezuela" width="52" height="52">
+      <img src="/logo-oficial.png?v=20261225v720" alt="FacturaYa Venezuela" width="52" height="52">
       <div>
         <h1 style="margin:0">Bienvenido a FacturaYa Venezuela</h1>
         <p class="suave" style="margin:4px 0 0">Configuración inicial del contribuyente conforme a la normativa SENIAT (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))}).</p>
@@ -369,13 +372,14 @@ function vistaLogin() {
     <div class="portada">
       <header class="portada-topbar" id="inicio-portada">
         <button type="button" class="portada-marca" data-scroll="inicio-portada" aria-label="FacturaYa Venezuela">
-          <img src="/logo-oficial.png?v=20261224v714" alt="FacturaYa Venezuela" width="38" height="38">
+          <img src="/logo-oficial.png?v=20261225v720" alt="FacturaYa Venezuela" width="38" height="38">
           <span>FacturaYa Venezuela</span>
         </button>
         <nav class="portada-nav" aria-label="Secciones principales">
           <button type="button" class="portada-nav-link" data-scroll="capacidades">Soluciones</button>
-          <button type="button" class="portada-nav-link" data-scroll="seguridad">Seguridad</button>
           <button type="button" class="portada-nav-link" data-scroll="marco-legal">Cumplimiento</button>
+          <button type="button" class="portada-nav-link" data-scroll="planes">Planes</button>
+          <button type="button" class="portada-nav-link" data-scroll="preguntas">Preguntas</button>
           <button type="button" class="portada-nav-link" data-scroll="contacto">Contacto</button>
         </nav>
         <div class="portada-nav-accion">
@@ -409,7 +413,7 @@ function vistaLogin() {
           <div class="doc-demo" aria-hidden="true">
             <div class="doc-demo-cab">
               <div class="doc-demo-emisor">
-                <img src="/logo-oficial.png?v=20261224v714" alt="FacturaYa Venezuela" width="36" height="36">
+                <img src="/logo-oficial.png?v=20261225v720" alt="FacturaYa Venezuela" width="36" height="36">
                 <div>
                   <strong>Tu Empresa C.A.</strong>
                   <span>RIF J-00000000-0 · Imprenta Digital</span>
@@ -557,30 +561,32 @@ function vistaLogin() {
           <p class="portada-sec-sub">Cada comprobante, correlativo y libro contable responde punto por punto a las providencias vigentes del SENIAT y del BCV.</p>
         </div>
         <div class="legal-lista">
-          <div class="legal-item">
-            <strong>Providencia SNAT/2026/00093</strong>
-            <p>Régimen general de facturación digital (Gaceta 43.484 · 21-oct-2026, adecuación de 180 días hasta 19–20 abr. 2027): libre elección de medio, correlativos atómicos, hora exacta de emisión, guías de despacho y contingencia con talonario físico.</p>
-          </div>
-          <div class="legal-item">
-            <strong>Transición SNAT/2024/000102</strong>
-            <p>Integración técnica con Imprentas Digitales autorizadas (The Factory HKA y CG La Imprenta Digital, con contrato API directo del contribuyente) para número de control oficial y código QR legal. FacturaYa no es una imprenta digital.</p>
-          </div>
-          <div class="legal-item">
-            <strong>Art. 128 · Ley del BCV</strong>
-            <p>Expresión obligatoria de montos legales en Bolívares junto a su referencia en divisas a la tasa oficial vigente congelada al emitir.</p>
-          </div>
-          <div class="legal-item">
-            <strong>Providencia SNAT/2022/000013</strong>
-            <p>Percepción y desglose exacto del IGTF (3%) en pagos totales o parciales en moneda extranjera para Sujetos Pasivos Especiales (SPE).</p>
-          </div>
-          <div class="legal-item">
-            <strong>Arts. 70 y 72 · Reglamento Ley IVA</strong>
-            <p>Libros oficiales de Ventas y Compras con separación de operaciones Gravadas, Exentas, Exoneradas y No Sujetas (Arts. 18, 19 y 27 LIVA).</p>
-          </div>
-          <div class="legal-item">
-            <strong>SNAT/2025/000054 · SNAT/2025/000048 · Dto. 1.808</strong>
-            <p>Retenciones de IVA (75% / 100%, incl. Firmas Personales SPE, TXT oficial) y Retenciones de ISLR con Unidad Tributaria configurable (Bs. 43,00 · Gaceta 43.140) y XML oficial.</p>
-          </div>
+          <div class="legal-item"><strong>Providencia SNAT/2026/00093</strong><p>Régimen general de facturación digital (Gaceta 43.484 · 21-oct-2026, adecuación de 180 días hasta 19–20 abr. 2027): libre elección de medio, correlativos atómicos, hora exacta de emisión, guías de despacho y contingencia con talonario físico.</p></div>
+          <div class="legal-item"><strong>Transición SNAT/2024/000102</strong><p>Integración técnica con Imprentas Digitales autorizadas (The Factory HKA y CG La Imprenta Digital, con contrato API directo del contribuyente) para número de control oficial y código QR legal. FacturaYa no es una imprenta digital.</p></div>
+          <div class="legal-item"><strong>Art. 128 · Ley del BCV</strong><p>Expresión obligatoria de montos legales en Bolívares junto a su referencia en divisas a la tasa oficial vigente congelada al emitir.</p></div>
+          <div class="legal-item"><strong>Providencia SNAT/2022/000013</strong><p>Percepción y desglose exacto del IGTF (3%) en pagos totales o parciales en moneda extranjera para Sujetos Pasivos Especiales (SPE).</p></div>
+          <div class="legal-item"><strong>Arts. 70 y 72 · Reglamento Ley IVA</strong><p>Libros oficiales de Ventas y Compras con separación de operaciones Gravadas, Exentas, Exoneradas y No Sujetas (Arts. 18, 19 y 27 LIVA).</p></div>
+          <div class="legal-item"><strong>SNAT/2025/000054 · SNAT/2025/000048 · Dto. 1.808</strong><p>Retenciones de IVA (75% / 100%, incl. Firmas Personales SPE, TXT oficial) y Retenciones de ISLR con Unidad Tributaria configurable (Bs. 43,00 · Gaceta 43.140) y XML oficial.</p></div>
+        </div>
+      </section>
+
+      <section class="portada-seccion" id="planes" aria-labelledby="tit-planes">
+        <div class="portada-sec-cab"><p class="portada-kicker">PLANES CLAROS EN DÓLARES A TASA BCV</p><h2 id="tit-planes">Empieza con tarifa promocional y sin impresora fiscal costosa</h2><p class="portada-sec-sub">Un solo sistema completo para Formales, Ordinarios y Especiales (SPE). Todos los precios incluyen IVA y se calculan a tasa oficial del BCV.</p></div>
+        <div class="planes-grid">
+          <article class="plan-card destacado"><span class="plan-etiqueta">Promoción inicial · Meses 1 al 3</span><h3>Arranque Empresarial</h3><div class="plan-precio"><strong>USD 5</strong><span>/ mes · IVA incluido</span></div><p class="plan-sub">Ideal para activar tu empresa, cargar tu catálogo y facturar desde el celular o la computadora sin grandes inversiones.</p><ul class="plan-lista"><li>Facturas, presupuestos, NC, ND, recibos, guías y contingencia.</li><li>Libros de Ventas y Compras con separación Exento, Exonerado y No Sujeto.</li><li>Tasa oficial BCV automática con semáforo de vigencia y respaldo diario en la nube.</li><li>Integración lista para The Factory HKA, CG La Imprenta Digital y Sistema Digital SENIAT.</li></ul>${wa ? `<a class="portada-btn-wa" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Activar por USD 5/mes</span></a>` : `<button type="button" class="portada-btn-wa" data-correo-comercial>Solicitar activación</button>`}</article>
+          <article class="plan-card"><span class="plan-etiqueta">Tarifa regular · Desde el mes 4</span><h3>Operación Completa</h3><div class="plan-precio"><strong>USD 10</strong><span>/ mes · IVA incluido</span></div><p class="plan-sub">Mantén el control total de tu negocio con acceso para tu equipo y cierre mensual listo para tu contador.</p><ul class="plan-lista"><li>Todo lo incluido en el Arranque Empresarial sin límites artificiales de reportes.</li><li>Roles con aislamiento de costos (Admin, Supervisor, Cajero, Bodega y Contador).</li><li>IGTF 3% total o parcial en pagos mixtos y retenciones IVA (TXT) e ISLR (XML) para SPE.</li><li>7 reportes comerciales y exportación portable en ZIP (CSV para Excel + JSON).</li></ul><button type="button" class="portada-btn-sec" data-correo-comercial>Solicitar información por correo</button></article>
+        </div>
+        <p class="plan-nota">FacturaYa no es una imprenta digital: si emites por Imprenta Digital, los lotes de números de control se contratan directamente con The Factory HKA o CG La Imprenta Digital.</p>
+      </section>
+
+      <section class="portada-seccion" id="preguntas" aria-labelledby="tit-preguntas">
+        <div class="portada-sec-cab"><p class="portada-kicker">PREGUNTAS FRECUENTES</p><h2 id="tit-preguntas">Dudas rápidas antes de activar tu empresa</h2></div>
+        <div class="faq-lista">
+          <details class="faq-item" open><summary>¿FacturaYa Venezuela cumple con la normativa del SENIAT?</summary><p>Sí. Incorpora correlativos atómicos inmutables, hora exacta de emisión, guías de despacho y registro de contingencia alineados con las Providencias SNAT/2026/00093 (G.O. 43.484, en adecuación de 180 días hasta 19–20 abr. 2027) y SNAT/2024/000102, integración técnica con The Factory HKA, CG La Imprenta Digital (mediante contrato API del contribuyente) y Sistema Digital SENIAT, expresión dual a tasa BCV (Art. 128 Ley BCV) y Libros de Ventas y Compras con separación Exento, Exonerado y No Sujeto (Arts. 70 y 72 RLIVA).</p></details>
+          <details class="faq-item"><summary>¿Soporta IGTF 3% parcial cuando un cliente paga parte en divisas y parte en bolívares?</summary><p>Sí. Para Contribuyentes Especiales (SPE), puedes indicar el monto exacto pagado en divisas y el sistema calcula el 3% de IGTF únicamente sobre esa porción conforme a la Providencia SNAT/2022/000013, reflejándolo en la factura, notas de crédito, informe de IGTF e Imprenta Digital.</p></details>
+          <details class="faq-item"><summary>¿Separa operaciones Exentas, Exoneradas y No Sujetas en los libros contables?</summary><p>Sí. En el catálogo, la facturación y las compras puedes clasificar cada renglón al 0% como Exento, Exonerado o No Sujeto, generando columnas separadas en el Libro de Ventas, Libro de Compras, Resumen de IVA y cierre mensual por correo según los Arts. 70 y 72 del RLIVA.</p></details>
+          <details class="faq-item"><summary>¿Funciona para Contribuyentes Formales, Ordinarios y Especiales?</summary><p>Sí. Cada negocio se configura según su condición fiscal ante el SENIAT: Contribuyente Formal (exento de IVA con leyenda legal), Contribuyente Ordinario (IVA 16%, 8% o 0% sin IGTF) o Contribuyente Especial (IVA más IGTF 3% total o parcial).</p></details>
+          <details class="faq-item"><summary>¿Puedo facturar desde el celular y dar acceso a mi contador sin exponer claves?</summary><p>Sí. Funciona desde cualquier teléfono, tablet o computadora sin instalar programas. Puedes crear usuarios para cajeros (sin ver costos ni ganancias) y un usuario Contador de solo lectura para descargar libros contables y retenciones cada mes.</p></details>
         </div>
       </section>
 
@@ -628,7 +634,7 @@ function vistaLogin() {
         </div>
         <div class="portada-exenet-pie">
           <div class="portada-exenet-sello">
-            <img src="/logo-oficial.png?v=20261224v714" alt="EXENET Venezuela" width="32" height="32">
+            <img src="/logo-oficial.png?v=20261225v720" alt="EXENET Venezuela" width="32" height="32">
             <span><b>EXENET Venezuela</b> · Soporte directo de ingeniería · Certificación CompTIA A+</span>
           </div>
           <a class="portada-exenet-link" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Explorar exenetve.facturayave.com ↗</a>
@@ -663,7 +669,7 @@ function vistaLogin() {
       </section>
 
       <footer class="portada-pie">
-        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261224v714" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
+        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261225v720" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
         <div class="portada-pie-enlaces">
           <a href="/manual.html" target="_blank" rel="noopener noreferrer">Manual ilustrado</a>
           <a href="/guia-formalizacion.html" target="_blank" rel="noopener noreferrer">Guía de formalización</a>
@@ -853,9 +859,12 @@ function vistaInicio() {
 // Panel Multi-Tenant extraído a ./inquilinos.js (v5.9.0)
 
 
-function vistaAjustes() {
+async function vistaAjustes() {
   const n = estado.negocio || {}, admin = puede("admin"), superAdmin = puede("super"), puedeTasa = puede("tasa");
   const esDemoCliente = Boolean(estado?.demo?.activo) && !superAdmin;
+  const [{ tarjetaMedio, enlazarMedio }, { tarjetaRestaurar }, { renderHistorialCorreoInquilino }] = !esDemoCliente
+    ? await Promise.all([modMedio(), modRestaurar(), modCorreos()])
+    : [{ tarjetaMedio: () => "", enlazarMedio: async () => {} }, { tarjetaRestaurar: () => "" }, { renderHistorialCorreoInquilino: () => {} }];
   const codActivo = estado.inquilino_actual || estado.inquilino_activo || "principal";
   const tasaActual = Number(n.tasa_bcv) || 0;
   const modoTasaActual = n.tasa_bcv_modo === "MANUAL" ? "MANUAL" : "AUTOMATICO";
@@ -1077,7 +1086,7 @@ function vistaAjustes() {
   $("#salir").addEventListener("click", async () => { fijarInquilinoTab(""); await api("logout", "POST"); history.replaceState(null, "", "/"); await ruta(); });
 
   if (admin && !esDemoCliente) {
-    const pintar2fa = (info, pasoSetup = null, codigosNuevos = null) => {
+    const pintar2fa = async (info, pasoSetup = null, codigosNuevos = null) => {
       const badge = $("#totp-badge"), zona = $("#totp-zona");
       if (!badge || !zona) return;
       if (codigosNuevos) {
@@ -1100,6 +1109,7 @@ function vistaAjustes() {
       if (pasoSetup) {
         badge.textContent = "⏳ Escanea el QR";
         badge.className = "insignia ambar";
+        const { generarQrSvg } = await modQr();
         const svgQr = generarQrSvg(pasoSetup.otpauth_uri, { tamPx: 210 });
         zona.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:10px;margin:10px 0">
             <div style="background:#fff;padding:10px;border-radius:12px;border:1px solid #d5dde7">${svgQr}</div>
@@ -1486,26 +1496,26 @@ async function ruta() {
     if (!estado.instalado) return vistaInstalar();
     if (!estado.sesion) return vistaLogin();
     fijarPermisos(estado.permisos);
-    if (estado.restaurando && !puede("admin")) return pantallaOcupado(ruta);
+    if (estado.restaurando && !puede("admin")) return (await modRestaurar()).pantallaOcupado(ruta);
     if (estado.usuario.debe_cambiar_clave) return vistaCambiarClave(estado, { forzado: true, alTerminar: ruta });
     const [hashPath, hashQuery = ""] = location.hash.replace(/^#\/?/, "").split("?");
     const [seccion, id, extra] = hashPath.split("/");
     const queryParams = new URLSearchParams(hashQuery);
-    if (estado.restaurando && seccion !== "restaurar") return vistaRestaurar(estado, ruta);
-    if (seccion === "restaurar") { if (puede("admin") && !estado?.demo?.activo) vistaRestaurar(estado, ruta); else vistaInicio(); }
-    else if (seccion === "inquilinos") { if (puede("super")) await vistaInquilinos(id, { estado, URL_PORTAL_OFICIAL, infoRegimen, opcionesRegimenHtml, copiarTextoSeguro, optimizarLogo, vistaInicio, ruta }); else vistaInicio(); }
-    else if (seccion === "ajustes") vistaAjustes();
+    if (estado.restaurando && seccion !== "restaurar") return (await modRestaurar()).vistaRestaurar(estado, ruta);
+    if (seccion === "restaurar") { if (puede("admin") && !estado?.demo?.activo) (await modRestaurar()).vistaRestaurar(estado, ruta); else vistaInicio(); }
+    else if (seccion === "inquilinos") { if (puede("super")) await (await modInquilinos()).vistaInquilinos(id, { estado, URL_PORTAL_OFICIAL, infoRegimen, opcionesRegimenHtml, copiarTextoSeguro, optimizarLogo, vistaInicio, ruta }); else vistaInicio(); }
+    else if (seccion === "ajustes") await vistaAjustes();
     else if (seccion === "usuarios") { if (puede("admin")) await vistaUsuarios(estado); else vistaInicio(); }
-    else if (seccion === "clientes") await vistaClientes(estado, id);
-    else if (seccion === "factura") await vistaFactura(estado, id, extra, { sinControl: queryParams.get("sin_control") === "1" });
-    else if (seccion === "guias") await vistaGuias(estado, id, extra);
-    else if (seccion === "contingencia") await vistaContingencia(estado);
-    else if (seccion === "pagos") await vistaPagos(estado, id, extra);
-    else if (seccion === "compras") await vistaCompras(estado, id);
-    else if (seccion === "proveedores") await vistaProveedores(estado, id);
-    else if (seccion === "existencias") await vistaExistencias(estado, id);
-    else if (seccion === "informes") await vistaInformes(estado, id);
-    else if (seccion === "inventario" || seccion === "catalogo") await vistaCatalogo(estado, id);
+    else if (seccion === "clientes") await (await modClientes()).vistaClientes(estado, id);
+    else if (seccion === "factura") await (await modFactura()).vistaFactura(estado, id, extra, { sinControl: queryParams.get("sin_control") === "1" });
+    else if (seccion === "guias") await (await modGuias()).vistaGuias(estado, id, extra);
+    else if (seccion === "contingencia") await (await modContingencia()).vistaContingencia(estado);
+    else if (seccion === "pagos") await (await modPagos()).vistaPagos(estado, id, extra);
+    else if (seccion === "compras") await (await modCompras()).vistaCompras(estado, id);
+    else if (seccion === "proveedores") await (await modCompras()).vistaProveedores(estado, id);
+    else if (seccion === "existencias") await (await modCompras()).vistaExistencias(estado, id);
+    else if (seccion === "informes") await (await modInformes()).vistaInformes(estado, id);
+    else if (seccion === "inventario" || seccion === "catalogo") await (await modCatalogo()).vistaCatalogo(estado, id);
     else vistaInicio();
     montarBarraDemo();
   } catch (e) {

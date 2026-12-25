@@ -435,6 +435,37 @@ body.modo-portada main { max-width: 1200px; padding: 0 16px 64px; }
 .legal-item strong { display: block; font-size: 15px; font-weight: 700; color: var(--texto); margin-bottom: 6px; }
 .legal-item p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--suave); }
 
+/* Planes y tarifas visibles (alineado con Offer JSON-LD) */
+.planes-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.plan-card { display: flex; flex-direction: column; gap: 12px; padding: 26px 24px; background: var(--tarjeta); border: 1.5px solid var(--borde); border-radius: 22px; }
+.plan-card.destacado { border-color: var(--azul); box-shadow: 0 10px 28px rgba(0, 119, 182, .10); }
+.plan-etiqueta { display: inline-flex; align-self: flex-start; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  padding: 4px 10px; border-radius: 999px; background: var(--azul-claro); color: var(--azul-acento); }
+.plan-card.destacado .plan-etiqueta { background: var(--kpi-ok-bg); color: var(--kpi-ok-txt); border: 1px solid var(--kpi-ok-bd); }
+.plan-card h3 { margin: 0; font-size: 19px; font-weight: 800; color: var(--texto); }
+.plan-precio { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+.plan-precio strong { font-size: clamp(2rem, 4vw, 2.5rem); font-weight: 800; line-height: 1; color: var(--texto); }
+.plan-precio span { font-size: 14px; font-weight: 600; color: var(--suave); }
+.plan-sub { margin: 0; font-size: 13.5px; color: var(--suave); line-height: 1.5; }
+.plan-lista { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; gap: 8px; font-size: 14px; color: var(--texto); }
+.plan-lista li { display: flex; align-items: flex-start; gap: 8px; line-height: 1.45; }
+.plan-lista li::before { content: "✓"; color: var(--kpi-ok-txt); font-weight: 800; flex: none; }
+.plan-nota { margin: 0; font-size: 13px; color: var(--suave); text-align: center; line-height: 1.5; }
+@media (min-width: 768px) {
+  .planes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+}
+
+/* Preguntas frecuentes accesibles (alineado con FAQPage JSON-LD) */
+.faq-lista { display: grid; gap: 12px; }
+.faq-item { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 18px; overflow: hidden; }
+.faq-item summary { list-style: none; cursor: pointer; padding: 18px 20px; font-size: 15.5px; font-weight: 700; color: var(--texto);
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 52px; }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after { content: "+"; font-size: 20px; font-weight: 700; color: var(--azul-acento); flex: none; line-height: 1; }
+.faq-item[open] summary::after { content: "−"; }
+.faq-item summary:focus-visible { outline: 3px solid rgba(0, 119, 182, .35); outline-offset: -3px; }
+.faq-item p { margin: 0; padding: 0 20px 18px; font-size: 14px; line-height: 1.6; color: var(--suave); }
+
 /* Banda de activación comercial por WhatsApp y correo */
 .portada-cta-banda { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 20px;
   padding: 30px 24px; border-radius: 22px; background: linear-gradient(135deg, #06202B 0%, #0077B6 100%); color: #FFFFFF; }

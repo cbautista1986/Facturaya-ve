@@ -605,8 +605,8 @@ test("v6.0.10 (4 & 5): Informe 'Empresas afectadas', banners Admin, .dev.vars en
   const changelog = fs.readFileSync(path.resolve("CHANGELOG.md"), "utf8");
   assert.match(changelog, /v6\.0\.10/);
 
-  assert.equal(pkg.version, "7.2.1");
-  assert.equal(lock.version, "7.2.1");
+  assert.equal(pkg.version, "7.2.2");
+  assert.equal(lock.version, "7.2.2");
   assert.equal(pkg.dependencies.react, undefined);
   assert.equal(pkg.devDependencies.vite, undefined);
   assert.ok(lock.packages?.["node_modules/@esbuild/win32-x64"], "package-lock debe incluir @esbuild/win32-x64 para npm ci multiplataforma");

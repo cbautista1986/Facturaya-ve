@@ -105,7 +105,7 @@ export function botonInstalarPwaHtml(variante = "portada") {
   }
   if (variante === "inicio") {
     return `<button type="button" class="pwa-banner-btn" data-pwa-instalar${ocultoAttr}>
-      <img src="/pwa-192x192.png?v=20261225v721" alt="FacturaYa Venezuela" width="40" height="40" class="pwa-banner-logo">
+      <img src="/pwa-192x192.png?v=20261225v722" alt="FacturaYa Venezuela" width="40" height="40" class="pwa-banner-logo">
       <span class="pwa-banner-txt"><strong>Instalar FacturaYa en tu equipo</strong><small>Acceso directo en pantalla de inicio · Pantalla completa</small></span>
       <span class="pwa-banner-cta">Instalar</span>
     </button>`;
@@ -186,7 +186,7 @@ export function abrirGuiaInstalacionPwa() {
     <div class="pwa-modal">
       <div class="pwa-modal-cab">
         <div class="pwa-modal-marca">
-          <img src="/pwa-192x192.png?v=20261225v721" alt="FacturaYa Venezuela" width="48" height="48">
+          <img src="/pwa-192x192.png?v=20261225v722" alt="FacturaYa Venezuela" width="48" height="48">
           <div>
             <h2 id="pwa-modal-tit">Instalar FacturaYa Venezuela</h2>
             <p class="suave" style="margin:2px 0 0;font-size:13px">${ios ? "Guía rápida para iPhone y iPad (Safari)" : "Instala la aplicación en 2 pasos"}</p>
@@ -354,7 +354,7 @@ function mostrarAvisoActualizacionPwa() {
   backdrop.setAttribute("aria-labelledby", "pwa-upd-titulo");
   backdrop.setAttribute("aria-describedby", "pwa-upd-desc");
   backdrop.innerHTML = `<div class="pwa-update-card">
-    <img src="/pwa-192x192.png?v=20261225v721" alt="FacturaYa Venezuela" width="52" height="52" class="pwa-update-logo">
+    <img src="/pwa-192x192.png?v=20261225v722" alt="FacturaYa Venezuela" width="52" height="52" class="pwa-update-logo">
     <span class="pwa-update-kicker">Actualización obligatoria</span>
     <h2 id="pwa-upd-titulo">Nueva versión disponible</h2>
     <p id="pwa-upd-desc">Publicamos mejoras y ajustes normativos. Actualiza ahora para seguir operando con la versión vigente de FacturaYa Venezuela.</p>

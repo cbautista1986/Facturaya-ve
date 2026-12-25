@@ -22,7 +22,7 @@ test("v7.1.0 (2): los 4 archivos más grandes fueron modularizados con importaci
     ["src/rutas/sistema.ts", "src/rutas/sistema-imprenta.ts", "./sistema-imprenta", 1400],
     ["src/rutas/inquilinos.ts", "src/rutas/inquilinos-infra.ts", "./inquilinos-infra", 1800],
     ["src/rutas/documentos.ts", "src/rutas/documentos-notas.ts", "./documentos-notas", 1750],
-    ["public/inquilinos.js", "public/inquilinos-ops.js", "./inquilinos-ops.js?v=20261225v721", 2300],
+    ["public/inquilinos.js", "public/inquilinos-ops.js", "./inquilinos-ops.js?v=20261225v722", 2300],
   ];
 
   for (const [origen, nuevo, ref, maxLineas] of pares) {
@@ -44,9 +44,9 @@ test("v7.1.0 (3): Manual PDF existe, no está truncado y versión 7.1.0 está si
 
   const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8"));
   const lock = JSON.parse(fs.readFileSync(path.resolve("package-lock.json"), "utf8"));
-  assert.equal(pkg.version, "7.2.1");
-  assert.equal(lock.version, "7.2.1");
-  assert.equal(lock.packages?.[""]?.version, "7.2.1");
+  assert.equal(pkg.version, "7.2.2");
+  assert.equal(lock.version, "7.2.2");
+  assert.equal(lock.packages?.[""]?.version, "7.2.2");
 
   const changelog = fs.readFileSync(path.resolve("CHANGELOG.md"), "utf8");
   assert.match(changelog, /v7\.2\.0/);

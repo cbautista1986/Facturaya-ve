@@ -11,7 +11,8 @@ test("v7.2.1 (1): Portada muestra un solo Plan Único ($5 meses 1-3 -> $10 desde
   const cards = appJs.match(/class="plan-card"/g) || [];
   assert.equal(cards.length, 1, "Debe existir una sola tarjeta .plan-card (Plan Único)");
   assert.doesNotMatch(appJs, /Arranque Empresarial|Operación Completa/);
-  assert.match(appJs, /Plan Único FacturaYa/);
+  assert.doesNotMatch(appJs, /Plan Único FacturaYa/);
+  assert.match(appJs, /<span class="plan-etiqueta">Promoción inicial<\/span>/);
   assert.match(appJs, /USD 5/);
   assert.match(appJs, /USD 10/);
   assert.match(css, /\.plan-etapas/);
@@ -28,8 +29,8 @@ test("v7.2.1 (2): Modal corporativo obligatorio de actualización sin botón X y
   const indexHtml = fs.readFileSync(path.resolve("public/index.html"), "utf8");
   const css = fs.readFileSync(path.resolve("public/estilos.css"), "utf8");
 
-  assert.match(indexHtml, /<meta name="app-version" content="facturaya-shell-v721">/);
-  assert.match(swJs, /const CACHE_NAME = "facturaya-shell-v721"/);
+  assert.match(indexHtml, /<meta name="app-version" content="facturaya-shell-v722">/);
+  assert.match(swJs, /const CACHE_NAME = "facturaya-shell-v722"/);
   assert.match(swJs, /type:\s*"SW_UPDATED"/);
   assert.match(swJs, /GET_VERSION/);
 

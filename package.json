@@ -1,10 +1,11 @@
 {
   "name": "facturaya-ve",
   "private": true,
-  "version": "7.2.1",
+  "version": "7.2.2",
   "type": "module",
   "scripts": {
-    "dev": "npx wrangler dev --local --port 8787",
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
     "build": "tsc --noEmit",
     "tipos": "tsc --noEmit",
     "lint": "tsc --noEmit",

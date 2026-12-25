@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v7.2.1`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v7.2.2`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -153,7 +153,7 @@ npm run guia:pdf     # regenera únicamente Guia-Formalizacion-FacturaYa-VE.pdf
 ```
 
 ### Documentación y Manuales Incluidos en la App
-- **Manual Ilustrado paso a paso (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf`):** Recorrido visual (`Edición 25-dic-2026 · v7.2.1`) con 20 capturas reales de interfaz de usuario (`ADMIN`, sin pantallas de Súper Admin): acceso/2FA/PWA, guía de inicio rápido (5 pasos), clientes con filtro *Con deuda*, catálogo, facturas con búsqueda por N.º de control fiscal, cobros con filtros por método/banco, compras/retenciones IVA e ISLR, libros SENIAT por quincena, **7 reportes comerciales**, ajustes de tasa BCV/modalidad digital y **Cap. 10 (Guías y Contingencia)**. Citas legales actualizadas (`Art. 36 SNAT/2011/0071`, Gacetas `43.484`, `43.485`, `43.435`, `42.339` y `Art. 128 Ley del BCV`). *(El PDF binario se regenera con `npm run manual:pdf` cuando haya Chromium disponible).*
+- **Manual Ilustrado paso a paso (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf`):** Recorrido visual (`Edición 25-dic-2026 · v7.2.2`) con 20 capturas reales de interfaz de usuario (`ADMIN`, sin pantallas de Súper Admin): acceso/2FA/PWA, guía de inicio rápido (5 pasos), clientes con filtro *Con deuda*, catálogo, facturas con búsqueda por N.º de control fiscal, cobros con filtros por método/banco, compras/retenciones IVA e ISLR, libros SENIAT por quincena, **7 reportes comerciales**, ajustes de tasa BCV/modalidad digital y **Cap. 10 (Guías y Contingencia)**. Citas legales actualizadas (`Art. 36 SNAT/2011/0071`, Gacetas `43.484`, `43.485`, `43.435`, `42.339` y `Art. 128 Ley del BCV`). *(El PDF binario se regenera con `npm run manual:pdf` cuando haya Chromium disponible).*
 - **Guía de Formalización para Emprendedores (`public/guia-formalizacion.html` + `public/Guia-Formalizacion-FacturaYa-VE.pdf`):** Guía financiera y legal interactiva de 15 páginas (edición atemporal `2026`, sin número de versión del sistema) con lista de arranque, selector de contribuyente (`Formal` / `Ordinario` / `Especial`), simulador de pago mixto con IGTF 3% y asistente *¿Anular o Nota de Crédito?* — con marcas honestas *«por confirmar»* únicamente en los puntos pendientes de contador (`Art. 34 LIVA`, 16 códigos `Decreto 1.808` y campos `Forma 99032`).
 - **Entorno Demo aislado (`DB_DEMO`):** Crea empresas ficticias con **6 meses completos de historial realista** (48 facturas, 18 compras/gastos, NC/ND, presupuestos, pagos Fase 1 con referencias únicas y efectivo/vuelto, guías de despacho, contingencia y retenciones IVA/ISLR en `ESPECIAL`). Al vencer el contador o cerrarse manualmente desde Súper Admin, **cierra sesión en todos los dispositivos** (revocando `sesiones` y borrando cookies `sid`/`inq`) y vacía `DB_DEMO` por completo.
 
@@ -178,10 +178,11 @@ Cobertura verificada:
 
 ## 8. Historial de Versiones
 
-El historial completo de lanzamientos (desde `v5.8.0` hasta la versión actual **`v7.2.1`**) se mantiene en [`CHANGELOG.md`](CHANGELOG.md).
+El historial completo de lanzamientos (desde `v5.8.0` hasta la versión actual **`v7.2.2`**) se mantiene en [`CHANGELOG.md`](CHANGELOG.md).
 
-### Resumen de `v7.2.1` · rev. `2026-12-25` (y base `v7.0.0`–`v7.2.0`)
+### Resumen de `v7.2.2` · rev. `2026-12-25` (y base `v7.0.0`–`v7.2.1`)
 
+- **Etiqueta de plan compacta (`v7.2.2`):** la tarjeta de precios ahora usa la etiqueta **`Promoción inicial`** en una sola línea en móvil y encabezados limpios **`Meses 1 al 3`** → **`Desde el mes 4`**.
 - **Plan Único, FAQ limpia y actualización PWA corporativa obligatoria (`v7.2.1`):** portada unificada en una sola tarjeta (**Plan Único FacturaYa**: `USD 5/mes` meses 1–3 → `USD 10/mes` desde el mes 4, IVA incluido), FAQ #5 sin paréntesis innecesario y modal corporativo obligatorio de actualización (sin botón `×`) con comparación exacta `meta[name="app-version"]` vs `SW_UPDATED`/`GET_VERSION` para eliminar falsos avisos al abrir fresco.
 - **SEO, velocidad y control de gastos (`v7.2.0`):** secciones visibles de **Planes (`USD 5` / `USD 10`, IVA incluido)** y **5 FAQ** idénticas al JSON-LD de `public/index.html`, carga bajo demanda (`import()` dinámico) de los 13 módulos internos en `public/app.js`, y `[observability.traces]` con `enabled = false` en `wrangler.toml`.
 - **RBAC y pruebas (`v7.1.4`):** cierre de fuga de costos de compra al `SUPERVISOR` en `/api/informes/comercial/precios` (`veCostos()`), `CAMPO_PRIVADO` ampliado (`total_costo`/`total_ganancia`), script E2E real reparado (`/api/informes/ventas`, `/marcar-pdf-enviado`, `409`, `GET /api/documentos/{id}`, activación de clave temporal por `/api/estado`) y portabilidad Windows en los 3 tests de CI.

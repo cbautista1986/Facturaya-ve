@@ -5,6 +5,12 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.2.2` · rev. `2026-12-25` — Ajuste Visual en Tarjeta de Plan (`Promoción inicial`)
+
+- **Etiqueta corta y limpia en la tarjeta de tarifas (`public/app.js`):** Se reemplazó la etiqueta larga `Plan Único FacturaYa · Sin límites de reportes` (que saltaba a dos líneas en móvil) por **`Promoción inicial`**, y se simplificaron los encabezados internos a **`Meses 1 al 3`** y **`Desde el mes 4`** para evitar texto repetido.
+
+---
+
 ## `v7.2.1` · rev. `2026-12-25` — Plan Único en Portada, FAQ Limpia y Actualización Corporativa Obligatoria
 
 - **1. Un solo Plan en portada (`public/app.js` + `public/estilos.css`):** Se unificaron las dos tarjetas anteriores en una sola tarjeta corporativa (**Plan Único FacturaYa · Todo incluido**) con las dos etapas de precio claramente conectadas (**`USD 5/mes`** meses 1–3 → **`USD 10/mes`** desde el mes 4, IVA incluido a tasa BCV) y todas las funciones reunidas en una cuadrícula limpia.

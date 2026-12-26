@@ -227,9 +227,9 @@ function digitosWhatsappContacto(raw?: string): string | null {
 function mensajeSuspension(motivo?: string): string {
   const m = String(motivo || "").trim().toUpperCase();
   if (!m || m === "FALTA_PAGO") {
-    return "⚠️ Servicio suspendido por falta de pago. Envía la captura o comprobante de tu pago a pagos@facturayave.com para reactivar el acceso.";
+    return "⚠️ Servicio suspendido por falta de pago. Envíe la captura o comprobante de su pago a pagos@facturayave.com para reactivar el acceso.";
   }
-  return "⚠️ El servicio de facturación de este negocio está temporalmente suspendido. Escribe a soporte@facturayave.com o pagos@facturayave.com.";
+  return "⚠️ El servicio de facturación de este negocio está temporalmente suspendido. Escriba a soporte@facturayave.com o pagos@facturayave.com.";
 }
 
 // CONTROL CENTRAL DE PERMISOS (Fase 7.1 + Multi-Tenant + CSRF Same-Origin v5.5): toda petición a /api pasa por aquí antes de llegar a su módulo.

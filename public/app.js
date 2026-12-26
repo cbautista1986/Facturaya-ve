@@ -1,24 +1,24 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261225v722";
-import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261225v722";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261225v722";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261225v722";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261225v730";
+import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261225v730";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261225v730";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261225v730";
 
 // Carga bajo demanda (v7.2.0): los módulos internos solo se descargan tras iniciar sesión o abrir su sección,
 // acelerando la portada pública en móviles y datos lentos.
-const modRestaurar = () => import("./restaurar.js?v=20261225v722");
-const modMedio = () => import("./medio.js?v=20261225v722");
-const modClientes = () => import("./clientes.js?v=20261225v722");
-const modCatalogo = () => import("./catalogo.js?v=20261225v722");
-const modFactura = () => import("./factura.js?v=20261225v722");
-const modGuias = () => import("./guias.js?v=20261225v722");
-const modContingencia = () => import("./contingencia.js?v=20261225v722");
-const modPagos = () => import("./pagos.js?v=20261225v722");
-const modCompras = () => import("./compras.js?v=20261225v722");
-const modInformes = () => import("./informes.js?v=20261225v722");
-const modQr = () => import("./qr.js?v=20261225v722");
-const modCorreos = () => import("./correos.js?v=20261225v722");
-const modInquilinos = () => import("./inquilinos.js?v=20261225v722");
+const modRestaurar = () => import("./restaurar.js?v=20261225v730");
+const modMedio = () => import("./medio.js?v=20261225v730");
+const modClientes = () => import("./clientes.js?v=20261225v730");
+const modCatalogo = () => import("./catalogo.js?v=20261225v730");
+const modFactura = () => import("./factura.js?v=20261225v730");
+const modGuias = () => import("./guias.js?v=20261225v730");
+const modContingencia = () => import("./contingencia.js?v=20261225v730");
+const modPagos = () => import("./pagos.js?v=20261225v730");
+const modCompras = () => import("./compras.js?v=20261225v730");
+const modInformes = () => import("./informes.js?v=20261225v730");
+const modQr = () => import("./qr.js?v=20261225v730");
+const modCorreos = () => import("./correos.js?v=20261225v730");
+const modInquilinos = () => import("./inquilinos.js?v=20261225v730");
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -293,7 +293,7 @@ function barraSuper() {
 function vistaInstalar() {
   raiz.innerHTML = `<section class="tarjeta">
     <div class="instalar-marca">
-      <img src="/logo-oficial.png?v=20261225v722" alt="FacturaYa Venezuela" width="52" height="52">
+      <img src="/logo-oficial.png?v=20261225v730" alt="FacturaYa Venezuela" width="52" height="52">
       <div>
         <h1 style="margin:0">Bienvenido a FacturaYa Venezuela</h1>
         <p class="suave" style="margin:4px 0 0">Configuración inicial del contribuyente conforme a la normativa SENIAT (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))}).</p>
@@ -355,24 +355,24 @@ function vistaLogin() {
   const wa = datosWhatsappContacto("comercial");
   const avisoDemoExpHtml = estado?.demo_expirado
     ? `<div class="aviso-demo-expirado" role="alert">
-        <div><b>⏳ Tu prueba guiada de FacturaYa Venezuela ha finalizado.</b><br>${esc(estado.mensaje_demo_expirado || "El entorno temporal fue cerrado y limpiado automáticamente. ¿Listo para activar tu empresa real con tus propios datos fiscales?")}</div>
+        <div><b>⏳ Su prueba guiada de FacturaYa Venezuela ha finalizado.</b><br>${esc(estado.mensaje_demo_expirado || "El entorno temporal fue cerrado y limpiado automáticamente. ¿Desea activar su empresa real con sus propios datos fiscales?")}</div>
         ${wa ? `<a class="portada-btn-wa" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Activar mi empresa por WhatsApp</span></a>` : ""}
       </div>`
     : "";
   const avisoMantHtml = estado?.mantenimiento
     ? `<div class="aviso-mantenimiento-login" role="alert">
-        <div><b>🛠️ Actualización y mantenimiento programado en curso.</b><br>${esc(estado.mensaje_mantenimiento || "Estamos actualizando FacturaYa Venezuela para mejorar el servicio. Por seguridad, las sesiones fueron cerradas temporalmente; podrás ingresar en unos minutos.")}</div>
+        <div><b>🛠️ Actualización y mantenimiento programado en curso.</b><br>${esc(estado.mensaje_mantenimiento || "Estamos actualizando FacturaYa Venezuela para mejorar el servicio. Por seguridad, las sesiones fueron cerradas temporalmente; podrá ingresar en unos minutos.")}</div>
         <button type="button" class="boton chico contorno-azul" id="mant-reintentar-btn">🔄 Verificar si ya terminó</button>
       </div>`
     : "";
   const avisoSuspHtml = estado?.suspendido
-    ? `<div class="aviso-susp-login" role="alert">${esc(estado.mensaje_suspension || "⚠️ Servicio suspendido por falta de pago. Envía la captura o comprobante de tu pago a pagos@facturayave.com para reactivar el acceso.")}</div>`
+    ? `<div class="aviso-susp-login" role="alert">${esc(estado.mensaje_suspension || "⚠️ Servicio suspendido por falta de pago. Envíe la captura o comprobante de su pago a pagos@facturayave.com para reactivar el acceso.")}</div>`
     : "";
   raiz.innerHTML = `
     <div class="portada">
       <header class="portada-topbar" id="inicio-portada">
         <button type="button" class="portada-marca" data-scroll="inicio-portada" aria-label="FacturaYa Venezuela">
-          <img src="/logo-oficial.png?v=20261225v722" alt="FacturaYa Venezuela" width="38" height="38">
+          <img src="/logo-oficial.png?v=20261225v730" alt="FacturaYa Venezuela" width="38" height="38">
           <span>FacturaYa Venezuela</span>
         </button>
         <nav class="portada-nav" aria-label="Secciones principales">
@@ -394,16 +394,16 @@ function vistaLogin() {
       <section class="portada-hero" aria-labelledby="hero-titulo">
         <div class="portada-hero-texto">
           <p class="portada-kicker">FACTURAYAVE.COM · PLATAFORMA EMPRESARIAL DE EXENET PARA VENEZUELA</p>
-          <h1 id="hero-titulo">Factura en segundos, vende en dos monedas y cumple con el SENIAT sin dolores de cabeza.</h1>
-          <p class="portada-lead">Tu negocio merece verse como una gran empresa. Emite facturas, presupuestos y recibos con tu logo en Bolívares y Dólares a la tasa oficial del BCV desde el celular, tablet o computadora — con integración lista para <b>The Factory HKA</b>, <b>CG La Imprenta Digital</b> y el <b>Sistema Digital SENIAT</b> — y entrega los libros listos a tu contador con un clic.</p>
+          <h1 id="hero-titulo">Facturación digital en bolívares y dólares, lista para el SENIAT y fácil de usar.</h1>
+          <p class="portada-lead">Emita facturas, presupuestos y comprobantes con su imagen corporativa a tasa oficial del BCV, desde cualquier teléfono, tablet o computadora. Integre <b>The Factory HKA</b>, <b>CG La Imprenta Digital</b> o el <b>Sistema Digital SENIAT</b>, y entregue los libros contables listos a su contador.</p>
           <div class="portada-hero-ctas">
             ${wa
-              ? `<a class="portada-btn-wa" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Activar mi empresa por WhatsApp</span></a>
-                 <button type="button" class="portada-btn-sec" data-scroll="acceso-empresa">Ya soy cliente, ingresar ↓</button>`
+              ? `<a class="portada-btn-wa" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Solicitar activación por WhatsApp</span></a>
+                 <button type="button" class="portada-btn-sec" data-scroll="acceso-empresa">Acceso para clientes ↓</button>`
               : `<button type="button" class="portada-btn-wa" data-scroll="acceso-empresa">Ingresar al sistema ↓</button>
                  <button type="button" class="portada-btn-sec" data-scroll="marco-legal">Ver cumplimiento SENIAT</button>`}
           </div>
-          <p class="portada-meta">Compatible con The Factory HKA · CG La Imprenta Digital · Sistema Digital SENIAT · SNAT/2026/00093 · SNAT/2024/000102 · IGTF 3% parcial · Arts. 70 y 72 RLIVA · Art. 128 Ley BCV</p>
+          <p class="portada-meta">Compatible con The Factory HKA · CG La Imprenta Digital · Sistema Digital SENIAT · SNAT/2026/00093 · IGTF 3% · Art. 128 Ley BCV</p>
         </div>
 
         <div class="portada-hero-media">
@@ -413,9 +413,9 @@ function vistaLogin() {
           <div class="doc-demo" aria-hidden="true">
             <div class="doc-demo-cab">
               <div class="doc-demo-emisor">
-                <img src="/logo-oficial.png?v=20261225v722" alt="FacturaYa Venezuela" width="36" height="36">
+                <img src="/logo-oficial.png?v=20261225v730" alt="FacturaYa Venezuela" width="36" height="36">
                 <div>
-                  <strong>Tu Empresa C.A.</strong>
+                  <strong>Su Empresa C.A.</strong>
                   <span>RIF J-00000000-0 · Imprenta Digital</span>
                 </div>
               </div>
@@ -443,7 +443,7 @@ function vistaLogin() {
               <div class="doc-demo-ref"><span>Ref. ejemplo BCV Bs. 60,00/USD (Art. 128)</span><span>USD 300,00</span></div>
             </div>
             <div class="doc-demo-pie">
-              <span>PDF con tu marca</span>
+              <span>PDF con su marca</span>
               <span>·</span>
               <span>Envío por WhatsApp</span>
               <span>·</span>
@@ -457,37 +457,37 @@ function vistaLogin() {
         <div class="metrica-item">
           <strong class="metrica-val">0</strong>
           <span class="metrica-tit">Errores de redondeo</span>
-          <p>Cada monto se calcula al céntimo exacto para que tus facturas y libros cuadren siempre.</p>
+          <p>Cada monto se calcula al céntimo exacto para que sus facturas y libros contables cuadren siempre.</p>
         </div>
         <div class="metrica-item">
           <strong class="metrica-val">3</strong>
           <span class="metrica-tit">Regímenes SENIAT</span>
-          <p>Se adapta a Contribuyente Formal, Ordinario y Especial (SPE con IGTF 3% total o parcial).</p>
+          <p>Configurado para Contribuyente Formal, Ordinario y Especial (SPE con IGTF 3% total o parcial).</p>
         </div>
         <div class="metrica-item">
           <strong class="metrica-val">100%</strong>
           <span class="metrica-tit">En cualquier dispositivo</span>
-          <p>Instálalo en Android, iPhone, tablet o computadora sin programas pesados ni licencias extras.</p>
+          <p>Úselo desde Android, iPhone, tablet o computadora sin instalaciones complejas ni licencias adicionales.</p>
         </div>
         <div class="metrica-item">
           <strong class="metrica-val">ZIP/JSON</strong>
-          <span class="metrica-tit">Datos 100% portables</span>
-          <p>Descarga tu copia restaurable (.json) o en hojas CSV para Excel y otros sistemas cuando lo necesites.</p>
+          <span class="metrica-tit">Información portable</span>
+          <p>Descargue sus datos en respaldo restaurable (.json) o en hojas CSV para Excel cuando lo necesite.</p>
         </div>
       </section>
 
       <section class="portada-seccion" id="capacidades" aria-labelledby="tit-capacidades">
         <div class="portada-sec-cab">
-          <p class="portada-kicker">HECHO PARA VENDER MÁS Y ADMINISTRAR MEJOR</p>
-          <h2 id="tit-capacidades">Una experiencia ágil en caja y orden total en tu contabilidad</h2>
-          <p class="portada-sec-sub">Sin menús confusos ni palabras complicadas: tu equipo aprende a facturar en minutos mientras el sistema cuida cada requisito fiscal detrás de escena.</p>
+          <p class="portada-kicker">GESTIÓN COMERCIAL Y CUMPLIMIENTO FISCAL</p>
+          <h2 id="tit-capacidades">Operación ágil en caja y orden total en su contabilidad</h2>
+          <p class="portada-sec-sub">Una interfaz clara y directa: su equipo aprende a facturar en minutos mientras el sistema resguarda cada requisito fiscal de manera automática.</p>
         </div>
         <div class="portada-bento">
           <article class="bento-card bento-wide bento-con-foto">
             <div class="bento-texto">
-              <span class="bento-num">01 · Ventas, Imprenta Digital y pagos mixtos</span>
-              <h3>Emite documentos fiscales impecables con tu logotipo en segundos</h3>
-              <p>Crea Facturas, Presupuestos convertibles en un toque, Notas de Crédito, Notas de Débito, Guías de Despacho, registro de Contingencia y Recibos con conciliación opcional (referencias únicas y contador de billetes/vuelto). Integración técnica lista para <b>The Factory HKA</b> o <b>CG La Imprenta Digital</b> (contrato API del contribuyente) o trabajo con el <b>Sistema Digital SENIAT</b>, aceptando pagos mixtos con IGTF del 3% solo sobre la fracción en divisas.</p>
+              <span class="bento-num">01 · Ventas, Imprenta Digital y cobros</span>
+              <h3>Documentos fiscales claros con la imagen de su empresa</h3>
+              <p>Emita facturas, presupuestos, notas de crédito, notas de débito, guías de despacho y recibos desde un solo panel. Funciona con <b>The Factory HKA</b>, <b>CG La Imprenta Digital</b> (contrato API del contribuyente) o <b>Sistema Digital SENIAT</b>, y registra pagos mixtos con IGTF del 3% únicamente sobre el monto pagado en divisas.</p>
               <p class="bento-ley">Alineado con SNAT/2026/00093 (en adecuación), SNAT/2024/000102 y SNAT/2022/000013.</p>
             </div>
             <figure class="bento-foto">
@@ -497,23 +497,23 @@ function vistaLogin() {
 
           <article class="bento-card">
             <span class="bento-num">02 · Tasa oficial BCV y regímenes fiscales</span>
-            <h3>Tu bimoneda al día sin sacar cuentas a mano</h3>
-            <p>Sincroniza la tasa oficial del BCV todos los días con semáforo de vigencia, congela la tasa exacta al emitir cada documento y ajusta automáticamente alícuotas de IVA (16%, 8%, 31%, Exento, Exonerado y No Sujeto) según tu tipo de contribuyente.</p>
+            <h3>Cálculo en dos monedas sin cuentas manuales</h3>
+            <p>Actualiza la tasa oficial del BCV cada día, fija el valor exacto al emitir cada documento y aplica correctamente el IVA (16%, 8%, 31%, Exento, Exonerado y No Sujeto) según su condición ante el SENIAT.</p>
             <p class="bento-ley">Respaldo: Art. 128 Ley del BCV · Arts. 8, 18, 19 y 27 Ley de IVA.</p>
           </article>
 
           <article class="bento-card" id="equipos">
-            <span class="bento-num">03 · Inventario, gastos y control por roles</span>
-            <h3>Delega con tranquilidad y protege tus ganancias</h3>
-            <p>Separa el inventario de tu mercancía de los gastos operativos del negocio. Empieza con la <b>guía interactiva de 5 pasos</b>, ubica documentos al instante por cliente, RIF o N.º de control fiscal y crea accesos para Administrador, Supervisor, Cajero, Bodega y Contador: los cajeros facturan y cobran rápido sin ver tus costos ni tus márgenes reales.</p>
-            <p class="bento-ley">Control estricto por usuario validado siempre en el servidor.</p>
+            <span class="bento-num">03 · Inventario, gastos y permisos</span>
+            <h3>Delegue con orden y proteja la información de su negocio</h3>
+            <p>Separe la mercancía de los gastos operativos, ubique documentos al instante por cliente, RIF o N.º de control y asigne accesos por función: Administrador, Supervisor, Cajero, Bodega y Contador.</p>
+            <p class="bento-ley">Control de permisos validado en el servidor.</p>
           </article>
 
           <article class="bento-card bento-wide bento-con-foto">
             <div class="bento-texto">
-              <span class="bento-num">04 · Libros oficiales y 7 reportes comerciales</span>
-              <h3>Tu contador recibe todo listo y tú conoces lo que más vende</h3>
-              <p>Descarga en PDF y Excel el Libro de Ventas, Libro de Compras (separando Exento, Exonerado y No Sujeto), Resumen de IVA, Retenciones IVA (75% / 100%, TXT oficial), Retenciones ISLR (XML oficial) y Cierre Diario de Caja (resumen interno tipo Z). Además, consulta <b>7 reportes comerciales</b> (productos más y menos vendidos, rentabilidad, mejores clientes, días y horas pico, mejores meses, proveedores y evolución de precios), dale acceso de solo lectura a tu contador o envíale el cierre mensual directo a su correo.</p>
+              <span class="bento-num">04 · Libros oficiales y reportes gerenciales</span>
+              <h3>Su contador recibe todo organizado y usted conoce sus ventas</h3>
+              <p>Descargue en PDF o Excel el Libro de Ventas, Libro de Compras, Resumen de IVA, Retenciones de IVA (TXT oficial), Retenciones de ISLR (XML oficial) y el cierre diario de caja. Además, revise 7 reportes comerciales y otorgue acceso de solo lectura a su contador.</p>
               <p class="bento-ley">Cumple Arts. 70 y 72 RLIVA · SNAT/2025/000054 · SNAT/2025/000048 · Decreto 1.808.</p>
             </div>
             <figure class="bento-foto">
@@ -526,25 +526,25 @@ function vistaLogin() {
       <section class="portada-seguridad" id="seguridad" aria-labelledby="tit-seguridad">
         <div class="portada-seguridad-contenido">
           <div class="portada-seguridad-texto">
-            <p class="portada-kicker claro">INFRAESTRUCTURA EN LA NUBE DE NIVEL CORPORATIVO</p>
-            <h2 id="tit-seguridad">Velocidad instantánea hoy, tranquilidad fiscal por años</h2>
-            <p class="portada-seguridad-lead">Olvídate de computadoras lentas, virus que borran tu facturación o discos dañados. FacturaYa Venezuela corre sobre infraestructura global de alta disponibilidad diseñada para empresas que no pueden detenerse.</p>
+            <p class="portada-kicker claro">INFRAESTRUCTURA EN LA NUBE DE NIVEL EMPRESARIAL</p>
+            <h2 id="tit-seguridad">Estabilidad hoy y respaldo fiscal por años</h2>
+            <p class="portada-seguridad-lead">No dependa de computadoras lentas, fallas de disco ni pérdida de archivos. FacturaYa Venezuela opera en la nube sobre infraestructura segura de alta disponibilidad.</p>
             <div class="seguridad-pilares">
               <div class="seguridad-pilar">
-                <strong>Bóveda aislada para cada empresa</strong>
-                <p>Tus clientes, facturas, precios y libros viven completamente separados y cifrados bajo tus propias credenciales.</p>
+                <strong>Entorno aislado por empresa</strong>
+                <p>Sus clientes, facturas, precios y libros contables permanecen separados y cifrados bajo sus propias credenciales.</p>
               </div>
               <div class="seguridad-pilar">
                 <strong>Documentos fiscales inmutables</strong>
-                <p>Una vez emitida una factura real, nadie puede alterarla ni borrarla; las correcciones siempre dejan rastro legal mediante Notas de Crédito o Débito.</p>
+                <p>Una factura real emitida no se puede editar ni borrar; toda corrección deja rastro legal con Notas de Crédito o Débito.</p>
               </div>
               <div class="seguridad-pilar">
-                <strong>Copias de seguridad nocturnas automáticas</strong>
-                <p>Tus respaldos se generan y resguardan en la nube cada madrugada, sin frenar tus ventas durante el día.</p>
+                <strong>Respaldos automáticos nocturnos</strong>
+                <p>Sus copias de seguridad se generan cada madrugada sin interrumpir la atención en caja durante el día.</p>
               </div>
               <div class="seguridad-pilar">
                 <strong>Verificación en 2 pasos (2FA) y contingencia</strong>
-                <p>Protege a tus administradores con códigos temporales, opera fluido desde móvil o Wi-Fi y registra talonarios físicos ante cortes de luz o internet.</p>
+                <p>Proteja las cuentas administradoras con códigos temporales y registre talonarios físicos ante cortes de luz o internet.</p>
               </div>
             </div>
           </div>
@@ -571,37 +571,37 @@ function vistaLogin() {
       </section>
 
       <section class="portada-seccion" id="planes" aria-labelledby="tit-planes">
-        <div class="portada-sec-cab"><p class="portada-kicker">UN SOLO PLAN · TODO INCLUIDO</p><h2 id="tit-planes">Empieza con tarifa promocional y sin impresora fiscal costosa</h2><p class="portada-sec-sub">Un único plan completo para Contribuyentes Formales, Ordinarios y Especiales (SPE). Todos los precios incluyen IVA y se calculan a tasa oficial del BCV.</p></div>
+        <div class="portada-sec-cab"><p class="portada-kicker">UN SOLO PLAN · TODO INCLUIDO</p><h2 id="tit-planes">Tarifa clara y sin impresora fiscal costosa</h2><p class="portada-sec-sub">Un único plan completo para Contribuyentes Formales, Ordinarios y Especiales (SPE). Todos los precios incluyen IVA y se calculan a tasa oficial del BCV.</p></div>
         <div class="planes-grid">
           <article class="plan-card">
-            <div class="plan-cab"><span class="plan-etiqueta">Promoción inicial</span><h3>Todo lo que tu empresa necesita para facturar legalmente</h3><p class="plan-sub">Accede al sistema completo desde el primer día: pagas tarifa promocional durante tus primeros 3 meses y luego la tarifa regular mensual.</p></div>
+            <div class="plan-cab"><span class="plan-etiqueta">Promoción inicial</span><h3>Todo lo que su empresa necesita para facturar legalmente</h3><p class="plan-sub">Acceda al sistema completo desde el primer día: paga tarifa promocional durante los primeros 3 meses y luego la tarifa regular mensual.</p></div>
             <div class="plan-etapas">
               <div class="plan-etapa promo"><span class="plan-etapa-lbl">Meses 1 al 3</span><div class="plan-precio"><strong>USD 5</strong><span>/ mes · IVA incluido</span></div></div>
               <span class="plan-flecha" aria-hidden="true">→</span>
               <div class="plan-etapa"><span class="plan-etapa-lbl">Desde el mes 4</span><div class="plan-precio"><strong>USD 10</strong><span>/ mes · IVA incluido</span></div></div>
             </div>
-            <ul class="plan-lista"><li>Facturas, presupuestos, NC, ND, recibos, guías y contingencia.</li><li>Libros de Ventas y Compras con separación Exento, Exonerado y No Sujeto.</li><li>Tasa oficial BCV automática con semáforo de vigencia y respaldo diario en la nube.</li><li>Integración lista para The Factory HKA, CG La Imprenta Digital y Sistema Digital SENIAT.</li><li>Roles con aislamiento de costos (Admin, Supervisor, Cajero, Bodega y Contador).</li><li>IGTF 3% total o parcial, retenciones IVA (TXT) e ISLR (XML) y 7 reportes comerciales.</li></ul>
-            <div class="plan-acciones">${wa ? `<a class="portada-btn-wa" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Activar por WhatsApp</span></a><button type="button" class="portada-btn-sec" data-correo-comercial>Solicitar por correo</button>` : `<button type="button" class="portada-btn-wa" data-correo-comercial>Solicitar activación por correo</button>`}</div>
+            <ul class="plan-lista"><li>Facturas, presupuestos, NC, ND, recibos, guías y contingencia.</li><li>Libros de Ventas y Compras con separación Exento, Exonerado y No Sujeto.</li><li>Tasa oficial BCV automática con semáforo de vigencia y respaldo diario en la nube.</li><li>Integración lista para The Factory HKA, CG La Imprenta Digital y Sistema Digital SENIAT.</li><li>Roles por función: Admin, Supervisor, Cajero, Bodega y Contador.</li><li>IGTF 3% total o parcial, retenciones IVA (TXT) e ISLR (XML) y 7 reportes comerciales.</li></ul>
+            <div class="plan-acciones">${wa ? `<a class="portada-btn-wa" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Solicitar activación por WhatsApp</span></a><button type="button" class="portada-btn-sec" data-correo-comercial>Solicitar por correo</button>` : `<button type="button" class="portada-btn-wa" data-correo-comercial>Solicitar activación por correo</button>`}</div>
           </article>
         </div>
-        <p class="plan-nota">FacturaYa no es una imprenta digital: si emites por Imprenta Digital, los lotes de números de control se contratan directamente con The Factory HKA o CG La Imprenta Digital.</p>
+        <p class="plan-nota">FacturaYa no es una imprenta digital: si emite por Imprenta Digital, los lotes de números de control se contratan directamente con The Factory HKA o CG La Imprenta Digital.</p>
       </section>
 
       <section class="portada-seccion" id="preguntas" aria-labelledby="tit-preguntas">
-        <div class="portada-sec-cab"><p class="portada-kicker">PREGUNTAS FRECUENTES</p><h2 id="tit-preguntas">Dudas rápidas antes de activar tu empresa</h2></div>
+        <div class="portada-sec-cab"><p class="portada-kicker">PREGUNTAS FRECUENTES</p><h2 id="tit-preguntas">Consultas frecuentes antes de activar su empresa</h2></div>
         <div class="faq-lista">
           <details class="faq-item" open><summary>¿FacturaYa Venezuela cumple con la normativa del SENIAT?</summary><p>Sí. Incorpora correlativos atómicos inmutables, hora exacta de emisión, guías de despacho y registro de contingencia alineados con las Providencias SNAT/2026/00093 (G.O. 43.484, en adecuación de 180 días hasta 19–20 abr. 2027) y SNAT/2024/000102, integración técnica con The Factory HKA, CG La Imprenta Digital (mediante contrato API del contribuyente) y Sistema Digital SENIAT, expresión dual a tasa BCV (Art. 128 Ley BCV) y Libros de Ventas y Compras con separación Exento, Exonerado y No Sujeto (Arts. 70 y 72 RLIVA).</p></details>
-          <details class="faq-item"><summary>¿Soporta IGTF 3% parcial cuando un cliente paga parte en divisas y parte en bolívares?</summary><p>Sí. Para Contribuyentes Especiales (SPE), puedes indicar el monto exacto pagado en divisas y el sistema calcula el 3% de IGTF únicamente sobre esa porción conforme a la Providencia SNAT/2022/000013, reflejándolo en la factura, notas de crédito, informe de IGTF e Imprenta Digital.</p></details>
-          <details class="faq-item"><summary>¿Separa operaciones Exentas, Exoneradas y No Sujetas en los libros contables?</summary><p>Sí. En el catálogo, la facturación y las compras puedes clasificar cada renglón al 0% como Exento, Exonerado o No Sujeto, generando columnas separadas en el Libro de Ventas, Libro de Compras, Resumen de IVA y cierre mensual por correo según los Arts. 70 y 72 del RLIVA.</p></details>
-          <details class="faq-item"><summary>¿Funciona para Contribuyentes Formales, Ordinarios y Especiales?</summary><p>Sí. Cada negocio se configura según su condición fiscal ante el SENIAT: Contribuyente Formal (exento de IVA con leyenda legal), Contribuyente Ordinario (IVA 16%, 8% o 0% sin IGTF) o Contribuyente Especial (IVA más IGTF 3% total o parcial).</p></details>
-          <details class="faq-item"><summary>¿Puedo facturar desde el celular y dar acceso a mi contador sin exponer claves?</summary><p>Sí. Funciona desde cualquier teléfono, tablet o computadora sin instalar programas. Puedes crear usuarios para cajeros y un usuario Contador de solo lectura para descargar libros contables y retenciones cada mes.</p></details>
+          <details class="faq-item"><summary>¿Soporta IGTF 3% parcial cuando un cliente paga parte en divisas y parte en bolívares?</summary><p>Sí. Para Contribuyentes Especiales (SPE), puede indicar el monto exacto pagado en divisas y el sistema calcula el 3% de IGTF únicamente sobre esa porción conforme a la Providencia SNAT/2022/000013, reflejándolo en la factura, notas de crédito, informe de IGTF e Imprenta Digital.</p></details>
+          <details class="faq-item"><summary>¿Separa operaciones Exentas, Exoneradas y No Sujetas en los libros contables?</summary><p>Sí. En el catálogo, la facturación y las compras puede clasificar cada renglón al 0% como Exento, Exonerado o No Sujeto, generando columnas separadas en el Libro de Ventas, Libro de Compras, Resumen de IVA y cierre mensual por correo según los Arts. 70 y 72 del RLIVA.</p></details>
+          <details class="faq-item"><summary>¿Funciona para Contribuyentes Formales, Ordinarios y Especiales?</summary><p>Sí. Cada empresa se configura según su condición fiscal ante el SENIAT: Contribuyente Formal (exento de IVA con leyenda legal), Contribuyente Ordinario (IVA 16%, 8% o 0% sin IGTF) o Contribuyente Especial (IVA más IGTF 3% total o parcial).</p></details>
+          <details class="faq-item"><summary>¿Puedo facturar desde el celular y dar acceso a mi contador sin exponer claves?</summary><p>Sí. Funciona desde cualquier teléfono, tablet o computadora sin instalar programas. Puede crear usuarios para cajeros y un usuario Contador de solo lectura para descargar libros contables y retenciones cada mes.</p></details>
         </div>
       </section>
 
       <section class="portada-cta-banda" id="contacto" aria-labelledby="tit-contacto">
         <div>
-          <h2 id="tit-contacto">Activa FacturaYa Venezuela en tu empresa hoy mismo</h2>
-          <p>Te acompañamos paso a paso para cargar tu RIF, logotipo, equipo de trabajo y régimen fiscal para que empieces a facturar el mismo día.</p>
+          <h2 id="tit-contacto">Solicite la activación de FacturaYa Venezuela para su empresa</h2>
+          <p>Le acompañamos paso a paso en la configuración de su RIF, logotipo, equipo de trabajo y régimen fiscal para iniciar el mismo día.</p>
         </div>
         <div class="portada-cta-botones">
           ${wa ? `<a class="portada-btn-wa grande" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Escribir por WhatsApp</span></a>` : ""}
@@ -612,37 +612,21 @@ function vistaLogin() {
       <section class="portada-exenet" id="ecosistema-exenet" aria-labelledby="tit-exenet">
         <div class="portada-exenet-cab">
           <div>
-            <p class="portada-kicker">RESPALDADO POR EXENET · SOLUCIONES DE INFRAESTRUCTURA E INGENIERÍA TI</p>
-            <h2 id="tit-exenet">¿También necesitas blindar las redes, servidores o equipos de tu empresa?</h2>
-            <p class="portada-sec-sub">FacturaYa Venezuela forma parte del ecosistema tecnológico de <b>EXENET</b>. Además de tu facturación digital SENIAT, brindamos acompañamiento técnico directo para la operación de comercios, consultorios y PYMEs siguiendo buenas prácticas <b>ITIL / ISO</b>.</p>
+            <p class="portada-kicker">RESPALDADO POR EXENET · INFRAESTRUCTURA E INGENIERÍA TI</p>
+            <h2 id="tit-exenet">¿Necesita también ordenar y proteger las redes o equipos de su empresa?</h2>
+            <p class="portada-sec-sub">FacturaYa Venezuela forma parte de <b>EXENET</b>. Además de la facturación digital, brindamos soporte técnico directo y ordenado (buenas prácticas <b>ITIL / ISO</b>) para comercios, consultorios y PYMEs.</p>
           </div>
           <a class="portada-exenet-cta" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Conocer servicios de EXENET →</a>
         </div>
         <div class="portada-exenet-grid">
-          <article class="exenet-card">
-            <span class="bento-num">01 · Redes y conectividad comercial</span>
-            <h3>Arquitectura Wi-Fi, VLANs y blindaje POS</h3>
-            <p>Aislamos tus puntos de venta, equipos administrativos y red de invitados con segmentación VLAN, AP Isolation y QoS para eliminar caídas en caja.</p>
-          </article>
-          <article class="exenet-card">
-            <span class="bento-num">02 · Soporte especializado</span>
-            <h3>Optimización de equipos Windows y macOS</h3>
-            <p>Diagnóstico avanzado, despliegue y migración limpia de sistemas operativos, mantenimiento preventivo y soporte presencial o remoto.</p>
-          </article>
-          <article class="exenet-card">
-            <span class="bento-num">03 · Ciberseguridad y continuidad</span>
-            <h3>Servidores, backups y accesos VPN / Azure AD</h3>
-            <p>Administración de servidores Windows y Linux, políticas automatizadas de respaldo y conexiones remotas seguras entre sedes.</p>
-          </article>
-          <article class="exenet-card">
-            <span class="bento-num">04 · Seguridad electrónica IP</span>
-            <h3>Videovigilancia CCTV con monitoreo 24h</h3>
-            <p>Instalación profesional e integración segura en tu red empresarial para supervisar tus instalaciones desde el teléfono o la oficina.</p>
-          </article>
+          <article class="exenet-card"><span class="bento-num">01 · Redes y conectividad</span><h3>Wi-Fi estable y puntos de venta aislados</h3><p>Separamos la red de clientes de sus cajas y equipos administrativos para evitar caídas y proteger su operación.</p></article>
+          <article class="exenet-card"><span class="bento-num">02 · Soporte especializado</span><h3>Mantenimiento de equipos Windows y macOS</h3><p>Diagnóstico, optimización y migración limpia de equipos con atención presencial o remota y respaldo escrito.</p></article>
+          <article class="exenet-card"><span class="bento-num">03 · Seguridad y continuidad</span><h3>Servidores, respaldos y acceso remoto seguro</h3><p>Administración de servidores, copias de seguridad automáticas y conexión cifrada entre sus sedes.</p></article>
+          <article class="exenet-card"><span class="bento-num">04 · Videovigilancia IP</span><h3>Cámaras CCTV con acceso remoto 24h</h3><p>Instalación profesional integrada en su red empresarial para supervisar sus instalaciones desde el teléfono o la oficina.</p></article>
         </div>
         <div class="portada-exenet-pie">
           <div class="portada-exenet-sello">
-            <img src="/logo-oficial.png?v=20261225v722" alt="EXENET Venezuela" width="32" height="32">
+            <img src="/logo-oficial.png?v=20261225v730" alt="EXENET Venezuela" width="32" height="32">
             <span><b>EXENET Venezuela</b> · Soporte directo de ingeniería · Certificación CompTIA A+</span>
           </div>
           <a class="portada-exenet-link" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Explorar exenetve.facturayave.com ↗</a>
@@ -652,32 +636,32 @@ function vistaLogin() {
       <section class="portada-acceso" id="acceso-empresa" aria-labelledby="tit-acceso">
         <div class="portada-acceso-info">
           <p class="portada-kicker">ACCESO PARA EMPRESAS ACTIVAS</p>
-          <h2 id="tit-acceso">Ingresa a tu cuenta empresarial</h2>
-          <p>Inicia sesión en <b>facturayave.com</b> con el correo y la contraseña asignados a tu empresa. Funciona igual de rápido en teléfono, tablet y computadora.</p>
+          <h2 id="tit-acceso">Ingrese a su cuenta empresarial</h2>
+          <p>Inicie sesión en <b>facturayave.com</b> con el correo y la contraseña asignados a su empresa. Funciona igual en teléfono, tablet y computadora.</p>
           <ul class="portada-acceso-puntos">
             <li>Acceso diferenciado para Administrador, Supervisor, Cajero, Bodega y Contador.</li>
             <li>Sesiones cifradas con verificación en 2 pasos (2FA) opcional para administradores.</li>
-            <li>¿Olvidaste tu clave? Solicita una clave temporal al correo principal del Administrador.</li>
+            <li>¿Olvidó su clave? Solicite una clave temporal al correo principal del Administrador.</li>
           </ul>
         </div>
         <div class="portada-acceso-card">
           ${avisoSuspHtml}
           <form id="f">
-            ${campo("email", "Correo electrónico", "", "email", 'required autocomplete="username" placeholder="tucorreo@empresa.com"')}
+            ${campo("email", "Correo electrónico", "", "email", 'required autocomplete="username" placeholder="correo@empresa.com"')}
             ${campo("clave", "Contraseña", "", "password", 'required autocomplete="current-password"')}
             <div id="bloque-2fa" hidden>
-              <p class="pista" id="msg-2fa">Esta cuenta tiene verificación en 2 pasos activa. Ingresa el código de 6 dígitos de tu app autenticadora (o un código de respaldo).</p>
+              <p class="pista" id="msg-2fa">Esta cuenta tiene verificación en 2 pasos activa. Ingrese el código de 6 dígitos de su aplicación autenticadora (o un código de respaldo).</p>
               ${campo("codigo_2fa", "Código 2FA (6 dígitos o respaldo)", "", "text", 'autocomplete="one-time-code" maxlength="20" placeholder="123456"')}
             </div>
             <div id="ts-login" class="ts-caja"></div>
             ${ERROR}<button class="boton" type="submit" id="btn-login">Ingresar al sistema</button>
           </form>
-          <button class="boton contorno-azul" id="olvide" type="button" style="margin-top:12px">¿Olvidaste tu contraseña? Recíbela en el correo del Administrador</button>
+          <button class="boton contorno-azul" id="olvide" type="button" style="margin-top:12px">¿Olvidó su contraseña? Recíbala en el correo del Administrador</button>
         </div>
       </section>
 
       <footer class="portada-pie">
-        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261225v722" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
+        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261225v730" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
         <div class="portada-pie-enlaces">
           <a href="/manual.html" target="_blank" rel="noopener noreferrer">Manual ilustrado</a>
           <a href="/guia-formalizacion.html" target="_blank" rel="noopener noreferrer">Guía de formalización</a>

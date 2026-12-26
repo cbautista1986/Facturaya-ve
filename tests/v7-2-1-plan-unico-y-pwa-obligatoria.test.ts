@@ -19,8 +19,8 @@ test("v7.2.1 (1): Portada muestra un solo Plan Único ($5 meses 1-3 -> $10 desde
 
   assert.doesNotMatch(appJs, /cajeros \(sin ver costos ni ganancias\)/);
   assert.doesNotMatch(indexHtml, /cajeros \(sin ver costos ni ganancias\)/);
-  assert.match(appJs, /Puedes crear usuarios para cajeros y un usuario Contador de solo lectura/);
-  assert.match(indexHtml, /Puedes crear usuarios para cajeros y un usuario Contador de solo lectura/);
+  assert.match(appJs, /Puede crear usuarios para cajeros y un usuario Contador de solo lectura/);
+  assert.match(indexHtml, /Puede crear usuarios para cajeros y un usuario Contador de solo lectura/);
 });
 
 test("v7.2.1 (2): Modal corporativo obligatorio de actualización sin botón X y comparación exacta de versión SW", () => {
@@ -29,8 +29,8 @@ test("v7.2.1 (2): Modal corporativo obligatorio de actualización sin botón X y
   const indexHtml = fs.readFileSync(path.resolve("public/index.html"), "utf8");
   const css = fs.readFileSync(path.resolve("public/estilos.css"), "utf8");
 
-  assert.match(indexHtml, /<meta name="app-version" content="facturaya-shell-v722">/);
-  assert.match(swJs, /const CACHE_NAME = "facturaya-shell-v722"/);
+  assert.match(indexHtml, /<meta name="app-version" content="facturaya-shell-v730">/);
+  assert.match(swJs, /const CACHE_NAME = "facturaya-shell-v730"/);
   assert.match(swJs, /type:\s*"SW_UPDATED"/);
   assert.match(swJs, /GET_VERSION/);
 

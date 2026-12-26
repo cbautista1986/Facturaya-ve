@@ -5,6 +5,16 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.3.0` · rev. `2026-12-25` — Copy Corporativo en «Usted», SEO Reforzado y Limpieza de ZIP
+
+- **1. Redacción corporativa en trato de «usted» y lenguaje claro (`public/index.html`, `public/app.js`):** Portada principal, capacidades, seguridad, planes (`USD 5/mes` meses 1–3 → `USD 10/mes` desde el mes 4, IVA incluido), preguntas frecuentes, contacto, ecosistema EXENET y pantalla de acceso reescritos en trato formal y directo de **usted**, explicando cada beneficio primero en términos simples y conservando el respaldo normativo SENIAT.
+- **2. SEO y datos estructurados Schema.org reforzados (`public/index.html` + `exenetve-site/index.html` v1.3):**
+  - **FacturaYa:** se retiró `<meta name="keywords">` obsoleta, se enlazó `parentOrganization` (`EXENET Venezuela`, `https://exenetve.facturayave.com/`) y `sameAs`, se detalló la escala `USD 5` → `USD 10` en `Offer.description` y se enriqueció el HTML estático previo a hidratación.
+  - **EXENET v1.3:** `lang="es-VE"`, `robots`, `author`, `geo.region`/`geo.placename`, `hreflang`, `og:image:width/height/alt`, JSON-LD completo (`Organization`/`ProfessionalService`, `WebSite`, `FAQPage` idéntica a las 4 preguntas visibles), `sitemap.xml` con `lastmod` e `<image:image>`, correo corporativo visible **`contacto@facturayave.com`**, tarifas de FacturaYa y aclaración *"FacturaYa no es una imprenta digital"*. Métricas **`10+ años`** y **`+50 empresas`** conservadas.
+- **3. Prevención de fuga de `server.ts` en ZIP (`server.ts`):** `asegurarZipPreview()` ahora reescribe `package.json` (`scripts.dev = "npx wrangler dev --local --port 8787"`, sin `scripts.start`) y `tsconfig.json` (`include: ["src"]`) dentro de `facturaya-ve-github.zip` únicamente.
+
+---
+
 ## `v7.2.2` · rev. `2026-12-25` — Ajuste Visual en Tarjeta de Plan (`Promoción inicial`)
 
 - **Etiqueta corta y limpia en la tarjeta de tarifas (`public/app.js`):** Se reemplazó la etiqueta larga `Plan Único FacturaYa · Sin límites de reportes` (que saltaba a dos líneas en móvil) por **`Promoción inicial`**, y se simplificaron los encabezados internos a **`Meses 1 al 3`** y **`Desde el mes 4`** para evitar texto repetido.

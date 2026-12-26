@@ -610,7 +610,8 @@ body.modo-portada main { max-width: 1200px; padding: 0 16px 64px; }
 
 @media (min-width: 768px) {
   body.modo-portada main { padding: 0 28px 72px; }
-  .portada-nav { display: flex; }
+  .portada-nav { display: flex; gap: 14px; }
+  .portada-nav-link { font-size: 13px; }
   .portada-metricas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
   .portada-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bento-card.bento-wide { grid-column: span 2; }
@@ -636,6 +637,8 @@ body.modo-portada main { max-width: 1200px; padding: 0 16px 64px; }
 
 @media (min-width: 1024px) {
   body.modo-portada main { padding: 0 36px 88px; }
+  .portada-nav { gap: 28px; }
+  .portada-nav-link { font-size: 14px; }
   .portada { gap: 72px; }
   .portada-hero { grid-template-columns: 1.05fr 0.95fr; gap: 44px; padding-top: 12px; align-items: start; }
   .portada-hero-media { padding-bottom: 36px; }

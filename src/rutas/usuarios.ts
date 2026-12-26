@@ -71,26 +71,36 @@ usuarios.post("/", async (c) => {
       limiteUsuarios = MAX_USUARIOS_DEFECTO_CLIENTE;
     }
   }
-  const n = await db.prepare(esSuper ? `SELECT COUNT(*) AS n FROM usuarios` : `SELECT COUNT(*) AS n FROM usuarios WHERE rol <> 'SUPER_ADMIN'`).first<{ n: number }>();
-  if ((n?.n ?? 0) >= limiteUsuarios) {
-    return falla(
-      c,
-      409,
-      inqCod === "principal"
-        ? `Ya hay ${limiteUsuarios} usuarios: desactiva o reutiliza alguno.`
-        : `Tu plan permite hasta ${limiteUsuarios} usuario(s). Desactiva alguno o solicita ampliar tu límite a soporte.`
-    );
-  }
   const temporal = claveTemporal();
+  const passwordHash = await hashClave(temporal, envObj);
   try {
-    const r = await db.prepare(`INSERT INTO usuarios (nombre, email, password_hash, rol, debe_cambiar_clave) VALUES (?, ?, ?, ?, 1) RETURNING id`)
-      .bind(nombre, email, await hashClave(temporal, envObj), rol).first<{ id: number }>();
+    const sqlCount = esSuper
+      ? `SELECT COUNT(*) AS n FROM usuarios`
+      : `SELECT COUNT(*) AS n FROM usuarios WHERE rol <> 'SUPER_ADMIN'`;
+    const r = await db
+      .prepare(
+        `INSERT INTO usuarios (nombre, email, password_hash, rol, debe_cambiar_clave)
+         SELECT ?, ?, ?, ?, 1
+         WHERE (${sqlCount}) < ?
+         RETURNING id`
+      )
+      .bind(nombre, email, passwordHash, rol, limiteUsuarios)
+      .first<{ id: number }>();
+    if (!r?.id) {
+      return falla(
+        c,
+        409,
+        inqCod === "principal"
+          ? `Ya hay ${limiteUsuarios} usuarios: desactiva o reutiliza alguno.`
+          : `Tu plan permite hasta ${limiteUsuarios} usuario(s). Desactiva alguno o solicita ampliar tu límite a soporte.`
+      );
+    }
     await registrarCorreoDirectorio(rawDb, email, inqCod, rol, envObj);
     await auditar(c, yo.id, "USUARIO_CREAR", `${email} ${rol}`);
     if (termUsu.aceptado) {
       await auditar(c, yo.id, "TERMINOS_ACEPTADOS", `${email} · terminos y privacidad (diciembre 2026)`);
     }
-    return c.json({ ok: true, id: r!.id, clave_temporal: temporal });
+    return c.json({ ok: true, id: r.id, clave_temporal: temporal });
   } catch (e) {
     if (String(e).includes("UNIQUE")) return falla(c, 409, "Ya existe un usuario con ese correo.");
     throw e;

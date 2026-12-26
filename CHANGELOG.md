@@ -5,6 +5,15 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.3.2` · rev. `2026-12-26` — Blindaje de Concurrencia (`H-01`, `H-05`, `H-03`) y `PRINCIPAL_D1_UUID`
+
+- **Alta atómica de empresas (`H-01`, `src/rutas/inquilinos.ts`):** Reserva atómica previa (`__CREANDO__`) en `_mt_inquilinos` + `_mt_directorio` antes de crear D1, reservar imprenta, migrar o escribir datos iniciales; comprobación de vacío antes de grabar `perfil_emisor`/`usuarios`; eliminación de `ON CONFLICT DO UPDATE` destructivo; activación condicional con `WHERE motivo_suspension = '__CREANDO__'`; y limpieza segura que no borra reservas en curso ni datos ajenos (incluye `try/catch` de reversión si falla el cifrado o hashing inicial). Validado con 5 y 20 altas simultáneas en `PREFIJO`, dos altas simultáneas a la misma ranura `DB_1` y dos altas simultáneas con el mismo correo.
+- **Límite atómico de usuarios por empresa (`H-05`, `src/rutas/usuarios.ts`):** Reemplazado el conteo separado por `INSERT INTO usuarios ... SELECT ... WHERE (...) < ? RETURNING id` atómico. Ante 40 solicitudes simultáneas con `limite_usuarios = 5`, ahora entran exactamente 4 usuarios adicionales (total 5) y las 36 restantes reciben HTTP `409`.
+- **Enrutamiento seguro en rutas internas (`H-03`, `src/rutas/inquilinos.ts`) y `PRINCIPAL_D1_UUID` (`wrangler.toml`):** Todas las rutas internas (`GET /`, `POST /`, `POST /cambiar`, `PUT /:codigo/estado`, `GET /:codigo/respaldo`, `GET /:codigo/respaldo-portable`, `POST /:codigo/eliminar`, `POST /liberar-correo`) usan `obtenerDbInquilinoSeguro()` y devuelven HTTP `503` (`DB_DEDICADA_NO_DISPONIBLE`) sin crear tablas fantasma ni borrar entradas del directorio si una D1 dedicada pierde su enlace. Se añade `PRINCIPAL_D1_UUID` en `[vars]` de `wrangler.toml` como guarda defensiva no secreta.
+- **Sobreventa bajo concurrencia verificada (`H-06`) y nueva suite (`tests/v7-3-2-seguridad-concurrencia.test.ts`):** Re-probado con 12 ventas simultáneas de 1 unidad contra stock 4 (4 emitidas, 8 rechazadas `409`, saldo final `0`). Caché incrementado a `v7.3.2` (`facturaya-shell-v732` / `20261226v732`).
+
+---
+
 ## `v7.3.1` · rev. `2026-12-25` — Manuales en «Usted», PDFs Actualizados y Sitemap
 
 - **Manual Ilustrado y Guía de Formalización en trato formal de «usted» (`public/manual.html`, `public/manual.js`, `public/guia-formalizacion.html`, `public/guia-formalizacion.js`):** Conversión completa de ambos manuales y sus scripts interactivos al mismo tono corporativo formal y claro de la portada principal, conservando todas las capturas, diagramas SVG, simuladores, citas legales y advertencias de verificación contable.

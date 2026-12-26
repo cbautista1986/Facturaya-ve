@@ -62,6 +62,7 @@ import {
   ejecutarSwitchPlanCloudflare,
   eliminarInquilinoDefinitivo,
   esCorreoSuperAdmin,
+  esErrorBaseDedicadaNoDisponible,
   fijarVistaSuperAdmin,
   generarListaRanurasD1,
   generarWranglerTomlBindings,
@@ -70,7 +71,7 @@ import {
   liberarUnicidadImprenta,
   listarEmpresasImprentaAfectadas,
   migrarInquilinoPrefijoADedicada,
-  obtenerDbInquilino,
+  obtenerDbInquilinoSeguro,
   obtenerDiagnosticoPlanCloudflare,
   obtenerSuperAdminPrincipal,
   registrarCacheOverridePlan,
@@ -92,6 +93,7 @@ import { leerTasaPendienteBcv } from "../tasa-bcv";
 import { claveFalsaPara, claveTemporal, codigoRecuperacion, hashClave, normalizarCodigo, sha256, verificarClave } from "../seguridad";
 
 import { registrarRutasInquilinosInfra } from "./inquilinos-infra";
+import { registrarRutasInquilinosSaas } from "./inquilinos-saas";
 const inquilinos = new Hono<Env>();
 inquilinos.use("*", requiereSesion);
 
@@ -108,6 +110,10 @@ async function verificarClaveSuperAdmin(rawDb: D1Database, clave: string, envObj
   if (!clave) return false;
   const u = await obtenerSuperAdminPrincipal(rawDb, envObj);
   return verificarClave(clave, u?.password_hash ?? claveFalsaPara(envObj), envObj);
+}
+
+function fallaDbDedicada(c: any, err: { codigo: string; message: string }) {
+  return c.json({ ok: false, codigo: err.codigo, error: err.message }, 503);
 }
 
 // Lista todos los negocios (inquilinos), cuál está viendo actualmente el Súper Admin y qué ranuras estándar D1 existen (DB_1..DB_9)
@@ -142,7 +148,7 @@ inquilinos.get("/", async (c) => {
   if (results.length <= 25) {
     for (const inq of results) {
       try {
-        const dbInq = inq.codigo === "principal" ? rawDb : obtenerDbInquilino({ ...envObj, DB: rawDb }, inq.codigo);
+        const dbInq = inq.codigo === "principal" ? rawDb : obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, inq.codigo, inq.tipo_db, inq.d1_uuid);
         const usrs = await dbInq.prepare(`SELECT email, rol FROM usuarios`).all<{ email: string; rol: string }>();
         for (const u of usrs.results || []) {
           if (u.email) {
@@ -537,14 +543,29 @@ inquilinos.post("/", async (c) => {
 
   const correoOcupado = await rawDb.prepare(`SELECT inquilino_codigo FROM _mt_directorio WHERE email = ?`).bind(email_dueno).first<{ inquilino_codigo: string }>();
   if (correoOcupado) {
-    const inqInfo = await rawDb.prepare(`SELECT nombre_negocio FROM _mt_inquilinos WHERE codigo = ?`).bind(correoOcupado.inquilino_codigo).first<{ nombre_negocio: string }>();
+    const inqInfo = await rawDb
+      .prepare(`SELECT nombre_negocio, motivo_suspension, tipo_db, d1_uuid FROM _mt_inquilinos WHERE codigo = ?`)
+      .bind(correoOcupado.inquilino_codigo)
+      .first<{ nombre_negocio: string; motivo_suspension?: string; tipo_db?: string | null; d1_uuid?: string | null }>();
     if (!inqInfo) {
-      await rawDb.prepare(`DELETE FROM _mt_directorio WHERE email = ?`).bind(email_dueno).run();
+      await rawDb.prepare(`DELETE FROM _mt_directorio WHERE email = ? AND inquilino_codigo = ?`).bind(email_dueno, correoOcupado.inquilino_codigo).run();
+    } else if (inqInfo.motivo_suspension === "__CREANDO__") {
+      return falla(
+        c,
+        409,
+        `El correo ${email_dueno} ya está en proceso de alta en otro negocio (${correoOcupado.inquilino_codigo}). Espera unos segundos o usa otro correo.`
+      );
     } else {
-      const dbOcupada = obtenerDbInquilino({ ...envObj, DB: rawDb }, correoOcupado.inquilino_codigo);
+      let dbOcupada: D1Database;
+      try {
+        dbOcupada = obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, correoOcupado.inquilino_codigo, inqInfo.tipo_db, inqInfo.d1_uuid);
+      } catch (errDb) {
+        if (esErrorBaseDedicadaNoDisponible(errDb)) return fallaDbDedicada(c, errDb);
+        throw errDb;
+      }
       const usrReal = await dbOcupada.prepare(`SELECT id, rol, activo FROM usuarios WHERE lower(email) = ?`).bind(email_dueno).first<{ id: number; rol: string; activo: number }>().catch(() => null);
       if (!usrReal) {
-        await rawDb.prepare(`DELETE FROM _mt_directorio WHERE email = ?`).bind(email_dueno).run();
+        await rawDb.prepare(`DELETE FROM _mt_directorio WHERE email = ? AND inquilino_codigo = ?`).bind(email_dueno, correoOcupado.inquilino_codigo).run();
       } else {
         const rolTxt = NOMBRE_ROL[usrReal.rol] ?? usrReal.rol;
         const estTxt = usrReal.activo ? "activo" : "desactivado";
@@ -557,16 +578,104 @@ inquilinos.post("/", async (c) => {
     }
   }
 
-  // Estandarización a ranuras D1 dedicadas: DB_1, DB_2... por defecto para todos los clientes nuevos
+  const MARCA_CREANDO = "__CREANDO__";
+  const esErrorUnique = (e: unknown) => /UNIQUE constraint failed|constraint failed/i.test(String((e as Error)?.message ?? e));
   let codigo = "";
+  let reservaConfirmada = false;
+
+  const liberarReserva = async () => {
+    if (!reservaConfirmada || !codigo) return;
+    reservaConfirmada = false;
+    await rawDb
+      .batch([
+        rawDb
+          .prepare(`DELETE FROM _mt_directorio WHERE email = ? AND inquilino_codigo = ?`)
+          .bind(email_dueno, codigo),
+        rawDb
+          .prepare(`DELETE FROM _mt_inquilinos WHERE codigo = ? AND motivo_suspension = ? AND lower(email_dueno) = ?`)
+          .bind(codigo, MARCA_CREANDO, email_dueno),
+      ])
+      .catch(() => {});
+  };
+
+  const reservarRanuraYCorreo = async (cand: string): Promise<"OK" | "COD_OCUPADO" | "EMAIL_OCUPADO"> => {
+    try {
+      await rawDb.batch([
+        rawDb
+          .prepare(
+            `INSERT INTO _mt_inquilinos (codigo, tipo_db, nombre_negocio, rif, direccion, telefono, nombre_dueno, email_dueno, medio_facturacion, tipo_contribuyente, plan_usd, limite_usuarios, fecha_alta, precio_promo_usd_cent, meses_promo, precio_regular_usd_cent, cobro_auto_dia1, motivo_suspension, activo, d1_uuid, d1_nombre, cedula_dueno, zona_postal, firma_personal)
+             VALUES (?, 'PREFIJO', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?, ?)`
+          )
+          .bind(
+            cand,
+            nombre_negocio,
+            rif,
+            direccion,
+            telefono,
+            nombre_dueno,
+            email_dueno,
+            medio_facturacion,
+            tipo_contribuyente,
+            plan_usd,
+            limite_usuarios,
+            fecha_alta,
+            precio_promo_usd_cent,
+            meses_promo,
+            precio_regular_usd_cent,
+            cobro_auto_dia1,
+            MARCA_CREANDO,
+            cedula_dueno || "",
+            zona_postal || "",
+            firma_personal || ""
+          ),
+        rawDb
+          .prepare(
+            `INSERT INTO _mt_directorio (email, inquilino_codigo, rol, actualizado_en)
+             VALUES (?, ?, 'ADMIN', datetime('now'))`
+          )
+          .bind(email_dueno, cand),
+      ]);
+      return "OK";
+    } catch (e) {
+      if (!esErrorUnique(e)) throw e;
+      const msg = String((e as Error)?.message ?? e);
+      if (/_mt_directorio\.email/i.test(msg)) return "EMAIL_OCUPADO";
+      const dupMail = await rawDb.prepare(`SELECT 1 FROM _mt_directorio WHERE email = ?`).bind(email_dueno).first();
+      if (dupMail) return "EMAIL_OCUPADO";
+      return "COD_OCUPADO";
+    }
+  };
+
+  // Estandarización a ranuras D1 dedicadas: DB_1, DB_2... reservadas ATÓMICAMENTE antes de crear/escribir nada (H-01).
   if (/^DB_\d+$/.test(ranuraSolicitada)) {
-    const yaUsada = await rawDb.prepare(`SELECT 1 FROM _mt_inquilinos WHERE upper(codigo) = ?`).bind(ranuraSolicitada).first();
-    if (yaUsada) return falla(c, 409, `La ranura dedicada ${ranuraSolicitada} ya está asignada a otro cliente.`);
+    const resRes = await reservarRanuraYCorreo(ranuraSolicitada);
+    if (resRes === "EMAIL_OCUPADO") {
+      return falla(c, 409, `El correo ${email_dueno} ya está registrado o en proceso de alta en otro negocio.`);
+    }
+    if (resRes === "COD_OCUPADO") {
+      return falla(c, 409, `La ranura dedicada ${ranuraSolicitada} ya está asignada o en proceso de creación.`);
+    }
     codigo = ranuraSolicitada;
+    reservaConfirmada = true;
   } else {
-    codigo = await siguienteRanuraD1Libre(rawDb);
+    for (let intento = 0; intento < 40; intento++) {
+      const cand = await siguienteRanuraD1Libre(rawDb);
+      const resRes = await reservarRanuraYCorreo(cand);
+      if (resRes === "OK") {
+        codigo = cand;
+        reservaConfirmada = true;
+        break;
+      }
+      if (resRes === "EMAIL_OCUPADO") {
+        return falla(c, 409, `El correo ${email_dueno} ya está registrado o en proceso de alta en otro negocio.`);
+      }
+    }
+    if (!reservaConfirmada || !codigo) {
+      return falla(c, 409, "No se pudo reservar una ranura disponible por altas simultáneas. Intenta de nuevo.");
+    }
   }
 
+  let imprentaReservada = false;
   const requiereReservaImprenta = Boolean(
     medio_facturacion === "IMPRENTA_DIGITAL" || (imprenta_clave && imprenta_url && imprenta_proveedor)
   );
@@ -580,9 +689,11 @@ inquilinos.post("/", async (c) => {
       esSuper: true,
     });
     if (!resUnic.ok) {
+      await liberarReserva();
       await auditarPlataforma(c, "IMPRENTA_CREDENCIAL_DUPLICADA", `${codigo} (SUPER_ADMIN): ${resUnic.detalle_super}`).catch(() => {});
       return falla(c, 409, resUnic.error);
     }
+    imprentaReservada = true;
   }
 
   let d1Uuid: string | null = null;
@@ -603,7 +714,8 @@ inquilinos.post("/", async (c) => {
   if (!tieneBindingDedicado(envObj, codigo) && cfgCf.configurado && !topeD1FreeAlcanzado) {
     const creacionD1 = await crearBaseD1EnCloudflare(rawDb, envObj, d1Nombre);
     if (!creacionD1.ok) {
-      if (requiereReservaImprenta) await liberarUnicidadImprenta(rawDb, codigo);
+      if (imprentaReservada) await liberarUnicidadImprenta(rawDb, codigo);
+      await liberarReserva();
       return falla(c, 502, creacionD1.error);
     }
     if (creacionD1.uuid) {
@@ -617,26 +729,30 @@ inquilinos.post("/", async (c) => {
   }
 
   const tipo_db: "BINDING" | "PREFIJO" = tieneBindingDedicado(envObj, codigo) ? "BINDING" : "PREFIJO";
-  let dbInquilino = obtenerDbInquilino({ ...envObj, DB: rawDb }, codigo);
+  let dbInquilino = obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, codigo, tipo_db, d1Uuid);
 
   const uuidPrincipal = obtenerUuidBdPrincipal(envObj);
   const rollbackD1Nueva = async () => {
-    if (requiereReservaImprenta) await liberarUnicidadImprenta(rawDb, codigo);
+    if (imprentaReservada) await liberarUnicidadImprenta(rawDb, codigo);
     if (!yaExistiaD1EnCf && d1Uuid && (!uuidPrincipal || d1Uuid !== uuidPrincipal) && cfgCf.configurado) {
       await eliminarBaseD1EnCloudflare(rawDb, envObj, d1Uuid).catch(() => {});
       delete envObj[codigo];
     }
+    await liberarReserva();
   };
 
   // 1) Correr todas las migraciones en la base D1 aislada del nuevo cliente.
   // Si esa D1 ya existía en Cloudflare por un intento previo fallido a medias (sin estar en _mt_inquilinos),
-  // verificamos que no tenga datos reales y la recreamos limpia automáticamente.
+  // verificamos que no tenga documentos, perfil instalado ni usuarios de cliente antes de recrearla limpia.
   try {
     await migrar(dbInquilino);
   } catch (errMig) {
     if (yaExistiaD1EnCf && d1Uuid && cfgCf.configurado) {
       const tieneDocs = await dbInquilino.prepare(`SELECT COUNT(*) AS n FROM documentos`).first<{ n: number }>().catch(() => null);
-      if (!tieneDocs || Number(tieneDocs.n || 0) === 0) {
+      const tienePerfil = await dbInquilino.prepare(`SELECT COUNT(*) AS n FROM perfil_emisor WHERE instalado = 1`).first<{ n: number }>().catch(() => null);
+      const tieneUsr = await dbInquilino.prepare(`SELECT COUNT(*) AS n FROM usuarios WHERE rol <> 'SUPER_ADMIN'`).first<{ n: number }>().catch(() => null);
+      const estaVacia = (!tieneDocs || Number(tieneDocs.n || 0) === 0) && (!tienePerfil || Number(tienePerfil.n || 0) === 0) && (!tieneUsr || Number(tieneUsr.n || 0) === 0);
+      if (estaVacia) {
         const delRes = await eliminarBaseD1EnCloudflare(rawDb, envObj, d1Uuid);
         if (delRes.ok) {
           const rec = await crearBaseD1EnCloudflare(rawDb, envObj, d1Nombre);
@@ -645,7 +761,7 @@ inquilinos.post("/", async (c) => {
             d1Nombre = rec.name || d1Nombre;
             yaExistiaD1EnCf = !!rec.ya_existia;
             envObj[codigo] = crearDbCloudflareHttp(cfgCf.account_id, cfgCf.api_token, d1Uuid);
-            dbInquilino = obtenerDbInquilino({ ...envObj, DB: rawDb }, codigo);
+            dbInquilino = obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, codigo, "BINDING", d1Uuid);
             try {
               await migrar(dbInquilino);
             } catch (errRec) {
@@ -653,13 +769,16 @@ inquilinos.post("/", async (c) => {
               return falla(c, 502, `Error al migrar la base recreada ${codigo}: ${(errRec as Error).message}`);
             }
           } else {
+            await rollbackD1Nueva();
             return falla(c, 502, `La base D1 huérfana ${d1Nombre} falló al recrearse: ${!rec.ok ? rec.error : "sin UUID"}`);
           }
         } else {
+          await rollbackD1Nueva();
           return falla(c, 502, `Error al migrar base D1 existente (${(errMig as Error).message}). Bórrala en Control Cloudflare D1 e intenta de nuevo.`);
         }
       } else {
-        return falla(c, 409, `La base D1 ${d1Nombre} ya existe en Cloudflare y contiene ${tieneDocs.n} documento(s). Verifica en Control Cloudflare D1.`);
+        await rollbackD1Nueva();
+        return falla(c, 409, `La base D1 ${d1Nombre} ya contiene datos de una empresa (${tieneDocs?.n ?? 0} doc., ${tieneUsr?.n ?? 0} usuarios). Verifica en Control Cloudflare D1.`);
       }
     } else {
       await rollbackD1Nueva();
@@ -667,153 +786,157 @@ inquilinos.post("/", async (c) => {
     }
   }
 
-  // 2) Obtener el hash de contraseña actual del Súper Admin para que también pueda entrar a esta bóveda
-  const superUser = await obtenerSuperAdminPrincipal(rawDb, envObj);
-
-  const tempClave = claveTemporal();
-  const codRecup = codigoRecuperacion();
-  const hashTemp = await hashClave(tempClave, envObj);
-  const hashRecup = await hashClave(normalizarCodigo(codRecup), envObj);
-  const ahoraIso = new Date().toISOString();
-
-  const lotes: D1PreparedStatement[] = [
-    dbInquilino.prepare(
-      `INSERT INTO perfil_emisor (
-         id, instalado, nombre_razon_social, rif, direccion_fiscal, telefono, email, logo_base64, medio_facturacion, tipo_contribuyente, igtf_activo,
-         firma_personal, zona_postal, sector_seniat, rif_comprobante, rif_fecha_inscripcion, rif_fecha_actualizacion, rif_codigo_firma,
-         representante_nombre, representante_cedula, representante_fecha_nac, representante_estado_civil, representante_cedula_venc
-       ) VALUES (1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         instalado = 1, nombre_razon_social = excluded.nombre_razon_social, rif = excluded.rif,
-         direccion_fiscal = excluded.direccion_fiscal, telefono = excluded.telefono, email = excluded.email,
-         logo_base64 = excluded.logo_base64, medio_facturacion = excluded.medio_facturacion,
-         tipo_contribuyente = excluded.tipo_contribuyente, igtf_activo = excluded.igtf_activo,
-         firma_personal = excluded.firma_personal, zona_postal = excluded.zona_postal, sector_seniat = excluded.sector_seniat,
-         rif_comprobante = excluded.rif_comprobante, rif_fecha_inscripcion = excluded.rif_fecha_inscripcion,
-         rif_fecha_actualizacion = excluded.rif_fecha_actualizacion, rif_codigo_firma = excluded.rif_codigo_firma,
-         representante_nombre = excluded.representante_nombre, representante_cedula = excluded.representante_cedula,
-         representante_fecha_nac = excluded.representante_fecha_nac, representante_estado_civil = excluded.representante_estado_civil,
-         representante_cedula_venc = excluded.representante_cedula_venc`
-    ).bind(
-      nombre_negocio, rif, direccion, telefono, email_dueno, logo_base64, medio_facturacion, tipo_contribuyente, igtf_activo,
-      firma_personal, zona_postal, sector_seniat, rif_comprobante, rif_fecha_inscripcion, rif_fecha_actualizacion, rif_codigo_firma,
-      nombre_dueno, cedula_dueno, representante_fecha_nac, representante_estado_civil, representante_cedula_venc
-    ),
-    dbInquilino.prepare(`UPDATE ajustes SET valor = ? WHERE clave = 'modo'`).bind(modo_inicial),
-    dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'FACTURA:REAL'`).bind(primer_factura - 1),
-    dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'CONTROL:REAL'`).bind(primer_control - 1),
-    dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'NOTA_CREDITO:REAL'`).bind(primer_nota_credito - 1),
-    dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'NOTA_DEBITO:REAL'`).bind(primer_nota_debito - 1),
-    dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'PRESUPUESTO:REAL'`).bind(primer_presupuesto - 1),
-    dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'RECIBO:REAL'`).bind(primer_recibo - 1),
-  ];
-
-  if (logo_base64) {
-    const hashLogo = await sha256(logo_base64);
-    lotes.push(
-      dbInquilino.prepare(`INSERT OR IGNORE INTO emisor_logos (hash, logo_base64) VALUES (?, ?)`).bind(hashLogo, logo_base64)
-    );
+  // 1b) Defensa en profundidad (H-01): confirmar que el destino está completamente vacío antes de escribir perfil o usuarios.
+  const perfilExistente = await dbInquilino.prepare(`SELECT COUNT(*) AS n FROM perfil_emisor WHERE instalado = 1`).first<{ n: number }>().catch(() => ({ n: 0 }));
+  const usuariosExistentes = await dbInquilino.prepare(`SELECT COUNT(*) AS n FROM usuarios WHERE rol <> 'SUPER_ADMIN'`).first<{ n: number }>().catch(() => ({ n: 0 }));
+  if (Number(perfilExistente?.n ?? 0) > 0 || Number(usuariosExistentes?.n ?? 0) > 0) {
+    if (imprentaReservada) await liberarUnicidadImprenta(rawDb, codigo);
+    await liberarReserva();
+    return falla(c, 409, `La base o prefijo destino ${codigo} ya contiene datos de otra empresa. Alta abortada para proteger el aislamiento.`);
   }
 
-  // Si se incluyó la API de Correo Brevo/Resend en el Alta, guardarla cifrada de inmediato
-  if (correo_clave) {
-    const remitenteFinal = EMAIL.test(correo_remitente) ? correo_remitente : email_dueno;
-    const claveCorreoCifrada = await cifrarSecreto(correo_clave, envObj);
-    for (const [k, val] of [
-      ["correo_proveedor", correo_proveedor],
-      ["correo_remitente", remitenteFinal],
-      ["correo_nombre_remitente", correo_nombre_remitente],
-      ["correo_clave", claveCorreoCifrada],
-    ] as const) {
-      lotes.push(
-        dbInquilino
-          .prepare(`INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`)
-          .bind(k, val, ahoraIso)
-      );
-    }
-  }
+  let tempClave = "";
+  let codRecup = "";
+  try {
+    // 2) Obtener el hash de contraseña actual del Súper Admin para que también pueda entrar a esta bóveda
+    const superUser = await obtenerSuperAdminPrincipal(rawDb, envObj);
 
-  // Guardar configuración de Imprenta Digital en el Alta (si ya trae clave se cifra en AES-256-GCM;
-  // si aún no trae clave, se preservan proveedor, ambiente PRODUCCION, URL, usuario y plan seleccionados).
-  if (medio_facturacion === "IMPRENTA_DIGITAL" || (imprenta_clave && imprenta_url && imprenta_proveedor)) {
-    const paresImp: [string, string][] = [
-      ["imprenta_proveedor_tipo", imprenta_proveedor_tipo],
-      ["imprenta_proveedor", imprenta_proveedor],
-      ["imprenta_url", imprenta_url],
-      ["imprenta_usuario", imprenta_usuario],
-      ["imprenta_ambiente", imprenta_ambiente],
-      ["imprenta_serie", imprenta_serie],
-      ["imprenta_sucursal", imprenta_sucursal],
-      ["imprenta_reservar_previo", imprenta_reservar_previo],
+    tempClave = claveTemporal();
+    codRecup = codigoRecuperacion();
+    const hashTemp = await hashClave(tempClave, envObj);
+    const hashRecup = await hashClave(normalizarCodigo(codRecup), envObj);
+    const ahoraIso = new Date().toISOString();
+
+    const lotes: D1PreparedStatement[] = [
+      dbInquilino.prepare(
+        `INSERT INTO perfil_emisor (
+           id, instalado, nombre_razon_social, rif, direccion_fiscal, telefono, email, logo_base64, medio_facturacion, tipo_contribuyente, igtf_activo,
+           firma_personal, zona_postal, sector_seniat, rif_comprobante, rif_fecha_inscripcion, rif_fecha_actualizacion, rif_codigo_firma,
+           representante_nombre, representante_cedula, representante_fecha_nac, representante_estado_civil, representante_cedula_venc
+         ) VALUES (1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        nombre_negocio, rif, direccion, telefono, email_dueno, logo_base64, medio_facturacion, tipo_contribuyente, igtf_activo,
+        firma_personal, zona_postal, sector_seniat, rif_comprobante, rif_fecha_inscripcion, rif_fecha_actualizacion, rif_codigo_firma,
+        nombre_dueno, cedula_dueno, representante_fecha_nac, representante_estado_civil, representante_cedula_venc
+      ),
+      dbInquilino.prepare(`UPDATE ajustes SET valor = ? WHERE clave = 'modo'`).bind(modo_inicial),
+      dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'FACTURA:REAL'`).bind(primer_factura - 1),
+      dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'CONTROL:REAL'`).bind(primer_control - 1),
+      dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'NOTA_CREDITO:REAL'`).bind(primer_nota_credito - 1),
+      dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'NOTA_DEBITO:REAL'`).bind(primer_nota_debito - 1),
+      dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'PRESUPUESTO:REAL'`).bind(primer_presupuesto - 1),
+      dbInquilino.prepare(`UPDATE contadores SET valor = ? WHERE clave = 'RECIBO:REAL'`).bind(primer_recibo - 1),
     ];
-    if (imprenta_clave) {
-      const claveImpCifrada = await cifrarSecreto(imprenta_clave, envObj);
-      paresImp.push(["imprenta_clave", claveImpCifrada]);
-    }
-    if (imprenta_plan_cupo > 0) {
-      paresImp.push(
-        ["imprenta_plan_nombre", imprenta_plan_nombre || `Lote ${imprenta_plan_cupo} números`],
-        ["imprenta_plan_cupo_total", String(imprenta_plan_cupo)],
-        ["imprenta_plan_fecha_pago", imprenta_plan_fecha_pago || fecha_alta],
-        ["imprenta_plan_fecha_vence", imprenta_plan_fecha_vence || ""]
-      );
-    }
-    for (const [k, val] of paresImp) {
-      lotes.push(
-        dbInquilino
-          .prepare(`INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`)
-          .bind(k, val, ahoraIso)
-      );
-    }
-    if (imprenta_plan_cupo > 0) {
-      lotes.push(
-        dbInquilino
-          .prepare(
-            `INSERT INTO imprenta_plan_recargas (plan_nombre, cantidad_numeros, fecha_pago, fecha_vence, monto_usd_centavos, referencia, nota, registrado_por, creado_en)
-             VALUES (?, ?, ?, ?, 0, 'PLAN-INICIAL', 'Cargado en el alta del negocio', NULL, ?)`
-          )
-          .bind(imprenta_plan_nombre || `Lote ${imprenta_plan_cupo} números`, imprenta_plan_cupo, imprenta_plan_fecha_pago || fecha_alta, imprenta_plan_fecha_vence || null, ahoraIso)
-      );
-    }
-  }
 
-  if (superUser) {
+    if (logo_base64) {
+      const hashLogo = await sha256(logo_base64);
+      lotes.push(
+        dbInquilino.prepare(`INSERT OR IGNORE INTO emisor_logos (hash, logo_base64) VALUES (?, ?)`).bind(hashLogo, logo_base64)
+      );
+    }
+
+    // Si se incluyó la API de Correo Brevo/Resend en el Alta, guardarla cifrada de inmediato
+    if (correo_clave) {
+      const remitenteFinal = EMAIL.test(correo_remitente) ? correo_remitente : email_dueno;
+      const claveCorreoCifrada = await cifrarSecreto(correo_clave, envObj);
+      for (const [k, val] of [
+        ["correo_proveedor", correo_proveedor],
+        ["correo_remitente", remitenteFinal],
+        ["correo_nombre_remitente", correo_nombre_remitente],
+        ["correo_clave", claveCorreoCifrada],
+      ] as const) {
+        lotes.push(
+          dbInquilino
+            .prepare(`INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`)
+            .bind(k, val, ahoraIso)
+        );
+      }
+    }
+
+    // Guardar configuración de Imprenta Digital en el Alta (si ya trae clave se cifra en AES-256-GCM;
+    // si aún no trae clave, se preservan proveedor, ambiente PRODUCCION, URL, usuario y plan seleccionados).
+    if (medio_facturacion === "IMPRENTA_DIGITAL" || (imprenta_clave && imprenta_url && imprenta_proveedor)) {
+      const paresImp: [string, string][] = [
+        ["imprenta_proveedor_tipo", imprenta_proveedor_tipo],
+        ["imprenta_proveedor", imprenta_proveedor],
+        ["imprenta_url", imprenta_url],
+        ["imprenta_usuario", imprenta_usuario],
+        ["imprenta_ambiente", imprenta_ambiente],
+        ["imprenta_serie", imprenta_serie],
+        ["imprenta_sucursal", imprenta_sucursal],
+        ["imprenta_reservar_previo", imprenta_reservar_previo],
+      ];
+      if (imprenta_clave) {
+        const claveImpCifrada = await cifrarSecreto(imprenta_clave, envObj);
+        paresImp.push(["imprenta_clave", claveImpCifrada]);
+      }
+      if (imprenta_plan_cupo > 0) {
+        paresImp.push(
+          ["imprenta_plan_nombre", imprenta_plan_nombre || `Lote ${imprenta_plan_cupo} números`],
+          ["imprenta_plan_cupo_total", String(imprenta_plan_cupo)],
+          ["imprenta_plan_fecha_pago", imprenta_plan_fecha_pago || fecha_alta],
+          ["imprenta_plan_fecha_vence", imprenta_plan_fecha_vence || ""]
+        );
+      }
+      for (const [k, val] of paresImp) {
+        lotes.push(
+          dbInquilino
+            .prepare(`INSERT INTO integraciones (clave, valor, actualizado_en) VALUES (?, ?, ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en`)
+            .bind(k, val, ahoraIso)
+        );
+      }
+      if (imprenta_plan_cupo > 0) {
+        lotes.push(
+          dbInquilino
+            .prepare(
+              `INSERT INTO imprenta_plan_recargas (plan_nombre, cantidad_numeros, fecha_pago, fecha_vence, monto_usd_centavos, referencia, nota, registrado_por, creado_en)
+               VALUES (?, ?, ?, ?, 0, 'PLAN-INICIAL', 'Cargado en el alta del negocio', NULL, ?)`
+            )
+            .bind(imprenta_plan_nombre || `Lote ${imprenta_plan_cupo} números`, imprenta_plan_cupo, imprenta_plan_fecha_pago || fecha_alta, imprenta_plan_fecha_vence || null, ahoraIso)
+        );
+      }
+    }
+
+    if (superUser) {
+      lotes.push(
+        dbInquilino.prepare(
+          `INSERT OR IGNORE INTO usuarios (nombre, email, password_hash, rol, activo, debe_cambiar_clave, codigo_recuperacion_hash)
+           VALUES (?, ?, ?, 'SUPER_ADMIN', 1, 0, ?)`
+        ).bind(superUser.nombre, superUser.email.toLowerCase(), superUser.password_hash, superUser.codigo_recuperacion_hash)
+      );
+    }
+
     lotes.push(
       dbInquilino.prepare(
-        `INSERT OR IGNORE INTO usuarios (nombre, email, password_hash, rol, activo, debe_cambiar_clave, codigo_recuperacion_hash)
-         VALUES (?, ?, ?, 'SUPER_ADMIN', 1, 0, ?)`
-      ).bind(superUser.nombre, superUser.email.toLowerCase(), superUser.password_hash, superUser.codigo_recuperacion_hash)
+        `INSERT INTO usuarios (nombre, email, password_hash, rol, activo, debe_cambiar_clave, codigo_recuperacion_hash, totp_activo, totp_secreto, totp_pendiente, totp_ultimo_paso, totp_respaldo_json)
+         VALUES (?, ?, ?, 'ADMIN', 1, 1, ?, 0, NULL, NULL, 0, NULL)`
+      ).bind(nombre_dueno, email_dueno, hashTemp, hashRecup)
     );
-  }
 
-  lotes.push(
-    dbInquilino.prepare(
-      `INSERT INTO usuarios (nombre, email, password_hash, rol, activo, debe_cambiar_clave, codigo_recuperacion_hash, totp_activo, totp_secreto, totp_pendiente, totp_ultimo_paso, totp_respaldo_json)
-       VALUES (?, ?, ?, 'ADMIN', 1, 1, ?, 0, NULL, NULL, 0, NULL)
-       ON CONFLICT(email) DO UPDATE SET nombre = excluded.nombre, password_hash = excluded.password_hash, rol = 'ADMIN', activo = 1, debe_cambiar_clave = 1, codigo_recuperacion_hash = excluded.codigo_recuperacion_hash, totp_activo = 0, totp_secreto = NULL, totp_pendiente = NULL, totp_ultimo_paso = 0, totp_respaldo_json = NULL`
-    ).bind(nombre_dueno, email_dueno, hashTemp, hashRecup)
-  );
-
-  try {
     await dbInquilino.batch(lotes);
   } catch (errBatch) {
     await rollbackD1Nueva();
     return falla(c, 502, `Error al guardar los datos iniciales en ${d1Nombre || codigo}: ${(errBatch as Error).message}`);
   }
 
-  // 3) Registrar el inquilino (con su ranura DB_X, su d1_uuid y sus datos de cédula/zona postal) y su correo en el directorio maestro
+  // 3) Activar la reserva de forma atómica (solo si sigue siendo nuestra reserva __CREANDO__)
   try {
-    await rawDb.batch([
-      rawDb.prepare(
-        `INSERT INTO _mt_inquilinos (codigo, tipo_db, nombre_negocio, rif, direccion, telefono, nombre_dueno, email_dueno, medio_facturacion, tipo_contribuyente, plan_usd, limite_usuarios, fecha_alta, precio_promo_usd_cent, meses_promo, precio_regular_usd_cent, cobro_auto_dia1, motivo_suspension, activo, d1_uuid, d1_nombre, cedula_dueno, zona_postal, firma_personal)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 1, ?, ?, ?, ?, ?)`
-      ).bind(codigo, tipo_db, nombre_negocio, rif, direccion, telefono, nombre_dueno, email_dueno, medio_facturacion, tipo_contribuyente, plan_usd, limite_usuarios, fecha_alta, precio_promo_usd_cent, meses_promo, precio_regular_usd_cent, cobro_auto_dia1, d1Uuid, d1Nombre, cedula_dueno || "", zona_postal || "", firma_personal || ""),
-    ]);
+    const finRes = await rawDb
+      .prepare(
+        `UPDATE _mt_inquilinos
+         SET tipo_db = ?, d1_uuid = ?, d1_nombre = ?, activo = 1, motivo_suspension = ''
+         WHERE codigo = ? AND motivo_suspension = ? AND lower(email_dueno) = ?`
+      )
+      .bind(tipo_db, d1Uuid, d1Nombre, codigo, MARCA_CREANDO, email_dueno)
+      .run();
+    if (!finRes?.meta?.changes) {
+      await rollbackD1Nueva();
+      return falla(c, 409, `La reserva de la ranura ${codigo} perdió validez antes de finalizar. Intenta de nuevo.`);
+    }
   } catch (errReg) {
     await rollbackD1Nueva();
-    return falla(c, 502, `Error al registrar el inquilino ${codigo}: ${(errReg as Error).message}`);
+    return falla(c, 502, `Error al activar el inquilino ${codigo}: ${(errReg as Error).message}`);
   }
-  await registrarCorreoDirectorio(rawDb, email_dueno, codigo, "ADMIN", envObj);
   invalidarCacheInquilinos(rawDb);
 
   // 4) Enviar correo de bienvenida al dueño si el correo está configurado
@@ -958,6 +1081,7 @@ inquilinos.post("/cambiar", async (c) => {
   await asegurarTablasMultiTenant(rawDb);
   const b = await leerJson(c);
   const codigo = texto(b.codigo, 20) || "principal";
+  let infoDest: { codigo: string; tipo_db?: string | null; d1_uuid?: string | null } | null = null;
   if (codigo === "DB_DEMO") {
     const filaDemo = await rawDb
       .prepare(`SELECT activo, expira_en FROM _mt_demo_estado WHERE id = 1`)
@@ -967,13 +1091,22 @@ inquilinos.post("/cambiar", async (c) => {
       return falla(c, 404, "No hay un Entorno Demo activo en este momento.");
     }
   } else if (codigo !== "principal") {
-    const existe = await rawDb.prepare(`SELECT codigo FROM _mt_inquilinos WHERE codigo = ?`).bind(codigo).first();
-    if (!existe) return falla(c, 404, "Ese inquilino o negocio no existe.");
+    infoDest = await rawDb
+      .prepare(`SELECT codigo, tipo_db, d1_uuid FROM _mt_inquilinos WHERE codigo = ?`)
+      .bind(codigo)
+      .first<{ codigo: string; tipo_db?: string | null; d1_uuid?: string | null }>();
+    if (!infoDest) return falla(c, 404, "Ese inquilino o negocio no existe.");
   }
 
   const envObj = c.env as unknown as Record<string, unknown>;
   await hidratarBindingsCloudflare(rawDb, envObj);
-  const dbDestino = obtenerDbInquilino({ ...envObj, DB: rawDb }, codigo);
+  let dbDestino: D1Database;
+  try {
+    dbDestino = obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, codigo, infoDest?.tipo_db, infoDest?.d1_uuid);
+  } catch (errDb) {
+    if (esErrorBaseDedicadaNoDisponible(errDb)) return fallaDbDedicada(c, errDb);
+    throw errDb;
+  }
   await migrar(dbDestino);
 
   const superOrig = await obtenerSuperAdminPrincipal(rawDb, envObj);
@@ -1002,7 +1135,7 @@ inquilinos.post("/cambiar", async (c) => {
   if (inqPrevio === "DB_DEMO" && codigo !== "DB_DEMO") {
     const tokViejo = getCookie(c, "sid");
     if (tokViejo) {
-      const dbDemoVieja = obtenerDbInquilino({ ...envObj, DB: rawDb }, "DB_DEMO");
+      const dbDemoVieja = obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, "DB_DEMO");
       await dbDemoVieja.prepare(`DELETE FROM sesiones WHERE token_hash = ?`).bind(await sha256(tokViejo)).run().catch(() => {});
     }
   }
@@ -1032,6 +1165,11 @@ inquilinos.put("/:codigo/estado", async (c) => {
   }
   const activo = "activo" in b ? (b.activo ? 1 : 0) : (String(b.estado ?? "").toUpperCase() === "SUSPENDIDO" ? 0 : 1);
   const motivo = activo ? "" : (texto(b.motivo, 40).toUpperCase() || "FALTA_PAGO");
+  const infoEstado = await rawDb
+    .prepare(`SELECT tipo_db, d1_uuid FROM _mt_inquilinos WHERE codigo = ?`)
+    .bind(codigo)
+    .first<{ tipo_db?: string | null; d1_uuid?: string | null }>();
+  if (!infoEstado) return falla(c, 404, "Inquilino no encontrado.");
   const r = await rawDb
     .prepare(`UPDATE _mt_inquilinos SET activo = ?, motivo_suspension = ? WHERE codigo = ?`)
     .bind(activo, motivo, codigo)
@@ -1039,399 +1177,39 @@ inquilinos.put("/:codigo/estado", async (c) => {
   if (!r.meta.changes) return falla(c, 404, "Inquilino no encontrado.");
   invalidarCacheInquilinos(rawDb);
   let sesionesCerradas = 0;
+  let advertencia_db_dedicada = "";
   if (!activo) {
     await hidratarBindingsCloudflare(rawDb, envObj);
-    const dbInq = obtenerDbInquilino({ ...envObj, DB: rawDb }, codigo);
-    const del = await dbInq
-      .prepare(`DELETE FROM sesiones WHERE usuario_id NOT IN (SELECT id FROM usuarios WHERE rol = 'SUPER_ADMIN')`)
-      .run();
-    sesionesCerradas = Number(del.meta?.changes || 0);
+    try {
+      const dbInq = obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, codigo, infoEstado.tipo_db, infoEstado.d1_uuid);
+      const del = await dbInq
+        .prepare(`DELETE FROM sesiones WHERE usuario_id NOT IN (SELECT id FROM usuarios WHERE rol = 'SUPER_ADMIN')`)
+        .run();
+      sesionesCerradas = Number(del.meta?.changes || 0);
+    } catch (errDb) {
+      if (esErrorBaseDedicadaNoDisponible(errDb)) {
+        advertencia_db_dedicada = errDb.message;
+      } else {
+        throw errDb;
+      }
+    }
   }
   await auditarPlataforma(
     c,
     "INQUILINO_ESTADO",
-    `${codigo} -> ${activo ? "ACTIVO" : `SUSPENDIDO (${motivo}) · ${sesionesCerradas} sesión(es) cerrada(s)`}`
-  );
-  return c.json({ ok: true, activo: !!activo, motivo_suspension: motivo, sesiones_cerradas: sesionesCerradas });
-});
-
-// Configurar fecha de alta, tarifa promocional/regular y switch de cobro automático día 1 (NUNCA suspende)
-inquilinos.put("/:codigo/suscripcion", async (c) => {
-  const rawDb = c.get("rawDb") || c.env.DB;
-  await asegurarTablasMultiTenant(rawDb);
-  const codigo = texto(c.req.param("codigo"), 20);
-  if (codigo === "principal") return falla(c, 400, "Tu empresa principal no lleva suscripción mensual.");
-  const actual = await rawDb
-    .prepare(
-      `SELECT codigo, COALESCE(NULLIF(fecha_alta, ''), substr(creado_en, 1, 10)) AS fecha_alta,
-              COALESCE(precio_promo_usd_cent, 500) AS precio_promo_usd_cent,
-              COALESCE(meses_promo, 3) AS meses_promo,
-              COALESCE(precio_regular_usd_cent, 1000) AS precio_regular_usd_cent,
-              COALESCE(limite_usuarios, 5) AS limite_usuarios,
-              COALESCE(cobro_auto_dia1, 0) AS cobro_auto_dia1
-       FROM _mt_inquilinos WHERE codigo = ?`
-    )
-    .bind(codigo)
-    .first<Record<string, any>>();
-  if (!actual) return falla(c, 404, "Empresa cliente no encontrada.");
-
-  const b = await leerJson(c);
-  const fechaAlta = "fecha_alta" in b ? texto(b.fecha_alta, 20) : String(actual.fecha_alta || fechaCaracas()).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaAlta)) {
-    return falla(c, 400, "La fecha de alta debe tener formato AAAA-MM-DD.");
-  }
-
-  const parseCent = (val: unknown, fallback: number, label: string) => {
-    if (val === undefined || val === null || String(val).trim() === "") return fallback;
-    const n = Number(String(val).replace(",", "."));
-    if (!Number.isFinite(n) || n < 0 || n > 9999) throw new Error(`${label} debe ser un monto válido en USD (0 o mayor).`);
-    return Math.round(n * 100);
-  };
-  let promoCent = Number(actual.precio_promo_usd_cent ?? PRECIO_PROMO_DEFECTO_CENT);
-  let regularCent = Number(actual.precio_regular_usd_cent ?? PRECIO_REGULAR_DEFECTO_CENT);
-  try {
-    if ("precio_promo_usd_cent" in b) promoCent = Math.trunc(Number(b.precio_promo_usd_cent));
-    else if ("precio_promo_usd" in b) promoCent = parseCent(b.precio_promo_usd, promoCent, "Tarifa promocional");
-    if ("precio_regular_usd_cent" in b) regularCent = Math.trunc(Number(b.precio_regular_usd_cent));
-    else if ("precio_regular_usd" in b) regularCent = parseCent(b.precio_regular_usd, regularCent, "Tarifa regular");
-  } catch (e) {
-    return falla(c, 400, (e as Error).message);
-  }
-  if (!Number.isInteger(promoCent) || promoCent < 0 || promoCent > 999_900) return falla(c, 400, "Tarifa promocional inválida.");
-  if (!Number.isInteger(regularCent) || regularCent < 0 || regularCent > 999_900) return falla(c, 400, "Tarifa regular inválida.");
-
-  const mesesPromo = "meses_promo" in b ? Math.trunc(Number(b.meses_promo)) : Number(actual.meses_promo ?? MESES_PROMO_DEFECTO);
-  if (!Number.isInteger(mesesPromo) || mesesPromo < 0 || mesesPromo > 120) {
-    return falla(c, 400, "Los meses promocionales deben estar entre 0 y 120 (hasta 10 años).");
-  }
-  const limiteUsuarios = "limite_usuarios" in b && String(b.limite_usuarios ?? "").trim() !== ""
-    ? Math.trunc(Number(b.limite_usuarios))
-    : Math.max(1, Math.min(30, Number(actual.limite_usuarios ?? 5) || 5));
-  if (!Number.isInteger(limiteUsuarios) || limiteUsuarios < 1 || limiteUsuarios > 30) {
-    return falla(c, 400, "El límite de usuarios debe estar entre 1 y 30.");
-  }
-  const cobroAuto =
-    "cobro_auto_dia1" in b
-      ? b.cobro_auto_dia1 === true || b.cobro_auto_dia1 === 1 || b.cobro_auto_dia1 === "1" || b.cobro_auto_dia1 === "on"
-        ? 1
-        : 0
-      : Number(actual.cobro_auto_dia1 ?? 0);
-
-  await rawDb
-    .prepare(
-      `UPDATE _mt_inquilinos
-       SET fecha_alta = ?, precio_promo_usd_cent = ?, meses_promo = ?, precio_regular_usd_cent = ?, plan_usd = ?, limite_usuarios = ?, cobro_auto_dia1 = ?
-       WHERE codigo = ?`
-    )
-    .bind(fechaAlta, promoCent, mesesPromo, regularCent, Math.round(regularCent / 100), limiteUsuarios, cobroAuto, codigo)
-    .run();
-  invalidarCacheInquilinos(rawDb);
-  await auditarPlataforma(
-    c,
-    "SAAS_SUSCRIPCION_CONFIG",
-    `${codigo} · alta=${fechaAlta} · promo=$${(promoCent / 100).toFixed(2)}x${mesesPromo}m · reg=$${(regularCent / 100).toFixed(2)} · usr=${limiteUsuarios} · autoDia1=${cobroAuto}`
+    `${codigo} -> ${activo ? "ACTIVO" : `SUSPENDIDO (${motivo}) · ${sesionesCerradas} sesión(es) cerrada(s)`}${advertencia_db_dedicada ? " · DB dedicada no disponible" : ""}`
   );
   return c.json({
     ok: true,
-    fecha_alta: fechaAlta,
-    precio_promo_usd_cent: promoCent,
-    meses_promo: mesesPromo,
-    precio_regular_usd_cent: regularCent,
-    limite_usuarios: limiteUsuarios,
-    cobro_auto_dia1: !!cobroAuto,
+    activo: !!activo,
+    motivo_suspension: motivo,
+    sesiones_cerradas: sesionesCerradas,
+    ...(advertencia_db_dedicada ? { advertencia_db_dedicada } : {}),
   });
 });
 
-// Convertir un inquilino SaaS en cliente de la empresa principal (idempotente por RIF normalizado)
-inquilinos.post("/:codigo/convertir-cliente", async (c) => {
-  const rawDb = c.get("rawDb") || c.env.DB;
-  await asegurarTablasMultiTenant(rawDb);
-  const codigo = texto(c.req.param("codigo"), 20);
-  if (!codigo || codigo === "principal") return falla(c, 400, "No puedes convertir tu propia empresa principal en cliente.");
-
-  const inq = await rawDb
-    .prepare(`SELECT codigo, nombre_negocio, rif, direccion, telefono, email_dueno FROM _mt_inquilinos WHERE codigo = ?`)
-    .bind(codigo)
-    .first<Record<string, any>>();
-  if (!inq) return falla(c, 404, "Empresa cliente no encontrada.");
-  if (!String(inq.rif || "").trim()) return falla(c, 400, "Esta empresa no tiene RIF cargado.");
-
-  const clienteId = await sincronizarClienteEnPrincipal(rawDb, {
-    rif: String(inq.rif || ""),
-    nombre_negocio: String(inq.nombre_negocio || codigo),
-    direccion: String(inq.direccion || ""),
-    telefono: String(inq.telefono || ""),
-    email_dueno: String(inq.email_dueno || ""),
-  });
-  await auditarPlataforma(c, "SAAS_CONVERTIR_CLIENTE", `${codigo} -> cliente_id=${clienteId}`);
-  return c.json({ ok: true, cliente_id: clienteId, rif: aRifSeniat(String(inq.rif || "")), nombre: String(inq.nombre_negocio || codigo) });
-});
-
-// Generar BORRADOR de factura SaaS en la empresa principal con IVA incluido exacto ($5 o $10 o monto promo manual).
-// Nunca emite fiscalmente de forma automática: deja el borrador listo para revisión y emisión manual en #/factura/<id>.
-inquilinos.post("/:codigo/generar-borrador-factura", async (c) => {
-  const rawDb = c.get("rawDb") || c.env.DB;
-  await asegurarTablasMultiTenant(rawDb);
-  const codigo = texto(c.req.param("codigo"), 20);
-  if (!codigo || codigo === "principal") return falla(c, 400, "No se genera factura SaaS a tu propia empresa principal.");
-
-  const inq = await rawDb
-    .prepare(
-      `SELECT codigo, nombre_negocio, rif, direccion, telefono, email_dueno, creado_en,
-              COALESCE(NULLIF(fecha_alta, ''), substr(creado_en, 1, 10)) AS fecha_alta,
-              COALESCE(precio_promo_usd_cent, 500) AS precio_promo_usd_cent,
-              COALESCE(meses_promo, 3) AS meses_promo,
-              COALESCE(precio_regular_usd_cent, 1000) AS precio_regular_usd_cent
-       FROM _mt_inquilinos WHERE codigo = ?`
-    )
-    .bind(codigo)
-    .first<Record<string, any>>();
-  if (!inq) return falla(c, 404, "Empresa cliente no encontrada.");
-  if (!String(inq.rif || "").trim()) return falla(c, 400, "Esta empresa no tiene RIF cargado.");
-
-  const b = await leerJson(c).catch(() => ({} as Record<string, unknown>));
-  const hoy = fechaCaracas();
-  const periodoRaw = texto(b.periodo_ym, 7);
-  const periodoYm = /^\d{4}-\d{2}$/.test(periodoRaw) ? periodoRaw : hoy.slice(0, 7);
-
-  const perfil = await rawDb
-    .prepare(`SELECT tipo_contribuyente, igtf_activo FROM perfil_emisor WHERE id = 1`)
-    .first<{ tipo_contribuyente?: string; igtf_activo?: number }>()
-    .catch(() => null);
-  const tipoContrib = normalizarTipoContribuyente(perfil?.tipo_contribuyente, perfil?.igtf_activo);
-  const alicuotaCent = tipoContrib === "FORMAL" ? 0 : 1600;
-
-  // Determinar monto TOTAL en USD (con IVA incluido), respetando la regla v7.0.0:
-  // si el alta fue después del día 1, ese mes parcial no consume un mes completo de promoción.
-  const fechaAlta = String(inq.fecha_alta || hoy).slice(0, 10);
-  const altaAnio = Number(fechaAlta.slice(0, 4)) || Number(hoy.slice(0, 4));
-  const altaMes = Number(fechaAlta.slice(5, 7)) || Number(hoy.slice(5, 7));
-  const altaDia = Number(fechaAlta.slice(8, 10)) || 1;
-  const perAnio = Number(periodoYm.slice(0, 4));
-  const perMes = Number(periodoYm.slice(5, 7));
-  const indiceMes = Math.max(1, (perAnio - altaAnio) * 12 + (perMes - altaMes) + 1);
-  const esAltaParcial = altaDia > 1;
-  const esMesAltaParcial = esAltaParcial && perAnio === altaAnio && perMes === altaMes;
-  const mesPromoNum = esAltaParcial ? (esMesAltaParcial ? 0 : Math.max(1, indiceMes - 1)) : indiceMes;
-  const mesesPromo = Math.max(0, Math.trunc(Number(inq.meses_promo ?? MESES_PROMO_DEFECTO)));
-  const promoCent = Math.max(0, Math.trunc(Number(inq.precio_promo_usd_cent ?? PRECIO_PROMO_DEFECTO_CENT)));
-  const regularCent = Math.max(0, Math.trunc(Number(inq.precio_regular_usd_cent ?? PRECIO_REGULAR_DEFECTO_CENT)));
-
-  let esPromo = mesesPromo > 0 && (esMesAltaParcial || mesPromoNum <= mesesPromo);
-  let totalUsdCent = esPromo ? promoCent : regularCent;
-
-  if (b.usar_promo === true || b.usar_promo === 1 || b.usar_promo === "1") {
-    esPromo = true;
-    totalUsdCent = promoCent;
-  } else if (b.usar_promo === false || b.usar_promo === 0 || b.usar_promo === "0") {
-    esPromo = false;
-    totalUsdCent = regularCent;
-  }
-
-  if (b.monto_usd_cent !== undefined && b.monto_usd_cent !== null && String(b.monto_usd_cent).trim() !== "") {
-    const ovCent = Math.trunc(Number(b.monto_usd_cent));
-    if (!Number.isInteger(ovCent) || ovCent <= 0 || ovCent > 999_900) {
-      return falla(c, 400, "El monto personalizado en USD debe ser mayor a 0.");
-    }
-    totalUsdCent = ovCent;
-    esPromo = totalUsdCent <= promoCent;
-  } else if (b.monto_usd !== undefined && b.monto_usd !== null && String(b.monto_usd).trim() !== "") {
-    const s = String(b.monto_usd).trim().replace(",", ".");
-    if (!/^\d{1,5}(\.\d{1,2})?$/.test(s)) return falla(c, 400, "El monto en USD no es válido (ejemplo: 5 o 10,00).");
-    const [ent, dec = ""] = s.split(".");
-    const ovCent = Number(ent) * 100 + Number(dec.padEnd(2, "0"));
-    if (!Number.isInteger(ovCent) || ovCent <= 0 || ovCent > 999_900) {
-      return falla(c, 400, "El monto en USD debe ser mayor a 0.");
-    }
-    totalUsdCent = ovCent;
-    esPromo = totalUsdCent <= promoCent;
-  }
-
-  if (totalUsdCent <= 0) return falla(c, 400, "Esta empresa tiene plan de cortesía ($0,00): no requiere borrador de factura. Indica un monto manual si deseas facturar.");
-
-  const desglose = desglosarMontoConIvaIncluido(totalUsdCent, alicuotaCent);
-
-  // Asegurar cliente en principal.clientes
-  const clienteId = await sincronizarClienteEnPrincipal(rawDb, {
-    rif: String(inq.rif || ""),
-    nombre_negocio: String(inq.nombre_negocio || codigo),
-    direccion: String(inq.direccion || ""),
-    telefono: String(inq.telefono || ""),
-    email_dueno: String(inq.email_dueno || ""),
-  });
-
-  // Asegurar servicio base en principal.catalogo (sin precio fijo para permitir promo o tarifa regular)
-  const NOMBRE_SERVICIO = "Suscripción Mensual FacturaYa Venezuela";
-  let catRow = await rawDb
-    .prepare(`SELECT id FROM catalogo WHERE nombre = ? AND tipo = 'SERVICIO' LIMIT 1`)
-    .bind(NOMBRE_SERVICIO)
-    .first<{ id: number }>();
-  if (!catRow?.id) {
-    const insCat = await rawDb
-      .prepare(`INSERT INTO catalogo (codigo, nombre, tipo, costo_centavos, precio_centavos, alicuota_iva, activo) VALUES ('SAAS-FY', ?, 'SERVICIO', 0, NULL, ?, 1)`)
-      .bind(NOMBRE_SERVICIO, alicuotaCent === 0 ? 0 : 16)
-      .run()
-      .catch(() => null);
-    if (insCat?.meta?.last_row_id) {
-      catRow = { id: Number(insCat.meta.last_row_id) };
-    } else {
-      catRow = await rawDb.prepare(`SELECT id FROM catalogo WHERE codigo = 'SAAS-FY' OR nombre = ? LIMIT 1`).bind(NOMBRE_SERVICIO).first<{ id: number }>();
-    }
-  }
-  const catalogoId = catRow?.id ?? null;
-
-  const modo = await modoActual(rawDb);
-  const etiquetaTarifa = esMesAltaParcial
-    ? "Prorrateo inicial (no consume mes promo)"
-    : esPromo
-      ? `Promo mes ${mesPromoNum}${mesesPromo ? `/${mesesPromo}` : ""}`
-      : "Tarifa regular";
-  const concepto = `${NOMBRE_SERVICIO} · ${periodoYm} (${etiquetaTarifa}${alicuotaCent > 0 ? ", IVA incl." : ", Exento"})`;
-  const nota = `Factura SaaS FacturaYa Venezuela (${codigo} · ${periodoYm}). Total acordado: $${(desglose.total_cent / 100).toFixed(2)}${alicuotaCent > 0 ? " IVA incluido" : ""}.`;
-  const u = c.get("usuario");
-
-  const doc = await rawDb
-    .prepare(
-      `INSERT INTO documentos (tipo, estado, modo, cliente_id, nota, subtotal_usd, iva_usd, aplica_igtf, igtf_alicuota_cent, igtf_base_usd, igtf_usd, total_usd, costo_total_usd, creado_por, condicion, dias_credito)
-       VALUES ('FACTURA', 'BORRADOR', ?, ?, ?, ?, ?, 0, 300, 0, 0, ?, 0, ?, 'CONTADO', 0) RETURNING id`
-    )
-    .bind(modo, clienteId, nota, desglose.base_cent, desglose.iva_cent, desglose.total_cent, u.id)
-    .first<{ id: number }>();
-  if (!doc?.id) return c.json({ ok: false, error: "No se pudo crear el borrador de la factura." }, 500);
-
-  await rawDb
-    .prepare(
-      `INSERT INTO documento_renglones (documento_id, orden, catalogo_id, tipo, descripcion, cantidad_milli, precio_usd, costo_usd, alicuota_cent, tipo_exencion, monto_usd)
-       VALUES (?, 1, ?, 'SERVICIO', ?, 1000, ?, NULL, ?, 'EXENTA', ?)`
-    )
-    .bind(doc.id, catalogoId, concepto, desglose.base_cent, alicuotaCent, desglose.base_cent)
-    .run();
-
-  await auditarPlataforma(
-    c,
-    "SAAS_BORRADOR_FACTURA",
-    `${codigo} · doc_id=${doc.id} · ${periodoYm} · total=$${(desglose.total_cent / 100).toFixed(2)} (base=$${(desglose.base_cent / 100).toFixed(2)} + iva=$${(desglose.iva_cent / 100).toFixed(2)})`
-  );
-
-  return c.json({
-    ok: true,
-    documento_id: doc.id,
-    cliente_id: clienteId,
-    catalogo_id: catalogoId,
-    total_usd: desglose.total_cent,
-    base_usd: desglose.base_cent,
-    iva_usd: desglose.iva_cent,
-    alicuota_cent: alicuotaCent,
-    es_promo: esPromo,
-    periodo: periodoYm,
-    concepto,
-  });
-});
-
-// Vista previa o emisión real + envío de correo de cobro mensual SaaS (idempotente por período AAAA-MM)
-inquilinos.post("/:codigo/cobrar", async (c) => {
-  const rawDb = c.get("rawDb") || c.env.DB;
-  const envObj = c.env as unknown as Record<string, unknown>;
-  const codigo = texto(c.req.param("codigo"), 20);
-  const b = await leerJson(c).catch(() => ({} as Record<string, unknown>));
-  const periodoYm = texto(b.periodo_ym, 10) || undefined;
-  const soloVistaPrevia = Boolean(b.solo_vista_previa);
-  const forzarReenvioCorreo = Boolean(b.reenviar_correo);
-  try {
-    const res = await emitirYEnviarCobroSaas(rawDb, envObj, {
-      codigo,
-      periodoYm,
-      usuarioId: c.get("usuario").id,
-      soloVistaPrevia,
-      forzarReenvioCorreo,
-    });
-    if (!soloVistaPrevia) {
-      await auditarPlataforma(
-        c,
-        res.cortesia ? "SAAS_COBRO_CORTESIA" : forzarReenvioCorreo ? "SAAS_COBRO_REENVIAR" : "SAAS_COBRAR",
-        res.cortesia
-          ? `${codigo} · ${res.calculo?.periodo_ym || periodoYm || ""} · Cortesía ($0,00 · omitido)`
-          : `${codigo} · ${res.calculo.periodo_ym} · Fac #${res.cobro?.numero_factura ?? "-"} · USD ${(res.calculo.total_usd_cent / 100).toFixed(2)}`
-      );
-    }
-    return c.json(res);
-  } catch (e) {
-    return falla(c, 400, (e as Error).message || "No se pudo procesar el cobro mensual.");
-  }
-});
-
-// Historial de cobros mensuales SaaS de una empresa (con paginación y filtro por período opcional, v5.7 · 3.2)
-inquilinos.get("/:codigo/cobros", async (c) => {
-  const rawDb = c.get("rawDb") || c.env.DB;
-  await asegurarTablasMultiTenant(rawDb);
-  const codigo = texto(c.req.param("codigo"), 20);
-  const filtroPeriodo = texto(c.req.query("periodo"), 7);
-  const paginaRaw = Math.trunc(Number(c.req.query("pagina") || 1));
-  const limiteRaw = Math.trunc(Number(c.req.query("limite") || 36));
-  const pagina = Number.isFinite(paginaRaw) && paginaRaw >= 1 ? paginaRaw : 1;
-  const limite = Number.isFinite(limiteRaw) ? Math.min(200, Math.max(1, limiteRaw)) : 36;
-  const offset = (pagina - 1) * limite;
-
-  const where = [`inquilino_codigo = ?`];
-  const params: unknown[] = [codigo];
-  if (filtroPeriodo) {
-    if (!/^\d{4}-\d{2}$/.test(filtroPeriodo)) return falla(c, 400, "El período debe tener formato AAAA-MM.");
-    where.push(`periodo_ym = ?`);
-    params.push(filtroPeriodo);
-  }
-  const clausulaWhere = `WHERE ${where.join(" AND ")}`;
-
-  const [conteo, { results }] = await Promise.all([
-    rawDb.prepare(`SELECT COUNT(*) AS total FROM _mt_cobros_saas ${clausulaWhere}`).bind(...params).first<{ total: number }>(),
-    rawDb
-      .prepare(`SELECT * FROM _mt_cobros_saas ${clausulaWhere} ORDER BY periodo_ym DESC, id DESC LIMIT ? OFFSET ?`)
-      .bind(...params, limite, offset)
-      .all<FilaCobroSaas>(),
-  ]);
-  const total = Number(conteo?.total || 0);
-  const cobros = results || [];
-  return c.json({
-    ok: true,
-    cobros,
-    total,
-    pagina,
-    limite,
-    total_paginas: Math.max(1, Math.ceil(total / limite)),
-    hay_mas: offset + cobros.length < total,
-  });
-});
-
-// Registrar pago recibido (emite recibo atómico en tu negocio principal y marca el período PAGADO)
-inquilinos.post("/:codigo/cobros/:cobroId/pagar", async (c) => {
-  const rawDb = c.get("rawDb") || c.env.DB;
-  const codigo = texto(c.req.param("codigo"), 20);
-  const cobroId = Number(c.req.param("cobroId"));
-  if (!Number.isInteger(cobroId) || cobroId <= 0) return falla(c, 400, "ID de cobro inválido.");
-  const b = await leerJson(c);
-  const metodo = texto(b.metodo, 30).toUpperCase() || "PAGO_MOVIL";
-  const moneda = texto(b.moneda, 10).toUpperCase() === "USD" ? "USD" : "BS";
-  const referencia = texto(b.referencia, 60);
-  const nota = texto(b.nota, 200);
-  try {
-    const res = await registrarPagoCobroSaas(rawDb, {
-      codigo,
-      cobroId,
-      metodo,
-      moneda,
-      referencia,
-      nota,
-      usuarioId: c.get("usuario").id,
-    });
-    await auditarPlataforma(
-      c,
-      "SAAS_PAGO",
-      `${codigo} · ${res.cobro.periodo_ym} · ${metodo} ${moneda} · ref=${referencia || "-"} · Recibo #${res.recibo_numero ?? "-"}`
-    );
-    return c.json(res);
-  } catch (e) {
-    return falla(c, 400, (e as Error).message || "No se pudo registrar el pago.");
-  }
-});
+// Sub-rutas de suscripciones y cobros mensuales SaaS (extraídas a ./inquilinos-saas.ts en v7.3.2)
+registrarRutasInquilinosSaas(inquilinos);
 
 // Descargar la base de datos individual de un cliente (soporta ?anio=YYYY para bases históricas grandes)
 inquilinos.get("/:codigo/respaldo", async (c) => {
@@ -1444,12 +1222,18 @@ inquilinos.get("/:codigo/respaldo", async (c) => {
   const anioParam = Number(c.req.query("anio") || 0);
   const anio = Number.isInteger(anioParam) && anioParam >= 2000 && anioParam <= 2100 ? anioParam : undefined;
   const info = await rawDb
-    .prepare(`SELECT codigo, nombre_negocio, rif, email_dueno, d1_uuid, d1_nombre FROM _mt_inquilinos WHERE codigo = ?`)
+    .prepare(`SELECT codigo, tipo_db, nombre_negocio, rif, email_dueno, d1_uuid, d1_nombre FROM _mt_inquilinos WHERE codigo = ?`)
     .bind(codigo)
-    .first<{ codigo: string; nombre_negocio: string; rif: string; email_dueno: string; d1_uuid?: string | null; d1_nombre?: string | null }>();
+    .first<{ codigo: string; tipo_db?: string | null; nombre_negocio: string; rif: string; email_dueno: string; d1_uuid?: string | null; d1_nombre?: string | null }>();
   if (!info && codigo !== "principal") return falla(c, 404, "Ese cliente o negocio no existe.");
 
-  const dbInq = obtenerDbInquilino({ ...envObj, DB: rawDb }, codigo);
+  let dbInq: D1Database;
+  try {
+    dbInq = obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, codigo, info?.tipo_db, info?.d1_uuid);
+  } catch (errDb) {
+    if (esErrorBaseDedicadaNoDisponible(errDb)) return fallaDbDedicada(c, errDb);
+    throw errDb;
+  }
   await migrar(dbInq);
   const respaldo = await generarRespaldoNegocio(dbInq, {
     ...(anio ? { anio } : {}),
@@ -1518,12 +1302,18 @@ inquilinos.get("/:codigo/respaldo-portable", async (c) => {
   const anioParam = Number(c.req.query("anio") || 0);
   const anio = Number.isInteger(anioParam) && anioParam >= 2000 && anioParam <= 2100 ? anioParam : undefined;
   const info = await rawDb
-    .prepare(`SELECT codigo, nombre_negocio FROM _mt_inquilinos WHERE codigo = ?`)
+    .prepare(`SELECT codigo, tipo_db, d1_uuid, nombre_negocio FROM _mt_inquilinos WHERE codigo = ?`)
     .bind(codigo)
-    .first<{ codigo: string; nombre_negocio: string }>();
+    .first<{ codigo: string; tipo_db?: string | null; d1_uuid?: string | null; nombre_negocio: string }>();
   if (!info && codigo !== "principal") return falla(c, 404, "Ese cliente o negocio no existe.");
 
-  const dbInq = obtenerDbInquilino({ ...envObj, DB: rawDb }, codigo);
+  let dbInq: D1Database;
+  try {
+    dbInq = obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, codigo, info?.tipo_db, info?.d1_uuid);
+  } catch (errDb) {
+    if (esErrorBaseDedicadaNoDisponible(errDb)) return fallaDbDedicada(c, errDb);
+    throw errDb;
+  }
   await migrar(dbInq);
   const { zip, nombreArchivo, respaldo } = await generarExportacionPortableZip(dbInq, {
     ...(anio ? { anio } : {}),
@@ -1602,9 +1392,9 @@ inquilinos.post("/:codigo/eliminar", async (c) => {
   if (codigo === "principal") return falla(c, 400, "Tu empresa principal no se puede eliminar.");
 
   const info = await rawDb
-    .prepare(`SELECT codigo, nombre_negocio, respaldo_descargado_en FROM _mt_inquilinos WHERE codigo = ?`)
+    .prepare(`SELECT codigo, tipo_db, d1_uuid, nombre_negocio, respaldo_descargado_en FROM _mt_inquilinos WHERE codigo = ?`)
     .bind(codigo)
-    .first<{ codigo: string; nombre_negocio: string; respaldo_descargado_en?: string | null }>();
+    .first<{ codigo: string; tipo_db?: string | null; d1_uuid?: string | null; nombre_negocio: string; respaldo_descargado_en?: string | null }>();
   if (!info) return falla(c, 404, "Ese cliente o empresa ya no existe.");
 
   const b = await leerJson(c);
@@ -1615,7 +1405,13 @@ inquilinos.post("/:codigo/eliminar", async (c) => {
       `⚠️ Procedimiento de Baja: Antes de borrar a «${info.nombre_negocio}» (${codigo}) y destruir su base D1, debes pulsar «📦 1. Descargar BD Cliente» para guardar su información y podérsela enviar.`
     );
   }
-  const dbInqCheck = obtenerDbInquilino({ ...envObj, DB: rawDb }, codigo);
+  let dbInqCheck: D1Database;
+  try {
+    dbInqCheck = obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, codigo, info.tipo_db, info.d1_uuid);
+  } catch (errDb) {
+    if (esErrorBaseDedicadaNoDisponible(errDb)) return fallaDbDedicada(c, errDb);
+    throw errDb;
+  }
   const cobActual = await obtenerFirmaCoberturaReal(dbInqCheck).catch(() => ({ n: 0, max_id: 0, firma: "0:0" }));
   if (cobActual.n > 0) {
     const cobLocal = await dbInqCheck
@@ -1685,7 +1481,23 @@ inquilinos.post("/liberar-correo", async (c) => {
 
   const envObj = c.env as unknown as Record<string, unknown>;
   await hidratarBindingsCloudflare(rawDb, envObj);
-  const dbNeg = obtenerDbInquilino({ ...envObj, DB: rawDb }, dir.inquilino_codigo);
+  let tipoDbDir: string | null = null;
+  let d1UuidDir: string | null = null;
+  if (dir.inquilino_codigo !== "principal" && dir.inquilino_codigo !== "DB_DEMO") {
+    const inqDir = await rawDb
+      .prepare(`SELECT tipo_db, d1_uuid FROM _mt_inquilinos WHERE codigo = ?`)
+      .bind(dir.inquilino_codigo)
+      .first<{ tipo_db?: string | null; d1_uuid?: string | null }>();
+    tipoDbDir = inqDir?.tipo_db ?? null;
+    d1UuidDir = inqDir?.d1_uuid ?? null;
+  }
+  let dbNeg: D1Database;
+  try {
+    dbNeg = obtenerDbInquilinoSeguro({ ...envObj, DB: rawDb }, dir.inquilino_codigo, tipoDbDir, d1UuidDir);
+  } catch (errDb) {
+    if (esErrorBaseDedicadaNoDisponible(errDb)) return fallaDbDedicada(c, errDb);
+    throw errDb;
+  }
   const usr = await dbNeg.prepare(`SELECT id, rol FROM usuarios WHERE lower(email) = ?`).bind(email).first<{ id: number; rol: string }>().catch(() => null);
   if (usr) {
     if (usr.rol === "ADMIN" && dir.inquilino_codigo !== "principal") {

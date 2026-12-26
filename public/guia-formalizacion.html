@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261225v730">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261225v730">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261225v731">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261225v731">
   <style>
     :root {
       --papel: #FBF9F5;
@@ -1046,18 +1046,18 @@
 
     /* Responsive */
     @media (max-width: 980px) {
-      .hero { grid-template-columns: 1fr; padding-top: 26px; }
-      .layout { grid-template-columns: 1fr; }
+      .topbar-nav { display: none; }
+      .hero { grid-template-columns: minmax(0, 1fr); padding-top: 26px; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
       .sidebar-toc { position: static; }
-      .wizard-preguntas, .tres-col { grid-template-columns: 1fr; }
+      .wizard-preguntas, .tres-col { grid-template-columns: minmax(0, 1fr); }
       .sim-resultados { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
       .topbar-inner { padding: 12px 16px; gap: 14px; }
-      .topbar-nav { display: none; }
       .hero, .layout { padding-left: 16px; padding-right: 16px; }
       .capitulo { padding: 20px 18px; }
-      .regimen-grid, .docs-grid, .casos-grid, .ritmo-grid, .sim-grid { grid-template-columns: 1fr; }
+      .regimen-grid, .docs-grid, .casos-grid, .ritmo-grid, .sim-grid { grid-template-columns: minmax(0, 1fr); }
       .cierre-cta { padding: 22px 18px; }
     }
 
@@ -1139,7 +1139,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="/" class="topbar-brand">
-        <img src="/logo-oficial.png?v=20261225v730" alt="FacturaYa Venezuela" width="32" height="32">
+        <img src="/logo-oficial.png?v=20261225v731" alt="FacturaYa Venezuela" width="32" height="32">
         <span>FacturaYa Venezuela</span>
       </a>
       <nav class="topbar-nav" aria-label="Secciones principales">
@@ -1155,19 +1155,19 @@
 
   <section class="hero" aria-labelledby="titulo-guia">
     <div>
-      <p class="hero-etiqueta">Guía financiera y legal para novatos · Edición actualizada · 2026</p>
-      <h1 id="titulo-guia">Ya creaste tu empresa en Venezuela: todo lo que necesitas saber para operar en regla</h1>
+      <p class="hero-etiqueta">Guía financiera y legal práctica · Edición actualizada · 2026</p>
+      <h1 id="titulo-guia">Ya creó su empresa en Venezuela: todo lo que necesita saber para operar en regla</h1>
       <p class="hero-sub">Una guía clara, práctica y sin rodeos para emprendedores, profesionales y comerciantes que ya tienen su RIF y quieren entender sus impuestos, facturas, anulaciones, retenciones y libros contables desde cero.</p>
       <div class="hero-acciones solo-web">
         <a href="#cap-inicio" class="btn btn-primario">Comenzar la lectura</a>
         <a href="/Guia-Formalizacion-FacturaYa-VE.pdf" class="btn btn-teal" download="Guia-Formalizacion-FacturaYa-VE.pdf">Descargar versión PDF</a>
         <button type="button" class="btn" id="btn-imprimir">Imprimir esta guía</button>
       </div>
-      <p class="hero-meta">Lectura orientativa basada en normativa SENIAT vigente y en transición. No sustituye la asesoría personalizada de tu contador o abogado. <span class="solo-print"><br><strong>Versión interactiva web:</strong> https://facturayave.com/guia-formalizacion.html</span></p>
+      <p class="hero-meta">Lectura orientativa basada en normativa SENIAT vigente y en transición. No sustituye la asesoría personalizada de su contador o abogado. <span class="solo-print"><br><strong>Versión interactiva web:</strong> https://facturayave.com/guia-formalizacion.html</span></p>
     </div>
     <figure class="hero-figura">
       <img src="/guia-img/hero-formalizacion.jpg" alt="Emprendedor organizando la facturación y formalización de su negocio desde el teléfono y el computador">
-      <figcaption>Formalizar tu operación te abre puertas con clientes corporativos, bancos y proveedores, y te protege de sanciones innecesarias.</figcaption>
+      <figcaption>Formalizar su operación le abre puertas con clientes corporativos, bancos y proveedores, y le protege de sanciones innecesarias.</figcaption>
     </figure>
   </section>
 
@@ -1186,7 +1186,7 @@
         <li><a href="#cap-anulacion"><span class="toc-num">04</span><span>¿Anular o Nota de Crédito?</span></a></li>
         <li><a href="#cap-retenciones"><span class="toc-num">05</span><span>Retenciones e IGTF 3%</span></a></li>
         <li><a href="#cap-libros"><span class="toc-num">06</span><span>Libros, reportes y calendario</span></a></li>
-        <li><a href="#cap-leyes"><span class="toc-num">07</span><span>Leyes SENIAT y tu contador</span></a></li>
+        <li><a href="#cap-leyes"><span class="toc-num">07</span><span>Leyes SENIAT y su contador</span></a></li>
       </ol>
       <div class="toc-pie">
         <a href="/Guia-Formalizacion-FacturaYa-VE.pdf" download="Guia-Formalizacion-FacturaYa-VE.pdf">Descargar edición PDF</a>
@@ -1201,7 +1201,7 @@
         <div class="cap-cab">
           <div class="cap-kicker">Capítulo 01 · Primeros pasos</div>
           <h2>Ya creé mi empresa, ¿ahora qué sigue?</h2>
-          <p class="cap-intro">Tener el acta constitutiva o el RIF es apenas el primer paso. Antes de emitir tu primera factura legal, conviene completar esta lista corta para arrancar con orden y sin tropiezos frente al SENIAT y tu alcaldía.</p>
+          <p class="cap-intro">Tener el acta constitutiva o el RIF es apenas el primer paso. Antes de emitir su primera factura legal, conviene completar esta lista corta para arrancar con orden y sin tropiezos frente al SENIAT y su alcaldía.</p>
         </div>
 
         <div class="checklist-cab solo-web">
@@ -1214,15 +1214,15 @@
           <button type="button" class="btn btn-chico" id="check-reiniciar">Reiniciar lista</button>
         </div>
 
-        <p class="solo-print" style="margin:0 0 10px;font-size:0.9rem;color:#4C5B64;"><strong>Lista imprimible de arranque:</strong> marca cada casilla a medida que avances con tu contador. Si prefieres guardar tu progreso en línea, usa la versión web en <em>facturayave.com/guia-formalizacion.html</em>.</p>
+        <p class="solo-print" style="margin:0 0 10px;font-size:0.9rem;color:#4C5B64;"><strong>Lista imprimible de arranque:</strong> marque cada casilla a medida que avance con su contador. Si prefiere guardar su progreso en línea, utilice la versión web en <em>facturayave.com/guia-formalizacion.html</em>.</p>
 
         <ul class="checklist" id="checklist-arranque">
           <li class="check-item" data-check-id="rif">
             <label class="check-label">
               <input type="checkbox">
               <span>
-                <span class="check-tit">1. Verifica tu RIF vigente y domicilio fiscal exacto</span>
-                <span class="check-desc">Confirma razón social, número de RIF, actividad económica principal y dirección tal como aparecen en el portal del SENIAT. Ese domicilio se imprimirá en cada factura.</span>
+                <span class="check-tit">1. Verifique su RIF vigente y domicilio fiscal exacto</span>
+                <span class="check-desc">Confirme razón social, número de RIF, actividad económica principal y dirección tal como aparecen en el portal del SENIAT. Ese domicilio se imprimirá en cada factura.</span>
               </span>
             </label>
           </li>
@@ -1230,8 +1230,8 @@
             <label class="check-label">
               <input type="checkbox">
               <span>
-                <span class="check-tit">2. Confirma tu tipo de contribuyente con un contador</span>
-                <span class="check-desc">Identifica si operas como Formal (solo actividades exentas), Ordinario (el más común) o Especial / SPE (designado por el SENIAT). De esto dependen tus impuestos y plazos.</span>
+                <span class="check-tit">2. Confirme su tipo de contribuyente con un contador</span>
+                <span class="check-desc">Identifique si opera como Formal (solo actividades exentas), Ordinario (el más común) o Especial / SPE (designado por el SENIAT). De esto dependen sus impuestos y plazos.</span>
               </span>
             </label>
           </li>
@@ -1239,8 +1239,8 @@
             <label class="check-label">
               <input type="checkbox">
               <span>
-                <span class="check-tit">3. Tramita tu licencia municipal (Actividades Económicas)</span>
-                <span class="check-desc">Las alcaldías cobran un impuesto sobre tus ingresos brutos mensuales. Separar correctamente tus ventas te ahorra pagos de más y multas municipales.</span>
+                <span class="check-tit">3. Tramite su licencia municipal (Actividades Económicas)</span>
+                <span class="check-desc">Las alcaldías cobran un impuesto sobre sus ingresos brutos mensuales. Separar correctamente sus ventas le ahorra pagos de más y multas municipales.</span>
               </span>
             </label>
           </li>
@@ -1248,8 +1248,8 @@
             <label class="check-label">
               <input type="checkbox">
               <span>
-                <span class="check-tit">4. Abre cuentas bancarias y métodos de cobro del negocio</span>
-                <span class="check-desc">Separa tu dinero personal del dinero de la empresa (Pago Móvil, transferencia bancaria, punto de venta o medios en divisas autorizados).</span>
+                <span class="check-tit">4. Abra cuentas bancarias y métodos de cobro del negocio</span>
+                <span class="check-desc">Separe su dinero personal del dinero de la empresa (Pago Móvil, transferencia bancaria, punto de venta o medios en divisas autorizados).</span>
               </span>
             </label>
           </li>
@@ -1257,8 +1257,8 @@
             <label class="check-label">
               <input type="checkbox">
               <span>
-                <span class="check-tit">5. Elige tu medio de facturación legal</span>
-                <span class="check-desc">Según el régimen general de facturación (SNAT/2011/0071, SNAT/2024/000102 y la transición hacia SNAT/2026/00093, G.O. 43.484, con 180 días continuos de adecuación hasta el 19–20 de abril de 2027), puedes facturar por Imprenta Digital Autorizada, Sistema Digital SENIAT o Máquina Fiscal.</span>
+                <span class="check-tit">5. Elija su medio de facturación legal</span>
+                <span class="check-desc">Según el régimen general de facturación (SNAT/2011/0071, SNAT/2024/000102 y la transición hacia SNAT/2026/00093, G.O. 43.484, con 180 días continuos de adecuación hasta el 19–20 de abril de 2027), puede facturar por Imprenta Digital Autorizada, Sistema Digital SENIAT o Máquina Fiscal.</span>
               </span>
             </label>
           </li>
@@ -1266,8 +1266,8 @@
             <label class="check-label">
               <input type="checkbox">
               <span>
-                <span class="check-tit">6. Mantén un talonario físico de contingencia</span>
-                <span class="check-desc">Solicita a una imprenta autorizada un talonario preimpreso de respaldo para poder seguir facturando si se va la luz o se cae internet.</span>
+                <span class="check-tit">6. Mantenga un talonario físico de contingencia</span>
+                <span class="check-desc">Solicite a una imprenta autorizada un talonario preimpreso de respaldo para poder seguir facturando si se va la luz o se cae internet.</span>
               </span>
             </label>
           </li>
@@ -1275,8 +1275,8 @@
             <label class="check-label">
               <input type="checkbox">
               <span>
-                <span class="check-tit">7. Acostúmbrate a usar siempre la Tasa BCV del día</span>
-                <span class="check-desc">Puedes fijar precios de referencia en divisas, pero cada factura legal en Venezuela se expresa en Bolívares usando la tasa oficial del Banco Central de Venezuela vigente para esa fecha.</span>
+                <span class="check-tit">7. Utilice siempre la Tasa BCV del día</span>
+                <span class="check-desc">Puede fijar precios de referencia en divisas, pero cada factura legal en Venezuela se expresa en Bolívares usando la tasa oficial del Banco Central de Venezuela vigente para esa fecha.</span>
               </span>
             </label>
           </li>
@@ -1284,7 +1284,7 @@
             <label class="check-label">
               <input type="checkbox">
               <span>
-                <span class="check-tit">8. Define cómo guardarás tus comprobantes y libros por 10 años</span>
+                <span class="check-tit">8. Defina cómo guardará sus comprobantes y libros por 10 años</span>
                 <span class="check-desc">Facturas emitidas, anuladas, Notas de Crédito, compras, retenciones y libros contables deben conservarse ordenados para cualquier fiscalización futura.</span>
               </span>
             </label>
@@ -1292,14 +1292,14 @@
         </ul>
 
         <div class="nota nota-teal">
-          <strong>Consejo de oro para principiantes:</strong> aunque hoy factures poco o empieces por tu cuenta, llevar registros ordenados desde el primer mes evita dolores de cabeza cuando necesites un crédito bancario, venderle a una empresa grande o presentar tus declaraciones ante el SENIAT.
+          <strong>Consejo de oro para principiantes:</strong> aunque hoy facture poco o comience por su cuenta, llevar registros ordenados desde el primer mes evita contratiempos cuando necesite un crédito bancario, venderle a una empresa grande o presentar sus declaraciones ante el SENIAT.
         </div>
 
         <div class="facturaya-box">
           <div class="facturaya-icono" aria-hidden="true">F</div>
           <div>
-            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
-            <p>Apenas cargas tu RIF y tu tipo de contribuyente, la plataforma adapta automáticamente tus impuestos, leyendas legales, tasa BCV diaria, correlativos sin saltos, contingencia física y respaldo de tus registros digitales para que no tengas que memorizar cada regla.</p>
+            <span class="facturaya-etiqueta">Cómo le ayuda FacturaYa Venezuela</span>
+            <p>Apenas carga su RIF y su tipo de contribuyente, la plataforma adapta automáticamente sus impuestos, leyendas legales, tasa BCV diaria, correlativos sin saltos, contingencia física y respaldo de sus registros digitales para que no tenga que memorizar cada regla.</p>
           </div>
         </div>
       </section>
@@ -1309,7 +1309,7 @@
         <div class="cap-cab">
           <div class="cap-kicker">Capítulo 02 · Regímenes tributarios</div>
           <h2>Los 3 tipos de contribuyente (sin enredos)</h2>
-          <p class="cap-intro">Imagina que el SENIAT clasifica a los negocios en tres categorías según lo que venden y su tamaño. Conocer en cuál estás cambia qué impuestos cobras, qué retenciones aplicas y cuándo cierras tus períodos fiscales.</p>
+          <p class="cap-intro">El SENIAT clasifica a los negocios en tres categorías según lo que venden y su tamaño. Conocer en cuál está determina qué impuestos cobra, qué retenciones aplica y cuándo cierra sus períodos fiscales.</p>
         </div>
 
         <figure class="cap-figura">
@@ -1319,7 +1319,7 @@
 
         <!-- Selector interactivo solo en web -->
         <div class="solo-web">
-          <div class="segmentado" role="tablist" aria-label="Selecciona un tipo de contribuyente">
+          <div class="segmentado" role="tablist" aria-label="Seleccione un tipo de contribuyente">
             <button type="button" class="seg-btn" role="tab" aria-selected="true" data-regimen="FORMAL">Formal</button>
             <button type="button" class="seg-btn" role="tab" aria-selected="false" data-regimen="ORDINARIO">Ordinario</button>
             <button type="button" class="seg-btn" role="tab" aria-selected="false" data-regimen="ESPECIAL">Especial (SPE)</button>
@@ -1333,14 +1333,14 @@
             <div class="pilar-card">
               <h3>1. Formal (el más simple)</h3>
               <p><strong>Quién es:</strong> Personas o negocios con actividades exclusivamente exentas de IVA (por ejemplo, médicos, odontólogos u otros servicios exentos por ley).</p>
-              <p><strong>Cómo funciona:</strong> Vendes sin sumar IVA y tampoco descuentas crédito fiscal en tus compras. Tus facturas llevan la leyenda obligatoria <em>«CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL»</em>.</p>
+              <p><strong>Cómo funciona:</strong> Vende sin sumar IVA y tampoco descuenta crédito fiscal en sus compras. Sus facturas llevan la leyenda obligatoria <em>«CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL»</em>.</p>
               <p><strong>Ejemplo:</strong> Una consulta de $40 se factura por $40 (equivalente en Bs a tasa BCV), sin IVA ni IGTF.</p>
             </div>
             <div class="pilar-card">
               <h3>2. Ordinario (el más común)</h3>
               <p><strong>Quién es:</strong> Tiendas, ferreterías, restaurantes, talleres, consultoras y comercios que venden bienes o servicios gravados con IVA.</p>
-              <p><strong>Cómo funciona:</strong> Actúas como puente del IVA: cobras IVA al vender (16%, 8% o 31%) y descuentas el IVA pagado en compras fiscales. Al cierre del mes pagas la diferencia. No cobras IGTF ni retienes IVA.</p>
-              <p><strong>Ejemplo:</strong> Vendes una camisa en $10 + $1,60 de IVA ($11,60). Si pagaste $0,80 de IVA en mercancía, tu neto a declarar al SENIAT es $0,80 ($1,60 menos $0,80).</p>
+              <p><strong>Cómo funciona:</strong> Actúa como puente del IVA: cobra IVA al vender (16%, 8% o 31%) y descuenta el IVA pagado en compras fiscales. Al cierre del mes paga la diferencia. No cobra IGTF ni retiene IVA.</p>
+              <p><strong>Ejemplo:</strong> Vende una camisa en $10 + $1,60 de IVA ($11,60). Si pagó $0,80 de IVA en mercancía, su neto a declarar al SENIAT es $0,80 ($1,60 menos $0,80).</p>
             </div>
             <div class="pilar-card">
               <h3>3. Especial / SPE (el más estricto)</h3>
@@ -1412,7 +1412,7 @@
         <div class="facturaya-box">
           <div class="facturaya-icono" aria-hidden="true">F</div>
           <div>
-            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
+            <span class="facturaya-etiqueta">Cómo le ayuda FacturaYa Venezuela</span>
             <p>Un contribuyente Formal jamás verá casillas de IVA ni IGTF que lo confundan; un Ordinario tendrá su IVA y retención de ISLR listos sin arriesgar cobros indebidos de IGTF; y un Especial contará automáticamente con control quincenal, IGTF 3% exacto (incluso en pagos mixtos) y comprobantes de retención IVA/ISLR.</p>
           </div>
         </div>
@@ -1422,42 +1422,42 @@
       <section class="capitulo" id="cap-documentos" data-capitulo="03">
         <div class="cap-cab">
           <div class="cap-kicker">Capítulo 03 · Operación diaria</div>
-          <h2>Tus documentos del día a día (del presupuesto al cobro)</h2>
-          <p class="cap-intro">No todo papel que envías a un cliente es una factura. Conocer para qué sirve cada documento te ayuda a cobrar ordenado, respaldar mercancía en la calle y llevar compras y gastos sin mezclar conceptos.</p>
+          <h2>Sus documentos del día a día (del presupuesto al cobro)</h2>
+          <p class="cap-intro">No todo documento que envía a un cliente es una factura. Conocer para qué sirve cada uno le ayuda a cobrar en orden, respaldar mercancía en traslado y llevar compras y gastos sin mezclar conceptos.</p>
         </div>
 
         <figure class="cap-figura">
           <img src="/guia-img/ciclo-documentos.jpg" alt="Flujo visual de los documentos comerciales: presupuesto, factura, entrega, pago y registro">
-          <figcaption>El ciclo sano de una venta: cotizas sin compromiso, facturas al cerrar la operación, respaldas el despacho si aplica y registras cada cobro.</figcaption>
+          <figcaption>El ciclo ordenado de una venta: cotiza sin compromiso, factura al cerrar la operación, respalda el despacho si aplica y registra cada cobro.</figcaption>
         </figure>
 
         <div class="nota nota-teal">
-          <strong>Regla base de la Tasa BCV:</strong> en Venezuela toda factura legal debe mostrar sus montos en Bolívares usando la tasa oficial del Banco Central de Venezuela vigente ese día (<strong>Art. 128 Ley del BCV</strong>). Si alguna vez necesitas corregir manualmente la tasa en un cobro o emisión, desconfía de cambios bruscos (variaciones mayores al ±15% suelen ser un error de tipeo).
+          <strong>Regla base de la Tasa BCV:</strong> en Venezuela toda factura legal debe mostrar sus montos en Bolívares usando la tasa oficial del Banco Central de Venezuela vigente ese día (<strong>Art. 128 Ley del BCV</strong>). Si alguna vez necesita corregir manualmente la tasa en un cobro o emisión, desconfíe de cambios bruscos (variaciones mayores al ±15% suelen ser un error de tipeo).
         </div>
 
         <div class="docs-grid">
           <article class="doc-card">
             <h3><span>Presupuesto / Cotización</span><span class="doc-codigo">Sin validez fiscal</span></h3>
             <p>Es una propuesta de precios para mostrar al cliente cuánto costaría su compra antes de decidirse. No genera impuestos ni descuenta inventario.</p>
-            <p class="doc-ejemplo"><strong>Ejemplo:</strong> envías una cotización por WhatsApp. Si el cliente no compra, no tienes que anular nada; si acepta, se convierte en factura con los mismos renglones.</p>
+            <p class="doc-ejemplo"><strong>Ejemplo:</strong> envía una cotización por WhatsApp. Si el cliente no compra, no tiene que anular nada; si acepta, se convierte en factura con los mismos renglones.</p>
           </article>
 
           <article class="doc-card">
             <h3><span>Factura legal</span><span class="doc-codigo">IMPRENTA / SENIAT</span></h3>
             <p>Es el documento oficial que registra una venta real (de contado o a crédito). Una vez emitida, <strong>jamás se edita ni se borra</strong>.</p>
-            <p class="doc-ejemplo"><strong>Dos modalidades digitales:</strong> con <em>Imprenta Digital Autorizada</em> (The Factory HKA o CG), el N.º de Control y PDF oficial llegan automáticamente; con <em>Sistema Digital SENIAT</em>, transcribes el N.º de Control oficial (y solo cuentas con una ventana breve de 24 horas para corregir un error de tipeo antes de cobrarla o enviarla).</p>
+            <p class="doc-ejemplo"><strong>Dos modalidades digitales:</strong> con <em>Imprenta Digital Autorizada</em> (The Factory HKA o CG), el N.º de Control y PDF oficial llegan automáticamente; con <em>Sistema Digital SENIAT</em>, transcribe el N.º de Control oficial (y solo cuenta con una ventana breve de 24 horas para corregir un error de tipeo antes de cobrarla o enviarla).</p>
           </article>
 
           <article class="doc-card">
             <h3><span>Nota de Crédito (NC)</span><span class="doc-codigo">Resta / devuelve</span></h3>
             <p>Documento fiscal vinculado a una factura emitida cuando hay una devolución total o parcial, rebaja o cancelación que ya no puede anularse directamente.</p>
-            <p class="doc-ejemplo"><strong>Ejemplo:</strong> vendiste 2 equipos y 1 salió defectuoso. Emitiendo una NC parcial por 1 unidad, la mercancía regresa al inventario y el impuesto se ajusta legalmente.</p>
+            <p class="doc-ejemplo"><strong>Ejemplo:</strong> vendió 2 equipos y 1 salió defectuoso. Emitiendo una NC parcial por 1 unidad, la mercancía regresa al inventario y el impuesto se ajusta legalmente.</p>
           </article>
 
           <article class="doc-card">
             <h3><span>Nota de Débito (ND)</span><span class="doc-codigo">Suma un recargo</span></h3>
             <p>Lo opuesto a la NC: sirve para sumar un cargo adicional relacionado con una factura ya emitida (flete extra, ajuste de precio o intereses moratorios).</p>
-            <p class="doc-ejemplo"><strong>Ejemplo:</strong> facturaste mercancía y luego el cliente solicitó envío urgente por $30 adicionales. Emitir una ND vinculada suma esos $30 más sus impuestos correspondientes.</p>
+            <p class="doc-ejemplo"><strong>Ejemplo:</strong> facturó mercancía y luego el cliente solicitó envío urgente por $30 adicionales. Emitir una ND vinculada suma esos $30 más sus impuestos correspondientes.</p>
           </article>
 
           <article class="doc-card">
@@ -1468,8 +1468,8 @@
 
           <article class="doc-card">
             <h3><span>Compra vs. Gasto operativo</span><span class="doc-codigo">Crédito fiscal</span></h3>
-            <p>Ambas se anotan en tu Libro de Compras para aprovechar el IVA pagado (si eres Ordinario o Especial): la <strong>compra de mercancía</strong> suma stock y actualiza tu costo; el <strong>gasto operativo</strong> (luz, internet, alquiler, contador) no ensucia tu depósito.</p>
-            <p class="doc-ejemplo"><strong>Nota avanzada:</strong> si vendes productos gravados y exentos a la vez, tu contador puede aplicar <em>Prorrata de IVA</em> <span class="marca-confirmar">(Art. 34 LIVA, detalles por confirmar)</span>. También puedes registrar planillas de importación (DUA).</p>
+            <p>Ambas se anotan en su Libro de Compras para aprovechar el IVA pagado (si es Ordinario o Especial): la <strong>compra de mercancía</strong> suma stock y actualiza su costo; el <strong>gasto operativo</strong> (luz, internet, alquiler, contador) no afecta su depósito.</p>
+            <p class="doc-ejemplo"><strong>Nota avanzada:</strong> si vende productos gravados y exentos a la vez, su contador puede aplicar <em>Prorrata de IVA</em> <span class="marca-confirmar">(Art. 34 LIVA, detalles por confirmar)</span>. También puede registrar planillas de importación (DUA).</p>
           </article>
 
           <article class="doc-card">
@@ -1480,14 +1480,14 @@
 
           <article class="doc-card">
             <h3><span>Contingencia y Recibos de Cobro</span><span class="doc-codigo">Talonario / REC-</span></h3>
-            <p>El <strong>talonario físico de contingencia</strong> te rescata si se va la electricidad o internet; luego lo transcribes para que sume en tus libros sin dañar tus correlativos digitales. Los <strong>recibos (REC-)</strong> registran cada pago total o parcial (Pago Móvil, transferencia, efectivo o divisas) de facturas a crédito.</p>
-            <p class="doc-ejemplo"><strong>Regla práctica:</strong> guarda constancia bancaria de cada abono y de las retenciones que te entreguen tus clientes.</p>
+            <p>El <strong>talonario físico de contingencia</strong> le respalda si se interrumpe la electricidad o internet; luego lo transcribe para que sume en sus libros sin afectar sus correlativos digitales. Los <strong>recibos (REC-)</strong> registran cada pago total o parcial (Pago Móvil, transferencia, efectivo o divisas) de facturas a crédito.</p>
+            <p class="doc-ejemplo"><strong>Regla práctica:</strong> guarde constancia bancaria de cada abono y de las retenciones que le entreguen sus clientes.</p>
           </article>
         </div>
 
         <!-- Mini calculadora educativa en web -->
         <div class="sim-caja solo-web" aria-label="Calculadora educativa de pago mixto e IGTF">
-          <h3>Pruébalo tú mismo: factura con pago mixto (IVA 16% + IGTF 3%)</h3>
+          <h3>Pruébelo usted mismo: factura con pago mixto (IVA 16% + IGTF 3%)</h3>
           <p style="margin:0;font-size:0.9rem;color:var(--tinta-suave);">Ejemplo práctico para entender cómo cambia el total si un cliente paga parte en Bolívares y parte en divisas cuando el negocio es Contribuyente Especial (SPE).</p>
           <div class="sim-grid">
             <div class="campo-sim">
@@ -1522,8 +1522,8 @@
         <div class="facturaya-box">
           <div class="facturaya-icono" aria-hidden="true">F</div>
           <div>
-            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
-            <p>Todo cálculo de dinero, impuestos, IGTF parcial y conversión a Bolívares se procesa con precisión exacta de centavos (sin errores de redondeo). Además, el sistema alerta desviaciones inusuales si alguien intenta introducir una tasa manual distinta a la oficial del BCV y preserva tus correlativos ante cualquier contingencia.</p>
+            <span class="facturaya-etiqueta">Cómo le ayuda FacturaYa Venezuela</span>
+            <p>Todo cálculo de dinero, impuestos, IGTF parcial y conversión a Bolívares se procesa con precisión exacta de centavos (sin errores de redondeo). Además, el sistema alerta desviaciones inusuales si alguien intenta introducir una tasa manual distinta a la oficial del BCV y preserva sus correlativos ante cualquier contingencia.</p>
           </div>
         </div>
       </section>
@@ -1538,11 +1538,11 @@
 
         <!-- Asistente interactivo solo web -->
         <div class="wizard solo-web" aria-label="Asistente para decidir entre anulación directa y Nota de Crédito">
-          <h3>Asistente rápido: ¿qué corresponde en tu caso?</h3>
-          <p style="margin:0;font-size:0.9rem;color:var(--tinta-suave);">Responde estas tres opciones para ver al instante el camino correcto y su base legal.</p>
+          <h3>Asistente rápido: ¿qué corresponde en su caso?</h3>
+          <p style="margin:0;font-size:0.9rem;color:var(--tinta-suave);">Responda estas tres opciones para ver al instante el camino correcto y su base legal.</p>
           <div class="wizard-preguntas">
             <div class="wiz-grupo">
-              <span class="wiz-grupo-tit">1. ¿Ya recibiste pago o retención?</span>
+              <span class="wiz-grupo-tit">1. ¿Ya recibió pago o retención?</span>
               <div class="wiz-ops">
                 <button type="button" class="wiz-btn" data-wiz="pago" data-val="NO" aria-pressed="true">No hay pagos ni retenciones</button>
                 <button type="button" class="wiz-btn" data-wiz="pago" data-val="SI" aria-pressed="false">Sí hay pago, abono o retención</button>
@@ -1556,7 +1556,7 @@
               </div>
             </div>
             <div class="wiz-grupo">
-              <span class="wiz-grupo-tit">3. Tu tipo de contribuyente</span>
+              <span class="wiz-grupo-tit">3. Su tipo de contribuyente</span>
               <div class="wiz-ops">
                 <button type="button" class="wiz-btn" data-wiz="regimen" data-val="ORDINARIO" aria-pressed="true">Formal u Ordinario (mensual)</button>
                 <button type="button" class="wiz-btn" data-wiz="regimen" data-val="ESPECIAL" aria-pressed="false">Especial / SPE (quincenal)</button>
@@ -1579,7 +1579,7 @@
 
             <!-- Nodo inicial -->
             <rect x="18" y="96" width="166" height="72" rx="14" fill="#0B2732"/>
-            <text x="101" y="126" text-anchor="middle" fill="#FFFFFF" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="700">Necesitas corregir</text>
+            <text x="101" y="126" text-anchor="middle" fill="#FFFFFF" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="700">Necesita corregir</text>
             <text x="101" y="146" text-anchor="middle" fill="#E6F3F5" font-family="DM Sans, sans-serif" font-size="12">una factura emitida</text>
 
             <!-- Flecha 1 -->
@@ -1628,7 +1628,7 @@
             <text x="676" y="226" text-anchor="middle" fill="#78350F" font-family="DM Sans, sans-serif" font-size="11">Referencia la factura original</text>
             <text x="676" y="242" text-anchor="middle" fill="#78350F" font-family="DM Sans, sans-serif" font-size="10.5">y se asienta en el período actual</text>
           </svg>
-          <p class="diagrama-cap">Regla legal venezolana: jamás borres una factura ni reutilices su número. Si el medio fiscal no admite anulación directa (ej. máquina fiscal o documento ya contabilizado por el cliente), también corresponde Nota de Crédito.</p>
+          <p class="diagrama-cap">Regla legal venezolana: jamás borre una factura ni reutilice su número. Si el medio fiscal no admite anulación directa (ej. máquina fiscal o documento ya contabilizado por el cliente), también corresponde Nota de Crédito.</p>
         </div>
 
         <h3 style="font-size:1.12rem;margin:18px 0 8px;">Matriz completa de los 4 escenarios</h3>
@@ -1644,8 +1644,8 @@
             </thead>
             <tbody>
               <tr>
-                <td><strong>1. Sin pago · Mismo período</strong><br><small>(mes, o quincena si eres SPE)</small></td>
-                <td><strong>Sí</strong> (si tu medio lo permite y no fue contabilizada por el cliente)</td>
+                <td><strong>1. Sin pago · Mismo período</strong><br><small>(mes, o quincena si es SPE)</small></td>
+                <td><strong>Sí</strong> (si su medio lo permite y no fue contabilizada por el cliente)</td>
                 <td><strong>Anulación directa</strong> (o Nota de Crédito total si ya salió de máquina fiscal o imprenta cerrada)</td>
                 <td>La fila queda en el libro como <em>Anulada</em> en Bs. 0,00 para conservar el correlativo sin saltos.</td>
               </tr>
@@ -1675,10 +1675,10 @@
           <article class="caso-card">
             <span class="caso-num">Caso 1</span>
             <h3>Sin pago y mismo período abierto</h3>
-            <p>Emitiste hoy una factura con RIF o monto equivocado y el cliente aún no ha pagado ni la ha registrado.</p>
+            <p>Emitió hoy una factura con RIF o monto equivocado y el cliente aún no ha pagado ni la ha registrado.</p>
             <ul>
-              <li>Si tu medio admite anulación directa, márcala como <strong>Anulada</strong> registrando el motivo y conserva el original y copias sin entregar (<strong>Art. 36 SNAT/2011/0071</strong>).</li>
-              <li>Si la venta sí va, emite una factura nueva con el correlativo siguiente.</li>
+              <li>Si su medio admite anulación directa, márquela como <strong>Anulada</strong> registrando el motivo y conserve el original y copias sin entregar (<strong>Art. 36 SNAT/2011/0071</strong>).</li>
+              <li>Si la venta continúa, emita una factura nueva con el correlativo siguiente.</li>
             </ul>
           </article>
           <article class="caso-card">
@@ -1686,39 +1686,39 @@
             <h3>Con pago y mismo período abierto</h3>
             <p>El cliente pagó y días después (en el mismo mes o quincena) pide cancelación o devolución.</p>
             <ul>
-              <li>Emite <strong>Nota de Crédito total</strong> vinculada al número, fecha, control y monto de la factura original.</li>
-              <li>Reintegra el dinero con soporte bancario amarrado a la NC. Si ya te retuvieron IVA y aún no ha sido enterado en la quincena, el cliente puede ajustar la retención (SNAT/2025/000054 Art. 11).</li>
+              <li>Emita <strong>Nota de Crédito total</strong> vinculada al número, fecha, control y monto de la factura original.</li>
+              <li>Reintegre el dinero con soporte bancario vinculado a la NC. Si ya le retuvieron IVA y aún no ha sido enterado en la quincena, el cliente puede ajustar la retención (SNAT/2025/000054 Art. 11).</li>
             </ul>
           </article>
           <article class="caso-card">
             <span class="caso-num">Caso 3</span>
             <h3>Sin pago y período anterior cerrado</h3>
-            <p>Facturaste a crédito en octubre, declaraste octubre y en noviembre el cliente desiste sin haber pagado.</p>
+            <p>Facturó a crédito en octubre, declaró octubre y en noviembre el cliente desiste sin haber pagado.</p>
             <ul>
               <li><strong>Prohibido anular la factura vieja</strong> ni pedirla de vuelta para romperla.</li>
-              <li>Emite una <strong>Nota de Crédito total</strong> con fecha de noviembre; esta rebaja el IVA en el libro de noviembre sin hacer sustitutiva de octubre (LIVA Arts. 36 y 50).</li>
+              <li>Emita una <strong>Nota de Crédito total</strong> con fecha de noviembre; esta rebaja el IVA en el libro de noviembre sin hacer sustitutiva de octubre (LIVA Arts. 36 y 50).</li>
             </ul>
           </article>
           <article class="caso-card">
             <span class="caso-num">Caso 4</span>
             <h3>Con pago y período anterior cerrado</h3>
-            <p>Facturaste y cobraste el mes pasado (posiblemente con retenciones o IGTF 3%) y hoy devuelven la mercancía.</p>
+            <p>Facturó y cobró el mes pasado (posiblemente con retenciones o IGTF 3%) y hoy devuelven la mercancía.</p>
             <ul>
-              <li>Emite <strong>Nota de Crédito total</strong> con fecha actual y devuelve el monto neto cobrado.</li>
+              <li>Emita <strong>Nota de Crédito total</strong> con fecha actual y devuelva el monto neto cobrado.</li>
               <li>Los impuestos ya enterados al Tesoro Nacional (retención de IVA, retención de ISLR o IGTF 3%) <strong>no se borran retroactivamente</strong>: siguen su trámite de aprovechamiento o reintegro aparte.</li>
             </ul>
           </article>
         </div>
 
         <div class="nota nota-ambar">
-          <strong>Aclaración importante sobre reintegros ante el SENIAT:</strong> un sistema de facturación emite correctamente la Nota de Crédito, reversa el IGTF proporcional en tus registros y cuadra tu auxiliar de impuestos. Sin embargo, los <strong>trámites formales de reintegro ante el Tesoro Nacional</strong> (por ejemplo, IGTF 3% ya enterado conforme al Código Orgánico Tributario, créditos fiscales por retenciones de IVA acumuladas o acreditación anual de ISLR) los gestiona tu contador directamente ante el SENIAT, fuera del software.
+          <strong>Aclaración importante sobre reintegros ante el SENIAT:</strong> un sistema de facturación emite correctamente la Nota de Crédito, reversa el IGTF proporcional en sus registros y cuadra su auxiliar de impuestos. Sin embargo, los <strong>trámites formales de reintegro ante el Tesoro Nacional</strong> (por ejemplo, IGTF 3% ya enterado conforme al Código Orgánico Tributario, créditos fiscales por retenciones de IVA acumuladas o acreditación anual de ISLR) los gestiona su contador directamente ante el SENIAT, fuera del software.
         </div>
 
         <div class="facturaya-box">
           <div class="facturaya-icono" aria-hidden="true">F</div>
           <div>
-            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
-            <p>El sistema protege automáticamente las cuatro reglas: bloquea la anulación directa cuando hay pagos, retenciones, notas asociadas o cuando el período ya cerró (mensual para Formal/Ordinario y quincenal para Especial), guiándote de forma directa hacia la emisión de una Nota de Crédito legal con todos sus datos vinculados.</p>
+            <span class="facturaya-etiqueta">Cómo le ayuda FacturaYa Venezuela</span>
+            <p>El sistema protege automáticamente las cuatro reglas: bloquea la anulación directa cuando hay pagos, retenciones, notas asociadas o cuando el período ya cerró (mensual para Formal/Ordinario y quincenal para Especial), guiándole de forma directa hacia la emisión de una Nota de Crédito legal con todos sus datos vinculados.</p>
           </div>
         </div>
       </section>
@@ -1727,8 +1727,8 @@
       <section class="capitulo" id="cap-retenciones" data-capitulo="05">
         <div class="cap-cab">
           <div class="cap-kicker">Capítulo 05 · Impuestos especiales en sencillo</div>
-          <h2>Retenciones e IGTF 3% explicados en cristiano</h2>
-          <p class="cap-intro">Cuando tu negocio compra servicios, le vende a empresas grandes o cobra en divisas siendo Especial, aparecen tres figuras que suelen asustar a quien empieza. Aquí las ves en lenguaje cotidiano.</p>
+          <h2>Retenciones e IGTF 3% explicados de forma sencilla</h2>
+          <p class="cap-intro">Cuando su negocio compra servicios, le vende a empresas grandes o cobra en divisas siendo Especial, aparecen tres figuras que suelen generar dudas al comenzar. Aquí las ve explicadas en lenguaje sencillo.</p>
         </div>
 
         <div class="tres-col">
@@ -1736,14 +1736,14 @@
             <h3>Retención de IVA (75% o 100%)</h3>
             <p><strong>Qué es:</strong> cuando un Contribuyente Especial le compra a un proveedor Ordinario, no le paga todo el IVA: le retiene el 75% (o el 100% en supuestos especiales), se lo entrega directamente al SENIAT y le da un comprobante.</p>
             <p><strong>Regla clave:</strong> se rige por la <strong>Providencia SNAT/2025/000054</strong> (G.O. 43.171, vigente desde el 01/08/2025), que derogó la antigua SNAT/2015/0049. Su Art. 11 establece que los comprobantes se gestionan por <strong>quincena</strong> (días 1–15 y 16–fin de mes).</p>
-            <p><strong>Ejemplo sencillo:</strong> una factura trae $100 + $16 de IVA. Si te retienen el 75%, cobras $104 ($100 + $4) y recibes un comprobante de $12 que descuentas de tu IVA por pagar.</p>
+            <p><strong>Ejemplo sencillo:</strong> una factura trae $100 + $16 de IVA. Si le retienen el 75%, cobra $104 ($100 + $4) y recibe un comprobante de $12 que descuenta de su IVA por pagar.</p>
           </article>
 
           <article class="pilar-card">
             <h3>Retención de ISLR</h3>
             <p><strong>Qué es:</strong> un adelanto del Impuesto Sobre la Renta al pagar ciertos servicios (honorarios profesionales, alquileres, comisiones, publicidad, entre otros).</p>
-            <p><strong>Referencia oficial:</strong> tabla del <strong>Decreto 1.808</strong> <span class="marca-confirmar">(confirma los 16 conceptos y porcentajes aplicables con tu contador)</span> y <strong>Unidad Tributaria (UT)</strong> vigente de referencia en <strong>Bs. 43,00</strong> (G.O. 43.140, 02/06/2025).</p>
-            <p><strong>Detalle importante:</strong> para personas naturales suele aplicar un <em>sustraendo</em> calculado con la UT vigente; al final del año fiscal acreditas todos tus comprobantes recibidos en tu declaración definitiva.</p>
+            <p><strong>Referencia oficial:</strong> tabla del <strong>Decreto 1.808</strong> <span class="marca-confirmar">(confirme los 16 conceptos y porcentajes aplicables con su contador)</span> y <strong>Unidad Tributaria (UT)</strong> vigente de referencia en <strong>Bs. 43,00</strong> (G.O. 43.140, 02/06/2025).</p>
+            <p><strong>Detalle importante:</strong> para personas naturales suele aplicar un <em>sustraendo</em> calculado con la UT vigente; al final del año fiscal acredita todos sus comprobantes recibidos en su declaración definitiva.</p>
           </article>
 
           <article class="pilar-card">
@@ -1755,14 +1755,14 @@
         </div>
 
         <div class="nota nota-verde">
-          <strong>Si te retuvieron IVA o ISLR como vendedor:</strong> ese comprobante <em>no es dinero perdido</em>. Guárdalo y regístralo correctamente junto al pago del cliente: funciona como un saldo a tu favor que se descuenta en tu declaración de IVA o de ISLR.
+          <strong>Si le retuvieron IVA o ISLR como vendedor:</strong> ese comprobante <em>no es dinero perdido</em>. Guárdelo y regístrelo correctamente junto al pago del cliente: funciona como un saldo a su favor que se descuenta en su declaración de IVA o de ISLR.
         </div>
 
         <div class="facturaya-box">
           <div class="facturaya-icono" aria-hidden="true">F</div>
           <div>
-            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
-            <p>Desde una misma factura de compra o gasto puedes emitir comprobantes numerados de retención IVA e ISLR (con cálculo de sustraendo y Unidad Tributaria configurable), impedir anulaciones accidentales cuando la quincena o el mes ya cerraron, y generar los archivos TXT de IVA (16 columnas) y XML de ISLR para revisarlos junto a tu contador antes de subirlos al SENIAT.</p>
+            <span class="facturaya-etiqueta">Cómo le ayuda FacturaYa Venezuela</span>
+            <p>Desde una misma factura de compra o gasto puede emitir comprobantes numerados de retención IVA e ISLR (con cálculo de sustraendo y Unidad Tributaria configurable), impedir anulaciones accidentales cuando la quincena o el mes ya cerraron, y generar los archivos TXT de IVA (16 columnas) y XML de ISLR para revisarlos junto a su contador antes de subirlos al SENIAT.</p>
           </div>
         </div>
       </section>
@@ -1772,12 +1772,12 @@
         <div class="cap-cab">
           <div class="cap-kicker">Capítulo 06 · Orden contable</div>
           <h2>Libros contables, reportes y calendario fiscal</h2>
-          <p class="cap-intro">No necesitas ser contador para entender tus reportes básicos. Cada venta, compra, retención y cobro que registras ordenadamente construye solo los libros que te pedirá el SENIAT, tu alcaldía y tu propio control del negocio.</p>
+          <p class="cap-intro">No necesita ser contador para entender sus reportes básicos. Cada venta, compra, retención y cobro que registra ordenadamente construye los libros que le pedirá el SENIAT, su alcaldía y su propio control del negocio.</p>
         </div>
 
         <figure class="cap-figura">
           <img src="/guia-img/calendario-libros.jpg" alt="Representación editorial de calendario fiscal, libros contables ordenados y archivos de respaldo">
-          <figcaption>Mantener tus libros actualizados semana a semana evita corridas de cierre y te da visibilidad real sobre las ganancias y cuentas por cobrar.</figcaption>
+          <figcaption>Mantener sus libros actualizados semana a semana evita contratiempos de cierre y le da visibilidad real sobre sus ganancias y cuentas por cobrar.</figcaption>
         </figure>
 
         <div class="ritmo-grid">
@@ -1786,7 +1786,7 @@
             <div class="barra-mes">
               <div class="tramo tramo-unico">Del día 1 al último día del mes · Un solo período fiscal</div>
             </div>
-            <p style="margin:0;font-size:0.89rem;color:var(--tinta-suave);">Cierras el mes completo, consolidas tu Libro (o Relación) de Ventas, Libro de Compras y declaras según tu calendario tributario y municipal.</p>
+            <p style="margin:0;font-size:0.89rem;color:var(--tinta-suave);">Cierra el mes completo, consolida su Libro (o Relación) de Ventas, Libro de Compras y declara según su calendario tributario y municipal.</p>
           </div>
           <div class="ritmo-card">
             <h3>Ritmo quincenal (Especial / SPE)</h3>
@@ -1794,7 +1794,7 @@
               <div class="tramo">1.ª quincena (1–15)</div>
               <div class="tramo">2.ª quincena (16–fin)</div>
             </div>
-            <p style="margin:0;font-size:0.89rem;color:var(--tinta-suave);">Tus retenciones de IVA, IGTF 3% y ventana para anulación directa se cierran cada quincena. Respeta el calendario oficial de Sujetos Pasivos Especiales que publica el SENIAT.</p>
+            <p style="margin:0;font-size:0.89rem;color:var(--tinta-suave);">Sus retenciones de IVA, IGTF 3% y ventana para anulación directa se cierran cada quincena. Respete el calendario oficial de Sujetos Pasivos Especiales que publica el SENIAT.</p>
           </div>
         </div>
 
@@ -1827,28 +1827,28 @@
               </tr>
               <tr>
                 <td><strong>Libro de Compras</strong><br><small>(Art. 70 RLIVA)</small></td>
-                <td>Resume compras de mercancía, gastos operativos, NC/ND de proveedores, importaciones DUA y tu crédito fiscal.</td>
+                <td>Resume compras de mercancía, gastos operativos, NC/ND de proveedores, importaciones DUA y su crédito fiscal.</td>
                 <td>Opcional (control)</td>
                 <td>Sí</td>
                 <td>Sí</td>
               </tr>
               <tr>
                 <td><strong>Resumen IVA y Alcaldía</strong></td>
-                <td>Resta débitos menos créditos y retenciones para estimar el IVA y muestra tus ingresos brutos para el impuesto municipal.</td>
+                <td>Resta débitos menos créditos y retenciones para estimar el IVA y muestra sus ingresos brutos para el impuesto municipal.</td>
                 <td>Base Alcaldía</td>
                 <td>IVA + Alcaldía</td>
                 <td>IVA + Alcaldía</td>
               </tr>
               <tr>
                 <td><strong>TXT de Retención IVA</strong><br><small>(16 columnas)</small></td>
-                <td>Archivo plano para cargar en el portal SENIAT con las retenciones de IVA que le practicaste a tus proveedores.</td>
+                <td>Archivo plano para cargar en el portal SENIAT con las retenciones de IVA que le practicó a sus proveedores.</td>
                 <td>No</td>
                 <td>No</td>
                 <td><strong>Sí</strong></td>
               </tr>
               <tr>
                 <td><strong>XML de Retención ISLR</strong></td>
-                <td>Archivo estructurado para declarar retenciones de ISLR practicadas. Siempre valídalo en el portal del SENIAT con tu contador.</td>
+                <td>Archivo estructurado para declarar retenciones de ISLR practicadas. Siempre valídelo en el portal del SENIAT con su contador.</td>
                 <td>Confirmar</td>
                 <td>Si retiene ISLR</td>
                 <td>Sí</td>
@@ -1872,14 +1872,14 @@
         </div>
 
         <div class="nota">
-          <strong>Archivo y respaldo por 10 años:</strong> la normativa tributaria exige conservar las facturas emitidas durante diez (10) años. <strong>El único responsable legal de mantener y resguardar esa facturación durante 10 años es tu Imprenta Digital autorizada por el SENIAT</strong>; el software administrativo no sustituye esa obligación y tus descargas sirven como respaldo operativo interno.
+          <strong>Archivo y respaldo por 10 años:</strong> la normativa tributaria exige conservar las facturas emitidas durante diez (10) años. <strong>El único responsable legal de mantener y resguardar esa facturación durante 10 años es su Imprenta Digital autorizada por el SENIAT</strong>; el software administrativo no sustituye esa obligación y sus descargas sirven como respaldo operativo interno.
         </div>
 
         <div class="facturaya-box">
           <div class="facturaya-icono" aria-hidden="true">F</div>
           <div>
-            <span class="facturaya-etiqueta">Cómo te ayuda FacturaYa Venezuela</span>
-            <p>Tu contador puede entrar con acceso de solo lectura (sin tocar tus ventas ni ver márgenes internos de ganancia) o recibir automáticamente al cierre de cada mes el correo con los libros listos en CSV/Excel y PDF. Además, puedes descargar en cualquier momento todos tus datos en <strong>JSON restaurable</strong> o en un <strong>paquete portable ZIP (hojas CSV para Excel u otros sistemas)</strong>.</p>
+            <span class="facturaya-etiqueta">Cómo le ayuda FacturaYa Venezuela</span>
+            <p>Su contador puede ingresar con acceso de solo lectura (sin modificar sus ventas ni ver márgenes internos de ganancia) o recibir automáticamente al cierre de cada mes el correo con los libros listos en CSV/Excel y PDF. Además, puede descargar en cualquier momento todos sus datos en <strong>JSON restaurable</strong> o en un <strong>paquete portable ZIP (hojas CSV para Excel u otros sistemas)</strong>.</p>
           </div>
         </div>
       </section>
@@ -1888,8 +1888,8 @@
       <section class="capitulo" id="cap-leyes" data-capitulo="07">
         <div class="cap-cab">
           <div class="cap-kicker">Capítulo 07 · Referencia legal y asesoría</div>
-          <h2>Marco legal SENIAT y preguntas para tu contador</h2>
-          <p class="cap-intro">Esta guía resume normas tributarias venezolanas en lenguaje cotidiano. Donde una cita proviene de fuentes secundarias o se encuentra en período de adecuación, la señalamos honestamente como <strong>por confirmar</strong> para que la valides contra la Gaceta Oficial y el criterio de tu contador.</p>
+          <h2>Marco legal SENIAT y preguntas para su contador</h2>
+          <p class="cap-intro">Esta guía resume normas tributarias venezolanas en lenguaje cotidiano. Donde una cita proviene de fuentes secundarias o se encuentra en período de adecuación, la señalamos con transparencia como <strong>por confirmar</strong> para que la valide contra la Gaceta Oficial y el criterio de su contador.</p>
         </div>
 
         <div class="tabla-wrap">
@@ -1897,7 +1897,7 @@
             <thead>
               <tr>
                 <th>Norma o referencia</th>
-                <th>¿Qué regula en tu negocio?</th>
+                <th>¿Qué regula en su negocio?</th>
                 <th>Estado editorial</th>
               </tr>
             </thead>
@@ -1909,7 +1909,7 @@
               </tr>
               <tr>
                 <td><strong>LIVA · Art. 34</strong></td>
-                <td>Prorrata del crédito fiscal cuando mezclas ventas gravadas y exentas.</td>
+                <td>Prorrata del crédito fiscal cuando mezcla ventas gravadas y exentas.</td>
                 <td><span class="marca-confirmar">Detalles por confirmar</span></td>
               </tr>
               <tr>
@@ -1961,19 +1961,19 @@
           </table>
         </div>
 
-        <h3 style="font-size:1.12rem;margin:20px 0 8px;">5 preguntas rápidas para tu primera reunión con el contador</h3>
+        <h3 style="font-size:1.12rem;margin:20px 0 8px;">5 preguntas rápidas para su primera reunión con el contador</h3>
         <ol class="preguntas-lista">
           <li><strong>Según mi actividad económica y mi volumen actual, ¿soy Formal, Ordinario o ya debo prever designación como Especial?</strong></li>
           <li><strong>¿Qué medio de facturación me conviene más hoy</strong> (Imprenta Digital Autorizada, Sistema Digital SENIAT o Máquina Fiscal) <strong>y qué talonario de contingencia debo encargar?</strong></li>
-          <li><strong>Si emito una Nota de Crédito sobre una factura de un mes anterior, ¿deseas que use la tasa BCV del día o la tasa histórica de la factura original?</strong></li>
+          <li><strong>Si emito una Nota de Crédito sobre una factura de un mes anterior, ¿desea que use la tasa BCV del día o la tasa histórica de la factura original?</strong></li>
           <li><strong>¿Alguno de mis pagos a proveedores (alquiler, honorarios, servicios) requiere retención de ISLR según el Decreto 1.808, y qué porcentaje exacto aplica?</strong></li>
-          <li><strong>¿Cuál es mi fecha exacta de declaración ante el SENIAT y la alcaldía cada mes (o quincena) y cómo prefieres recibir los libros?</strong></li>
+          <li><strong>¿Cuál es mi fecha exacta de declaración ante el SENIAT y la alcaldía cada mes (o quincena) y cómo prefiere recibir los libros?</strong></li>
         </ol>
 
         <div class="cierre-cta">
           <div>
-            <h3>Lleva toda esta teoría a la práctica sin complicaciones</h3>
-            <p>FacturaYa Venezuela convierte las reglas de facturación dual a tasa BCV, control de anulaciones, Notas de Crédito, retenciones, IGTF 3% y libros contables en un flujo claro desde tu teléfono o computador. Diseñado en Venezuela para emprendedores y PYMEs, con respaldo de infraestructura EXENET.</p>
+            <h3>Lleve toda esta teoría a la práctica sin complicaciones</h3>
+            <p>FacturaYa Venezuela convierte las reglas de facturación dual a tasa BCV, control de anulaciones, Notas de Crédito, retenciones, IGTF 3% y libros contables en un flujo claro desde su teléfono o computador. Diseñado en Venezuela para emprendedores y PYMEs, con respaldo de infraestructura EXENET.</p>
           </div>
           <div class="cierre-botones">
             <a href="/" class="btn btn-blanco">Conocer FacturaYa Venezuela</a>
@@ -1987,7 +1987,7 @@
   <footer class="pie-guia">
     <div>
       <strong>© 2026 FacturaYa Venezuela</strong> · Respaldado por EXENET · Guía de Formalización para Emprendedores · Edición actualizada · 2026<br>
-      <small>Material educativo y referencial. Consulta siempre la Gaceta Oficial vigente y a tu contador público colegiado.</small>
+      <small>Material educativo y referencial. Consulte siempre la Gaceta Oficial vigente y a su contador público colegiado.</small>
     </div>
     <nav aria-label="Enlaces de la guía">
       <a href="/">Ir a la plataforma</a>

@@ -87,16 +87,16 @@
       leyenda: "Sus facturas deben llevar la leyenda obligatoria: «CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL».",
       ejemplo: "Una consulta de $40 se factura por $40 (convertidos a Bolívares a tasa BCV), sin sumar IVA ni IGTF.",
       plazo: "Su ventana para anulación directa (cuando no hay pagos) es el mes en curso. Lleva una Relación de Ventas ordenada.",
-      sistema: "En FacturaYa solo ves precios limpios sin casillas de IVA ni IGTF que te confundan, y obtienes tu Relación de Ventas lista para la alcaldía."
+      sistema: "En FacturaYa solo ve precios limpios sin casillas de IVA ni IGTF que le confundan, y obtiene su Relación de Ventas lista para la alcaldía."
     },
     ORDINARIO: {
       titulo: "Contribuyente Ordinario (el más común)",
       resumen: "Tiendas, ferreterías, restaurantes, talleres, consultoras y profesionales que venden bienes o servicios gravados con IVA.",
-      cobra: "Actúas como puente: cobras IVA al vender (16%, 8% o 31%) y descuentas el IVA pagado en tus compras y gastos fiscales. No cobras IGTF 3% ni retienes IVA.",
-      leyenda: "Separa correctamente tus ventas gravadas, exentas, exoneradas y no sujetas en tus facturas y libros.",
-      ejemplo: "Vendes una camisa en $10 + $1,60 de IVA ($11,60). Si pagaste $0,80 de IVA en mercancía, al cerrar el mes solo debes $0,80 al SENIAT ($1,60 menos $0,80).",
+      cobra: "Actúa como puente: cobra IVA al vender (16%, 8% o 31%) y descuenta el IVA pagado en sus compras y gastos fiscales. No cobra IGTF 3% ni retiene IVA.",
+      leyenda: "Separe correctamente sus ventas gravadas, exentas, exoneradas y no sujetas en sus facturas y libros.",
+      ejemplo: "Vende una camisa en $10 + $1,60 de IVA ($11,60). Si pagó $0,80 de IVA en mercancía, al cerrar el mes solo debe $0,80 al SENIAT ($1,60 menos $0,80).",
       plazo: "Cierra por mes completo. Sí puede practicar retención de ISLR a proveedores cuando aplica según el Decreto 1.808.",
-      sistema: "FacturaYa calcula tu IVA al centavo, bloquea cobros indebidos de IGTF, prepara tus retenciones de ISLR y arma tu Libro de Ventas y de Compras."
+      sistema: "FacturaYa calcula su IVA al centavo, bloquea cobros indebidos de IGTF, prepara sus retenciones de ISLR y arma su Libro de Ventas y de Compras."
     },
     ESPECIAL: {
       titulo: "Contribuyente Especial / SPE (el más estricto)",
@@ -235,26 +235,26 @@
 
     if (wizEstado.pago === "NO" && wizEstado.periodo === "ABIERTO") {
       clase = "ok";
-      titulo = "Caso 1: Puedes anular directamente (si tu medio lo permite)";
-      explicacion = `No hay pagos ni retenciones y la factura pertenece ${enMisma}. Si aún no fue contabilizada por el cliente ni cerrada en máquina fiscal o imprenta, márcala como «Anulada» indicando el motivo.`;
-      detalle = "Conserva siempre el original y copias sin tachaduras (Art. 36 SNAT/2011/0071). En el Libro de Ventas queda en Bs. 0,00 para no dejar saltos. Si ya no admite anulación directa, emite una Nota de Crédito total.";
+      titulo = "Caso 1: Puede anular directamente (si su medio lo permite)";
+      explicacion = `No hay pagos ni retenciones y la factura pertenece ${enMisma}. Si aún no fue contabilizada por el cliente ni cerrada en máquina fiscal o imprenta, márquela como «Anulada» indicando el motivo.`;
+      detalle = "Conserve siempre el original y copias sin tachaduras (Art. 36 SNAT/2011/0071). En el Libro de Ventas queda en Bs. 0,00 para no dejar saltos. Si ya no admite anulación directa, emita una Nota de Crédito total.";
     } else if (wizEstado.pago === "SI" && wizEstado.periodo === "ABIERTO") {
       clase = "nc";
-      titulo = "Caso 2: Emite una Nota de Crédito total + devolución del dinero";
-      explicacion = `Aunque sigues ${esEsp ? "en la misma quincena fiscal" : "en el mismo mes fiscal"}, ya ocurrió un pago, abono o retención. Lo legal y contablemente limpio es emitir una Nota de Crédito vinculada a la factura original y reintegrar el dinero con soporte bancario.`;
+      titulo = "Caso 2: Emita una Nota de Crédito total + devolución del dinero";
+      explicacion = `Aunque sigue ${esEsp ? "en la misma quincena fiscal" : "en el mismo mes fiscal"}, ya ocurrió un pago, abono o retención. Lo legal y contablemente limpio es emitir una Nota de Crédito vinculada a la factura original y reintegrar el dinero con soporte bancario.`;
       detalle = esEsp
-        ? "Como Contribuyente Especial (SPE), si hubo IGTF 3% y aún no ha sido enterado en esta quincena, revisa el soporte de devolución con tu contador antes de declarar. Si ya se enteró, el reintegro formal al Tesoro Nacional se tramita aparte según el COT."
-        : "Si tu cliente te retuvo IVA dentro de la misma quincena y aún no lo ha enterado al SENIAT, puede ajustar la retención conforme al Art. 11 de la SNAT/2025/000054.";
+        ? "Como Contribuyente Especial (SPE), si hubo IGTF 3% y aún no ha sido enterado en esta quincena, revise el soporte de devolución con su contador antes de declarar. Si ya se enteró, el reintegro formal al Tesoro Nacional se tramita aparte según el COT."
+        : "Si su cliente le retuvo IVA dentro de la misma quincena y aún no lo ha enterado al SENIAT, puede ajustar la retención conforme al Art. 11 de la SNAT/2025/000054.";
     } else if (wizEstado.pago === "NO" && wizEstado.periodo === "CERRADO") {
       clase = "nc";
-      titulo = "Caso 3: Prohibido anular — emite Nota de Crédito total con fecha actual";
-      explicacion = `La factura pertenece ${aCerrada}. No puedes anularla ni pedirla de vuelta para romperla, ni debes hacer una Declaración Sustitutiva para bajar impuestos (LIVA Art. 50).`;
-      detalle = "Emite una Nota de Crédito total con fecha de hoy referenciando el número, fecha, control y monto de la factura original. Esta descuenta el débito fiscal en el período en curso (LIVA Art. 36).";
+      titulo = "Caso 3: Prohibido anular — emita Nota de Crédito total con fecha actual";
+      explicacion = `La factura pertenece ${aCerrada}. No puede anularla ni pedirla de vuelta para romperla, ni debe hacer una Declaración Sustitutiva para bajar impuestos (LIVA Art. 50).`;
+      detalle = "Emita una Nota de Crédito total con fecha de hoy referenciando el número, fecha, control y monto de la factura original. Esta descuenta el débito fiscal en el período en curso (LIVA Art. 36).";
     } else {
       clase = "nc";
       titulo = "Caso 4: Prohibido anular — Nota de Crédito total + devolución + trámite aparte";
       explicacion = `Al haber pago y tratarse ${deCerrada}, corresponde emitir una Nota de Crédito total con fecha actual y devolver el monto neto cobrado.`;
-      detalle = "Los impuestos ya enterados (retenciones de IVA según SNAT/2025/000054 Art. 11, ISLR según Decreto 1.808 o IGTF 3% según SNAT/2022/000013) no se borran del período pasado: tu contador gestiona su aprovechamiento o solicitud formal de reintegro ante el SENIAT.";
+      detalle = "Los impuestos ya enterados (retenciones de IVA según SNAT/2025/000054 Art. 11, ISLR según Decreto 1.808 o IGTF 3% según SNAT/2022/000013) no se borran del período pasado: su contador gestiona su aprovechamiento o solicitud formal de reintegro ante el SENIAT.";
     }
 
     wizVeredicto.className = `wiz-veredicto ${clase}`;

@@ -393,5 +393,5 @@ test("v7.0.0 (3, 4, 5, 10, 11): E2E Python válido, Art. 36, Gacetas verificadas
   assert.ok(fs.existsSync(path.resolve("src/inquilinos-db.ts")));
   assert.ok(fs.existsSync(path.resolve("public/inquilinos-suscripcion.js")));
   assert.match(fs.readFileSync(path.resolve("src/inquilinos.ts"), "utf8"), /from "\.\/inquilinos-db"/);
-  assert.match(fs.readFileSync(path.resolve("public/inquilinos.js"), "utf8"), /inquilinos-suscripcion\.js\?v=20261225v730/);
+  assert.match(fs.readFileSync(path.resolve("public/inquilinos.js"), "utf8"), /inquilinos-suscripcion\.js\?v=20261225v731/);
 });

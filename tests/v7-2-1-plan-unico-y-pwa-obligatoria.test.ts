@@ -29,8 +29,8 @@ test("v7.2.1 (2): Modal corporativo obligatorio de actualización sin botón X y
   const indexHtml = fs.readFileSync(path.resolve("public/index.html"), "utf8");
   const css = fs.readFileSync(path.resolve("public/estilos.css"), "utf8");
 
-  assert.match(indexHtml, /<meta name="app-version" content="facturaya-shell-v730">/);
-  assert.match(swJs, /const CACHE_NAME = "facturaya-shell-v730"/);
+  assert.match(indexHtml, /<meta name="app-version" content="facturaya-shell-v731">/);
+  assert.match(swJs, /const CACHE_NAME = "facturaya-shell-v731"/);
   assert.match(swJs, /type:\s*"SW_UPDATED"/);
   assert.match(swJs, /GET_VERSION/);
 

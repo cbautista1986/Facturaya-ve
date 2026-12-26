@@ -1,7 +1,7 @@
 {
   "name": "facturaya-ve",
   "private": true,
-  "version": "7.3.0",
+  "version": "7.3.1",
   "type": "module",
   "scripts": {
     "dev": "npx wrangler dev --local --port 8787",

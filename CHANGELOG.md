@@ -5,6 +5,14 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.3.1` · rev. `2026-12-25` — Manuales en «Usted», PDFs Actualizados y Sitemap
+
+- **Manual Ilustrado y Guía de Formalización en trato formal de «usted» (`public/manual.html`, `public/manual.js`, `public/guia-formalizacion.html`, `public/guia-formalizacion.js`):** Conversión completa de ambos manuales y sus scripts interactivos al mismo tono corporativo formal y claro de la portada principal, conservando todas las capturas, diagramas SVG, simuladores, citas legales y advertencias de verificación contable.
+- **PDFs regenerados (`public/Manual-FacturaYa-VE.pdf` y `public/Guia-Formalizacion-FacturaYa-VE.pdf`):** Recompilados con `npm run manual:pdf` desde las fuentes actualizadas.
+- **SEO / Search Console (`public/sitemap.xml`):** Fecha `<lastmod>` de `guia-formalizacion.html` actualizada a `2026-12-25` y caché de activos incrementado a `v7.3.1` (`facturaya-shell-v731` / `20261225v731`). Se mantiene la política CSP estricta sin `'unsafe-inline'`.
+
+---
+
 ## `v7.3.0` · rev. `2026-12-25` — Copy Corporativo en «Usted», SEO Reforzado y Limpieza de ZIP
 
 - **1. Redacción corporativa en trato de «usted» y lenguaje claro (`public/index.html`, `public/app.js`):** Portada principal, capacidades, seguridad, planes (`USD 5/mes` meses 1–3 → `USD 10/mes` desde el mes 4, IVA incluido), preguntas frecuentes, contacto, ecosistema EXENET y pantalla de acceso reescritos en trato formal y directo de **usted**, explicando cada beneficio primero en términos simples y conservando el respaldo normativo SENIAT.

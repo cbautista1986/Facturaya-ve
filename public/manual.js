@@ -66,7 +66,7 @@
       estadoFiltro.textContent = q
         ? visibles
           ? `${visibles} capítulo(s) coinciden con «${inputBuscar.value.trim()}»`
-          : `Sin coincidencias para «${inputBuscar.value.trim()}». Prueba con otra palabra (ej: factura, IGTF, retención, BCV, respaldo).`
+          : `Sin coincidencias para «${inputBuscar.value.trim()}». Pruebe con otra palabra (ej: factura, IGTF, retención, BCV, respaldo).`
         : "";
     }
   }

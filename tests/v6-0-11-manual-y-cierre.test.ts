@@ -80,7 +80,7 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
   assert.match(manualHtml, /integración con .*The Factory HKA.*CG La Imprenta Digital/s);
   assert.match(manualHtml, /certificada en el ambiente de pruebas del proveedor/);
 
-  assert.match(manualHtml, /Edición 25-dic-2026 · v7\.3\.0/);
+  assert.match(manualHtml, /Edición 25-dic-2026 · v7\.3\.1/);
   assert.match(
     manualHtml,
     /Esta edición cita SNAT\/2011\/0071 y SNAT\/2024\/000102 vigentes hasta que se cumplan los 180 días continuos de la SNAT\/2026\/00093 \(19–20 de abril de 2027, según cómputo oficial\)\./
@@ -95,10 +95,10 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
   assert.match(manualHtml, /Contingencia con Talonario Físico \(SNAT\/2026\/00093\)/);
   assert.match(manualHtml, /PDF Imprenta Oficial/);
 
-  assert.match(manualHtml, /mes en curso, o quincena en curso si eres Contribuyente Especial/);
+  assert.match(manualHtml, /mes en curso, o quincena en curso si es Contribuyente Especial/);
   assert.match(manualHtml, /Art\. 128 Ley del BCV/);
   assert.match(manualHtml, /Art\. 36 SNAT\/2011\/0071/);
-  assert.match(manualHtml, /Forma 99032 \(SNAT\/2022\/000013, G\.O\. 42\.339; detalles del formulario a validar con tu contador\)/);
+  assert.match(manualHtml, /Forma 99032 \(SNAT\/2022\/000013, G\.O\. 42\.339; detalles del formulario a validar con su contador\)/);
   assert.match(manualHtml, /<!--[\s\S]*REVISIÓN CONTABLE PENDIENTE[\s\S]*Forma 99032[\s\S]*Art\. 34 LIVA[\s\S]*Decreto 1\.808[\s\S]*-->/);
   assert.match(manualHtml, /archivo generado según la especificación del SENIAT; valídelo en el portal antes de presentarlo\./);
 
@@ -125,7 +125,7 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
       );
     }
     assert.match(pdfTxt, /Edición/i);
-    assert.match(pdfTxt, /v7\.3\.0/i);
+    assert.match(pdfTxt, /v7\.3\.1/i);
     assert.match(pdfTxt, /quincena en curso/i);
     assert.match(pdfTxt, /especificación del SENIAT/i);
     assert.match(pdfTxt, /Guías de Despacho/i);
@@ -134,9 +134,9 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
   }
 
   // Versión 7.0.0 sincronizada en metadatos y módulos JS
-  assert.equal(pkg.version, "7.3.0");
-  assert.equal(lock.version, "7.3.0");
-  assert.equal(lock.packages?.[""]?.version, "7.3.0");
+  assert.equal(pkg.version, "7.3.1");
+  assert.equal(lock.version, "7.3.1");
+  assert.equal(lock.packages?.[""]?.version, "7.3.1");
 });
 
 test("v6.0.11 (4): GET /api/inquilinos/empresas-afectadas incluye REAL+IMPRENTA+PRUEBAS y excluye PRODUCCION, y UI Paid advierte límite de gasto", async () => {
@@ -219,15 +219,15 @@ test("v6.0.11 (4): GET /api/inquilinos/empresas-afectadas incluye REAL+IMPRENTA+
   // Versión ?v= unificada en todos los archivos JS/HTML del frontend
   const swJs = fs.readFileSync(path.resolve("public/sw.js"), "utf8");
   const indexHtml = fs.readFileSync(path.resolve("public/index.html"), "utf8");
-  assert.match(swJs, /facturaya-shell-v730/);
-  assert.match(indexHtml, /"softwareVersion":\s*"7\.3\.0"/);
-  assert.match(indexHtml, /\?v=20261225v730/);
+  assert.match(swJs, /facturaya-shell-v731/);
+  assert.match(indexHtml, /"softwareVersion":\s*"7\.3\.1"/);
+  assert.match(indexHtml, /\?v=20261225v731/);
   for (const archivo of fs.readdirSync(path.resolve("public"))) {
     if (!archivo.endsWith(".js") || archivo === "sw.js") continue;
     const src = fs.readFileSync(path.resolve("public", archivo), "utf8");
     const importsV = src.match(/(?:from\s+|import\()"\.\/[^"]+\?v=[^"]+"/g) || [];
     for (const imp of importsV) {
-      assert.match(imp, /\?v=20261225v730"/, `Import desactualizado en public/${archivo}: ${imp}`);
+      assert.match(imp, /\?v=20261225v731"/, `Import desactualizado en public/${archivo}: ${imp}`);
     }
   }
 });

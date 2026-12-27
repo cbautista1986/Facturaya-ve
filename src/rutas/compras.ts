@@ -455,13 +455,13 @@ compras.post("/", async (c) => {
     if (tipoDocumento === "NOTA_CREDITO") {
       pasos.push(
         guardaSaldo(db, pid, sal.get(pid)!),
-        movimiento(db, { producto_id: pid, modo, tipo: "AJUSTE", motivo: "GARANTIA", cantidad_milli: -e.cant, valor_usd: -e.valor, compra_ref: [prov.id, factura], nota: `NC proveedor ${factura}`, fecha, uid: u.id }),
+        movimiento(db, { producto_id: pid, modo, tipo: "AJUSTE", motivo: "GARANTIA", cantidad_milli: -e.cant, valor_usd: -e.valor, compra_ref: [prov.id, factura, modo, tipoDocumento], nota: `NC proveedor ${factura}`, fecha, uid: u.id }),
         costoPromedio(db, pid)
       );
     } else {
       pasos.push(
         guardaSaldo(db, pid, sal.get(pid)!),
-        movimiento(db, { producto_id: pid, modo, tipo: "COMPRA", cantidad_milli: e.cant, valor_usd: e.valor, compra_ref: [prov.id, factura], fecha, uid: u.id }),
+        movimiento(db, { producto_id: pid, modo, tipo: "COMPRA", cantidad_milli: e.cant, valor_usd: e.valor, compra_ref: [prov.id, factura, modo, tipoDocumento], fecha, uid: u.id }),
         db.prepare(`UPDATE catalogo SET controla_stock = 1 WHERE id = ?`).bind(pid),
         costoPromedio(db, pid)
       );

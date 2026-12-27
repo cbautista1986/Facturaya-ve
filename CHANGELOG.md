@@ -5,6 +5,17 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.4.1` · rev. `2026-12-27` — Cierre de Auditoría (`compra_ref`, guarda `0034`, NC atómica y `CONTADOR` solo lectura)
+
+- **Vínculo exacto de movimientos de inventario en compras (`src/stock.ts`, `src/rutas/compras.ts`):** `compra_ref` ahora exige `(proveedor_id, factura_numero, modo, tipo_documento)` en lugar de solo `(proveedor_id, factura_numero)`, evitando que una `NOTA_CREDITO` o compra en otro modo con el mismo número quede vinculada al `compra_id` equivocado.
+- **Verificación previa no destructiva en migración `0034` (`src/migraciones.ts`):** `antes(db)` comprueba si existen duplicados históricos en `documento_renglones(documento_id, orden)` o en `compras(modo, proveedor_id, tipo_documento, factura_numero)` antes de crear los índices `UNIQUE`, devolviendo un mensaje diagnóstico claro sin borrar ningún dato fiscal.
+- **Guarda atómica de estado en anulación de Notas de Crédito (`src/rutas/documentos.ts`):** Antepone `INSERT INTO verificaciones (ok) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM documentos WHERE id = ? AND estado = 'EMITIDO')` al lote de `POST /api/documentos/:id/anular` (mismo patrón que `compras.ts`).
+- **Rol `CONTADOR` estrictamente solo lectura (`src/permisos.ts`, `public/compras.js`, `public/informes.js`):** Retira al `CONTADOR` los permisos de escritura/envío (`POST /api/compras/:id/retenciones`, `imprenta-reintentar` y `POST /api/informes/enviar-cierre`), y oculta esos controles en la interfaz.
+- **Sin cambios en conectores de Imprentas Digitales:** `src/imprenta-cg*.ts`, `src/imprenta-tfhka*.ts` y `src/rutas/sistema-imprenta.ts` permanecen intactos.
+- **Pruebas y caché:** Nueva suite `tests/v7-4-1-correcciones.test.ts`, PDFs de manual regenerados y caché/versión sincronizados en **`v7.4.1`** (`facturaya-shell-v741` / `20261227v741`).
+
+---
+
 ## `v7.4.0` · rev. `2026-12-27` — Auditoría Total del Código (Prioridades Alta, Media y Baja)
 
 - **Prioridad Alta (2 hallazgos resueltos):**

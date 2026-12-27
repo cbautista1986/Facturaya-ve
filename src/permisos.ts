@@ -81,9 +81,9 @@ const REGLAS: Regla[] = [
   [TODOS, /^\/api\/catalogo(\/|$)/, ["inventario"]],
   [P, /^\/api\/compras\/\d+\/anular$/, ["admin"]],
   [P, /^\/api\/compras\/retenciones\/\d+\/anular$/, ["admin"]],
-  [P, /^\/api\/compras\/retenciones\/\d+\/imprenta-reintentar$/, ["admin", "informes_contador"]],
+  [P, /^\/api\/compras\/retenciones\/\d+\/imprenta-reintentar$/, ["admin"]],
   [G, /^\/api\/compras\/retenciones\/\d+\/imprenta-pdf$/, ["admin", "inventario", "informes_contador"]],
-  [P, /^\/api\/compras\/\d+\/retenciones$/, ["admin", "informes_contador"]],
+  [P, /^\/api\/compras\/\d+\/retenciones$/, ["admin"]],
   [G, /^\/api\/(compras|proveedores|existencias)(\/|$)/, ["inventario", "informes_contador"]],
   [TODOS, /^\/api\/(compras|proveedores|existencias)(\/|$)/, ["inventario"]],
   [P, /^\/api\/guias\/\d+\/anular$/, ["anular", "admin"]],
@@ -99,7 +99,7 @@ const REGLAS: Regla[] = [
   [G, /^\/api\/informes\/(ventas|por-cobrar|cierre-caja|igtf|islr)$/, ["informes_caja", "informes_contador"]],
   [G, /^\/api\/informes\/inventario$/, ["inventario", "informes_contador"]],
   [G, /^\/api\/informes\/(compras|resumen-iva|retenciones-compras)(\/|$)/, ["admin", "informes_contador"]],
-  [P, /^\/api\/informes\/enviar-cierre$/, ["admin", "informes_contador"]],
+  [P, /^\/api\/informes\/enviar-cierre$/, ["admin"]],
   [G, /^\/api\/informes\/ganancias$/, ["admin"]],
 ];
 export function exigido(metodo: string, ruta: string): Permiso[] {

@@ -1,7 +1,7 @@
 // Pantallas de INFORMES (Fase 6): menú de informes y cada informe con selector de periodo, vista compacta y exportación CSV / PDF.
 // Todo el contenido sale de informe-tabla.js (mismo modelo para pantalla, CSV y PDF); aquí solo se dibuja y se descarga.
-import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261227v740";
-import { informesDisponibles, comercialesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas, esErrorRangoExcedidoInforme, quincenasDePeriodo } from "./informe-tabla.js?v=20261227v740";
+import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261227v741";
+import { informesDisponibles, comercialesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas, esErrorRangoExcedidoInforme, quincenasDePeriodo } from "./informe-tabla.js?v=20261227v741";
 
 let periodo = null; // { preset, desde, hasta }: se recuerda al pasar de un informe a otro
 let pedido = 0;     // contador para ignorar respuestas tardías
@@ -50,7 +50,7 @@ function menu(estado) {
       <div class="lista">${comerciales.map((i) => `<button type="button" class="fila" data-informe="${i.clave}" data-ayuda="${esc(i.ayuda)}">
         <span class="icono-tipo">${i.icono}</span><span class="dato"><strong>${esc(i.nombre)}</strong><small class="suave">${esc(i.ayuda)}</small></span><span aria-hidden="true">›</span></button>`).join("")}</div>
     </section>` : ""}
-    <section class="tarjeta" id="cierre-correo-card">
+    ${puede("admin") ? `<section class="tarjeta" id="cierre-correo-card">
       <div class="reng-cab">
         <span class="etiqueta">✉️ CIERRE CONTABLE MENSUAL POR CORREO</span>
         <span class="insignia ${autoActivo ? "verde" : "gris"}">${autoActivo ? "🔄 Fin de mes automático" : "✍️ Solo envío manual"}</span>
@@ -68,7 +68,7 @@ function menu(estado) {
         ${ERROR}
         <button class="boton contorno-azul" type="submit" id="btn-enviar-cierre">📨 Enviar Libros Contables del Mes por Correo</button>
       </form>
-    </section>
+    </section>` : ""}
     ${navegacion("informes")}`;
   $("#atras").addEventListener("click", () => (location.hash = "#/inicio"));
   raiz.querySelectorAll("[data-informe]").forEach((b) => b.addEventListener("click", () => (location.hash = `#/informes/${b.dataset.informe}`)));

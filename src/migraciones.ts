@@ -1394,6 +1394,35 @@ export const MIGRACIONES: Migracion[] = [
   },
   {
     id: "0034_indices_renglones_y_compras_modo",
+    antes: async (db) => {
+      const dupReng = await db
+        .prepare(
+          `SELECT documento_id, orden, COUNT(*) AS n
+           FROM documento_renglones
+           GROUP BY documento_id, orden
+           HAVING COUNT(*) > 1
+           LIMIT 5`
+        )
+        .all<{ documento_id: number; orden: number; n: number }>();
+      if (dupReng.results?.length) {
+        const det = dupReng.results.map((r) => `doc=${r.documento_id}/orden=${r.orden}(x${r.n})`).join(", ");
+        throw new Error(`Migración 0034 detenida por renglones duplicados históricos (no se eliminó ningún dato): ${det}`);
+      }
+      const dupComp = await db
+        .prepare(
+          `SELECT modo, proveedor_id, COALESCE(tipo_documento, 'FACTURA') AS tipo, factura_numero, COUNT(*) AS n
+           FROM compras
+           WHERE estado = 'REGISTRADA'
+           GROUP BY modo, proveedor_id, COALESCE(tipo_documento, 'FACTURA'), factura_numero
+           HAVING COUNT(*) > 1
+           LIMIT 5`
+        )
+        .all<{ modo: string; proveedor_id: number; tipo: string; factura_numero: string; n: number }>();
+      if (dupComp.results?.length) {
+        const det = dupComp.results.map((r) => `${r.modo}/prov=${r.proveedor_id}/${r.tipo}/${r.factura_numero}(x${r.n})`).join(", ");
+        throw new Error(`Migración 0034 detenida por compras duplicadas históricas (no se eliminó ningún dato): ${det}`);
+      }
+    },
     sql: [
       `DROP INDEX IF EXISTS idx_compra_factura`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_compra_factura_modo_tipo ON compras(modo, proveedor_id, tipo_documento, factura_numero) WHERE estado = 'REGISTRADA'`,

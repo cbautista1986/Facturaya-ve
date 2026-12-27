@@ -976,6 +976,7 @@ documentos.post("/:id/anular", async (c) => {
       }
     }
     const pasos: D1PreparedStatement[] = [
+      db.prepare(`INSERT INTO verificaciones (ok) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM documentos WHERE id = ? AND estado = 'EMITIDO')`).bind(id),
       db.prepare(`UPDATE documentos SET estado = 'ANULADO', anulado_en = ?, anulado_por = ?, motivo_anulacion = ? WHERE id = ? AND estado = 'EMITIDO'`).bind(new Date().toISOString(), u.id, motivo, id),
     ];
     for (const m of movs) {
@@ -991,7 +992,7 @@ documentos.post("/:id/anular", async (c) => {
     }
     try {
       const rrNc = await db.batch(pasos);
-      if (!rrNc?.[0]?.meta?.changes) {
+      if (!rrNc?.[1]?.meta?.changes) {
         return falla(c, 409, "Esta nota de crédito ya estaba anulada.");
       }
     } catch (e) {

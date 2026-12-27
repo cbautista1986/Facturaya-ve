@@ -1,4 +1,4 @@
-# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v7.4.0`)
+# FacturaYa Venezuela — Plataforma de Facturación Digital SENIAT y Libros Contables (`v7.4.1`)
 
 Software web de facturación digital, control administrativo, inventario, retenciones y libros contables diseñado para contribuyentes **Formales**, **Ordinarios** y **Especiales (SPE)** en la República Bolivariana de Venezuela.
 
@@ -153,7 +153,7 @@ npm run guia:pdf     # regenera únicamente Guia-Formalizacion-FacturaYa-VE.pdf
 ```
 
 ### Documentación y Manuales Incluidos en la App
-- **Manual Ilustrado paso a paso (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf`):** Recorrido visual (`Edición 27-dic-2026 · v7.4.0`) con 20 capturas reales de interfaz de usuario (`ADMIN`, sin pantallas de Súper Admin): acceso/2FA/PWA, guía de inicio rápido (5 pasos), clientes con filtro *Con deuda*, catálogo, facturas con búsqueda por N.º de control fiscal, cobros con filtros por método/banco, compras/retenciones IVA e ISLR, libros SENIAT por quincena, **7 reportes comerciales**, ajustes de tasa BCV/modalidad digital y **Cap. 10 (Guías y Contingencia)**. Citas legales actualizadas (`Art. 36 SNAT/2011/0071`, Gacetas `43.484`, `43.485`, `43.435`, `42.339` y `Art. 128 Ley del BCV`). *(El PDF binario se regenera con `npm run manual:pdf` cuando haya Chromium disponible).*
+- **Manual Ilustrado paso a paso (`public/manual.html` + `public/Manual-FacturaYa-VE.pdf`):** Recorrido visual (`Edición 27-dic-2026 · v7.4.1`) con 20 capturas reales de interfaz de usuario (`ADMIN`, sin pantallas de Súper Admin): acceso/2FA/PWA, guía de inicio rápido (5 pasos), clientes con filtro *Con deuda*, catálogo, facturas con búsqueda por N.º de control fiscal, cobros con filtros por método/banco, compras/retenciones IVA e ISLR, libros SENIAT por quincena, **7 reportes comerciales**, ajustes de tasa BCV/modalidad digital y **Cap. 10 (Guías y Contingencia)**. Citas legales actualizadas (`Art. 36 SNAT/2011/0071`, Gacetas `43.484`, `43.485`, `43.435`, `42.339` y `Art. 128 Ley del BCV`). *(El PDF binario se regenera con `npm run manual:pdf` cuando haya Chromium disponible).*
 - **Guía de Formalización para Emprendedores (`public/guia-formalizacion.html` + `public/Guia-Formalizacion-FacturaYa-VE.pdf`):** Guía financiera y legal interactiva de 15 páginas (edición atemporal `2026`, sin número de versión del sistema) con lista de arranque, selector de contribuyente (`Formal` / `Ordinario` / `Especial`), simulador de pago mixto con IGTF 3% y asistente *¿Anular o Nota de Crédito?* — con marcas honestas *«por confirmar»* únicamente en los puntos pendientes de contador (`Art. 34 LIVA`, 16 códigos `Decreto 1.808` y campos `Forma 99032`).
 - **Entorno Demo aislado (`DB_DEMO`):** Crea empresas ficticias con **6 meses completos de historial realista** (48 facturas, 18 compras/gastos, NC/ND, presupuestos, pagos Fase 1 con referencias únicas y efectivo/vuelto, guías de despacho, contingencia y retenciones IVA/ISLR en `ESPECIAL`). Al vencer el contador o cerrarse manualmente desde Súper Admin, **cierra sesión en todos los dispositivos** (revocando `sesiones` y borrando cookies `sid`/`inq`) y vacía `DB_DEMO` por completo.
 
@@ -178,9 +178,11 @@ Cobertura verificada:
 
 ## 8. Historial de Versiones
 
-El historial completo de lanzamientos (desde `v5.8.0` hasta la versión actual **`v7.4.0`**) se mantiene en [`CHANGELOG.md`](CHANGELOG.md).
+El historial completo de lanzamientos (desde `v5.8.0` hasta la versión actual **`v7.4.1`**) se mantiene en [`CHANGELOG.md`](CHANGELOG.md).
 
-### Resumen de `v7.4.0` · rev. `2026-12-27` (y base `v7.0.0`–`v7.3.4`)
+### Resumen de `v7.4.1` · rev. `2026-12-27` (y base `v7.0.0`–`v7.4.0`)
+
+- **Cierre de auditoría (`v7.4.1`):** `compra_ref` con `modo` + `tipo_documento` en `src/stock.ts`, verificación previa no destructiva en migración `0034`, guarda atómica `verificaciones` al anular Notas de Crédito, y rol **`CONTADOR` 100% solo lectura** en servidor y UI (sin emisión/reintento de retenciones ni envío de cierre por correo). Connectors de imprentas digitales intactos.
 
 - **Auditoría total del código (`v7.4.0`):** 13 correcciones en prioridades **Alta** (rechazo de `orden` duplicado y acumulado en NC, eliminación de *fallback* ISLR `"001"`), **Media** (IVA validado en Contingencia, migración `0034` con índices `idx_compra_factura_modo_tipo` y `idx_doc_renglon_orden`, reversión de stock con `co.modo`, `RETURNING *` y validaciones estrictas en Guías de Despacho, modal accesible `confirmar()` en lugar de `confirm()`, PDF multipágina y peso/volumen obligatorio en Guías) y **Baja** (validación estricta de cabecera PDF, manejo `409` en anulación concurrente de NC, búsqueda exacta `DOC_CORREO`, aclaración legal de custodia en R2 y ajuste automático del pie de imprenta en PDF).
 - **Validación fiscal y legal — Bloques 1 y 2 (`v7.3.4`):** códigos oficiales **ISLR PNR/PJD** (Decreto 1.808, honorarios `002`/`004`, obras/servicios `053`/`055` y 4 marcados *confirmar contador*), NC con tasa histórica por defecto, PDF **`APP_SENIAT`** siempre como copia de control interno, ajustes **`SNAT/2026/00093`** (`HH.MM.SS a.m./p.m.`, `CONTRIBUYENTES FORMALES DEL IVA`, `(E)`, monto original en NC/ND, `Fecha de entrega`/`Domicilio`/`Correo` en retenciones, peso/volumen en guía) y **Términos/Privacidad** actualizados (`USD 5 → USD 10`, Art. 44 Código de Comercio, aislamiento `D1 dedicada` o `prefijo lógico`, entrega oficial de respaldo en mora sin condicionar al pago, `enam`, rol `encargado`, 72 h, `dolo o culpa grave`).

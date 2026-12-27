@@ -1,9 +1,9 @@
 // Módulo COMPRAS (pantallas): facturas de compra, proveedores y existencias de cada producto.
 // Las existencias y el costo promedio los calcula el servidor; aquí solo se muestran y se registran movimientos.
-import { $, raiz, esc, usd, bs, api, aviso, campo, enviar, navegacion, activar, telefono, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261227v740";
-import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto, redondear } from "./dinero.js?v=20261227v740";
-import { construirPdfComprobanteRetencion, nombreComprobanteRetencion } from "./pdf.js?v=20261227v740";
-import { fijarFiltro } from "./catalogo.js?v=20261227v740";
+import { $, raiz, esc, usd, bs, api, aviso, campo, enviar, navegacion, activar, telefono, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261227v741";
+import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto, redondear } from "./dinero.js?v=20261227v741";
+import { construirPdfComprobanteRetencion, nombreComprobanteRetencion } from "./pdf.js?v=20261227v741";
+import { fijarFiltro } from "./catalogo.js?v=20261227v741";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (Art. 17–19 LIVA)"],
@@ -348,7 +348,7 @@ async function verCompra(id, estado) {
   const tipoContrib = estado?.negocio?.tipo_contribuyente || "ORDINARIO";
   const esEspecial = tipoContrib === "ESPECIAL";
   const esFormal = tipoContrib === "FORMAL";
-  const puedeEmitirRet = !anulada && C.tasa_e8 != null && !esFormal && (puede("admin") || puede("informes_contador"));
+  const puedeEmitirRet = !anulada && C.tasa_e8 != null && !esFormal && puede("admin");
   const puedeAnular = !anulada && puede("admin");
   const esDemo = Boolean(estado?.demo?.activo);
   const hoy = hoyCaracas();

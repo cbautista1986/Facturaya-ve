@@ -29,11 +29,11 @@ export const guardaSaldo = (db: D1Database, id: number, s: Saldo) => db.prepare(
      OR (SELECT COALESCE(SUM(valor_usd), 0) FROM movimientos_stock WHERE producto_id = ?) <> ?`).bind(id, s.stock, id, s.valor);
 
 export type Mov = { producto_id: number; modo: string; tipo: string; motivo?: string | null; cantidad_milli: number; valor_usd: number;
-  documento_id?: number | null; compra_id?: number | null; compra_ref?: [number, string]; nota?: string | null; fecha: string; uid: number };
+  documento_id?: number | null; compra_id?: number | null; compra_ref?: [number, string, string, string]; nota?: string | null; fecha: string; uid: number };
 
 export const movimiento = (db: D1Database, m: Mov) => db.prepare(
   `INSERT INTO movimientos_stock (producto_id, modo, tipo, motivo, cantidad_milli, valor_usd, documento_id, compra_id, nota, fecha, creado_en, creado_por)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ${m.compra_ref ? "(SELECT id FROM compras WHERE proveedor_id = ? AND factura_numero = ? AND estado = 'REGISTRADA')" : "?"}, ?, ?, ?, ?)`
+   VALUES (?, ?, ?, ?, ?, ?, ?, ${m.compra_ref ? "(SELECT id FROM compras WHERE proveedor_id = ? AND factura_numero = ? AND modo = ? AND COALESCE(tipo_documento, 'FACTURA') = ? AND estado = 'REGISTRADA')" : "?"}, ?, ?, ?, ?)`
 ).bind(m.producto_id, m.modo, m.tipo, m.motivo ?? null, m.cantidad_milli, m.valor_usd, m.documento_id ?? null,
   ...(m.compra_ref ? m.compra_ref : [m.compra_id ?? null]), m.nota ?? null, m.fecha, new Date().toISOString(), m.uid);
 

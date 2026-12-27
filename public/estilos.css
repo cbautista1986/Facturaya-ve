@@ -71,6 +71,12 @@ a.boton { text-decoration: none; }
 .boton.chico { width: auto; min-height: 44px; margin: 0; padding: 0 18px; font-size: 14px; }
 .boton:disabled { opacity: .6; cursor: wait; }
 .error { color: var(--rojo); font-weight: 600; margin: 12px 0 0; }
+.modal-fondo { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 16px;
+  background: rgba(11, 22, 32, .58); backdrop-filter: blur(2px); }
+.modal-caja { width: min(100%, 420px); margin: 0; box-shadow: 0 18px 42px rgba(0, 0, 0, .28); }
+.modal-titulo { margin: 0 0 10px; font-size: 18px; }
+.modal-texto { margin: 0 0 16px; white-space: pre-line; font-size: 14px; line-height: 1.5; color: var(--texto); }
+.modal-acciones { justify-content: flex-end; gap: 10px; }
 
 .encabezado { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .encabezado h1 { flex: 1; min-width: 0; margin: 0; line-height: 1.2; overflow-wrap: anywhere; }

@@ -693,7 +693,7 @@ export function generarXmlRetencionIslrSeniat(
         ? `${fechaIso.slice(8, 10)}/${fechaIso.slice(5, 7)}/${fechaIso.slice(0, 4)}`
         : fechaIso;
       const ctrl = String(f.control_numero ?? "").trim() || "NA";
-      const cod = String(f.concepto_codigo ?? "001").trim() || "001";
+      const cod = String(f.concepto_codigo ?? "").trim();
       return [
         "  <DetalleRetencion>",
         `    <RifRetenido>${escXml(limpiarRifSeniatArchivo(f.proveedor_rif))}</RifRetenido>`,

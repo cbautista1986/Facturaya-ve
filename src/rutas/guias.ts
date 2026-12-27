@@ -19,7 +19,7 @@ import {
   type Env,
 } from "../comun";
 import { PROVEEDOR_TFHKA } from "../imprenta-cg";
-import { normalizarTipoContribuyente } from "../regimen";
+import { normalizarTipoContribuyente, reglasRegimen } from "../regimen";
 import {
   esTipoExencionValido,
   normalizarTipoExencion,
@@ -371,17 +371,31 @@ guias.post("/", async (c) => {
       if (catId && !it) return falla(c, 400, `Renglón ${idx + 1}: el producto elegido ya no existe.`);
       const desc = texto(raw?.descripcion, 200) || String(it?.nombre || "");
       if (desc.length < 2) return falla(c, 400, `Renglón ${idx + 1}: escribe la descripción del artículo.`);
+      const tienePrecioExplicito = raw?.precio_usd !== undefined && raw?.precio_usd !== null && String(raw.precio_usd).trim() !== "";
       let precioUsd = aCentavos(raw?.precio_usd);
       if (precioUsd === null || Number.isNaN(precioUsd)) {
+        if (tienePrecioExplicito) {
+          return falla(c, 400, `Renglón ${idx + 1}: el precio en USD no es válido.`);
+        }
         precioUsd = it ? Number(it.precio_centavos ?? 100) || 100 : 100;
       }
-      if (precioUsd <= 0) precioUsd = 100;
+      if (precioUsd <= 0) {
+        return falla(c, 400, `Renglón ${idx + 1}: el precio en USD debe ser mayor que 0.`);
+      }
+      const tieneAlicExplicita = raw?.alicuota_iva !== undefined && raw?.alicuota_iva !== null && String(raw.alicuota_iva).trim() !== "";
       const alicCent = it
         ? Number(it.alicuota_iva ?? 0) * 100
-        : raw?.alicuota_iva !== undefined && raw?.alicuota_iva !== ""
+        : tieneAlicExplicita
           ? Math.round(Number(raw.alicuota_iva) * 100)
           : 0;
-      const alicFinal = permitidas.includes(alicCent) ? alicCent : 0;
+      if (!permitidas.includes(alicCent)) {
+        return falla(c, 400, `Renglón ${idx + 1}: la alícuota de IVA no es válida.`);
+      }
+      const reglasGuia = reglasRegimen(perfil.tipo_contribuyente, perfil.igtf_activo);
+      if (!reglasGuia.cobraIva && alicCent !== 0) {
+        return falla(c, 400, "Como Contribuyente Formal (Art. 8 Ley del IVA), todos los renglones de la guía deben ser Exentos (0%).");
+      }
+      const alicFinal = alicCent;
       const teRaw = texto(raw?.tipo_exencion, 20).toUpperCase();
       if (alicFinal === 0 && teRaw && !esTipoExencionValido(teRaw)) {
         return falla(c, 400, `Renglón ${idx + 1}: tipo de exención inválido.`);
@@ -492,7 +506,8 @@ guias.post("/", async (c) => {
            (SELECT valor FROM contadores WHERE clave = ?),
            (SELECT valor FROM contadores WHERE clave = ?),
            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-         )`
+         )
+         RETURNING *`
       )
       .bind(
         modo,
@@ -528,18 +543,17 @@ guias.post("/", async (c) => {
         u.id
       )
   );
+  const posInsertGuia = pasos.length - 1;
 
+  let resBatch: D1Result<Fila>[];
   try {
-    await db.batch(pasos);
+    resBatch = await db.batch<Fila>(pasos);
   } catch (e) {
     if (esUnico(e)) return falla(c, 409, "Conflicto de correlativo al emitir la guía. Intenta de nuevo.");
     throw e;
   }
 
-  let creada = await db
-    .prepare(`SELECT * FROM guias_despacho WHERE modo = ? AND tipo_entrega = ? ORDER BY id DESC LIMIT 1`)
-    .bind(modo, tipoEntrega)
-    .first<Fila>();
+  let creada: Fila | null = (resBatch?.[posInsertGuia]?.results?.[0] as Fila | undefined) ?? null;
 
   let imprentaAviso: string | null = null;
   if (creada && puedeInvocarImprentaDigital(perfil.medio_facturacion, modo)) {
@@ -630,10 +644,11 @@ guias.post("/:id/anular", async (c) => {
   if (!g) return falla(c, 404, "Guía o nota de entrega no encontrada.");
   if (g.estado !== "EMITIDA") return falla(c, 409, "Esta guía ya fue anulada.");
 
-  await db
+  const updAnul = await db
     .prepare(`UPDATE guias_despacho SET estado = 'ANULADA', anulado_en = ?, anulado_por = ?, motivo_anulacion = ? WHERE id = ? AND estado = 'EMITIDA'`)
     .bind(new Date().toISOString(), u.id, motivo, id)
     .run();
+  if (!updAnul.meta.changes) return falla(c, 409, "Esta guía ya fue anulada.");
 
   let imprentaAnulacion: { ok: boolean; error?: string } | null = null;
   if (g.modo === "REAL" && g.control_fiscal) {

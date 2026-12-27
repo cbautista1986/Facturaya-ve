@@ -1,6 +1,6 @@
 // Respaldos Automáticos Diarios y Archivo Fiscal Mensual en Cloudflare R2 (v4.5).
 // - Diarios (`respaldos/diarios/YYYY-MM-DD/`): 1 archivo por empresa (evita pico de RAM en Workers), podados a los 30 días.
-// - Archivo Fiscal Mensual (`respaldos/mensuales/YYYY-MM/`): conservación a largo plazo (10+ años, Art. 55 y 155 COT), NUNCA podados automáticamente.
+// - Respaldos Mensuales Operativos (`respaldos/mensuales/YYYY-MM/`): copias operativas sin poda automática; NO sustituyen la custodia fiscal legal de 10 años (que corresponde al contribuyente y a su Imprenta Digital autorizada).
 // - Manuales (`respaldos/manuales/YYYY-MM-DD/`): bajo demanda, nunca podados automáticamente.
 // - Descargas en streaming vía `obj.body` y registro de errores de Cron visible para el Súper Administrador.
 import { fechaCaracas } from "./comun";
@@ -60,6 +60,7 @@ export const PREFIJO_R2_MANUALES = "respaldos/manuales/";
 export const PREFIJO_R2_MENSUALES = "respaldos/mensuales/";
 export const PREFIJO_R2_RETENCION = "respaldos/archivo-retencion/";
 export const RETENCION_DIAS_R2 = 30;
+// Referencia operativa de retención histórica para archivos mensuales (no sustituye la custodia fiscal legal de 10 años del contribuyente ni de su Imprenta Digital autorizada).
 export const CONSERVACION_FISCAL_ANIOS = 10;
 const TAM_PARTE_MULTIPART_DEFECTO = 5 * 1024 * 1024; // 5 MiB (mínimo oficial de R2/S3 excepto última parte)
 
@@ -603,7 +604,7 @@ export async function intentarRespaldoDiarioR2(
   }
 }
 
-// Archivo Fiscal Mensual inmutable en R2 (conservación 10+ años, jamás podado automáticamente).
+// Respaldo mensual operativo en R2 (sin poda automática; no sustituye la custodia fiscal legal de 10 años del contribuyente ni de su Imprenta Digital).
 // Archiva el mes anterior cerrado (YYYY-MM) de forma atómica e idempotente en cada inicio de mes.
 export async function intentarArchivoMensualR2(
   rawDb: D1Database,

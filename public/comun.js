@@ -122,6 +122,54 @@ export function aviso(texto) {
   clearTimeout(tAviso); tAviso = setTimeout(() => (burbuja.hidden = true), 2400);
 }
 
+// Diálogo de confirmación propio de la app (no usa window.confirm, que puede bloquearse en iframes/WebViews)
+export function confirmar(mensaje, { titulo = "Confirmar acción", ok = "Confirmar", cancelar = "Cancelar", peligro = false } = {}) {
+  return new Promise((resolve) => {
+    const fondo = document.createElement("div");
+    fondo.className = "modal-fondo";
+    fondo.setAttribute("role", "dialog");
+    fondo.setAttribute("aria-modal", "true");
+    const caja = document.createElement("div");
+    caja.className = "modal-caja tarjeta";
+    const h = document.createElement("h2");
+    h.className = "modal-titulo";
+    h.textContent = titulo;
+    const p = document.createElement("p");
+    p.className = "modal-texto";
+    p.textContent = mensaje;
+    const acciones = document.createElement("div");
+    acciones.className = "dos-botones modal-acciones";
+    const btnNo = document.createElement("button");
+    btnNo.type = "button";
+    btnNo.className = "boton chico contorno-azul";
+    btnNo.textContent = cancelar;
+    const btnSi = document.createElement("button");
+    btnSi.type = "button";
+    btnSi.className = peligro ? "boton chico rojo" : "boton chico";
+    btnSi.textContent = ok;
+    let cerrado = false;
+    const cerrar = (valor) => {
+      if (cerrado) return;
+      cerrado = true;
+      document.removeEventListener("keydown", onKey);
+      fondo.remove();
+      resolve(valor);
+    };
+    const onKey = (ev) => {
+      if (ev.key === "Escape") cerrar(false);
+    };
+    btnNo.addEventListener("click", () => cerrar(false));
+    btnSi.addEventListener("click", () => cerrar(true));
+    fondo.addEventListener("click", (ev) => { if (ev.target === fondo) cerrar(false); });
+    document.addEventListener("keydown", onKey);
+    acciones.append(btnNo, btnSi);
+    caja.append(h, p, acciones);
+    fondo.append(caja);
+    document.body.append(fondo);
+    btnSi.focus({ preventScroll: true });
+  });
+}
+
 // Leyendas: al dejar presionado medio segundo cualquier elemento con data-ayuda
 let pulso;
 document.addEventListener("pointerdown", (e) => {

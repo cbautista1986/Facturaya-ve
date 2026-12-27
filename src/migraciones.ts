@@ -1392,6 +1392,14 @@ export const MIGRACIONES: Migracion[] = [
       `CREATE INDEX IF NOT EXISTS idx_compras_modo_fecha ON compras (modo, fecha)`,
     ],
   },
+  {
+    id: "0034_indices_renglones_y_compras_modo",
+    sql: [
+      `DROP INDEX IF EXISTS idx_compra_factura`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_compra_factura_modo_tipo ON compras(modo, proveedor_id, tipo_documento, factura_numero) WHERE estado = 'REGISTRADA'`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_doc_renglon_orden ON documento_renglones(documento_id, orden)`,
+    ],
+  },
 ];
 
 const dbsMigradasEnIsolate = new WeakSet<D1Database>();

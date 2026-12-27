@@ -2,7 +2,7 @@
 // la vista del celular, el CSV y el PDF (los tres salen del MISMO modelo, así nunca dicen cosas distintas).
 // Modelo: { clave, titulo, periodo, resumen: [[etiqueta, valor]], notas: [texto], secciones: [{ titulo, columnas: [{ t, der }], filas: [[texto]], totales: [[texto]] }] }
 // Solo muestra números que ya calculó el servidor; aquí no se hace ninguna cuenta de dinero salvo sumas de la propia pantalla.
-import { cantidadTexto } from "./dinero.js?v=20261227v734";
+import { cantidadTexto } from "./dinero.js?v=20261227v740";
 
 export const num = (c) => (c == null ? "" : (c / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const fecha = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
@@ -628,7 +628,7 @@ function modeloRetencionesCompras(r) {
       f.proveedor_nombre || "",
       f.factura_numero || "",
       f.control_numero || "",
-      f.tipo_impuesto === "ISLR" ? `${f.concepto_codigo || "001"}` : "IVA",
+      f.tipo_impuesto === "ISLR" ? `${f.concepto_codigo || "—"}` : "IVA",
       anulada ? "ANULADA" : "Vigente",
       anulada ? "" : `${(Number(f.porcentaje_cent || 0) / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 })}%`,
       anulada ? "" : num(f.base_imponible_bs ?? 0),

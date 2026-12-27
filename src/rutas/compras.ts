@@ -423,7 +423,7 @@ compras.post("/", async (c) => {
       entradas.set(r.producto_id, e);
     }
   }
-  if (await db.prepare(`SELECT id FROM compras WHERE proveedor_id = ? AND factura_numero = ? AND estado = 'REGISTRADA'`).bind(prov.id, factura).first())
+  if (await db.prepare(`SELECT id FROM compras WHERE modo = ? AND proveedor_id = ? AND COALESCE(tipo_documento, 'FACTURA') = ? AND factura_numero = ? AND estado = 'REGISTRADA'`).bind(modo, prov.id, tipoDocumento, factura).first())
     return falla(c, 409, "Ya registraste ese documento de este proveedor.");
   const sal = await saldos(db, [...entradas.keys()]);
   if (tipoDocumento === "NOTA_CREDITO") {
@@ -449,8 +449,8 @@ compras.post("/", async (c) => {
   // Base e IVA por alícuota (en USD y en Bs), pegados a la compra recién insertada en este mismo lote
   for (const i of calc.impuestos)
     pasos.push(db.prepare(`INSERT INTO compra_impuestos (compra_id, alicuota_cent, base_usd, iva_usd, base_bs, iva_bs, exonerada_usd, exonerada_bs, no_sujeta_usd, no_sujeta_bs)
-      SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM compras WHERE proveedor_id = ? AND factura_numero = ? AND estado = 'REGISTRADA'`)
-      .bind(i.alicuota_cent, i.base_usd, i.iva_usd, i.base_bs, i.iva_bs, i.exonerada_usd ?? 0, i.exonerada_bs ?? 0, i.no_sujeta_usd ?? 0, i.no_sujeta_bs ?? 0, prov.id, factura));
+      SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM compras WHERE modo = ? AND proveedor_id = ? AND COALESCE(tipo_documento, 'FACTURA') = ? AND factura_numero = ? AND estado = 'REGISTRADA'`)
+      .bind(i.alicuota_cent, i.base_usd, i.iva_usd, i.base_bs, i.iva_bs, i.exonerada_usd ?? 0, i.exonerada_bs ?? 0, i.no_sujeta_usd ?? 0, i.no_sujeta_bs ?? 0, modo, prov.id, tipoDocumento, factura));
   for (const [pid, e] of entradas) {
     if (tipoDocumento === "NOTA_CREDITO") {
       pasos.push(
@@ -473,7 +473,7 @@ compras.post("/", async (c) => {
     if (CAMBIO.test(String(e))) return falla(c, 409, "Las existencias cambiaron mientras guardabas. Revisa y vuelve a intentarlo.");
     throw e;
   }
-  const f = await db.prepare(`SELECT id FROM compras WHERE proveedor_id = ? AND factura_numero = ? AND estado = 'REGISTRADA'`).bind(prov.id, factura).first<{ id: number }>();
+  const f = await db.prepare(`SELECT id FROM compras WHERE modo = ? AND proveedor_id = ? AND COALESCE(tipo_documento, 'FACTURA') = ? AND factura_numero = ? AND estado = 'REGISTRADA'`).bind(modo, prov.id, tipoDocumento, factura).first<{ id: number }>();
   const tipoCompra = clasificarRenglonesCompra(JSON.stringify(renglones));
   await auditar(c, u.id, "COMPRA_REGISTRAR", `${prov.rif} ${tipoDocumento} ${factura} (${tipoCompra} · ${tipoCreditoFiscal})`);
   return c.json({
@@ -1001,7 +1001,7 @@ compras.post("/:id/anular", requiereAdmin, async (c) => {
     db.prepare(`INSERT INTO verificaciones (ok) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM compras WHERE id = ? AND estado = 'REGISTRADA')`).bind(id),
     db.prepare(`UPDATE compras SET estado = 'ANULADA', anulado_en = ?, anulado_por = ?, motivo_anulacion = ? WHERE id = ? AND estado = 'REGISTRADA'`).bind(new Date().toISOString(), u.id, motivo, id),
   ];
-  const modo = await modoActual(db), fecha = fechaCaracas();
+  const modo = String(co.modo || (await modoActual(db))), fecha = fechaCaracas();
   for (const m of movs)
     pasos.push(guardaSaldo(db, m.producto_id, sal.get(m.producto_id)!),
       movimiento(db, { producto_id: m.producto_id, modo, tipo: "ANULACION_COMPRA", cantidad_milli: -m.cantidad_milli, valor_usd: -m.valor_usd, compra_id: id, nota: "Compra anulada", fecha, uid: u.id }),

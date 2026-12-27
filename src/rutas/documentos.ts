@@ -546,15 +546,18 @@ documentos.get("/:id", async (c) => {
       .all<Fila>()
       .catch(() => ({ results: [] as Fila[] })),
     r.doc.tipo === "FACTURA" && r.doc.estado === "EMITIDO" && r.doc.control_fiscal
-      ? db
-          .prepare(
-            `SELECT 1 AS x FROM auditoria
-             WHERE accion = 'DOC_CORREO' AND creado_en >= COALESCE(?, ?) AND detalle LIKE ?
-             LIMIT 1`
-          )
-          .bind(r.doc.emitido_en ?? r.doc.creado_en, r.doc.creado_en, `%${docNumPad}%`)
-          .first<{ x: number }>()
-          .catch(() => null)
+      ? (() => {
+          const prefAud = r.doc.es_nota_credito ? `Nota de Crédito NC-${docNumPad}` : r.doc.es_nota_debito ? `Nota de Débito ND-${docNumPad}` : `Factura ${docNumPad}`;
+          return db
+            .prepare(
+              `SELECT 1 AS x FROM auditoria
+               WHERE accion = 'DOC_CORREO' AND creado_en >= COALESCE(?, ?) AND detalle LIKE ?
+               LIMIT 1`
+            )
+            .bind(r.doc.emitido_en ?? r.doc.creado_en, r.doc.creado_en, `${prefAud} %`)
+            .first<{ x: number }>()
+            .catch(() => null);
+        })()
       : Promise.resolve(null),
   ]);
   const pagosVigentesN = results.filter((p) => p.estado === "VIGENTE").length;
@@ -986,7 +989,17 @@ documentos.post("/:id/anular", async (c) => {
         costoPromedio(db, m.producto_id)
       );
     }
-    await db.batch(pasos);
+    try {
+      const rrNc = await db.batch(pasos);
+      if (!rrNc?.[0]?.meta?.changes) {
+        return falla(c, 409, "Esta nota de crédito ya estaba anulada.");
+      }
+    } catch (e) {
+      if (/CHECK constraint failed/.test(String(e))) {
+        return falla(c, 409, "Las existencias o el estado de esta nota de crédito cambiaron mientras anulabas. Revisa y vuelve a intentarlo.");
+      }
+      throw e;
+    }
     const imprentaAnulacion = await notificarAnulacionImprenta();
     await auditar(c, u.id, "NC_ANULAR", `${id}: ${motivo}${imprentaAnulacion ? ` [IMP:${imprentaAnulacion.ok ? "OK" : "PEND"}]` : ""}`).catch((e) => console.error("[auditar]", e));
     return c.json({ ok: true, ...(imprentaAnulacion ? { imprenta_anulacion: imprentaAnulacion } : {}) });
@@ -1096,7 +1109,11 @@ documentos.post("/:id/fiscal", async (c) => {
            WHERE accion = 'DOC_CORREO' AND creado_en >= COALESCE(?, ?) AND detalle LIKE ?
            LIMIT 1`
         )
-        .bind(d.emitido_en ?? d.creado_en, d.creado_en, `%${docNumPad}%`)
+        .bind(
+          d.emitido_en ?? d.creado_en,
+          d.creado_en,
+          `${d.es_nota_credito ? `Nota de Crédito NC-${docNumPad}` : d.es_nota_debito ? `Nota de Débito ND-${docNumPad}` : `Factura ${docNumPad}`} %`
+        )
         .first<{ x: number }>()
         .catch(() => null),
       db
@@ -1438,7 +1455,6 @@ async function obtenerPdfOficialImprenta(
   if (!res.ok) {
     return { ok: false, status: 502, error: `La Imprenta Digital respondió HTTP ${res.status} al descargar el PDF oficial.` };
   }
-  const ct = String(res.headers.get("content-type") || "").toLowerCase();
   const MAX_PDF_OFICIAL_BYTES = 8_000_000;
   const lecturaPdf = await leerBytesLimitados(res, MAX_PDF_OFICIAL_BYTES);
   if (!lecturaPdf.ok) {
@@ -1455,7 +1471,7 @@ async function obtenerPdfOficialImprenta(
   if (bytes.length < 32) {
     return { ok: false, status: 502, error: "El archivo devuelto por la Imprenta Digital tiene un tamaño inválido." };
   }
-  if (!esPdfValido(bytes) && !ct.includes("pdf")) {
+  if (!esPdfValido(bytes)) {
     return { ok: false, status: 502, error: "La Imprenta Digital no devolvió un archivo PDF válido." };
   }
   return { ok: true, bytes, filename: nombrePdfOficialDoc(doc) };

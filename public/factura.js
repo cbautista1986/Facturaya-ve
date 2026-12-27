@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261227v734";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261227v734";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261227v734";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261227v734";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, confirmar, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261227v740";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20261227v740";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20261227v740";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20261227v740";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],
@@ -440,7 +440,7 @@ function editor(estado, existente, tipoNuevo) {
     await guardar();
     const aviso1 = `¿Emitir ${nombre.toLowerCase()} a ${d.cliente.nombre_apellido} por ${usd(c.r.total_usd)} (Bs. ${bs(c.r.total_bs / 100)})${d.aplica_igtf ? " [incluye IGTF 3%]" : ""}?\n\nCondición de pago: ${d.tipo === "FACTURA" && d.condicion === "CREDITO" ? `a crédito, ${d.dias_credito} días` : "contado"}.\n\nDespués NO se puede editar ni borrar: solo anular o ajustar con Nota de Crédito.`
       + `\n\nTasa BCV usada: Bs. ${bs(tasa.valor)} (${tasa.cuando})${tasa.vieja ? " ⚠️ revísala antes de emitir" : ""}.${estado.modo === "PRACTICA" ? "\n\n🧪 Modo práctica: es un documento de prueba." : ""}`;
-    if (!confirm(aviso1)) { aviso("Quedó guardado como borrador."); return; }
+    if (!(await confirmar(aviso1, { titulo: `Confirmar emisión de ${nombre.toLowerCase()}`, ok: `Emitir ${nombre.toLowerCase()}`, cancelar: "Seguir editando" }))) { aviso("Quedó guardado como borrador."); return; }
     try {
       const resEmit = await api(`documentos/${d.id}/emitir`, "POST");
       aviso(resEmit?.imprenta_aviso ? `${nombre} emitida ⚠️ Revisa el aviso de la Imprenta Digital en el detalle.` : `${nombre} emitida ✅`);

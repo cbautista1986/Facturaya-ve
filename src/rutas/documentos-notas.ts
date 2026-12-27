@@ -90,6 +90,8 @@ documentos.post("/:id/devolver", async (c) => {
 
   const pedidas = Array.isArray(b.lineas) ? (b.lineas as Record<string, unknown>[]) : [];
   const lineasNc: (Linea & { orden_origen: number })[] = [];
+  const ordenesVistos = new Set<number>();
+  const acumuladoPorOrden = new Map<number, number>();
   for (const item of pedidas) {
     const orden = Number(item?.orden) || 0;
     const orig = rengsOrigen.find((r) => r.orden === orden);
@@ -97,10 +99,16 @@ documentos.post("/:id/devolver", async (c) => {
     const cant = aCantidadMilli(item?.cantidad);
     if (cant === null || cant === 0) continue;
     if (Number.isNaN(cant) || cant < 0) return falla(c, 400, `Renglón «${orig.descripcion}»: la cantidad a devolver no es válida.`);
+    if (ordenesVistos.has(orden)) {
+      return falla(c, 400, `El renglón «${orig.descripcion}» (orden ${orden}) está repetido en la solicitud. Agrupa la cantidad en una sola fila.`);
+    }
+    ordenesVistos.add(orden);
+    const totalSolicitado = (acumuladoPorOrden.get(orden) ?? 0) + cant;
     const disponible = orig.cantidad_milli - (yaDevuelto.get(orden) ?? 0);
-    if (cant > disponible) {
+    if (totalSolicitado > disponible) {
       return falla(c, 409, `En «${orig.descripcion}» solo quedan ${cantidadTexto(Math.max(disponible, 0))} disponibles por devolver.`);
     }
+    acumuladoPorOrden.set(orden, totalSolicitado);
     lineasNc.push({
       orden_origen: orig.orden,
       catalogo_id: orig.catalogo_id,

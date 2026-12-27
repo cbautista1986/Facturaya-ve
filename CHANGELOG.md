@@ -5,6 +5,28 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.4.0` · rev. `2026-12-27` — Auditoría Total del Código (Prioridades Alta, Media y Baja)
+
+- **Prioridad Alta (2 hallazgos resueltos):**
+  - **Validación de `orden` duplicado y acumulado en Notas de Crédito (`src/rutas/documentos-notas.ts`):** `POST /api/documentos/:id/devolver` ahora rechaza renglones repetidos con HTTP `400` y suma las cantidades por `orden` antes de comparar contra el disponible.
+  - **Eliminación de respaldo silencioso ISLR `"001"` (`src/rutas/informes.ts`, `src/reglas-fiscales.ts`, `public/informe-tabla.js`):** Se retiraron los tres *fallbacks* residuales que sustituían un código de concepto vacío por `"001"` (sueldos y salarios) en listados, XML SENIAT y tabla visual (`""` en datos/XML y `"—"` en pantalla).
+- **Prioridad Media (6 hallazgos resueltos):**
+  - **IVA manual en Contingencia (`src/rutas/contingencia.ts`):** `POST /api/contingencia` ahora valida `iva_16_bs`, `iva_8_bs` e `iva_31_bs` con `leerBs()` (HTTP `400` ante valores inválidos o negativos), bloquea IVA > 0 para `Contribuyente Formal` y solo recalcula desde base cuando el campo viene vacío o en cero.
+  - **Migración `0034_indices_renglones_y_compras_modo` (`src/migraciones.ts`, `src/inquilinos-db.ts`, `src/rutas/compras.ts`):** Sustituye `idx_compra_factura` por `idx_compra_factura_modo_tipo` (`modo, proveedor_id, tipo_documento, factura_numero` donde `estado = 'REGISTRADA'`) y añade `idx_doc_renglon_orden` (`documento_id, orden`) en `documento_renglones`, actualizando las consultas de unicidad en compras.
+  - **Reversión de inventario con modo original en anulación de compras (`src/rutas/compras.ts`):** Al anular una compra, el movimiento inverso usa `co.modo` del documento original en lugar de `modoActual(db)`.
+  - **Validaciones estrictas y concurrencia en Guías de Despacho (`src/rutas/guias.ts`):** Rechaza `precio_usd <= 0` o inválido (`400`), valida `alicuota_iva` y bloquea IVA > 0 en `Contribuyente Formal` (`400`), usa `INSERT ... RETURNING *` dentro del `db.batch()` (sin carrera `ORDER BY id DESC`) y exige `updAnul.meta.changes > 0` antes de llamar a la imprenta digital (`409` en doble anulación).
+  - **Modal accesible de confirmación en lugar de `confirm()` nativo (`public/comun.js`, `public/estilos.css`, `public/factura.js`):** Nuevo helper `confirmar()` seguro con `textContent`, cierre con `Escape`/fondo y estilos corporativos; integrado en la confirmación de anulación de factura.
+  - **PDF de Guías de Despacho multipágina y peso/volumen (`public/pdf.js`):** Imprime siempre el recordatorio `Peso / capacidad / volumen` (`SNAT/2026/00093`) cuando falta aunque no haya transportista, y repite marcas y cabecera de tabla en páginas 2+.
+- **Prioridad Baja (5 hallazgos resueltos):**
+  - **Validación estricta de PDF oficial (`src/rutas/documentos.ts`):** Retira la variable sin uso `ct` y exige firma binaria PDF válida (`!esPdfValido(bytes)`).
+  - **Manejo de carrera al anular Nota de Crédito (`src/rutas/documentos.ts`):** Protege el `db.batch()` con `try/catch`, verifica `meta.changes` y convierte `CHECK constraint failed` en HTTP `409`.
+  - **Búsqueda precisa de auditoría `DOC_CORREO` (`src/rutas/documentos.ts`):** Filtra por prefijo exacto de tipo y correlativo (`Nota de Crédito NC-XXXXXXXX %`, `Nota de Débito ND-XXXXXXXX %`, `Factura XXXXXXXX %`).
+  - **Precisión legal en comentarios de respaldos (`src/respaldos-r2.ts`):** Aclara que el respaldo mensual en R2 es operativo y no sustituye la custodia fiscal de 10 años del contribuyente y la Imprenta Digital autorizada.
+  - **Ajuste dinámico del pie de imprenta en PDF (`public/pdf.js`):** Reduce la fuente de `6.8` a `5.0` y trunca con `…` si el texto de la razón social de imprenta excede el ancho útil.
+- **Pruebas y caché:** Nueva suite `tests/v7-4-0-auditoria-completa.test.ts` y versión/caché sincronizados en **`v7.4.0`** (`facturaya-shell-v740` / `20261227v740`).
+
+---
+
 ## `v7.3.4` · rev. `2026-12-27` — Validación Fiscal y Legal (Bloques 1 y 2)
 
 - **Bloque 1 — NC, `APP_SENIAT` y PDFs `SNAT/2026/00093` (`src/rutas/documentos-notas.ts`, `public/factura.js`, `public/pdf.js`, `public/manual.html`):**

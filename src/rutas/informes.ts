@@ -1031,7 +1031,7 @@ informes.get("/retenciones-compras/xml-islr", async (c) => {
       factura_numero: String(x.factura_numero ?? ""),
       control_numero: x.control_numero ?? null,
       fecha_operacion: String(x.fecha_retencion ?? ""),
-      concepto_codigo: String(x.concepto_codigo ?? "001"),
+      concepto_codigo: String(x.concepto_codigo ?? "").trim(),
       base_imponible_bs: Number(x.base_imponible_bs ?? 0) || 0,
       porcentaje_cent: Number(x.porcentaje_cent ?? 0) || 0,
     }))

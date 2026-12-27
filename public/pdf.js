@@ -1,7 +1,7 @@
 // PDF de presupuestos y facturas. Se genera en el navegador con pdf-lib (incluida en /vendor, sin internet).
 // construirPdf(PDFLib, { doc, lineas, impuestos }) -> Uint8Array. Los datos son los que devuelve GET /api/documentos/:id.
 // Solo depende de dinero.js, para poder probarlo fuera del navegador.
-import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261227v734";
+import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261227v740";
 
 const etiquetaExencionPdf = (t) => (t === "EXONERADA" ? "Exon." : t === "NO_SUJETA" ? "No Suj." : "Exento");
 const etiquetaProvidenciaPdf = (fechaIso, corte = "2027-04-19") => {
@@ -261,7 +261,14 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
       const razonImp = impEnv?.imprenta_razon_social || impEnv?.proveedor || "Imprenta Digital Autorizada";
       const fechaHoraImp = impEnv?.fecha_asignacion ? ` · Asignado: ${impEnv.fecha_asignacion}${impEnv.hora_asignacion ? ` ${impEnv.hora_asignacion}` : ""}` : "";
       const autImp = impEnv?.imprenta_autorizacion || `Imprenta Digital Autorizada por el SENIAT · ${etqProvPdf}`;
-      T(`COPIA INTERNA DE RESPALDO · Imprenta Digital: ${razonImp} · Control: ${D.control_fiscal}${fechaHoraImp}`, M, ALTO - 49, { s: 6.8, b: true, c: [0.22, 0.28, 0.38], p });
+      const lineaImp = `COPIA INTERNA DE RESPALDO · Imprenta Digital: ${razonImp} · Control: ${D.control_fiscal}${fechaHoraImp}`;
+      const maxAnchoPie = ANCHO - 2 * M;
+      let tamPieImp = 6.8;
+      while (tamPieImp > 5.0 && fb.widthOfTextAtSize(limpio(lineaImp), tamPieImp) > maxAnchoPie) tamPieImp -= 0.3;
+      const lineaImpFinal = fb.widthOfTextAtSize(limpio(lineaImp), tamPieImp) > maxAnchoPie
+        ? `${lineaImp.slice(0, Math.max(40, Math.floor((lineaImp.length * maxAnchoPie) / fb.widthOfTextAtSize(limpio(lineaImp), tamPieImp)) - 3))}…`
+        : lineaImp;
+      T(lineaImpFinal, M, ALTO - 49, { s: tamPieImp, b: true, c: [0.22, 0.28, 0.38], p });
       T(`${autImp} · El documento fiscal legal con QR es el PDF emitido por la Imprenta Digital.`, M, ALTO - 39, { s: 6.6, c: [0.42, 0.46, 0.52], p });
     } else if (esAppSeniatDoc) {
       T(`COPIA DE CONTROL INTERNO — NO ES LA FACTURA FISCAL · Emisión oficial vía Sistema Digital SENIAT (${etqProvPdf})`, R, ALTO - 39, { s: 6.9, b: true, c: [0.45, 0.25, 0.08], der: true, p });
@@ -554,9 +561,12 @@ export async function construirPdfGuiaDespacho(L, { guia: G, negocio = {}, esDem
     const w = fb.widthOfTextAtSize(txt, size), a = (35 * Math.PI) / 180, h = size * 0.7;
     pag.drawText(txt, { x: ANCHO / 2 - (w / 2) * Math.cos(a) + (h / 2) * Math.sin(a), y: ALTO / 2 - dy - (w / 2) * Math.sin(a) - (h / 2) * Math.cos(a), size, font: fb, color: rgb(...color), rotate: degrees(35), opacity });
   };
-  if (esDemo) diagonal("DEMO - SIN VALIDEZ FISCAL", 34, [0.82, 0.42, 0.08], 0.28, 120);
-  else if (G.modo === "PRACTICA") diagonal("PRÁCTICA - SIN VALOR", 40, [0.6, 0.6, 0.6], 0.4, 150);
-  if (G.estado === "ANULADA") diagonal("ANULADA", 100, [0.85, 0.15, 0.15], 0.22, -40);
+  const dibujarMarcasGuia = () => {
+    if (esDemo) diagonal("DEMO - SIN VALIDEZ FISCAL", 34, [0.82, 0.42, 0.08], 0.28, 120);
+    else if (G.modo === "PRACTICA") diagonal("PRÁCTICA - SIN VALOR", 40, [0.6, 0.6, 0.6], 0.4, 150);
+    if (G.estado === "ANULADA") diagonal("ANULADA", 100, [0.85, 0.15, 0.15], 0.22, -40);
+  };
+  dibujarMarcasGuia();
 
   let y = M, ey = y;
   if (logoImg) {
@@ -597,15 +607,13 @@ export async function construirPdfGuiaDespacho(L, { guia: G, negocio = {}, esDem
     G.factura_numero ? `Factura vinculada: ${String(G.factura_numero).padStart(8, "0")}${G.factura_control_fiscal ? ` · Ctl ${G.factura_control_fiscal}` : ""}` : "",
   ].filter(Boolean);
   const veh = G.vehiculo || {}, cond = G.conductor || {}, par = G.parametros || {};
-  if (cond.nombre || veh.placa || cond.transportista || par.peso_total) {
-    const trTxt = [
-      cond.nombre ? `Conductor: ${cond.nombre}${cond.rif ? ` (${cond.rif})` : ""}` : "",
-      veh.tipo || veh.placa ? `Vehículo: ${veh.tipo || ""} ${veh.placa ? `Placa ${veh.placa}` : ""} ${veh.color ? `(${veh.color})` : ""}` : "",
-      cond.transportista ? `Transportista: ${cond.transportista}` : "",
-      par.peso_total ? `Peso / capacidad / volumen: ${par.peso_total}` : "Peso / capacidad / volumen: (indicar antes del traslado — SNAT/2026/00093)",
-    ].filter(Boolean).join(" · ");
-    if (trTxt) infoRuta.push(trTxt);
-  }
+  const trTxt = [
+    cond.nombre ? `Conductor: ${cond.nombre}${cond.rif ? ` (${cond.rif})` : ""}` : "",
+    veh.tipo || veh.placa ? `Vehículo: ${veh.tipo || ""} ${veh.placa ? `Placa ${veh.placa}` : ""} ${veh.color ? `(${veh.color})` : ""}` : "",
+    cond.transportista ? `Transportista: ${cond.transportista}` : "",
+    par.peso_total ? `Peso / capacidad / volumen: ${par.peso_total}` : "Peso / capacidad / volumen: (indicar antes del traslado — SNAT/2026/00093)",
+  ].filter(Boolean).join(" · ");
+  if (trTxt) infoRuta.push(trTxt);
 
   const lineasBox = infoRuta.flatMap((tx) => envolver(tx, ANCHO - 2 * M - 20, 9));
   const altoDatos = lineasBox.length * 13 + 14;
@@ -614,18 +622,26 @@ export async function construirPdfGuiaDespacho(L, { guia: G, negocio = {}, esDem
   y += altoDatos + 14;
 
   // Tabla de artículos
-  caja(y, 20, [0.92, 0.94, 0.98]);
-  T("Descripción del artículo / mercancía", M + 8, y + 5, { s: 8.5, b: true });
-  T("Cant.", M + 315, y + 5, { s: 8.5, b: true, der: true });
-  T("Precio USD", M + 395, y + 5, { s: 8.5, b: true, der: true });
-  T("IVA", M + 435, y + 5, { s: 8.5, b: true, der: true });
-  T("Total USD", Rgt - 8, y + 5, { s: 8.5, b: true, der: true });
-  y += 22;
+  const dibujarCabeceraTablaGuia = () => {
+    caja(y, 20, [0.92, 0.94, 0.98]);
+    T("Descripción del artículo / mercancía", M + 8, y + 5, { s: 8.5, b: true });
+    T("Cant.", M + 315, y + 5, { s: 8.5, b: true, der: true });
+    T("Precio USD", M + 395, y + 5, { s: 8.5, b: true, der: true });
+    T("IVA", M + 435, y + 5, { s: 8.5, b: true, der: true });
+    T("Total USD", Rgt - 8, y + 5, { s: 8.5, b: true, der: true });
+    y += 22;
+  };
+  dibujarCabeceraTablaGuia();
 
   for (const rg of G.renglones || []) {
     const descLs = envolver(rg.descripcion || "", 245, 9);
     const altoRg = Math.max(18, descLs.length * 12 + 6);
-    if (y + altoRg > ALTO - 110) { pag = pdf.addPage([ANCHO, ALTO]); y = M; }
+    if (y + altoRg > ALTO - 110) {
+      pag = pdf.addPage([ANCHO, ALTO]);
+      y = M;
+      dibujarMarcasGuia();
+      dibujarCabeceraTablaGuia();
+    }
     descLs.forEach((dl, idx) => T(dl, M + 8, y + 4 + idx * 12, { s: 9 }));
     T(cantidadTexto(rg.cantidad_milli || 1000), M + 315, y + 4, { s: 9, der: true });
     T(`$${num(rg.precio_usd || 0)}`, M + 395, y + 4, { s: 9, der: true });

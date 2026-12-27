@@ -279,11 +279,14 @@ contingencia.post("/", async (c) => {
     base16Bs = leerBs("base_16_bs");
     base8Bs = leerBs("base_8_bs");
     base31Bs = leerBs("base_31_bs");
+    iva16Bs = leerBs("iva_16_bs");
+    iva8Bs = leerBs("iva_8_bs");
+    iva31Bs = leerBs("iva_31_bs");
     igtfBs = leerBs("igtf_bs");
-    if ([exentaBs, exoneradaBs, noSujetaBs, base16Bs, base8Bs, base31Bs, igtfBs].some((x) => x < 0)) {
+    if ([exentaBs, exoneradaBs, noSujetaBs, base16Bs, base8Bs, base31Bs, iva16Bs, iva8Bs, iva31Bs, igtfBs].some((x) => x < 0)) {
       return falla(c, 400, "Alguno de los montos en bolívares no es válido.");
     }
-    if (!reglasTipo.cobraIva && (base16Bs > 0 || base8Bs > 0 || base31Bs > 0)) {
+    if (!reglasTipo.cobraIva && (base16Bs > 0 || base8Bs > 0 || base31Bs > 0 || iva16Bs > 0 || iva8Bs > 0 || iva31Bs > 0)) {
       return falla(c, 400, "Como Contribuyente Formal, solo puedes registrar montos Exentos (0%).");
     }
     if (igtfBs > 0 && !reglasTipo.cobraIgtf) {
@@ -291,9 +294,9 @@ contingencia.post("/", async (c) => {
     }
     const calcIvaBs = (base: number, alicCent: number) =>
       base > 0 ? Number((BigInt(base) * BigInt(alicCent) + 5000n) / 10000n) : 0;
-    iva16Bs = leerBs("iva_16_bs") || calcIvaBs(base16Bs, 1600);
-    iva8Bs = leerBs("iva_8_bs") || calcIvaBs(base8Bs, 800);
-    iva31Bs = leerBs("iva_31_bs") || calcIvaBs(base31Bs, 3100);
+    iva16Bs = iva16Bs > 0 ? iva16Bs : calcIvaBs(base16Bs, 1600);
+    iva8Bs = iva8Bs > 0 ? iva8Bs : calcIvaBs(base8Bs, 800);
+    iva31Bs = iva31Bs > 0 ? iva31Bs : calcIvaBs(base31Bs, 3100);
     subtotalBs = exentaBs + exoneradaBs + noSujetaBs + base16Bs + base8Bs + base31Bs;
     ivaBs = iva16Bs + iva8Bs + iva31Bs;
     totalBs = subtotalBs + ivaBs + igtfBs;

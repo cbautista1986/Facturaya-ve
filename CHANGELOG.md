@@ -8,7 +8,7 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 ## `v7.3.3` · rev. `2026-12-26` — Respaldo `wrangler.toml` Sincronizado y Etiqueta de Cupo D1
 
 - **Generador de respaldo `wrangler.toml` (`src/inquilinos.ts`):** `generarWranglerTomlBindings()` ahora incluye **`[observability.traces] enabled = false`** y **`PRINCIPAL_D1_UUID`** para mantener paridad exacta con el `wrangler.toml` de producción. Prueba actualizada en `tests/v5-0.test.ts`.
-- **Etiqueta exacta del Plan Gratis (`public/inquilinos.js`):** El selector de plan en *Control Cloudflare D1* ahora indica **`Principal + DB_DEMO + DB_1 a DB_8`** (10 bases D1 totales, 8 disponibles para clientes mientras `DB_DEMO` está activa).
+- **Eliminación de selector de plan duplicado (`public/inquilinos.js`):** Se retiró el desplegable redundante `<select id="plan_d1">` dentro de *Configurar API Token de Cloudflare* (junto con su referencia `DB_1 a DB_9` y los textos asociados) para dejar únicamente el **Switch Visual de `#/inquilinos`**, que verifica en vivo con Cloudflare, pide contraseña, revierte automáticamente si falla y bloquea bajar a Free con más de 10 D1. Se mantiene retrocompatibilidad en `POST /api/inquilinos/cloudflare/config` y se añade regresión en `tests/v6-0-9-switch-plan-paid.test.ts`.
 - **Caché de activos y manual PDF:** Actualizados a **`v7.3.3`** (`facturaya-shell-v733` / `20261226v733`).
 
 ---

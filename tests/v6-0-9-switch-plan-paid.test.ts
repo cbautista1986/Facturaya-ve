@@ -484,6 +484,7 @@ test("v6.0.9 (5): Sincronización POST /cloudflare/config (plan_d1) y presencia 
   ]) {
     assert.ok(inqJs.includes(token), `Falta elemento/referencia '${token}' en public/inquilinos.js`);
   }
+  assert.ok(!inqJs.includes('id="plan_d1"'), "El desplegable duplicado plan_d1 no debe volver a aparecer en public/inquilinos.js");
 });
 
 test("v6.0.9 (6): Doble-check de coherencia MODO_PLAN_FREE=0 en GET /inquilinos, result_info.total_count > 100 y limpieza de caché tras reiniciar fábrica", async () => {

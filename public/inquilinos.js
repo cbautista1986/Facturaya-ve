@@ -1281,20 +1281,15 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         </div>
         <div id="cf-toml-box" class="tarjeta" hidden style="margin-top:10px;border:1px solid #1A73E8"></div>
         <details style="margin-top:12px">
-          <summary style="cursor:pointer;font-weight:600;color:#1A73E8">🔑 Configurar API Token y Plan de Cloudflare (Cifrado AES-256-GCM · Solo Súper Admin)</summary>
+          <summary style="cursor:pointer;font-weight:600;color:#1A73E8">🔑 Configurar API Token de Cloudflare (Cifrado AES-256-GCM · Solo Súper Admin)</summary>
           <form id="cf-config-form" style="margin-top:10px">
-            <p class="suave"><b>¿Qué hace esta API?</b> Conecta tu panel Súper Admin con tu cuenta de Cloudflare para administrar bases D1 y monitorear compilaciones, logs y rollbacks de tu Worker. Nadie más tiene acceso a esta sección.</p>
-            <label for="plan_d1">🚀 Plan de tu cuenta Cloudflare (Escala sin cambiar código)</label>
-            <select id="plan_d1" name="plan_d1">
-              <option value="GRATIS" ${!esPlan5Usd ? "selected" : ""}>Plan Gratis Cloudflare (Hasta 10 Bases D1: Principal + DB_DEMO + DB_1 a DB_8)</option>
-              <option value="PRO_5USD" ${esPlan5Usd ? "selected" : ""}>Plan Workers Paid $5/mes (Hasta 50.000 Bases D1: DB_1, DB_2, DB_10, DB_11…)</option>
-            </select>
+            <p class="suave"><b>¿Qué hace esta API?</b> Conecta tu panel Súper Admin con tu cuenta de Cloudflare para administrar bases D1 y monitorear compilaciones, logs y rollbacks de tu Worker. Nadie más tiene acceso a esta sección. <i>Para cambiar entre Plan Gratis y Workers Paid ($5/mes), usa el Switch Visual en la pantalla principal de Empresas.</i></p>
             ${campo("api_token", "🔑 API Token de Usuario Cloudflare (D1 Edit, Workers Builds Edit, Workers Scripts Edit, Turnstile Read, Account Billing Read)", "", "password", 'autocomplete="off" placeholder="Pega aquí tu Token de Cloudflare"')}
             <small class="suave" id="cf-token-pista"></small>
             ${campo("account_id", "🆔 Account ID de Cloudflare (opcional: se detecta solo con tu Token)", "", "text", 'autocomplete="off" placeholder="Se detecta automáticamente si lo dejas en blanco"')}
             ${campo("worker_name", "⚙️ Nombre de tu Worker", "facturaya", "text", 'placeholder="facturaya"')}
             ${campo("clave", "🔒 Tu contraseña de Súper Admin", "", "password", 'required autocomplete="current-password"')}
-            <label class="opcion"><input type="checkbox" id="cf-confirmo" required> ☑️ Estoy seguro de guardar o actualizar el API Token y Plan maestro de Cloudflare.</label>
+            <label class="opcion"><input type="checkbox" id="cf-confirmo" required> ☑️ Estoy seguro de guardar o actualizar el API Token maestro de Cloudflare.</label>
             ${ERROR}<button class="boton" type="submit" id="cf-guardar-btn" disabled>💾 CONECTAR Y GUARDAR API DE CLOUDFLARE</button>
           </form>
         </details>
@@ -1312,16 +1307,15 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       if (!badge || !resEl) return;
       if ($("#account_id") && cf.account_id && !$("#account_id").value) $("#account_id").value = cf.account_id;
       if ($("#worker_name") && cf.worker_name) $("#worker_name").value = cf.worker_name;
-      if ($("#plan_d1") && cf.plan_d1) $("#plan_d1").value = cf.plan_d1;
       if (pista) {
         pista.textContent = cf.token_final
-          ? `Token cifrado guardado (termina en …${cf.token_final}). Déjalo en blanco si solo quieres cambiar de Plan Gratis a Plan $5/mes o actualizar el Account ID.`
+          ? `Token cifrado guardado (termina en …${cf.token_final}). Déjalo en blanco si solo quieres actualizar el Account ID o el nombre del Worker.`
           : "Aún no has conectado tu API Token de Cloudflare.";
       }
       if (!cf.configurado) {
         badge.textContent = "⚪ SIN CONECTAR";
         badge.className = "insignia gris";
-        resEl.innerHTML = `<p class="suave">Abre abajo <b>🔑 Configurar API Token y Plan de Cloudflare</b> y pega tu token para controlar tus bases D1 (10 en Plan Gratis o 50.000 en Plan $5/mes), Turnstile y Worker desde aquí.</p>`;
+        resEl.innerHTML = `<p class="suave">Abre abajo <b>🔑 Configurar API Token de Cloudflare</b> y pega tu token para controlar tus bases D1 (10 en Plan Gratis o 50.000 en Plan $5/mes), Turnstile y Worker desde aquí.</p>`;
         return;
       }
       if (!cf.ok || cf.error_api) {
@@ -1570,9 +1564,6 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
         const r = await api("inquilinos/cloudflare/config", "POST", d);
         $("#api_token").value = "";
         $("#cf-config-form input[name='clave']").value = "";
-        if (d.plan_d1 === "PRO_5USD" || d.plan_d1 === "GRATIS") {
-          estado.modo_plan_free = d.plan_d1 !== "PRO_5USD";
-        }
         pintarCloudflare(r);
         aviso(r.configurado && r.ok ? "API de Cloudflare conectada y cifrada ✅" : "Datos guardados; verifica el Token o Account ID.");
       });

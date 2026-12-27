@@ -152,13 +152,13 @@ test("v5.10.2 (2): Unidad Tributaria configurable, sustraendo ISLR Decreto 1.808
   });
   assert.equal(compra.status, 200, JSON.stringify(compra.json));
 
-  // 5) Validación estricta contra catálogo rechaza % incorrecto para PN código 001 (espera 3%)
+  // 5) Validación estricta contra catálogo rechaza % incorrecto para PN código 002 (espera 3%)
   const retBad = await reqApi(env, `/api/compras/${compra.json?.id}/retenciones`, {
     method: "POST",
     cookie: cookieSuper,
     body: {
       tipo_impuesto: "ISLR",
-      concepto_codigo: "001",
+      concepto_codigo: "002",
       porcentaje: "5",
       validar_catalogo: true,
       fecha_retencion: hoy,
@@ -166,14 +166,14 @@ test("v5.10.2 (2): Unidad Tributaria configurable, sustraendo ISLR Decreto 1.808
   });
   assert.equal(retBad.status, 400);
 
-  // 6) Emisión automática: toma 3% (PN código 001) y calcula sustraendo = round(5000 * 300 / 120) = 12500 cent (Bs. 125,00)
+  // 6) Emisión automática: toma 3% (PN código 002) y calcula sustraendo = round(5000 * 300 / 120) = 12500 cent (Bs. 125,00)
   // Base = $200 * Bs 100 = Bs 20.000,00 (2000000 cent); bruto 3% = 60000 cent (Bs 600,00); neto = 47500 cent (Bs 475,00)
   const retOk = await reqApi(env, `/api/compras/${compra.json?.id}/retenciones`, {
     method: "POST",
     cookie: cookieSuper,
     body: {
       tipo_impuesto: "ISLR",
-      concepto_codigo: "001",
+      concepto_codigo: "002",
       validar_catalogo: true,
       usar_sustraendo_auto: true,
       fecha_retencion: hoy,

@@ -474,33 +474,52 @@ export function aplicarProrrataCreditoBs(ivaComunBs: number, factor_e6: number):
   return { deducible_bs: Number(ded), no_deducible_bs: Number(noDed) };
 }
 
-// 4.3 Catálogo referencial Decreto N.º 1.808 (ISLR Venezuela) para Agente de Retención en compras
+// 4.3 Catálogo referencial Decreto N.º 1.808 (ISLR Venezuela) para Agente de Retención en compras.
+// Cada concepto distingue el código oficial SENIAT XML para Persona Natural Residente (codigo_pn)
+// y Persona Jurídica Domiciliada (codigo_pj). Los conceptos marcados con por_confirmar_contador
+// deben validarse con el Contador Público antes de declarar en el portal SENIAT.
 export interface ConceptoIslr1808 {
-  codigo: string;
+  codigo: string; // Clave de catálogo (por defecto coincide con codigo_pn o código histórico)
+  codigo_pn: string; // Código XML oficial SENIAT para Persona Natural Residente (PNR)
+  codigo_pj: string; // Código XML oficial SENIAT para Persona Jurídica Domiciliada (PJD)
   concepto: string;
   porcentaje_pn: number; // % Persona Natural residente (ej. 3)
   porcentaje_pj: number; // % Persona Jurídica domiciliada (ej. 5)
   sustraendo_pn: boolean;
+  por_confirmar_contador?: boolean;
 }
 
 export const CATALOGO_ISLR_1808: readonly ConceptoIslr1808[] = [
-  { codigo: "001", concepto: "Honorarios profesionales no mercantiles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
-  { codigo: "002", concepto: "Honorarios profesionales (sociedades / servicios técnicos especializados)", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
-  { codigo: "014", concepto: "Comisiones por venta de bienes inmuebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
-  { codigo: "015", concepto: "Comisiones mercantiles (distintas a remuneraciones accesorias)", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
-  { codigo: "021", concepto: "Intereses sobre capitales y financiamientos", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
-  { codigo: "051", concepto: "Regalías y participaciones análogas", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
-  { codigo: "053", concepto: "Ejecución de obras y prestación de servicios (contratistas/subcontratistas)", porcentaje_pn: 1, porcentaje_pj: 2, sustraendo_pn: true },
-  { codigo: "054", concepto: "Servicios técnicos, mantenimiento y asistencia en el país", porcentaje_pn: 3, porcentaje_pj: 3, sustraendo_pn: true },
-  { codigo: "056", concepto: "Arrendamiento de bienes inmuebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
-  { codigo: "058", concepto: "Arrendamiento de bienes muebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
-  { codigo: "064", concepto: "Fletes nacionales (transporte de carga)", porcentaje_pn: 1, porcentaje_pj: 3, sustraendo_pn: true },
-  { codigo: "071", concepto: "Publicidad y propaganda", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
-  { codigo: "073", concepto: "Servicios de telecomunicaciones, alojamiento y tecnología", porcentaje_pn: 1, porcentaje_pj: 2, sustraendo_pn: true },
-  { codigo: "078", concepto: "Primas de seguros y reaseguros", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: false },
-  { codigo: "081", concepto: "Adquisición / enajenación de fondos de comercio", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
-  { codigo: "083", concepto: "Gastos de transporte y encomiendas", porcentaje_pn: 1, porcentaje_pj: 3, sustraendo_pn: true },
+  { codigo: "002", codigo_pn: "002", codigo_pj: "004", concepto: "Honorarios profesionales no mercantiles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "002S", codigo_pn: "002", codigo_pj: "004", concepto: "Honorarios profesionales (sociedades / especialistas)", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true, por_confirmar_contador: true },
+  { codigo: "014", codigo_pn: "014", codigo_pj: "016", concepto: "Comisiones por venta de bienes inmuebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "018", codigo_pn: "018", codigo_pj: "020", concepto: "Comisiones mercantiles (distintas a remuneraciones accesorias)", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "025", codigo_pn: "025", codigo_pj: "027", concepto: "Intereses sobre capitales y financiamientos", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "051", codigo_pn: "051", codigo_pj: "051", concepto: "Regalías y participaciones análogas", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true, por_confirmar_contador: true },
+  { codigo: "053", codigo_pn: "053", codigo_pj: "055", concepto: "Ejecución de obras y prestación de servicios (contratistas/subcontratistas)", porcentaje_pn: 1, porcentaje_pj: 2, sustraendo_pn: true },
+  { codigo: "053T", codigo_pn: "053", codigo_pj: "055", concepto: "Servicios técnicos, mantenimiento y asistencia en el país", porcentaje_pn: 1, porcentaje_pj: 2, sustraendo_pn: true },
+  { codigo: "057", codigo_pn: "057", codigo_pj: "059", concepto: "Arrendamiento de bienes inmuebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "061", codigo_pn: "061", codigo_pj: "063", concepto: "Arrendamiento de bienes muebles", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "071", codigo_pn: "071", codigo_pj: "072", concepto: "Fletes nacionales (transporte de carga)", porcentaje_pn: 1, porcentaje_pj: 3, sustraendo_pn: true },
+  { codigo: "083", codigo_pn: "083", codigo_pj: "084", concepto: "Publicidad y propaganda", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "073", codigo_pn: "053", codigo_pj: "055", concepto: "Servicios de telecomunicaciones, alojamiento y tecnología", porcentaje_pn: 1, porcentaje_pj: 2, sustraendo_pn: true, por_confirmar_contador: true },
+  { codigo: "078", codigo_pn: "078", codigo_pj: "078", concepto: "Primas de seguros y reaseguros", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: false, por_confirmar_contador: true },
+  { codigo: "079", codigo_pn: "079", codigo_pj: "081", concepto: "Adquisición / enajenación de fondos de comercio", porcentaje_pn: 3, porcentaje_pj: 5, sustraendo_pn: true },
+  { codigo: "071E", codigo_pn: "071", codigo_pj: "072", concepto: "Gastos de transporte y encomiendas", porcentaje_pn: 1, porcentaje_pj: 3, sustraendo_pn: true },
 ];
+
+export function buscarConceptoIslr1808(codigoRaw: string | null | undefined): ConceptoIslr1808 | undefined {
+  const cod = String(codigoRaw ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!cod) return undefined;
+  return (
+    CATALOGO_ISLR_1808.find((x) => x.codigo === cod) ??
+    CATALOGO_ISLR_1808.find((x) => x.codigo_pn === cod || x.codigo_pj === cod)
+  );
+}
+
+export function codigoIslrSegunPersona(item: ConceptoIslr1808, esPj: boolean): string {
+  return esPj ? item.codigo_pj : item.codigo_pn;
+}
 
 // Valor referencial de la Unidad Tributaria SENIAT en céntimos de Bs (Bs. 43,00 · Gaceta 43.140 / SNAT/2025/000048 del 02-jun-2025; editable por empresa)
 export const VALOR_UT_DEFECTO_BS_CENT = 4300;

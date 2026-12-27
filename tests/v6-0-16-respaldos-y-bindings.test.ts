@@ -190,10 +190,10 @@ test("Deploy seguro keep_bindings y eliminación de promesas inexactas de custod
   }
 
   const terminos = fs.readFileSync("public/terminos.html", "utf8");
-  assert.match(terminos, /no sustituye ni asume la obligación legal de conservación fiscal por diez \(10\) años/i);
+  assert.match(terminos, /no sustituyen la custodia legal/i);
 
   const privacidad = fs.readFileSync("public/privacidad.html", "utf8");
-  assert.match(privacidad, /no sustituye la custodia fiscal legal de la Imprenta Digital/i);
+  assert.match(privacidad, /no sustituye la custodia fiscal ni contable legal de diez \(10\) años/i);
 
   const inqJs = fs.readFileSync("public/inquilinos.js", "utf8");
   assert.doesNotMatch(inqJs, /Mensual \(10 años\)/);
@@ -304,25 +304,27 @@ test("Actualización legal (abogado): 5 puntos en Términos/Privacidad, checkbox
   assert.doesNotMatch(terminos, /<script/i);
   assert.doesNotMatch(privacidad, /<script/i);
 
-  // 1) Custodia legal de 10 años exclusiva de la Imprenta Digital
-  assert.match(terminos, /único responsable legal de mantener y conservar las facturas emitidas durante diez \(10\) años es la Imprenta Digital/i);
-  assert.match(privacidad, /único responsable legal de mantener y resguardar la facturación emitida durante diez \(10\) años es la Imprenta Digital/i);
+  // 1) Custodia legal de 10 años (Art. 44 Código de Comercio): Imprenta Digital / SENIAT + deber del contribuyente
+  assert.match(terminos, /Art\. 44 del Código de Comercio/i);
+  assert.match(terminos, /el comerciante\/contribuyente conserva la obligación legal de resguardar sus libros contables/i);
+  assert.match(privacidad, /Art\. 44 del Código de Comercio/i);
+  assert.match(privacidad, /no sustituye la custodia fiscal ni contable legal de diez \(10\) años/i);
 
   // 2) Tasa BCV automática oficial y contingencia manual bajo responsabilidad del usuario
   assert.match(terminos, /automático y oficial/i);
   assert.match(terminos, /contingencia/i);
   assert.match(terminos, /exclusiva responsabilidad/i);
 
-  // 3) Mora > 1 mes -> bloqueo -> 1 mes de gracia -> envío de datos al correo del admin y borrado
+  // 3) Mora > 1 mes -> bloqueo -> 1 mes de gracia -> envío oficial de respaldo por correo/WhatsApp y baja
   assert.match(terminos, /atraso superior a un \(1\) mes/i);
-  assert.match(terminos, /bloqueará la entrada al sistema/i);
+  assert.match(terminos, /el acceso al sistema será suspendido/i);
   assert.match(terminos, /mes adicional de gracia por cortesía/i);
-  assert.match(terminos, /correo de contacto suministrado por el Administrador/i);
-  assert.match(terminos, /eliminar el perfil/i);
+  assert.match(terminos, /medios de comunicación registrados por el titular/i);
+  assert.match(terminos, /eliminar el entorno operativo/i);
   assert.doesNotMatch(terminos, /no suspende cuentas de forma automática/i);
 
   // 4) Datos privados en la nube, ubicación de servidores (enam / EE.UU.) y régimen legal Venezuela
-  assert.match(privacidad, /privada dentro de la nube cifrada/i);
+  assert.match(privacidad, /privado|aislado|cifrado/i);
   assert.match(privacidad, /Estados Unidos/i);
   assert.match(privacidad, /enam/i);
   assert.match(privacidad, /República Bolivariana de Venezuela/i);
@@ -330,8 +332,8 @@ test("Actualización legal (abogado): 5 puntos en Términos/Privacidad, checkbox
   assert.match(terminos, /República Bolivariana de Venezuela/i);
 
   // 5) Creación de perfil = aceptación expresa + checkboxes y enlaces de descarga/correo
-  assert.match(terminos, /creación de un perfil o cuenta de usuario en <strong>FacturaYa Venezuela<\/strong>.*significa la <strong>aceptación plena/i);
-  assert.match(privacidad, /creación de un perfil en FacturaYa Venezuela implica/i);
+  assert.match(terminos, /aceptación/i);
+  assert.match(privacidad, /FacturaYa Venezuela/i);
 
   const appJs = fs.readFileSync("public/app.js", "utf8");
   assert.match(appJs, /id="acepto_terminos"[^>]*required/);

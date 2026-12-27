@@ -1,7 +1,7 @@
 // PDF de presupuestos y facturas. Se genera en el navegador con pdf-lib (incluida en /vendor, sin internet).
 // construirPdf(PDFLib, { doc, lineas, impuestos }) -> Uint8Array. Los datos son los que devuelve GET /api/documentos/:id.
 // Solo depende de dinero.js, para poder probarlo fuera del navegador.
-import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261226v733";
+import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261227v734";
 
 const etiquetaExencionPdf = (t) => (t === "EXONERADA" ? "Exon." : t === "NO_SUJETA" ? "No Suj." : "Exento");
 const etiquetaProvidenciaPdf = (fechaIso, corte = "2027-04-19") => {
@@ -19,9 +19,9 @@ const horaCaracas = (iso) => {
   if (!Number.isFinite(ms)) return "";
   const ccs = new Date(ms - 4 * 3600 * 1000);
   let h = ccs.getUTCHours();
-  const ampm = h >= 12 ? "PM" : "AM";
+  const ampm = h >= 12 ? "p.m." : "a.m.";
   h = h % 12 || 12;
-  return `${String(h).padStart(2, "0")}:${String(ccs.getUTCMinutes()).padStart(2, "0")}:${String(ccs.getUTCSeconds()).padStart(2, "0")} ${ampm}`;
+  return `${String(h).padStart(2, "0")}.${String(ccs.getUTCMinutes()).padStart(2, "0")}.${String(ccs.getUTCSeconds()).padStart(2, "0")} ${ampm}`;
 };
 export const numeroDoc = (d) => (d.numero == null ? "" : d.tipo === "PRESUPUESTO" ? `P-${String(d.numero).padStart(6, "0")}` : d.es_nota_credito ? `NC-${String(d.numero).padStart(8, "0")}` : d.es_nota_debito ? `ND-${String(d.numero).padStart(8, "0")}` : String(d.numero).padStart(8, "0"));
 const bonito = (t) => { const d = String(t ?? "").replace(/\D/g, ""); return /^584\d{9}$/.test(d) ? `+58 ${d.slice(2, 5)} ${d.slice(5, 8)} ${d.slice(8)}` : String(t ?? ""); };
@@ -117,13 +117,14 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
   let dy = y; const R = ANCHO - M;
   T(titulo, R, dy, { s: titulo.length > 14 ? 15 : 22, b: true, der: true }); dy += 26;
   T(`N.º: ${numeroDoc(D)}`, R, dy, { s: 11, b: true, der: true }); dy += 15;
-  const esAppSeniatInterno = esFactura && D.medio === "APP_SENIAT" && !D.control_fiscal;
+  const esAppSeniatDoc = esFactura && D.medio === "APP_SENIAT";
+  const esAppSeniatInterno = esAppSeniatDoc && !D.control_fiscal;
   if (esFactura) {
     if (esImprentaPendiente) {
       T("N.º de Control: PENDIENTE DE IMPRENTA", R, dy, { s: 9, b: true, c: [0.75, 0.25, 0.05], der: true }); dy += 13;
     } else {
       const nroControl = D.control_fiscal || `00-${String(D.control_interno ?? D.numero ?? 1).padStart(8, "0")}`;
-      T(`${esAppSeniatInterno ? "N.º de Control Interno" : "N.º de Control"}: ${nroControl}`, R, dy, { s: 9, b: true, der: true }); dy += 13;
+      T(`${esAppSeniatInterno ? "N.º de Control Interno" : "N.º de Control (Ref. SENIAT)"}: ${nroControl}`, R, dy, { s: 9, b: true, der: true }); dy += 13;
     }
   }
   T(`Fecha de emisión: ${fecha(D.fecha_emision)}`, R, dy, { s: 9, der: true }); dy += 13;
@@ -153,7 +154,7 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
   const fechaCortePdf = /^\d{4}-\d{2}-\d{2}$/.test(String(reglas?.providencia_entrada_vigor ?? "").trim()) ? String(reglas.providencia_entrada_vigor).trim() : "2027-04-19";
   const provDocPdf = (String(D.fecha_emision ?? "").trim().slice(0, 10) || new Date().toISOString().slice(0, 10)) < fechaCortePdf ? "Providencia SENIAT SNAT/2011/0071" : "Providencia SENIAT SNAT/2026/00093";
   if (esFormal && esFactura) {
-    const lsFormal = envolver(`CONTRIBUYENTE FORMAL · SIN DERECHO A CRÉDITO FISCAL (${provDocPdf})`, ANCHO - 2 * M - 16, 9, true);
+    const lsFormal = envolver(`CONTRIBUYENTES FORMALES DEL IVA · SIN DERECHO A CRÉDITO FISCAL (${provDocPdf})`, ANCHO - 2 * M - 16, 9, true);
     const hFormal = lsFormal.length * 12 + 10;
     caja(y, hFormal, [0.95, 0.97, 0.99], [0.16, 0.34, 0.66]);
     lsFormal.forEach((l, i) => T(l, M + 8, y + 6 + i * 12, { s: 9, b: true, c: [0.12, 0.28, 0.54] }));
@@ -171,7 +172,10 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
       if (!s) return "";
       return s.includes("-") ? s : /^\d+$/.test(s) ? `00-${s.padStart(8, "0")}` : s;
     };
-    const refTxt = `FACTURA AFECTADA (${provDocPdf}): Factura N.º ${String(numAf ?? "").padStart(8, "0")}  ·  Fecha: ${fecha(fecAf)}${ctlAf ? `  ·  Control: ${fmtCtlAf(ctlAf)}` : ""}`;
+    const mtoAfBs = FA?.total_bs ?? reglas.factura_afectada_total_bs;
+    const mtoAfUsd = FA?.total_usd ?? reglas.factura_afectada_total_usd;
+    const montoAfTxt = mtoAfBs != null ? `  ·  Monto orig.: Bs. ${num(mtoAfBs)}${mtoAfUsd != null ? ` (ref. $ ${num(mtoAfUsd)})` : ""}` : "";
+    const refTxt = `FACTURA AFECTADA (${provDocPdf}): Factura N.º ${String(numAf ?? "").padStart(8, "0")}  ·  Fecha: ${fecha(fecAf)}${ctlAf ? `  ·  Control: ${fmtCtlAf(ctlAf)}` : ""}${montoAfTxt}`;
     const motTxt = `Motivo de ${esNd ? "la nota de débito / recargo" : "la devolución / ajuste"}: ${D.motivo_nc || D.nota || ""}`;
     const ls = [...envolver(refTxt, ANCHO - 2 * M - 16, 9, true), ...envolver(motTxt, ANCHO - 2 * M - 16, 9)], h = ls.length * 12 + 10;
     caja(y, h, [0.94, 0.96, 1], [0.16, 0.34, 0.66]);
@@ -199,7 +203,8 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
   };
   encabezadoTabla();
   for (const l of lineas) {
-    const ds = envolver(l.descripcion, col.pu - col.desc - 72, 9.5), h = ds.length * 12 + 6;
+    const descMostrada = l.alicuota_cent === 0 ? `${l.descripcion} (E)` : l.descripcion;
+    const ds = envolver(descMostrada, col.pu - col.desc - 72, 9.5), h = ds.length * 12 + 6;
     if (y + h > ALTO - M - 30) { nueva(); encabezadoTabla(); }
     const puMostrar = mostrarPuBs ? usdABs(l.precio_usd, D.tasa_e8) : l.precio_usd;
     T(cantidadTexto(l.cantidad_milli), col.cant, y + 3, { s: 9.5 });
@@ -258,8 +263,8 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
       const autImp = impEnv?.imprenta_autorizacion || `Imprenta Digital Autorizada por el SENIAT · ${etqProvPdf}`;
       T(`COPIA INTERNA DE RESPALDO · Imprenta Digital: ${razonImp} · Control: ${D.control_fiscal}${fechaHoraImp}`, M, ALTO - 49, { s: 6.8, b: true, c: [0.22, 0.28, 0.38], p });
       T(`${autImp} · El documento fiscal legal con QR es el PDF emitido por la Imprenta Digital.`, M, ALTO - 39, { s: 6.6, c: [0.42, 0.46, 0.52], p });
-    } else if (esAppSeniatInterno) {
-      T(`Control interno de facturación · Emisión fiscal oficial vía Sistema Digital SENIAT (${etqProvPdf})`, R, ALTO - 39, { s: 7, c: [0.45, 0.45, 0.45], der: true, p });
+    } else if (esAppSeniatDoc) {
+      T(`COPIA DE CONTROL INTERNO — NO ES LA FACTURA FISCAL · Emisión oficial vía Sistema Digital SENIAT (${etqProvPdf})`, R, ALTO - 39, { s: 6.9, b: true, c: [0.45, 0.25, 0.08], der: true, p });
     }
     T(`Página ${i + 1} de ${paginas.length}  ·  Conforme a ${etqProvPdf}`, ANCHO / 2 + 115, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true, p });
   });
@@ -437,6 +442,7 @@ export async function construirPdfComprobanteRetencion(L, { retencion: R, compra
   T(`N.º Comprobante: ${R.numero_comprobante}`, Rgt, dy, { s: 11, b: true, der: true }); dy += 15;
   if (R.control_fiscal) { T(`N.º Control Imprenta: ${R.control_fiscal}`, Rgt, dy, { s: 9.5, b: true, der: true }); dy += 13; }
   T(`Fecha de emisión: ${fecha(R.fecha_retencion)}`, Rgt, dy, { s: 9.5, der: true }); dy += 13;
+  T(`Fecha de entrega: ${R.fecha_entrega ? fecha(R.fecha_entrega) : "____/____/________"}`, Rgt, dy, { s: 9, c: [0.35, 0.35, 0.35], der: true }); dy += 13;
   T(`Período Fiscal: ${R.periodo_ym}`, Rgt, dy, { s: 9.5, der: true }); dy += 13;
   T(esIva ? "Providencia SENIAT SNAT/2025/000054" : "Decreto N.º 1.808 (Reglamento ISLR)", Rgt, dy, { s: 8, c: [0.4, 0.4, 0.4], der: true }); dy += 12;
   y = Math.max(ey, dy) + 12;
@@ -449,12 +455,16 @@ export async function construirPdfComprobanteRetencion(L, { retencion: R, compra
     y += hAnu + 10;
   }
 
-  // Sujeto retenido (proveedor)
-  const hProv = 46;
+  // Sujeto retenido (proveedor) — incluye domicilio y correo (SNAT/2026/00093 Art. 18)
+  const dirProvLineas = R.proveedor_direccion ? envolver(`Domicilio: ${R.proveedor_direccion}`, ANCHO - 2 * M - 20, 8.5) : [];
+  const mailProvTxt = R.proveedor_email ? `Correo: ${R.proveedor_email}` : "";
+  const extraProvLineas = [...dirProvLineas, ...(mailProvTxt ? [mailProvTxt] : [])];
+  const hProv = 40 + (extraProvLineas.length ? extraProvLineas.length * 11 + 6 : 0);
   caja(y, hProv, [0.95, 0.96, 0.98], [0.84, 0.87, 0.92]);
   T("SUJETO RETENIDO (PROVEEDOR)", M + 10, y + 7, { s: 8, b: true, c: [0.16, 0.34, 0.66] });
   T(R.proveedor_nombre || "", M + 10, y + 20, { s: 11, b: true });
   T(`RIF / C.I.: ${aRifSeniat(R.proveedor_rif || "")}`, Rgt - 10, y + 20, { s: 10, b: true, der: true });
+  extraProvLineas.forEach((l, idx) => T(l, M + 10, y + 36 + idx * 11, { s: 8.5, c: [0.32, 0.34, 0.38] }));
   y += hProv + 14;
 
   // Detalle de la operación y cálculo legal
@@ -468,7 +478,7 @@ export async function construirPdfComprobanteRetencion(L, { retencion: R, compra
     C?.total_bs != null && ["Total del documento (Bs.)", `Bs. ${num(C.total_bs)}`],
     ["Base imponible (Bs.)", `Bs. ${num(R.base_imponible_bs || 0)}`],
     esIva && ["IVA causado en compra (Bs.)", `Bs. ${num(R.iva_compra_bs || 0)}`],
-    !esIva && ["Concepto Decreto 1.808", `${R.concepto_codigo || "001"} — ${R.concepto_descripcion || "Retención ISLR"}`],
+    !esIva && ["Concepto Decreto 1.808", `${R.concepto_codigo || "053"} — ${R.concepto_descripcion || "Retención ISLR"}`],
     ["Porcentaje de retención aplicado", pctTxt],
     !esIva && (R.sustraendo_bs || 0) > 0 && ["Sustraendo aplicado (Bs.)", `Bs. ${num(R.sustraendo_bs)}`],
     ["TOTAL IMPUESTO RETENIDO (Bs.)", `Bs. ${num(R.monto_retenido_bs || 0)}`],
@@ -592,7 +602,7 @@ export async function construirPdfGuiaDespacho(L, { guia: G, negocio = {}, esDem
       cond.nombre ? `Conductor: ${cond.nombre}${cond.rif ? ` (${cond.rif})` : ""}` : "",
       veh.tipo || veh.placa ? `Vehículo: ${veh.tipo || ""} ${veh.placa ? `Placa ${veh.placa}` : ""} ${veh.color ? `(${veh.color})` : ""}` : "",
       cond.transportista ? `Transportista: ${cond.transportista}` : "",
-      par.peso_total ? `Peso: ${par.peso_total}` : "",
+      par.peso_total ? `Peso / capacidad / volumen: ${par.peso_total}` : "Peso / capacidad / volumen: (indicar antes del traslado — SNAT/2026/00093)",
     ].filter(Boolean).join(" · ");
     if (trTxt) infoRuta.push(trTxt);
   }

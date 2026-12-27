@@ -1,9 +1,9 @@
 // Módulo COMPRAS (pantallas): facturas de compra, proveedores y existencias de cada producto.
 // Las existencias y el costo promedio los calcula el servidor; aquí solo se muestran y se registran movimientos.
-import { $, raiz, esc, usd, bs, api, aviso, campo, enviar, navegacion, activar, telefono, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261226v733";
-import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto, redondear } from "./dinero.js?v=20261226v733";
-import { construirPdfComprobanteRetencion, nombreComprobanteRetencion } from "./pdf.js?v=20261226v733";
-import { fijarFiltro } from "./catalogo.js?v=20261226v733";
+import { $, raiz, esc, usd, bs, api, aviso, campo, enviar, navegacion, activar, telefono, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261227v734";
+import { aCantidadMilli, aCentavos, aTasaE8, calcular, cantidadTexto, redondear } from "./dinero.js?v=20261227v734";
+import { construirPdfComprobanteRetencion, nombreComprobanteRetencion } from "./pdf.js?v=20261227v734";
+import { fijarFiltro } from "./catalogo.js?v=20261227v734";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (Art. 17–19 LIVA)"],
@@ -445,8 +445,8 @@ async function verCompra(id, estado) {
               <select id="ret_preset_islr"><option value="">Cargando catálogo Decreto 1.808…</option></select>
             </label>
             <div class="reng-fila">
-              <label>Código SENIAT<input id="ret_cod" maxlength="10" value="001" placeholder="001"></label>
-              <label>% ISLR (1–34%)<input id="ret_pct_islr" inputmode="decimal" value="2" placeholder="2"></label>
+              <label>Código SENIAT<input id="ret_cod" maxlength="10" value="${/^[JGC]/i.test(String(C.proveedor_rif || "").trim()) ? "055" : "053"}" placeholder="053 / 055"></label>
+              <label>% ISLR (1–34%)<input id="ret_pct_islr" inputmode="decimal" value="${/^[JGC]/i.test(String(C.proveedor_rif || "").trim()) ? "2" : "1"}" placeholder="2"></label>
             </div>
             ${campo("ret_concepto_desc", "Descripción del concepto", "Servicios / Honorarios profesionales", "text", 'maxlength="160"')}
             ${campo("ret_sustraendo_bs", "Sustraendo en Bs (auto para PN residentes)", "", "text", 'inputmode="decimal" placeholder="0,00"')}
@@ -577,8 +577,13 @@ async function verCompra(id, estado) {
           refrescarInfoUt();
           const sel = $("#ret_preset_islr");
           if (sel) {
+            const esPjSel = /^[JGC]/i.test(String(C.proveedor_rif || "").trim());
             sel.innerHTML = `<option value="">— Elegir concepto Decreto 1.808 —</option>`
-              + catalogoIslr.map((x) => `<option value="${esc(x.codigo)}">${esc(x.codigo)} · ${esc(x.concepto)} (PN ${x.porcentaje_pn}% / PJ ${x.porcentaje_pj}%)</option>`).join("");
+              + catalogoIslr.map((x) => {
+                const codTxt = esPjSel ? (x.codigo_pj || x.codigo) : (x.codigo_pn || x.codigo);
+                const marca = x.por_confirmar_contador ? " · confirmar contador" : "";
+                return `<option value="${esc(x.codigo)}">${esc(codTxt)} · ${esc(x.concepto)} (PN ${x.porcentaje_pn}% / PJ ${x.porcentaje_pj}%${marca})</option>`;
+              }).join("");
           }
         } catch {}
       }
@@ -612,7 +617,8 @@ async function verCompra(id, estado) {
       if (it) {
         const esPj = /^[JGC]/i.test(String(C.proveedor_rif || "").trim());
         const pctElegido = esPj ? it.porcentaje_pj : it.porcentaje_pn;
-        $("#ret_cod").value = it.codigo;
+        const codElegido = esPj ? (it.codigo_pj || it.codigo) : (it.codigo_pn || it.codigo);
+        $("#ret_cod").value = codElegido;
         $("#ret_pct_islr").value = String(pctElegido);
         $("#ret_concepto_desc").value = it.concepto;
         if (!esPj && it.sustraendo_pn) {

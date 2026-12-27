@@ -176,11 +176,11 @@ test("v5.6 Bloqueo Tasa Vencida en Modo REAL: 409 en factura/NC/ND/pago Bs, over
   assert.ok(auditRow, "Debe existir registro de auditoría TASA_VIEJA_OVERRIDE");
   assert.ok(auditRow.detalle.includes("FACTURA REAL") && auditRow.detalle.includes(vieja));
 
-  // 3) NC (devolver), ND (tasa actual) y Pago en Bs fecha hoy también bloquean con 409 cuando tasa está vieja
+  // 3) NC (devolver con tasa del día), ND (tasa actual) y Pago en Bs fecha hoy también bloquean con 409 cuando tasa está vieja
   const rNc = await reqApi(env, `/api/documentos/${docOk}/devolver`, {
     method: "POST",
     cookie: cAdmin,
-    body: { motivo: "Devolución de prueba", lineas: [{ orden: 1, cantidad: 1 }] },
+    body: { motivo: "Devolución de prueba", usar_tasa_factura: false, lineas: [{ orden: 1, cantidad: 1 }] },
   });
   assert.equal(rNc.status, 409, JSON.stringify(rNc.json));
   assert.equal(rNc.json!.codigo, "TASA_DESACTUALIZADA");

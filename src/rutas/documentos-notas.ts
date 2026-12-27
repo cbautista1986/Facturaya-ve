@@ -116,7 +116,10 @@ documentos.post("/:id/devolver", async (c) => {
   if (!lineasNc.length) return falla(c, 400, "Indica al menos un renglón con cantidad a devolver mayor que 0.");
 
   const perfil = await db.prepare(`SELECT nombre_razon_social, rif, direccion_fiscal, telefono, email, tasa_bcv, tasa_bcv_fecha, medio_facturacion, tipo_contribuyente, igtf_activo, logo_base64 FROM perfil_emisor WHERE id = 1`).first<Fila>();
-  const usarTasaFactura = b.usar_tasa_factura === true || b.usar_tasa_factura === 1 || b.usar_tasa_factura === "1";
+  const usarTasaFactura =
+    b.usar_tasa_factura === undefined || b.usar_tasa_factura === null || b.usar_tasa_factura === ""
+      ? true
+      : b.usar_tasa_factura === true || b.usar_tasa_factura === 1 || b.usar_tasa_factura === "1";
   const tasaDiaNc = aTasaE8(String(perfil?.tasa_bcv ?? ""));
   const tasa = usarTasaFactura && Number(F.tasa_e8) > 0
     ? Number(F.tasa_e8)

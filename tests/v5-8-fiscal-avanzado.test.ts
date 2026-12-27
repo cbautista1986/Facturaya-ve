@@ -167,7 +167,7 @@ test("v5.8 (4.1 Opción A): Imprentas CG y TFHKA distinguen EXONERADA y NO_SUJET
   assert.equal(items[2].Descripcion, "Reembolso Gastos [NO SUJETA]");
 });
 
-test("v5.8 (4.2 Opción A): Notas de Crédito soportan tasa del día (default) y tasa histórica de la factura original (usar_tasa_factura)", async () => {
+test("v5.8 (4.2 Opción A): Notas de Crédito usan tasa histórica de la factura por defecto y permiten tasa del día explícita (usar_tasa_factura: false)", async () => {
   const { db, env, cookie, hoy } = await prepararEntorno("ORDINARIO", 50);
 
   // Crear cliente
@@ -196,11 +196,11 @@ test("v5.8 (4.2 Opción A): Notas de Crédito soportan tasa del día (default) y
   // Cambiar la tasa BCV del día a Bs 60
   await db.prepare(`UPDATE perfil_emisor SET tasa_bcv = 60, tasa_bcv_fecha = ? WHERE id = 1`).bind(hoy).run();
 
-  // 1) NC devolviendo 1 unidad con default (usar_tasa_factura: false) -> debe usar Bs 60
+  // 1) NC devolviendo 1 unidad con usar_tasa_factura: false explícito -> debe usar Bs 60
   const ncHoy = await reqApi(env, `/api/documentos/${borr.json!.id}/devolver`, {
     method: "POST",
     cookie,
-    body: { motivo: "Devolución parcial tasa hoy", lineas: [{ orden: 1, cantidad: "1" }] },
+    body: { motivo: "Devolución parcial tasa hoy", usar_tasa_factura: false, lineas: [{ orden: 1, cantidad: "1" }] },
   });
   assert.equal(ncHoy.status, 200, JSON.stringify(ncHoy.json));
   assert.equal(ncHoy.json!.usar_tasa_factura, false);
@@ -209,12 +209,12 @@ test("v5.8 (4.2 Opción A): Notas de Crédito soportan tasa del día (default) y
   const detNcHoy = await reqApi(env, `/api/documentos/${ncHoy.json!.id}`, { cookie });
   assert.equal(detNcHoy.json!.documento.total_bs, 116 * 60 * 100); // $116 * 60 = Bs 6.960,00
 
-  // 2) NC devolviendo la 2da unidad con usar_tasa_factura: true (incluso si la tasa de hoy estuviera vencida)
+  // 2) NC devolviendo la 2da unidad SIN enviar usar_tasa_factura (default seguro -> tasa histórica Bs 50)
   await db.prepare(`UPDATE perfil_emisor SET tasa_bcv_fecha = '2026-01-01' WHERE id = 1`).run();
   const ncHist = await reqApi(env, `/api/documentos/${borr.json!.id}/devolver`, {
     method: "POST",
     cookie,
-    body: { motivo: "Devolución parcial tasa histórica factura", usar_tasa_factura: true, lineas: [{ orden: 1, cantidad: "1" }] },
+    body: { motivo: "Devolución parcial tasa histórica factura", lineas: [{ orden: 1, cantidad: "1" }] },
   });
   assert.equal(ncHist.status, 200, JSON.stringify(ncHist.json));
   assert.equal(ncHist.json!.usar_tasa_factura, true);

@@ -5,6 +5,19 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.3.4` · rev. `2026-12-27` — Validación Fiscal y Legal (Bloques 1 y 2)
+
+- **Bloque 1 — NC, `APP_SENIAT` y PDFs `SNAT/2026/00093` (`src/rutas/documentos-notas.ts`, `public/factura.js`, `public/pdf.js`, `public/manual.html`):**
+  - Las Notas de Crédito ahora usan por defecto la **tasa histórica de la factura original** (`usar_tasa_factura: true`); usar la tasa del día sigue disponible explícitamente (`false` / opción `0`). Se retiró la etiqueta inexacta `estándar SENIAT` en interfaz y manual.
+  - En modalidad **`APP_SENIAT`**, el PDF de control ahora siempre muestra **`COPIA DE CONTROL INTERNO — NO ES LA FACTURA FISCAL · Emisión oficial vía Sistema Digital SENIAT`**, incluso tras cargar el `control_fiscal`.
+  - PDFs alineados a `SNAT/2026/00093`: hora **`HH.MM.SS a.m./p.m.`**, leyenda exacta **`CONTRIBUYENTES FORMALES DEL IVA`**, marcador **`(E)`** en renglones exentos/0%, monto original en el recuadro `FACTURA AFECTADA` de NC/ND, **`Peso / capacidad / volumen`** en Guías de Despacho y **`Fecha de entrega` / `Domicilio` / `Correo`** del proveedor en comprobantes de retención.
+- **Bloque 2 — ISLR Decreto 1.808 (PNR/PJD) y páginas legales (`src/reglas-fiscales.ts`, `src/rutas/compras.ts`, `public/compras.js`, `public/terminos.html`, `public/privacidad.html`):**
+  - `CATALOGO_ISLR_1808` ahora distingue `codigo_pn` y `codigo_pj` (honorarios `002`/`004` en lugar de `001` sueldos, obras/servicios `053`/`055`, y 4 conceptos marcados `por_confirmar_contador`). `POST /api/compras/:id/retenciones` resuelve y almacena el código oficial según el tipo de persona del proveedor y `GET /api/compras/:id` entrega domicilio y correo para el comprobante PDF.
+  - `public/terminos.html` y `public/privacidad.html` (cero `<script>`) actualizados con precios explícitos (`USD 5,00/mes` → `USD 10,00/mes`, IVA incluido), aislamiento real (`D1 dedicada` o `prefijo lógico` solo si no hay ranura/API), entrega oficial de respaldo por los canales registrados en caso de suspensión (sin condicionar al pago), custodia legal de **10 años (`Art. 44 Código de Comercio`)**, consentimiento de alojamiento internacional (`enam`), rol `encargado`, subproveedores, plazo objetivo de 72 h ante incidentes, 2FA, fuerza mayor y tope de responsabilidad salvo `dolo o culpa grave`.
+- **Caché, manual PDF y pruebas:** Actualizados a **`v7.3.4`** (`facturaya-shell-v734` / `20261227v734`), `public/Manual-FacturaYa-VE.pdf` regenerado y nueva suite `tests/v7-3-4-bloque1-bloque2.test.ts`.
+
+---
+
 ## `v7.3.3` · rev. `2026-12-26` — Respaldo `wrangler.toml` Sincronizado y Etiqueta de Cupo D1
 
 - **Generador de respaldo `wrangler.toml` (`src/inquilinos.ts`):** `generarWranglerTomlBindings()` ahora incluye **`[observability.traces] enabled = false`** y **`PRINCIPAL_D1_UUID`** para mantener paridad exacta con el `wrangler.toml` de producción. Prueba actualizada en `tests/v5-0.test.ts`.

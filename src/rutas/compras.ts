@@ -8,6 +8,8 @@ import { tiene, veCostos } from "../permisos";
 import { leerTipoContribuyente, reglasRegimen } from "../regimen";
 import {
   CATALOGO_ISLR_1808,
+  buscarConceptoIslr1808,
+  codigoIslrSegunPersona,
   VALOR_UT_DEFECTO_BS_CENT,
   calcularSustraendoIslrBsCent,
   esProveedorPersonaJuridica,
@@ -222,12 +224,16 @@ compras.get("/:id", async (c) => {
     ? (
         await c.env.DB
           .prepare(
-            `SELECT id, modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
-                    proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
-                    base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs,
-                    concepto_codigo, concepto_descripcion, estado, creado_en, anulado_en, motivo_anulacion,
-                    control_fiscal, fiscal_serial, imprenta_proveedor, imprenta_pdf_url, imprenta_estado, imprenta_error, imprenta_enviado_en
-             FROM retenciones_compras WHERE compra_id = ? ORDER BY id DESC`
+            `SELECT rc.id, rc.modo, rc.compra_id, rc.tipo_impuesto, rc.periodo_ym, rc.correlativo, rc.numero_comprobante, rc.fecha_retencion,
+                    rc.proveedor_rif, rc.proveedor_nombre, rc.factura_numero, rc.control_numero, rc.compra_tipo_documento,
+                    rc.base_imponible_bs, rc.iva_compra_bs, rc.porcentaje_cent, rc.sustraendo_bs, rc.monto_retenido_bs,
+                    rc.concepto_codigo, rc.concepto_descripcion, rc.estado, rc.creado_en, rc.anulado_en, rc.motivo_anulacion,
+                    rc.control_fiscal, rc.fiscal_serial, rc.imprenta_proveedor, rc.imprenta_pdf_url, rc.imprenta_estado, rc.imprenta_error, rc.imprenta_enviado_en,
+                    prov.direccion AS proveedor_direccion, prov.email AS proveedor_email, prov.whatsapp AS proveedor_telefono
+             FROM retenciones_compras rc
+             JOIN compras co ON co.id = rc.compra_id
+             LEFT JOIN proveedores prov ON prov.id = co.proveedor_id
+             WHERE rc.compra_id = ? ORDER BY rc.id DESC`
           )
           .bind(f.id)
           .all<Fila>()
@@ -713,8 +719,9 @@ compras.post("/:id/retenciones", async (c) => {
     if (baseBs <= 0) return falla(c, 400, "Esta compra no tiene base imponible en bolívares para retener ISLR.");
 
     const codRaw = texto(b.concepto_codigo, 10).toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const itemCat = CATALOGO_ISLR_1808.find((x) => x.codigo === codRaw);
+    const itemCat = buscarConceptoIslr1808(codRaw);
     const esPj = esProveedorPersonaJuridica(co.proveedor_rif);
+    const codOficial = itemCat ? codigoIslrSegunPersona(itemCat, esPj) : "";
 
     if (b.validar_catalogo === true && !itemCat) {
       return falla(c, 400, "El código de concepto ISLR no existe en el catálogo Decreto 1.808.");
@@ -734,7 +741,7 @@ compras.post("/:id/retenciones", async (c) => {
         return falla(
           c,
           400,
-          `Según el catálogo Decreto 1.808 para el código ${itemCat.codigo} (${esPj ? "Persona Jurídica" : "Persona Natural"}), el porcentaje esperado es ${pctEsperado / 100}%.`
+          `Según el catálogo Decreto 1.808 para el código ${codOficial} (${esPj ? "Persona Jurídica" : "Persona Natural"}), el porcentaje esperado es ${pctEsperado / 100}%.`
         );
       }
     }
@@ -762,7 +769,7 @@ compras.post("/:id/retenciones", async (c) => {
     }
     montoRetenidoBs = brutoRet - sustraendoBs;
 
-    conceptoCodigo = codRaw || "001";
+    conceptoCodigo = codOficial || codRaw || (esPj ? "055" : "053");
     conceptoDescripcion = texto(b.concepto_descripcion, 160) || itemCat?.concepto || "Retención ISLR Decreto 1.808";
   }
 

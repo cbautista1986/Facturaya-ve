@@ -5,6 +5,14 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.3.3` · rev. `2026-12-26` — Respaldo `wrangler.toml` Sincronizado y Etiqueta de Cupo D1
+
+- **Generador de respaldo `wrangler.toml` (`src/inquilinos.ts`):** `generarWranglerTomlBindings()` ahora incluye **`[observability.traces] enabled = false`** y **`PRINCIPAL_D1_UUID`** para mantener paridad exacta con el `wrangler.toml` de producción. Prueba actualizada en `tests/v5-0.test.ts`.
+- **Etiqueta exacta del Plan Gratis (`public/inquilinos.js`):** El selector de plan en *Control Cloudflare D1* ahora indica **`Principal + DB_DEMO + DB_1 a DB_8`** (10 bases D1 totales, 8 disponibles para clientes mientras `DB_DEMO` está activa).
+- **Caché de activos y manual PDF:** Actualizados a **`v7.3.3`** (`facturaya-shell-v733` / `20261226v733`).
+
+---
+
 ## `v7.3.2` · rev. `2026-12-26` — Blindaje de Concurrencia (`H-01`, `H-05`, `H-03`) y `PRINCIPAL_D1_UUID`
 
 - **Alta atómica de empresas (`H-01`, `src/rutas/inquilinos.ts`):** Reserva atómica previa (`__CREANDO__`) en `_mt_inquilinos` + `_mt_directorio` antes de crear D1, reservar imprenta, migrar o escribir datos iniciales; comprobación de vacío antes de grabar `perfil_emisor`/`usuarios`; eliminación de `ON CONFLICT DO UPDATE` destructivo; activación condicional con `WHERE motivo_suspension = '__CREANDO__'`; y limpieza segura que no borra reservas en curso ni datos ajenos (incluye `try/catch` de reversión si falla el cifrado o hashing inicial). Validado con 5 y 20 altas simultáneas en `PREFIJO`, dos altas simultáneas a la misma ranura `DB_1` y dos altas simultáneas con el mismo correo.

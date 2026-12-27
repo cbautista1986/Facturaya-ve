@@ -1,9 +1,9 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261226v732";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261226v732";
-import { renderVistaBuilds, renderVistaMantenimiento } from "./inquilinos-ops.js?v=20261226v732";
-import { renderCajaSuscripcionEmpresa, enlazarEventosSuscripcion } from "./inquilinos-suscripcion.js?v=20261226v732";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261226v733";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261226v733";
+import { renderVistaBuilds, renderVistaMantenimiento } from "./inquilinos-ops.js?v=20261226v733";
+import { renderCajaSuscripcionEmpresa, enlazarEventosSuscripcion } from "./inquilinos-suscripcion.js?v=20261226v733";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -1286,7 +1286,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
             <p class="suave"><b>¿Qué hace esta API?</b> Conecta tu panel Súper Admin con tu cuenta de Cloudflare para administrar bases D1 y monitorear compilaciones, logs y rollbacks de tu Worker. Nadie más tiene acceso a esta sección.</p>
             <label for="plan_d1">🚀 Plan de tu cuenta Cloudflare (Escala sin cambiar código)</label>
             <select id="plan_d1" name="plan_d1">
-              <option value="GRATIS" ${!esPlan5Usd ? "selected" : ""}>Plan Gratis Cloudflare (Hasta 10 Bases D1: Principal + DB_1 a DB_9)</option>
+              <option value="GRATIS" ${!esPlan5Usd ? "selected" : ""}>Plan Gratis Cloudflare (Hasta 10 Bases D1: Principal + DB_DEMO + DB_1 a DB_8)</option>
               <option value="PRO_5USD" ${esPlan5Usd ? "selected" : ""}>Plan Workers Paid $5/mes (Hasta 50.000 Bases D1: DB_1, DB_2, DB_10, DB_11…)</option>
             </select>
             ${campo("api_token", "🔑 API Token de Usuario Cloudflare (D1 Edit, Workers Builds Edit, Workers Scripts Edit, Turnstile Read, Account Billing Read)", "", "password", 'autocomplete="off" placeholder="Pega aquí tu Token de Cloudflare"')}

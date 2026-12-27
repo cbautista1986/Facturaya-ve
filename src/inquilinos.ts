@@ -1000,6 +1000,10 @@ export async function generarWranglerTomlBindings(rawDb: D1Database, envObj?: Re
     `[observability]`,
     `enabled = true`,
     ``,
+    `# Trazas desactivadas por defecto para proteger el presupuesto (0 costo extra).`,
+    `[observability.traces]`,
+    `enabled = false`,
+    ``,
     `# Variables públicas opcionales (los secretos MASTER_KEY, TURNSTILE_SECRET_KEY, SUPER_ADMIN_EMAIL y WHATSAPP_CONTACTO van SOLO en Cloudflare -> Variables and Secrets)`,
     `[vars]`,
     turnstileSiteKey ? `TURNSTILE_SITE_KEY = "${turnstileSiteKey}"` : `# TURNSTILE_SITE_KEY = "PEGA_AQUI_SITE_KEY"`,
@@ -1008,6 +1012,9 @@ export async function generarWranglerTomlBindings(rawDb: D1Database, envObj?: Re
     `EMAIL_NOMBRE_PLATAFORMA = "FacturaYa Venezuela"`,
     `# Modo Plan Free (cambiar a "0" en Workers Paid)`,
     `MODO_PLAN_FREE = "${esModoPlanFree(envObj) ? "1" : "0"}"`,
+    uuidPrincipal !== "PEGA_AQUI_UUID_D1_PRINCIPAL"
+      ? `PRINCIPAL_D1_UUID = "${uuidPrincipal}"`
+      : `# PRINCIPAL_D1_UUID = "PEGA_AQUI_UUID_D1_PRINCIPAL"`,
     ``,
     `# Ventana de Mantenimiento Nocturno sin solapamiento (cada 2 min 2:00..3:58 AM VET = "*/2 6-7 * * *") + Tasa BCV liviana diurna (8 AM, 1 PM, 6 PM VET = "0 12,17,22 * * *")`,
     `[triggers]`,

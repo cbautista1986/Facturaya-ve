@@ -411,6 +411,9 @@ test("5. Cloudflare API v5.0.0: Fix branch en relanzarBuildCloudflare, Auto-Bind
   assert.ok(tomlRes.toml.includes("[placement]"));
   assert.ok(tomlRes.toml.includes('mode = "smart"'));
   assert.ok(tomlRes.toml.includes("MODO_PLAN_FREE = "));
+  assert.ok(tomlRes.toml.includes("[observability.traces]"));
+  assert.ok(tomlRes.toml.includes("enabled = false"));
+  assert.ok(tomlRes.toml.includes("PRINCIPAL_D1_UUID = "));
   assert.ok(tomlRes.toml.includes('"*/2 6-7 * * *"'));
   assert.equal(tomlRes.toml.includes('"0 6 * * *"'), false);
   assert.ok(tomlRes.toml.includes('"0 12,17,22 * * *"'));

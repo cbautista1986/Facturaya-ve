@@ -39,11 +39,17 @@
 /*.svg
   Cache-Control: public, max-age=2592000
 
+/manual
+  Cache-Control: no-cache
+
 /manual.html
   Cache-Control: no-cache
 
 /manual-img/*
   Cache-Control: public, max-age=2592000
+
+/guia-formalizacion
+  Cache-Control: no-cache
 
 /guia-formalizacion.html
   Cache-Control: no-cache
@@ -51,7 +57,13 @@
 /guia-img/*
   Cache-Control: public, max-age=2592000
 
+/terminos
+  Cache-Control: no-cache
+
 /terminos.html
+  Cache-Control: no-cache
+
+/privacidad
   Cache-Control: no-cache
 
 /privacidad.html

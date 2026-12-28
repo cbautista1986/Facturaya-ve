@@ -318,11 +318,11 @@ function vistaInstalar() {
       ${campo("clave", "🔒 Contraseña (mínimo 10 caracteres)", "", "password", 'required minlength="10" autocomplete="new-password"')}
       <label class="opcion" for="acepto_terminos" style="align-items:flex-start;margin:12px 0 8px">
         <input type="checkbox" id="acepto_terminos" name="acepto_terminos" value="true" required style="margin-top:3px">
-        <span>Al crear este perfil acepto los <a href="/terminos.html" target="_blank" rel="noopener noreferrer">Términos y Condiciones de Uso</a> y la <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Política de Privacidad</a> de FacturaYa Venezuela.</span>
+        <span>Al crear este perfil acepto los <a href="/terminos" target="_blank" rel="noopener noreferrer">Términos y Condiciones de Uso</a> y la <a href="/privacidad" target="_blank" rel="noopener noreferrer">Política de Privacidad</a> de FacturaYa Venezuela.</span>
       </label>
       <div class="dos-botones" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px">
-        <a class="boton chico contorno" href="/terminos.html" target="_blank" rel="noopener noreferrer">📄 Términos</a>
-        <a class="boton chico contorno" href="/privacidad.html" target="_blank" rel="noopener noreferrer">🔒 Privacidad</a>
+        <a class="boton chico contorno" href="/terminos" target="_blank" rel="noopener noreferrer">📄 Términos</a>
+        <a class="boton chico contorno" href="/privacidad" target="_blank" rel="noopener noreferrer">🔒 Privacidad</a>
         <a class="boton chico contorno-azul" href="/Manual-FacturaYa-VE.pdf" download>📘 Manual PDF</a>
         <a class="boton chico contorno-azul" href="/Guia-Formalizacion-FacturaYa-VE.pdf" download>🧾 Guía PDF</a>
       </div>
@@ -663,11 +663,11 @@ function vistaLogin() {
       <footer class="portada-pie">
         <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261227v741" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
         <div class="portada-pie-enlaces">
-          <a href="/manual.html" target="_blank" rel="noopener noreferrer">Manual ilustrado</a>
-          <a href="/guia-formalizacion.html" target="_blank" rel="noopener noreferrer">Guía de formalización</a>
+          <a href="/manual" target="_blank" rel="noopener noreferrer">Manual ilustrado</a>
+          <a href="/guia-formalizacion" target="_blank" rel="noopener noreferrer">Guía de formalización</a>
           <a href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">EXENET · Infraestructura TI</a>
-          <a href="/terminos.html">Términos de Uso</a>
-          <a href="/privacidad.html">Privacidad</a>
+          <a href="/terminos">Términos de Uso</a>
+          <a href="/privacidad">Privacidad</a>
           ${wa ? `<a href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">WhatsApp comercial</a>` : ""}
           <button type="button" class="portada-pie-btn" data-correo-comercial>Correo de solicitudes</button>
         </div>
@@ -1007,7 +1007,7 @@ async function vistaAjustes() {
             <div class="soporte-item-sub">Guía visual con capturas numeradas botón por botón (disponible en web y PDF para WhatsApp).</div>
           </div>
           <div class="soporte-item-acciones">
-            <a class="boton chico contorno-azul" href="/manual.html" target="_blank" rel="noopener noreferrer">📖 Abrir manual</a>
+            <a class="boton chico contorno-azul" href="/manual" target="_blank" rel="noopener noreferrer">📖 Abrir manual</a>
             <a class="boton chico verde" href="/Manual-FacturaYa-VE.pdf" download="Manual-FacturaYa-VE.pdf">⬇️ PDF</a>
           </div>
         </div>
@@ -1017,7 +1017,7 @@ async function vistaAjustes() {
             <div class="soporte-item-sub">Guía financiera y legal sencilla: regímenes SENIAT, anulación vs. Nota de Crédito, retenciones, IGTF y libros (web interactiva y PDF).</div>
           </div>
           <div class="soporte-item-acciones">
-            <a class="boton chico contorno-azul" href="/guia-formalizacion.html" target="_blank" rel="noopener noreferrer">📖 Abrir guía</a>
+            <a class="boton chico contorno-azul" href="/guia-formalizacion" target="_blank" rel="noopener noreferrer">📖 Abrir guía</a>
             <a class="boton chico verde" href="/Guia-Formalizacion-FacturaYa-VE.pdf" download="Guia-Formalizacion-FacturaYa-VE.pdf">⬇️ PDF</a>
           </div>
         </div>

@@ -352,8 +352,8 @@ test("Actualización legal (abogado): 5 puntos en Términos/Privacidad, checkbox
   assert.match(usuJs, /Manual-FacturaYa-VE\.pdf/);
 
   const inqRuta = fs.readFileSync("src/rutas/inquilinos.ts", "utf8");
-  assert.match(inqRuta, /facturayave\.com\/terminos\.html/);
-  assert.match(inqRuta, /facturayave\.com\/privacidad\.html/);
+  assert.match(inqRuta, /facturayave\.com\/terminos(?:["\\])/);
+  assert.match(inqRuta, /facturayave\.com\/privacidad(?:["\\])/);
   assert.match(inqRuta, /facturayave\.com\/Manual-FacturaYa-VE\.pdf/);
   assert.match(inqRuta, /facturayave\.com\/Guia-Formalizacion-FacturaYa-VE\.pdf/);
 

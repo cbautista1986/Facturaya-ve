@@ -91,14 +91,14 @@ test("v6.0.11 (1): Higiene de versión (6.0.11 + lockfile), ausencia de RIF pers
   assert.equal(/<script/i.test(terminos), false, "terminos.html no debe contener scripts inline");
   assert.match(privacidad, /AES-256-GCM/);
   assert.equal(/<script/i.test(privacidad), false, "privacidad.html no debe contener scripts inline");
-  assert.match(appJs, /href="\/terminos\.html"/);
-  assert.match(appJs, /href="\/privacidad\.html"/);
+  assert.match(appJs, /href="\/terminos"/);
+  assert.match(appJs, /href="\/privacidad"/);
   assert.match(appJs, /The Factory HKA/);
   assert.match(appJs, /CG La Imprenta Digital/);
   assert.match(indexHtml, /The Factory HKA/);
   assert.match(indexHtml, /CG La Imprenta Digital/);
-  assert.match(sitemap, /https:\/\/facturayave\.com\/terminos\.html/);
-  assert.match(sitemap, /https:\/\/facturayave\.com\/privacidad\.html/);
+  assert.match(sitemap, /https:\/\/facturayave\.com\/terminos<\/loc>/);
+  assert.match(sitemap, /https:\/\/facturayave\.com\/privacidad<\/loc>/);
   const changelog = fs.readFileSync(path.resolve("CHANGELOG.md"), "utf8");
   assert.match(changelog, /v5\.11\.2/);
   assert.match(readme, /CHANGELOG\.md/);

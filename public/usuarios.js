@@ -34,8 +34,8 @@ export function enlazarCopiar(texto) {
 
 function enlacesLegalesYManualesHtml() {
   return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-top:10px">
-    <a class="boton chico contorno" href="/terminos.html" target="_blank" rel="noopener noreferrer">📄 Términos</a>
-    <a class="boton chico contorno" href="/privacidad.html" target="_blank" rel="noopener noreferrer">🔒 Privacidad</a>
+    <a class="boton chico contorno" href="/terminos" target="_blank" rel="noopener noreferrer">📄 Términos</a>
+    <a class="boton chico contorno" href="/privacidad" target="_blank" rel="noopener noreferrer">🔒 Privacidad</a>
     <a class="boton chico contorno-azul" href="/Manual-FacturaYa-VE.pdf" download>📘 Manual PDF</a>
     <a class="boton chico contorno-azul" href="/Guia-Formalizacion-FacturaYa-VE.pdf" download>🧾 Guía PDF</a>
   </div>`;
@@ -174,13 +174,13 @@ export async function vistaUsuarios(estado) {
         <p class="pista">Se le da una clave temporal que verás una sola vez; al entrar deberá elegir la suya.</p>
         <label class="opcion" for="acepto_terminos_usu" style="align-items:flex-start;margin:10px 0 12px">
           <input type="checkbox" id="acepto_terminos_usu" name="acepto_terminos" value="true" required style="margin-top:3px">
-          <span>Confirmo que este usuario conoce y acepta los <a href="/terminos.html" target="_blank" rel="noopener noreferrer">Términos y Condiciones de Uso</a> y la <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Política de Privacidad</a>.</span>
+          <span>Confirmo que este usuario conoce y acepta los <a href="/terminos" target="_blank" rel="noopener noreferrer">Términos y Condiciones de Uso</a> y la <a href="/privacidad" target="_blank" rel="noopener noreferrer">Política de Privacidad</a>.</span>
         </label>
         ${ERROR}<button class="boton" type="submit">CREAR USUARIO</button></form></section>`;
   $("#atras").addEventListener("click", () => (location.hash = "#/ajustes"));
   const mostrar = (clave, quien, emailUsu = "") => {
     const base = location.origin && !location.origin.includes("localhost") ? location.origin : "https://facturayave.com";
-    const msgBienvenida = `Hola ${quien}, se creó tu usuario en *FacturaYa Venezuela*.\n\n🔗 Acceso: ${base}\n${emailUsu ? `✉️ Usuario: ${emailUsu}\n` : ""}🔑 Clave temporal: ${clave}\n\nAl entrar el sistema te pedirá elegir tu contraseña personal.\n\n📄 Términos de Uso: ${base}/terminos.html\n🔒 Política de Privacidad: ${base}/privacidad.html\n📘 Manual PDF: ${base}/Manual-FacturaYa-VE.pdf\n🧾 Guía PDF: ${base}/Guia-Formalizacion-FacturaYa-VE.pdf`;
+    const msgBienvenida = `Hola ${quien}, se creó tu usuario en *FacturaYa Venezuela*.\n\n🔗 Acceso: ${base}\n${emailUsu ? `✉️ Usuario: ${emailUsu}\n` : ""}🔑 Clave temporal: ${clave}\n\nAl entrar el sistema te pedirá elegir tu contraseña personal.\n\n📄 Términos de Uso: ${base}/terminos\n🔒 Política de Privacidad: ${base}/privacidad\n📘 Manual PDF: ${base}/Manual-FacturaYa-VE.pdf\n🧾 Guía PDF: ${base}/Guia-Formalizacion-FacturaYa-VE.pdf`;
     $("#secreto-zona").innerHTML = `<section class="tarjeta secreto"><p class="suave">Clave temporal de <b>${esc(quien)}</b> (se ve una sola vez; pásasela y deberá cambiarla al entrar):</p><p class="codigo" id="secreto" aria-label="Valor secreto">${esc(clave)}</p>
       <div class="dos-botones">
         <button type="button" class="boton chico contorno" id="copiar">📋 Copiar clave</button>

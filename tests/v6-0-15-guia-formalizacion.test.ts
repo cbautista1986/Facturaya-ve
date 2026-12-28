@@ -73,13 +73,14 @@ test("guia de formalizacion: enlaces integrados en app.js, manual.html, _headers
   const facturaJs = fs.readFileSync(path.join(PUBLIC_DIR, "factura.js"), "utf8");
   const pkg = JSON.parse(fs.readFileSync(path.join(RAIZ, "package.json"), "utf8"));
 
-  assert.match(appJs, /href="\/guia-formalizacion\.html"[^>]*>Guía de formalización<\/a>/);
+  assert.match(appJs, /href="\/guia-formalizacion"[^>]*>Guía de formalización<\/a>/);
   assert.match(appJs, /Guía de formalización para novatos/);
   assert.match(appJs, /href="\/Guia-Formalizacion-FacturaYa-VE\.pdf"/);
-  assert.match(manualHtml, /href="\/guia-formalizacion\.html"/);
+  assert.match(manualHtml, /href="\/guia-formalizacion"/);
+  assert.match(headers, /\/guia-formalizacion\s+Cache-Control:\s*no-cache/);
   assert.match(headers, /\/guia-formalizacion\.html\s+Cache-Control:\s*no-cache/);
   assert.match(headers, /\/guia-img\/\*\s+Cache-Control:\s*public,\s*max-age=2592000/);
-  assert.match(sitemap, /https:\/\/facturayave\.com\/guia-formalizacion\.html/);
+  assert.match(sitemap, /https:\/\/facturayave\.com\/guia-formalizacion<\/loc>/);
   assert.match(facturaJs, /esEspecial \? "una quincena fiscal anterior" : "un mes fiscal anterior"/);
   assert.equal(pkg.scripts?.["manual:pdf"], "node scripts/generar-manual-pdf.mjs");
   assert.equal(pkg.scripts?.["guia:pdf"], "node scripts/generar-manual-pdf.mjs --solo-guia");

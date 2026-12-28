@@ -721,7 +721,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           <p class="pista">📌 Si el alta es después del día 1, ese mes parcial no consume un mes completo de promoción. Política de mora: atraso mayor a 1 mes → bloqueo de acceso + 1 mes de gracia de cortesía → envío de datos al correo del administrador y eliminación del perfil.</p>
           <label class="opcion" for="acepto_terminos_inq" style="align-items:flex-start;margin:10px 0 12px">
             <input type="checkbox" id="acepto_terminos_inq" name="acepto_terminos" value="true" required style="margin-top:3px">
-            <span>Confirmo que el titular fue informado y acepta los <a href="/terminos.html" target="_blank" rel="noopener noreferrer">Términos y Condiciones de Uso</a> y la <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Política de Privacidad</a> (al crear el perfil se envían enlaces y descargas junto con los manuales).</span>
+            <span>Confirmo que el titular fue informado y acepta los <a href="/terminos" target="_blank" rel="noopener noreferrer">Términos y Condiciones de Uso</a> y la <a href="/privacidad" target="_blank" rel="noopener noreferrer">Política de Privacidad</a> (al crear el perfil se envían enlaces y descargas junto con los manuales).</span>
           </label>
           ${ERROR}<button class="boton verde" type="submit">🚀 CREAR BASE DE DATOS D1 Y DAR DE ALTA CLIENTE</button>
         </form>
@@ -933,7 +933,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
       const ctrlIni = `00-${String(corr.primer_control || d.primer_control || 1).padStart(8, "0")}`;
       const nombreEmp = c.nombre_negocio || c.nombre_razon_social || d.nombre_negocio || "";
       const urlBaseDoc = typeof URL_PORTAL_OFICIAL === "string" && URL_PORTAL_OFICIAL ? URL_PORTAL_OFICIAL.replace(/\/+$/, "") : "https://facturayave.com";
-      const msgWa = `Hola ${d.nombre_dueno}, tu sistema *FacturaYa Venezuela* para *${nombreEmp}* (${c.rif}) ya está activo en su base dedicada *${c.codigo}*.\n\n🔗 *Acceso:* ${URL_PORTAL_OFICIAL}\n✉️ *Usuario:* ${c.email_dueno}\n🔑 *Contraseña temporal:* ${c.clave_temporal}\n🛡️ *Código maestro de respaldo (1 uso):* ${c.codigo_recuperacion}\n🧾 *Correlativo inicial:* Factura N.º ${facIni} · Control N.º ${ctrlIni}\n\nAl ingresar por primera vez el sistema te solicitará definir tu contraseña personal.\n\n📚 *Documentos legales y manuales:*\n📄 Términos de Uso: ${urlBaseDoc}/terminos.html\n🔒 Política de Privacidad: ${urlBaseDoc}/privacidad.html\n📘 Manual de Usuario (PDF): ${urlBaseDoc}/Manual-FacturaYa-VE.pdf\n🧾 Guía de Formalización (PDF): ${urlBaseDoc}/Guia-Formalizacion-FacturaYa-VE.pdf\n\n_La creación de tu perfil constituye la aceptación de los Términos de Uso y la Política de Privacidad vigentes._`;
+      const msgWa = `Hola ${d.nombre_dueno}, tu sistema *FacturaYa Venezuela* para *${nombreEmp}* (${c.rif}) ya está activo en su base dedicada *${c.codigo}*.\n\n🔗 *Acceso:* ${URL_PORTAL_OFICIAL}\n✉️ *Usuario:* ${c.email_dueno}\n🔑 *Contraseña temporal:* ${c.clave_temporal}\n🛡️ *Código maestro de respaldo (1 uso):* ${c.codigo_recuperacion}\n🧾 *Correlativo inicial:* Factura N.º ${facIni} · Control N.º ${ctrlIni}\n\nAl ingresar por primera vez el sistema te solicitará definir tu contraseña personal.\n\n📚 *Documentos legales y manuales:*\n📄 Términos de Uso: ${urlBaseDoc}/terminos\n🔒 Política de Privacidad: ${urlBaseDoc}/privacidad\n📘 Manual de Usuario (PDF): ${urlBaseDoc}/Manual-FacturaYa-VE.pdf\n🧾 Guía de Formalización (PDF): ${urlBaseDoc}/Guia-Formalizacion-FacturaYa-VE.pdf\n\n_La creación de tu perfil constituye la aceptación de los Términos de Uso y la Política de Privacidad vigentes._`;
       $("#credenciales-nuevo").innerHTML = `<section class="tarjeta secreto">
         <div class="reng-cab"><span class="etiqueta">🎉 CLIENTE DADO DE ALTA EN ${esc(c.codigo)} (${esc(c.d1_nombre || `facturaya_${c.codigo.toLowerCase()}`)})</span><span class="insignia verde">Activa</span></div>
         <p class="suave"><b>${esc(nombreEmp)}</b> · Credenciales iniciales del administrador (<b>${esc(c.email_dueno)}</b>):</p>
@@ -948,8 +948,8 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           <button type="button" class="boton" id="entrar-nuevo">⚙️ Entrar a Ajustes del Cliente</button>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px">
-          <a class="boton chico contorno" href="/terminos.html" target="_blank" rel="noopener noreferrer">📄 Términos de Uso</a>
-          <a class="boton chico contorno" href="/privacidad.html" target="_blank" rel="noopener noreferrer">🔒 Privacidad</a>
+          <a class="boton chico contorno" href="/terminos" target="_blank" rel="noopener noreferrer">📄 Términos de Uso</a>
+          <a class="boton chico contorno" href="/privacidad" target="_blank" rel="noopener noreferrer">🔒 Privacidad</a>
           <a class="boton chico contorno-azul" href="/Manual-FacturaYa-VE.pdf" download>📘 Manual PDF</a>
           <a class="boton chico contorno-azul" href="/Guia-Formalizacion-FacturaYa-VE.pdf" download>🧾 Guía PDF</a>
         </div>

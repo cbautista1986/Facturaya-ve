@@ -35,6 +35,9 @@ jobs:
       - name: Verificar tipos TypeScript (tsc --noEmit)
         run: npx tsc --noEmit
 
+      - name: Verificar tipos graduales frontend (public/dinero.js)
+        run: npx tsc -p tsconfig.frontend.json --noEmit
+
       - name: Ejecutar suite completa de pruebas (incluye integridad frontend y protección de datos)
         run: npx tsx --test tests/*.test.ts
 

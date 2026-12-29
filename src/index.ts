@@ -322,15 +322,26 @@ app.use("/api/*", async (c, next) => {
 });
 
 // Redirección privada a WhatsApp: el número nunca se expone en HTML, JS ni JSON público (protección anti-bots/scrapers).
-// Soporta ?modo=soporte para clientes activos dentro de la app, y mensaje comercial para visitantes en la portada.
+// Soporta ?modo=soporte (clientes activos FacturaYa), ?modo=exenet&tema=... (web EXENET) y mensaje comercial FacturaYa por defecto.
+const MENSAJES_EXENET_TEMA: Record<string, string> = {
+  diagnostico: "Hola EXENET, quiero solicitar un diagnóstico de infraestructura TI.",
+  activar: "Hola EXENET, vengo de la web y quiero activar FacturaYa Venezuela para mi empresa.",
+  info: "Hola EXENET, quiero más información sobre sus servicios.",
+  asesoria: "Hola EXENET, deseo solicitar asesoría técnica para mi empresa.",
+  soporte: "Hola EXENET, necesito asesoría técnica.",
+};
+
 app.get("/api/contacto/whatsapp", (c) => {
   const digitos = digitosWhatsappContacto(c.env.WHATSAPP_CONTACTO);
   if (!digitos) return falla(c, 404, "Canal de WhatsApp no disponible.");
   const modo = String(c.req.query("modo") ?? "").trim().toLowerCase();
+  const tema = String(c.req.query("tema") ?? "").trim().toLowerCase();
   const mensaje =
     modo === "soporte"
       ? "Hola, soy cliente activo de FacturaYa Venezuela. Dejo mis datos de empresa y consulta para atención de soporte:"
-      : "Hola, deseo información para activar FacturaYa Venezuela en mi empresa.";
+      : modo === "exenet"
+        ? (MENSAJES_EXENET_TEMA[tema] ?? MENSAJES_EXENET_TEMA.asesoria)
+        : "Hola, deseo información para activar FacturaYa Venezuela en mi empresa.";
   const destino = `https://wa.me/${digitos}?text=${encodeURIComponent(mensaje)}`;
   return new Response(null, {
     status: 302,

@@ -18,6 +18,12 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
   - **Tipado y comentario cron (`src/comun.ts`, `src/index.ts`):** Declarados `EMAIL_REMITENTE`, `EMAIL_NOMBRE_PLATAFORMA` y `ASSETS` en `Env["Bindings"]`; comentario de `scheduled()` actualizado a `"*/2 6-7 * * *"` (coincidiendo con `wrangler.toml` y `src/mantenimiento.ts`).
   - **Estándar `security.txt` (RFC 9116):** Creado `public/.well-known/security.txt` (y en `exenetve-site/.well-known/security.txt`) con `Content-Type: text/plain; charset=utf-8`.
   - **Web EXENET (`v1.5` en `exenetve-site/`):** `favicon.ico` (multitamaño `16/32/48` con `Content-Type: image/x-icon`) y `favicon.svg`, más protección anti-scraping en `exenetve-site/index.html` y `app.js` (ensamblado dinámico de enlaces WhatsApp y `mailto:` sin exponer el número ni `mailto:` en HTML estático).
+- **Mantenimiento y endurecimiento (`rev. 2026-12-28b`):**
+  - **WhatsApp compartido 100% en servidor (`src/index.ts`, `exenetve-site/app.js`, `exenetve-site/index.html`):** `/api/contacto/whatsapp` añade `?modo=exenet&tema=...` con lista blanca fija de 5 temas (`diagnostico`, `activar`, `info`, `asesoria`, `soporte`), eliminando por completo los dígitos telefónicos del JS y HTML de EXENET.
+  - **Legales propios de EXENET (`exenetve-site/terminos.html`, `privacidad.html`, `sitemap.xml`, `_headers`):** Páginas HTML puras sin `<script>` cubriendo servicios TI (redes, CCTV, soporte, servidores/respaldos), con enlace cruzado a FacturaYa.
+  - **Imágenes WebP y botón "Copiar correo" en EXENET (`v1.6`):** 5 imágenes convertidas a `.webp` (~29% menos peso total, con `<picture>` y respaldo `.jpg` para máxima compatibilidad) y botón accesible de copia al portapapeles con confirmación `aria-live`.
+  - **Fuentes autoalojadas y CSP más estricta (`public/fonts/*`, `public/fonts.css`, `exenetve-site/fonts/*`, `exenetve-site/fonts.css`, `_headers`):** Retira `fonts.googleapis.com` y `fonts.gstatic.com` de las 8 páginas HTML y de ambas CSP.
+  - **Chequeo gradual frontend y pruebas (`tsconfig.frontend.json`, `.github/workflows/ci.yml`, `tests/v7-4-2-endurecimiento-y-exenet.test.ts`):** Activa `checkJs` sobre `public/dinero.js` en CI y agrega suite automatizada de fuentes, CSP, `modo=exenet` y EXENET `v1.6`.
 
 ---
 

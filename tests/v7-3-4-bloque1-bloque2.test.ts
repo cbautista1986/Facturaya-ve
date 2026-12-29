@@ -158,7 +158,7 @@ test("v7.3.4 Bloque 2: Catálogo ISLR Decreto 1.808 distingue códigos PNR/PJD y
 test("v7.3.4 Bloque 1 y 2: PDF, UI NC/ISLR y textos legales (SNAT/2026/00093, APP_SENIAT, Art. 44, PREFIJO y sin lectura en mora)", () => {
   const pdfJs = fs.readFileSync(path.resolve("public/pdf.js"), "utf8");
   assert.match(pdfJs, /CONTROL INTERNO/);
-  assert.match(pdfJs, /Ejemplar de control interno · Sin derecho a crédito fiscal/);
+  assert.match(pdfJs, /Ejemplar de control interno · Sin validez fiscal ni derecho a crédito fiscal/);
   assert.match(pdfJs, /Respaldo administrativo\. Documento fiscal sujeto a emisión por medio autorizado \(SNAT\/2026\/00093\)\./);
   assert.match(pdfJs, /CONTRIBUYENTES FORMALES DEL IVA/);
   assert.match(pdfJs, /a\.m\./);

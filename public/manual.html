@@ -975,7 +975,7 @@
             <table class="tabla-botones">
               <thead><tr><th>N.°</th><th>Botón</th><th>Función exacta</th></tr></thead>
               <tbody>
-                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Descargar PDF / Compartir PDF</span></td><td>Genera el PDF bimoneda con logo, hora VET y código QR (o descarga el <strong>PDF Fiscal Oficial</strong> directamente desde The Factory HKA / CG La Imprenta Digital). En modalidad Sistema Digital SENIAT, el PDF generado por FacturaYa lleva el subtítulo <strong>CONTROL INTERNO</strong> y pie ejecutivo indicando que es un respaldo administrativo <em>sin derecho a crédito fiscal</em>, ya que el documento fiscal válido se emite por medio autorizado (SNAT/2026/00093).</td></tr>
+                <tr><td><span class="pin-num">1</span></td><td><span class="btn-nombre">Descargar PDF / Compartir PDF</span></td><td>Genera el PDF bimoneda con logo, hora VET y código QR (o descarga el <strong>PDF Fiscal Oficial</strong> directamente desde The Factory HKA / CG La Imprenta Digital). En modalidad Sistema Digital SENIAT (y en Guías sin sello o en el entorno Demo en sus tres regímenes), el PDF generado por FacturaYa lleva el subtítulo <strong>CONTROL INTERNO</strong> y pie ejecutivo indicando que es un respaldo administrativo <em>sin validez fiscal ni derecho a crédito fiscal</em>, ya que el documento fiscal válido se emite por medio autorizado (SNAT/2026/00093).</td></tr>
                 <tr><td><span class="pin-num">2</span></td><td><span class="btn-nombre">Enviar por correo / Copiar resumen SENIAT</span></td><td>Despacha el documento y su PDF adjunto al email del cliente. En modalidad Sistema Digital SENIAT dispone además de <strong>📋 Copiar resumen fiscal SENIAT</strong> para transcribir cliente, renglones e impuestos sin errores.</td></tr>
                 <tr><td><span class="pin-num">3</span></td><td><span class="btn-nombre">Registrar pago</span></td><td>Abre el formulario de cobro de esa factura (solo aparece mientras exista saldo pendiente).</td></tr>
                 <tr><td><span class="pin-num">4</span></td><td><span class="btn-nombre">Enviar por WhatsApp</span></td><td>Redacta automáticamente el mensaje con número de factura, monto en USD/Bs y sus cuentas receptoras activas.</td></tr>
@@ -1104,6 +1104,7 @@
               </tbody>
             </table>
             <div class="nota-box"><strong>Recibos PDF, correo y anulación controlada:</strong> Al abrir cualquier recibo emitido en la pestaña <em>Cobros</em> puede descargarlo o compartirlo en PDF, enviarlo con <strong>✉️ Enviar recibo por correo (PDF)</strong>, notificar por WhatsApp o anularlo con motivo justificado (si el documento no está bloqueado por período fiscal cerrado).</div>
+            <div class="regla-box"><strong>Cobro en divisas sin IGTF (Contribuyentes Especiales):</strong> Si un Sujeto Pasivo Especial registra un pago en <strong>USD</strong> sobre una factura emitida sin IGTF (3%), el sistema bloquea el registro y solicita verificar con el contador cómo regularizarlo (<code>SNAT/2022/000013</code>). <strong>Solo un Administrador</strong> puede confirmar explícitamente registrarlo así (queda auditado); un Cajero no puede autorizar esa excepción.</div>
           </div>
         </div>
 

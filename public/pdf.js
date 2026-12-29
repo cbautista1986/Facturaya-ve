@@ -274,7 +274,7 @@ export async function construirPdf(L, { doc: D, lineas, impuestos, factura_afect
       T(lineaImpFinal, M, ALTO - 49, { s: tamPieImp, b: true, c: [0.22, 0.28, 0.38], p });
       T(`${autImp} · El documento fiscal legal con QR es el PDF emitido por la Imprenta Digital.`, M, ALTO - 39, { s: 6.6, c: [0.42, 0.46, 0.52], p });
     } else if (esAppSeniatDoc) {
-      T("Ejemplar de control interno · Sin derecho a crédito fiscal", M, ALTO - 49, { s: 7.4, b: true, c: [0.35, 0.25, 0.12], p });
+      T("Ejemplar de control interno · Sin validez fiscal ni derecho a crédito fiscal", M, ALTO - 49, { s: 7.4, b: true, c: [0.35, 0.25, 0.12], p });
       T("Respaldo administrativo. Documento fiscal sujeto a emisión por medio autorizado (SNAT/2026/00093).", M, ALTO - 39, { s: 6.7, c: [0.45, 0.45, 0.48], p });
     }
     T(`Página ${i + 1} de ${paginas.length}  ·  Conforme a ${etqProvPdf}`, ANCHO / 2 + 115, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true, p });
@@ -664,8 +664,8 @@ export async function construirPdfGuiaDespacho(L, { guia: G, negocio = {}, esDem
   if (G.nota) {
     for (const l of envolver(`Nota: ${G.nota}`, ANCHO - 2 * M, 8.5)) { T(l, M, y, { s: 8.5, c: [0.38, 0.38, 0.38] }); y += 11; }
   }
-  if (!G.control_fiscal) {
-    T("Ejemplar de control interno · Sin derecho a crédito fiscal", M, ALTO - 49, { s: 7.4, b: true, c: [0.35, 0.25, 0.12] });
+  if (!G.control_fiscal || esDemo) {
+    T("Ejemplar de control interno · Sin validez fiscal ni derecho a crédito fiscal", M, ALTO - 49, { s: 7.4, b: true, c: [0.35, 0.25, 0.12] });
     T("Respaldo administrativo de traslado. Documento fiscal sujeto a emisión por medio autorizado (SNAT/2026/00093).", M, ALTO - 39, { s: 6.7, c: [0.45, 0.45, 0.48] });
   }
   T("FacturaYa Venezuela (facturayave.com) · Documento de Traslado conforme a SNAT/2026/00093", Rgt, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true });

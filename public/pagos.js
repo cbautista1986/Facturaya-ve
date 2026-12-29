@@ -416,7 +416,7 @@ async function formPago(estado, docId) {
       <div id="caja-sin-igtf" class="tarjeta" hidden style="background:#fff7ed;border-color:#fdba74">
         <span class="etiqueta">⚠️ COBRO EN DIVISAS SIN IGTF (SNAT/2022/000013)</span>
         <p class="suave" id="sin-igtf-msg" style="margin:6px 0"></p>
-        <label class="opcion"><input type="checkbox" id="confirmar_sin_igtf" name="confirmar_sin_igtf"> Confirmo registrar este cobro en divisas sin IGTF en este documento (quedará auditado).</label>
+        <label class="opcion"><input type="checkbox" id="confirmar_sin_igtf" name="confirmar_sin_igtf"> Confirmo como Administrador registrar este cobro en divisas sin IGTF en este documento (quedará auditado).</label>
       </div>
       ${ERROR}<button class="boton" type="submit">REGISTRAR PAGO</button></form>`;
   $("#atras").addEventListener("click", () => (location.hash = `#/factura/${D.id}`));
@@ -630,8 +630,13 @@ async function formPago(estado, docId) {
             : esEspecial
               ? (D.aplica_igtf
                   ? "💵 Pago en divisas (Zelle / Binance / PayPal / Efectivo USD): esta factura ya incluye el IGTF (3% SNAT/2022/000013)."
-                  : "⚠️ Pago en divisas (SPE): esta factura fue emitida sin IGTF (3%). Como Sujeto Pasivo Especial, si cobras en divisas corresponde emitir una Nota de Débito por el 3% de IGTF (SNAT/2022/000013).")
+                  : "⚠️ Pago en divisas (SPE): esta factura fue emitida sin IGTF (3%). Verifica con tu contador cómo regularizar el IGTF (SNAT/2022/000013). Solo un Administrador puede confirmar registrarlo así.")
               : "💵 Pago en divisas (Zelle / Binance / PayPal / Efectivo USD): se acredita directamente al saldo en USD (sin IGTF).";
+    }
+    if (esBs || esRet) {
+      const cIgtf = $("#caja-sin-igtf"), kIgtf = $("#confirmar_sin_igtf");
+      if (cIgtf) cIgtf.hidden = true;
+      if (kIgtf) kIgtf.checked = false;
     }
     const monto = aCentavos($("#monto").value), tasa = aTasaE8($("#tasa").value), el = $("#equivale");
     if (!monto || Number.isNaN(monto)) { el.textContent = ""; if (esEf) actualizarResumenBilletes(); return; }
@@ -732,7 +737,7 @@ async function formPago(estado, docId) {
         $("#tasa-distinta-msg").textContent = e.message;
         $("#caja-tasa-distinta").hidden = false;
       }
-      if (e?.codigo === "SIN_IGTF_DIVISAS" && $("#caja-sin-igtf")) {
+      if (e?.codigo === "SIN_IGTF_DIVISAS" && e?.datos?.puede_confirmar && $("#caja-sin-igtf")) {
         $("#sin-igtf-msg").textContent = e.message;
         $("#caja-sin-igtf").hidden = false;
       }

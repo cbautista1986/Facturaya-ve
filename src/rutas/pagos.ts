@@ -255,13 +255,17 @@ pagos.post("/", async (c) => {
   if (!esRetencion && moneda === "USD" && !D.aplica_igtf) {
     const tipoContribPago = await leerTipoContribuyente(db);
     if (tipoContribPago === "ESPECIAL") {
-      if (b.confirmar_sin_igtf !== true) {
+      const envObj = c.env as unknown as Record<string, unknown>;
+      const puedeConfirmar = tiene(u.rol, "admin", u.email, envObj);
+      if (!puedeConfirmar || b.confirmar_sin_igtf !== true) {
         return c.json(
           {
             ok: false,
             codigo: "SIN_IGTF_DIVISAS",
-            puede_confirmar: true,
-            error: "Esta factura fue emitida sin IGTF (3%). Como Sujeto Pasivo Especial, si recibes el pago en divisas corresponde evaluar la emisión de una Nota de Débito por el 3% (SNAT/2022/000013). Confirma explícitamente si deseas registrar el pago así.",
+            puede_confirmar: puedeConfirmar,
+            error: puedeConfirmar
+              ? "Esta factura fue emitida sin IGTF (3%). Como Sujeto Pasivo Especial, si recibes el pago en divisas verifica con tu contador cómo regularizar el IGTF (SNAT/2022/000013). Confirma como Administrador si deseas registrar el pago así."
+              : "Esta factura fue emitida sin IGTF (3%). Como Sujeto Pasivo Especial, solo un Administrador puede autorizar registrar un cobro en divisas sin IGTF (SNAT/2022/000013). Verifica con tu contador antes de continuar.",
           },
           409
         );

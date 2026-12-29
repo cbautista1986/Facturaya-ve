@@ -81,7 +81,7 @@ function baseDocAppSeniat(extra: Record<string, unknown> = {}) {
 }
 
 test("v7.4.3 (1): PDFs reales APP_SENIAT (Factura, NC, ND, Guía) muestran leyenda ejecutiva completa sin recortarse", async () => {
-  const linea1 = "Ejemplar de control interno · Sin derecho a crédito fiscal";
+  const linea1 = "Ejemplar de control interno · Sin validez fiscal ni derecho a crédito fiscal";
   const linea2 = "Respaldo administrativo. Documento fiscal sujeto a emisión por medio autorizado (SNAT/2026/00093).";
   const maxAnchoUtil = 595.28 - 2 * 40; // 515.28 pt
 
@@ -167,6 +167,71 @@ test("v7.4.3 (1): PDFs reales APP_SENIAT (Factura, NC, ND, Guía) muestran leyen
   assert.ok(guiaTxt.includes(linea1), "Guía de despacho sin sello debe mostrar línea 1 ejecutiva");
   assert.ok(guiaTxt.includes("Respaldo administrativo de traslado"), "Guía sin sello debe mostrar línea 2 de traslado");
 
+  // Regímenes Demo (FORMAL, ORDINARIO, ESPECIAL): todos imprimen leyenda ejecutiva sin recorte
+  for (const reg of ["FORMAL", "ORDINARIO", "ESPECIAL"] as const) {
+    const esF = reg === "FORMAL", esE = reg === "ESPECIAL";
+    const demoBytes = await construirPdf(PDFLib, {
+      esDemo: true,
+      doc: baseDocAppSeniat({
+        control_fiscal: "DEMO-00000001",
+        aplica_igtf: esE ? 1 : 0,
+        igtf_usd: esE ? 348 : 0,
+        igtf_bs: esE ? 17400 : 0,
+        iva_usd: esF ? 0 : 1600,
+        iva_bs: esF ? 0 : 80000,
+        total_usd: esF ? 10000 : esE ? 11948 : 11600,
+        total_bs: esF ? 500000 : esE ? 597400 : 580000,
+        emisor_json: JSON.stringify({
+          nombre_razon_social: `Empresa Demo ${reg} C.A.`,
+          rif: "J-98765432-1",
+          direccion_fiscal: "Av. Principal, Caracas",
+          telefono: "0212-5550000",
+          email: "ventas@ejemplo.invalid",
+          tipo_contribuyente: reg,
+          es_demo: true,
+        }),
+      }),
+      lineas: [{ descripcion: "Servicio profesional", cantidad_milli: 1000, precio_usd: 10000, alicuota_cent: esF ? 0 : 1600, monto_usd: 10000, tipo: "SERVICIO" }],
+      impuestos: esF ? [{ alicuota_cent: 0, base_usd: 10000, base_bs: 500000, iva_usd: 0, iva_bs: 0 }] : impuestos,
+      negocio: { nombre_razon_social: `Empresa Demo ${reg} C.A.`, rif: "J-98765432-1" },
+    });
+    const demoTxt = extraerTextoDePdf(demoBytes);
+    assert.ok(demoTxt.includes(linea1), `Demo ${reg} debe incluir línea 1 con 'Sin validez fiscal ni derecho a crédito fiscal'`);
+    assert.ok(demoTxt.includes("DEMO - SIN VALIDEZ FISCAL"), `Demo ${reg} debe mostrar marca de agua DEMO`);
+    if (esF) assert.ok(demoTxt.includes("CONTRIBUYENTES FORMALES DEL IVA"), "Demo FORMAL debe mostrar aviso legal de contribuyente formal");
+    if (esE) assert.ok(demoTxt.includes("IGTF"), "Demo ESPECIAL con pago en divisas debe mostrar IGTF");
+  }
+
+  // Guía de despacho demo con control_fiscal DEMO-... también debe mostrar pie ejecutivo
+  const guiaDemoBytes = await construirPdfGuiaDespacho(PDFLib, {
+    esDemo: true,
+    guia: {
+      numero: 1,
+      control_interno: 1,
+      control_fiscal: "DEMO-GD-00001",
+      modo: "REAL",
+      estado: "EMITIDA",
+      fecha_emision: "2026-12-29",
+      emitido_en: "2026-12-29T15:00:00.000Z",
+      cliente_nombre: "Cliente Demo C.A.",
+      cliente_rif: "J-11111111-1",
+      origen: "Almacén Caracas",
+      destino: "Sucursal Valencia",
+      motivo_traslado: "Entrega demostrativa",
+      tasa_e8: 5000000000,
+      subtotal_usd: 5000,
+      subtotal_bs: 250000,
+      iva_usd: 800,
+      iva_bs: 40000,
+      total_usd: 5800,
+      total_bs: 290000,
+      renglones: [{ descripcion: "Producto demo", cantidad_milli: 1000, precio_usd: 5000, alicuota_cent: 1600, monto_usd: 5000 }],
+    },
+    negocio: { nombre_razon_social: "Empresa Demo ORDINARIO C.A.", rif: "J-98765432-1", direccion_fiscal: "Caracas" },
+  });
+  const guiaDemoTxt = extraerTextoDePdf(guiaDemoBytes);
+  assert.ok(guiaDemoTxt.includes(linea1), "Guía de despacho demo debe mostrar pie ejecutivo completo");
+
   // Informe PDF
   const informeJs = fs.readFileSync("public/informe-tabla.js", "utf8");
   assert.match(informeJs, /Reporte administrativo de control interno · Documento de consulta/);
@@ -235,7 +300,37 @@ test("v7.4.3 (2): Servidor exige confirmación explícita (409 SIN_IGTF_DIVISAS)
   const em = await req(`/api/documentos/${bor.json?.id}/emitir`, "POST", {}, cookie);
   assert.equal(em.status, 200, JSON.stringify(em.json));
 
-  // Sin confirmar -> 409 SIN_IGTF_DIVISAS
+  // Crear usuario CAJERO y verificar que NO puede forzar confirmar_sin_igtf (IG-2)
+  const caj = await req(
+    "/api/usuarios",
+    "POST",
+    { nombre: "Cajero Prueba", email: "cajero@ejemplo.invalid", rol: "CAJERO" },
+    cookie
+  );
+  assert.equal(caj.status, 200, JSON.stringify(caj.json));
+  const loginCaj = await req("/api/login", "POST", { email: "cajero@ejemplo.invalid", clave: caj.json?.clave_temporal });
+  assert.equal(loginCaj.status, 200, JSON.stringify(loginCaj.json));
+  const cambioCaj = await req(
+    "/api/cuenta/clave",
+    "POST",
+    { actual: caj.json?.clave_temporal, nueva: "CajeroClave!2026" },
+    loginCaj.cookie!
+  );
+  assert.equal(cambioCaj.status, 200, JSON.stringify(cambioCaj.json));
+  const cookieCaj = cambioCaj.cookie || loginCaj.cookie!;
+
+  const pCaj = await req(
+    "/api/pagos",
+    "POST",
+    { documento_id: bor.json?.id, metodo: "ZELLE", moneda: "USD", monto: "116,00", referencia: "ZEL-V743-01", fecha: hoy, confirmar_sin_igtf: true },
+    cookieCaj
+  );
+  assert.equal(pCaj.status, 409, JSON.stringify(pCaj.json));
+  assert.equal(pCaj.json?.codigo, "SIN_IGTF_DIVISAS");
+  assert.equal(pCaj.json?.puede_confirmar, false);
+  assert.doesNotMatch(String(pCaj.json?.error || ""), /Nota de Débito por el 3%/i);
+
+  // ADMIN sin confirmar -> 409 SIN_IGTF_DIVISAS con puede_confirmar: true y mensaje suavizado
   const p1 = await req(
     "/api/pagos",
     "POST",
@@ -244,8 +339,11 @@ test("v7.4.3 (2): Servidor exige confirmación explícita (409 SIN_IGTF_DIVISAS)
   );
   assert.equal(p1.status, 409, JSON.stringify(p1.json));
   assert.equal(p1.json?.codigo, "SIN_IGTF_DIVISAS");
+  assert.equal(p1.json?.puede_confirmar, true);
+  assert.match(String(p1.json?.error || ""), /contador/i);
+  assert.doesNotMatch(String(p1.json?.error || ""), /Nota de Débito por el 3%/i);
 
-  // Con confirmación explícita -> 200 + auditoría
+  // ADMIN con confirmación explícita -> 200 + auditoría
   const p2 = await req(
     "/api/pagos",
     "POST",

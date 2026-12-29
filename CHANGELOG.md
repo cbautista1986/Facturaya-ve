@@ -31,6 +31,12 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
   - **Web EXENET (`exenetve-site/index.html`):** Ajusta la redacción del bloque FacturaYa para reflejar con precisión que gestiona la facturación conectada a imprenta digital autorizada o al canal oficial del SENIAT (`SNAT/2026/00093`), manteniendo `+50` empresas y `10+ años`.
   - **Pruebas PDF reales y E2E en CI (`tests/v7-4-2-endurecimiento-y-exenet.test.ts`, `.github/workflows/ci.yml`):** Genera PDFs reales con `pdf-lib` validando que las líneas del pie quepan dentro del ancho útil de la página, prueba `409 SIN_IGTF_DIVISAS` y confirmación auditada, y añade el job `e2e_local` en GitHub Actions contra `wrangler dev --local` con `.dev.vars` efímero.
   - **Documentación y manual:** Limpieza de encabezados viejos en `CONTEXTO_MAESTRO_EXENET_FACTURAYA.md`, actualización de `README.md`, `public/manual.html` y regeneración de `public/Manual-FacturaYa-VE.pdf`. *(Sin cambios en `wrangler.toml`, migraciones ni conectores de imprentas digitales.)*
+- **Paquete seguro post-auditoría (`rev. 2026-12-29b`):**
+  - **Confirmación `SIN_IGTF_DIVISAS` solo para Administrador (`IG-2`, `src/rutas/pagos.ts`, `public/pagos.js`):** Exige rol `ADMIN`/`SUPER_ADMIN` para aceptar `confirmar_sin_igtf: true` (devuelve `409` con `puede_confirmar: false` a `CAJERO` y otros roles, igual que `TASA_DISTINTA`). En pantalla, la casilla solo se muestra cuando `puede_confirmar` es verdadero y se limpia al cambiar a Bolívares o retenciones.
+  - **Aviso `IG-1` suavizado (`src/rutas/pagos.ts`, `public/pagos.js`):** Pide verificar con el contador cómo regularizar el IGTF (`SNAT/2022/000013`) sin recomendar una Nota de Débito automática del 3% mientras el contador valida ese flujo.
+  - **Pie ejecutivo legal reforzado en PDFs y Demo (`public/pdf.js`):** Actualiza la línea 1 del pie en modo `APP_SENIAT`, guías de despacho sin sello y guías/documentos en **Demo (`FORMAL`, `ORDINARIO` y `ESPECIAL`)** a *«Ejemplar de control interno · Sin validez fiscal ni derecho a crédito fiscal»*.
+  - **`wrangler` fijado en `package.json`:** Añadida dependencia de desarrollo exacta `"wrangler": "4.177.0"` (con `package-lock.json` sincronizado) para reproducibilidad en GitHub Actions.
+  - **Sin cambios de riesgo:** No se modificó PBKDF2 (`src/seguridad.ts`, límite de 100.000 iteraciones en Cloudflare Workers), ni fórmulas fiscales de `IG-1`/UT, ni conectores certificados de imprentas digitales, ni migraciones `0001`–`0034`, ni `exenetve-site/`.
 
 ---
 

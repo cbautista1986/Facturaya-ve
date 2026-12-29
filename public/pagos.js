@@ -413,6 +413,11 @@ async function formPago(estado, docId) {
         <p class="suave" id="tasa-distinta-msg" style="margin:6px 0"></p>
         <label class="opcion"><input type="checkbox" id="confirmar_tasa_distinta" name="confirmar_tasa_distinta"> Confirmo como Administrador registrar este pago con la tasa manual ingresada (quedará auditado).</label>
       </div>
+      <div id="caja-sin-igtf" class="tarjeta" hidden style="background:#fff7ed;border-color:#fdba74">
+        <span class="etiqueta">⚠️ COBRO EN DIVISAS SIN IGTF (SNAT/2022/000013)</span>
+        <p class="suave" id="sin-igtf-msg" style="margin:6px 0"></p>
+        <label class="opcion"><input type="checkbox" id="confirmar_sin_igtf" name="confirmar_sin_igtf"> Confirmo registrar este cobro en divisas sin IGTF en este documento (quedará auditado).</label>
+      </div>
       ${ERROR}<button class="boton" type="submit">REGISTRAR PAGO</button></form>`;
   $("#atras").addEventListener("click", () => (location.hash = `#/factura/${D.id}`));
   const radios = () => [...raiz.querySelectorAll('input[name="moneda"]')], moneda = () => radios().find((r) => r.checked).value;
@@ -719,12 +724,17 @@ async function formPago(estado, docId) {
         porcentaje_retencion: v.metodo === "RETENCION_ISLR" ? porcentajeIslr : undefined,
         fecha: v.fecha,
         confirmar_tasa_distinta: $("#confirmar_tasa_distinta")?.checked === true ? true : undefined,
+        confirmar_sin_igtf: $("#confirmar_sin_igtf")?.checked === true ? true : undefined,
       });
       aviso(`Pago registrado ✅ Recibo ${numeroRecibo(r.numero)}`); location.hash = `#/pagos/recibo/${r.id}`;
     } catch (e) {
       if (e?.codigo === "TASA_DISTINTA" && e?.datos?.puede_forzar && $("#caja-tasa-distinta")) {
         $("#tasa-distinta-msg").textContent = e.message;
         $("#caja-tasa-distinta").hidden = false;
+      }
+      if (e?.codigo === "SIN_IGTF_DIVISAS" && $("#caja-sin-igtf")) {
+        $("#sin-igtf-msg").textContent = e.message;
+        $("#caja-sin-igtf").hidden = false;
       }
       throw e;
     }

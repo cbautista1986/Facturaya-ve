@@ -202,7 +202,7 @@ pagos.post("/", async (c) => {
   const db = c.env.DB, u = c.get("usuario"), b = await leerJson(c), hoy = fechaCaracas();
   const docId = Number(b.documento_id) || 0, metodo = texto(b.metodo, 20), moneda = texto(b.moneda, 3).toUpperCase();
   if (!METODOS[metodo] || !METODOS[metodo].includes(moneda)) return falla(c, 400, "El método de pago y la moneda no son compatibles.");
-  const D = await db.prepare(`SELECT d.id, d.tipo, d.es_nota_credito, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.estado, d.modo, d.total_usd, d.subtotal_bs, d.iva_bs, d.tasa_e8, d.fecha_emision, ${PAGADO} AS pagado FROM documentos d WHERE d.id = ?`).bind(docId).first<Fila>();
+  const D = await db.prepare(`SELECT d.id, d.tipo, d.es_nota_credito, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, COALESCE(d.aplica_igtf, 0) AS aplica_igtf, COALESCE(d.igtf_usd, 0) AS igtf_usd, d.estado, d.modo, d.total_usd, d.subtotal_bs, d.iva_bs, d.tasa_e8, d.fecha_emision, ${PAGADO} AS pagado FROM documentos d WHERE d.id = ?`).bind(docId).first<Fila>();
   if (!D) return falla(c, 404, "Documento no encontrado.");
   if (D.es_nota_credito) return falla(c, 409, "No se registran cobros sobre una nota de crédito.");
   if (D.tipo !== "FACTURA") {
@@ -250,6 +250,25 @@ pagos.post("/", async (c) => {
 
   const saldoAntes = D.total_usd - D.pagado;
   if (saldoAntes <= 0) return falla(c, 409, "Este documento ya está pagado por completo.");
+
+  let usoOverrideSinIgtf = false;
+  if (!esRetencion && moneda === "USD" && !D.aplica_igtf) {
+    const tipoContribPago = await leerTipoContribuyente(db);
+    if (tipoContribPago === "ESPECIAL") {
+      if (b.confirmar_sin_igtf !== true) {
+        return c.json(
+          {
+            ok: false,
+            codigo: "SIN_IGTF_DIVISAS",
+            puede_confirmar: true,
+            error: "Esta factura fue emitida sin IGTF (3%). Como Sujeto Pasivo Especial, si recibes el pago en divisas corresponde evaluar la emisión de una Nota de Débito por el 3% (SNAT/2022/000013). Confirma explícitamente si deseas registrar el pago así.",
+          },
+          409
+        );
+      }
+      usoOverrideSinIgtf = true;
+    }
+  }
 
   const monto = aCentavos(b.monto);
   if (!monto || Number.isNaN(monto)) return falla(c, 400, "Escribe el monto recibido (ejemplo: 12,50).");
@@ -465,6 +484,9 @@ pagos.post("/", async (c) => {
   }
   if (usoOverrideTasaDistinta) {
     await auditar(c, u.id, "TASA_PAGO_DISTINTA_OVERRIDE", `PAGO BS ${D.modo} recibo ${nuevo.numero} -> doc ${docId} · ${detalleTasaDistinta}`);
+  }
+  if (usoOverrideSinIgtf) {
+    await auditar(c, u.id, "PAGO_DIVISAS_SIN_IGTF_CONFIRMADO", `PAGO USD ${D.modo} recibo ${nuevo.numero} -> doc ${docId}`);
   }
   const accionAudit = esRetencionIva ? "RETENCION_IVA_REGISTRAR" : esRetencionIslr ? "RETENCION_ISLR_REGISTRAR" : "PAGO_REGISTRAR";
   await auditar(c, u.id, accionAudit, `${metodo} ${moneda} ${monto} -> doc ${docId} recibo ${nuevo.numero}`);

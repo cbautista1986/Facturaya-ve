@@ -43,3 +43,50 @@ jobs:
 
       - name: Ensayo de empaquetado Cloudflare Workers (dry-run)
         run: npx wrangler deploy --dry-run
+
+  e2e_local:
+    name: Batería E2E local (workerd)
+    needs: verificacion
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Ejecutar batería E2E contra wrangler dev local
+        run: |
+          set -euo pipefail
+          MK=$(openssl rand -hex 32)
+          printf 'TURNSTILE_SITE_KEY=""\nTURNSTILE_SECRET_KEY=""\nMASTER_KEY="%s"\nSUPER_ADMIN_EMAIL="super-e2e@ejemplo.invalid"\n' "$MK" > .dev.vars
+          npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/wrangler-e2e.log 2>&1 &
+          WPID=$!
+          limpiar() {
+            kill "$WPID" 2>/dev/null || true
+            wait "$WPID" 2>/dev/null || true
+            rm -f .dev.vars
+          }
+          trap limpiar EXIT
+          LISTO=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/api/estado > /dev/null 2>&1; then
+              LISTO=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$LISTO" -ne 1 ]; then
+            echo "Wrangler local no respondió en 60 s:"
+            tail -n 80 /tmp/wrangler-e2e.log || true
+            exit 1
+          fi
+          python3 scripts/prueba_e2e_workerd_facturaya.py --base-url http://127.0.0.1:8787
+

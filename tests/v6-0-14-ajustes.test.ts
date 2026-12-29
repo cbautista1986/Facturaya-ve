@@ -308,6 +308,7 @@ test("v6.0.14 Tarea 1: validación de formatos configurables, saltos, filtro sin
     moneda: "USD",
     monto: "10.00",
     referencia: "REF-614",
+    confirmar_sin_igtf: true,
   });
   assert.equal(pagoF2.status, 200, JSON.stringify(pagoF2.data));
 

@@ -177,7 +177,7 @@ export async function vistaContingencia(estado) {
             <strong>Renglón #${i + 1}</strong>
             ${d.lineas.length > 1 ? `<button type="button" class="boton-mini rojo" data-del="${i}" aria-label="Quitar renglón ${i + 1}">✕</button>` : ""}
           </div>
-          <input type="text" class="c-desc" value="${esc(l.descripcion)}" placeholder="Descripción del bien o servicio" required>
+          <input type="text" class="c-desc" value="${esc(l.descripcion)}" placeholder="Descripción del bien o servicio" aria-label="Descripción del bien o servicio del renglón ${i + 1}" required>
           <div class="reng-fila">
             <label>Tipo<select class="c-tipo">
               <option value="SERVICIO" ${l.tipo === "SERVICIO" ? "selected" : ""}>Servicio</option>

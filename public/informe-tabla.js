@@ -975,7 +975,7 @@ export async function construirPdfInforme(L, m, { negocio, modo, esDemo = false 
     s.totales.forEach((c) => fila(c, true));
     y -= 12;
   }
-  const generado = `Generado el ${hoyCaracas().split("-").reverse().join("/")} · Normativa SENIAT (RLIVA / SNAT/2011/0071)`;
+  const generado = `Reporte administrativo de control interno · Documento de consulta · ${hoyCaracas().split("-").reverse().join("/")}`;
   paginas.forEach((p, i) => { const t = limpio(`${generado} · Página ${i + 1} de ${paginas.length}`); p.drawText(t, { x: M, y: 14, size: 7, font: f, color: rgb(0.45, 0.45, 0.45) }); });
   return pdf.save();
 }

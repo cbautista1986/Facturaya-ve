@@ -917,7 +917,8 @@ async function vistaAjustes() {
       <div class="logo-caja">
         <div class="logo-preview" id="logo-vista">${logoActual ? `<img src="${esc(logoActual)}" alt="Logo">` : `<span class="suave">Sin logo</span>`}</div>
         <div style="flex:1;min-width:0">
-          <input type="file" id="logo-archivo" accept="image/png,image/jpeg,image/webp">
+          <label for="logo-archivo" class="pista" style="margin-top:0">Subir logotipo (PNG, JPG o WebP)</label>
+          <input type="file" id="logo-archivo" accept="image/png,image/jpeg,image/webp" aria-label="Seleccionar imagen del logotipo de la empresa">
           <button type="button" class="boton chico contorno" id="logo-quitar" ${logoActual ? "" : "hidden"}>Quitar logo</button>
         </div>
       </div>

@@ -1,0 +1,4 @@
+Contact: mailto:soporte@facturayave.com
+Preferred-Languages: es, en
+Expires: 2027-12-31T23:59:00.000Z
+Canonical: https://facturayave.com/.well-known/security.txt

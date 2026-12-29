@@ -25,6 +25,9 @@ export type Env = {
     MODO_PLAN_FREE?: string;
     PBKDF2_ITERACIONES?: string;
     CG_PAYLOAD_V2?: string;
+    EMAIL_REMITENTE?: string;
+    EMAIL_NOMBRE_PLATAFORMA?: string;
+    ASSETS?: Fetcher;
   };
   Variables: { usuario: Usuario; rawDb?: D1Database; inquilinoCodigo?: string };
 };

@@ -1736,7 +1736,7 @@ app.onError((e, c) => {
 });
 
 // Tarea programada (Cron Trigger de Cloudflare Workers v5.0.0):
-// - Cron Nocturno ("0 6 * * *" = 2:00 AM VET, dentro de la ventana contractual 1:00 AM – 5:00 AM):
+// - Cron Nocturno ("*/2 6-7 * * *" = 2:00 AM – 3:58 AM VET, 60 turnos/noche con candado exclusivo; 1 empresa/turno en Plan Free):
 //   Ejecuta mantenimiento completo: auto-bindings D1, salud/sanación/optimización de todas las BD, respaldos R2 general y por cliente,
 //   cierre mensual (días 1–5), cobro SaaS (día 1), limpieza de sesiones/demo, log en _mt_mantenimiento_logs y correo resumen.
 // - Cron Diurno ("0 12,17,22 * * *" = 8:00 AM, 1:00 PM y 6:00 PM VET — Silencio diurno estricto de 6 AM a 9 PM):

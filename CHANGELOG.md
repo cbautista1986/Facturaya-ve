@@ -13,6 +13,11 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 - **Rol `CONTADOR` estrictamente solo lectura (`src/permisos.ts`, `public/compras.js`, `public/informes.js`):** Retira al `CONTADOR` los permisos de escritura/envío (`POST /api/compras/:id/retenciones`, `imprenta-reintentar` y `POST /api/informes/enviar-cierre`), y oculta esos controles en la interfaz.
 - **Sin cambios en conectores de Imprentas Digitales:** `src/imprenta-cg*.ts`, `src/imprenta-tfhka*.ts` y `src/rutas/sistema-imprenta.ts` permanecen intactos.
 - **Pruebas y caché:** Nueva suite `tests/v7-4-1-correcciones.test.ts`, PDFs de manual regenerados y caché/versión sincronizados en **`v7.4.1`** (`facturaya-shell-v741` / `20261227v741`).
+- **Mantenimiento y endurecimiento (`rev. 2026-12-28`):**
+  - **URLs limpias y SEO (`public/sitemap.xml`, `public/_headers`, legales, manual y guía):** `/terminos`, `/privacidad`, `/manual` y `/guia-formalizacion` sin `.html` en `sitemap.xml` (`lastmod 2026-12-27`), `rel="canonical"`, enlaces internos y correo de bienvenida (`src/rutas/inquilinos.ts`).
+  - **Tipado y comentario cron (`src/comun.ts`, `src/index.ts`):** Declarados `EMAIL_REMITENTE`, `EMAIL_NOMBRE_PLATAFORMA` y `ASSETS` en `Env["Bindings"]`; comentario de `scheduled()` actualizado a `"*/2 6-7 * * *"` (coincidiendo con `wrangler.toml` y `src/mantenimiento.ts`).
+  - **Estándar `security.txt` (RFC 9116):** Creado `public/.well-known/security.txt` (y en `exenetve-site/.well-known/security.txt`) con `Content-Type: text/plain; charset=utf-8`.
+  - **Web EXENET (`v1.5` en `exenetve-site/`):** `favicon.ico` (multitamaño `16/32/48` con `Content-Type: image/x-icon`) y `favicon.svg`, más protección anti-scraping en `exenetve-site/index.html` y `app.js` (ensamblado dinámico de enlaces WhatsApp y `mailto:` sin exponer el número ni `mailto:` en HTML estático).
 
 ---
 

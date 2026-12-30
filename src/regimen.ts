@@ -34,7 +34,7 @@ const INFO_REGIMEN: Record<TipoContribuyente, ReglasRegimen> = {
     practicaRetencionIva: false,
     practicaRetencionIslr: false,
     muestraResumenIva: false,
-    leyendaPdf: "CONTRIBUYENTE FORMAL · SIN DERECHO A CREDITO FISCAL",
+    leyendaPdf: "CONTRIBUYENTES FORMALES DEL IVA · SIN DERECHO A CREDITO FISCAL",
   },
   ORDINARIO: {
     tipo: "ORDINARIO",

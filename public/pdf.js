@@ -516,6 +516,9 @@ export async function construirPdfComprobanteRetencion(L, { retencion: R, compra
   T("Firma y Sello · Agente de Retención", M + 45, y + 6, { s: 8.5, c: [0.35, 0.35, 0.35] });
   T("Recibido por · Sujeto Retenido", Rgt - 185, y + 6, { s: 8.5, c: [0.35, 0.35, 0.35] });
 
+  if (R.control_fiscal) {
+    T(`Emitido mediante Imprenta Digital Autorizada · N.º Control: ${R.control_fiscal} (SNAT/2026/00093 Art. 18 num. 9).`, M, ALTO - 40, { s: 7, c: [0.35, 0.38, 0.44] });
+  }
   T("FacturaYa Venezuela (facturayave.com) · Comprobante de Retención Fiscal SENIAT", Rgt, ALTO - 28, { s: 7.5, c: [0.55, 0.55, 0.55], der: true });
   return pdf.save();
 }
@@ -638,7 +641,8 @@ export async function construirPdfGuiaDespacho(L, { guia: G, negocio = {}, esDem
   dibujarCabeceraTablaGuia();
 
   for (const rg of G.renglones || []) {
-    const descLs = envolver(rg.descripcion || "", 245, 9);
+    const descGuia = Number(rg.alicuota_cent || 0) === 0 ? `${rg.descripcion || ""} (E)` : (rg.descripcion || "");
+    const descLs = envolver(descGuia, 245, 9);
     const altoRg = Math.max(18, descLs.length * 12 + 6);
     if (y + altoRg > ALTO - 110) {
       pag = pdf.addPage([ANCHO, ALTO]);

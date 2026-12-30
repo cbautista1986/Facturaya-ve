@@ -608,7 +608,7 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           </select>
 
           <hr>
-          <span class="etiqueta">2️⃣ DATOS FISCALES OBLIGATORIOS PARA EL SENIAT (ART. 13 SNAT/2011/0071 Y ART. 7 SNAT/2024/000102)</span>
+          <span class="etiqueta">2️⃣ DATOS FISCALES OBLIGATORIOS PARA EL SENIAT (ART. 13 SNAT/2011/0071, ART. 7 SNAT/2024/000102 Y ART. 8 SNAT/2026/00093)</span>
           ${campo("nombre_negocio", "🏷️ Nombre o Razón Social (según RIF)", "", "text", 'required placeholder="Ej: COMERCIAL DEMO C.A."')}
           ${campo("rif", "🪪 RIF Fiscal (ej: J-12345678-9 o V-12345678-0)", "", "text", 'required placeholder="J-12345678-9 o V-12345678-0" autocapitalize="characters"')}
           ${campo("direccion", "📍 Domicilio Fiscal completo", "", "text", 'required placeholder="Ej: Av. Principal, Edif. Centro, Local 3, Caracas, Distrito Capital"')}

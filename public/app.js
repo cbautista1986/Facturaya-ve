@@ -48,7 +48,7 @@ const REGIMENES_UI = {
     etiqueta: "🩺 Contribuyente Formal",
     insignia: "azul",
     corto: "Formal (Exento IVA)",
-    ayuda: "Para médicos, psicólogos, odontólogos y actividades 100% exentas (Art. 8 Ley IVA). Factura con IVA 0%, sin IGTF e imprime la leyenda obligatoria «Contribuyente Formal · Sin derecho a crédito fiscal».",
+    ayuda: "Para médicos, psicólogos, odontólogos y actividades 100% exentas (Art. 8 Ley IVA). Factura con IVA 0%, sin IGTF e imprime la leyenda obligatoria «CONTRIBUYENTES FORMALES DEL IVA · Sin derecho a crédito fiscal».",
   },
   ORDINARIO: {
     etiqueta: "🏢 Contribuyente Ordinario",
@@ -566,7 +566,9 @@ function vistaLogin() {
           <div class="legal-item"><strong>Art. 128 · Ley del BCV</strong><p>Expresión obligatoria de montos legales en Bolívares junto a su referencia en divisas a la tasa oficial vigente congelada al emitir.</p></div>
           <div class="legal-item"><strong>Providencia SNAT/2022/000013</strong><p>Percepción y desglose exacto del IGTF (3%) en pagos totales o parciales en moneda extranjera para Sujetos Pasivos Especiales (SPE).</p></div>
           <div class="legal-item"><strong>Arts. 70 y 72 · Reglamento Ley IVA</strong><p>Libros oficiales de Ventas y Compras con separación de operaciones Gravadas, Exentas, Exoneradas y No Sujetas (Arts. 18, 19 y 27 LIVA).</p></div>
-          <div class="legal-item"><strong>SNAT/2025/000054 · SNAT/2025/000048 · Dto. 1.808</strong><p>Retenciones de IVA (75% / 100%, incl. Firmas Personales SPE, TXT oficial) y Retenciones de ISLR con Unidad Tributaria configurable (Bs. 43,00 · Gaceta 43.140) y XML oficial.</p></div>
+          <div class="legal-item"><strong>SNAT/2025/000054 · SNAT/2025/000048 · Dto. 1.808</strong><p>Retenciones de IVA (75% / 100%, incl. Firmas Personales SPE, TXT oficial) y Retenciones de ISLR con Unidad Tributaria configurable (ref. Bs. 43,00 · Gaceta 43.140) y XML oficial. Los códigos 051 y 078 deben confirmarse con su contador.</p></div>
+          <div class="legal-item"><strong>Reforma del COT 2026 (G.O. Ext. 7.120)</strong><p>Vigente desde el 31-dic-2026: Domicilio Fiscal Electrónico obligatorio (efecto al 3.er día hábil), prescripción general de 5 años (10 años por omisión o no conservación, Arts. 65–66), mora 1,1× (Art. 76), derogación de parafiscales (Art. 364) y reapertura electrónica (Art. 112). Confirme con su contador el impacto del Art. 356 sobre la UT antes de modificarla.</p></div>
+          <div class="legal-item"><strong>RIF SNAT/2026/00080 · Amnistía 7.121</strong><p>Reforma parcial del RIF (G.O. 43.435 · 12-ago-2026): comprobante digital permanente mientras no cambien los datos. Ley de Remisión de Deudas y Amnistía (G.O. Ext. 7.121, vigente desde 11-feb-2027 por 180 días) para regularización de períodos hasta dic-2025.</p></div>
         </div>
       </section>
 
@@ -912,7 +914,7 @@ async function vistaAjustes() {
     </section>` : ""}
     ${admin ? `<form id="f" class="tarjeta">
       <div class="reng-cab"><h2>🏷️ Datos Fiscales, RIF SENIAT y Logo</h2><span class="insignia verde">${superAdmin ? "Administrador / Súper Admin" : "Exclusivo Administrador"}</span></div>
-      <p class="suave"><b>¿Qué hace esta sección?</b> Define los datos fiscales oficiales del RIF (Art. 13 Providencia SNAT/2011/0071), los datos del representante legal y el logo que se imprimen en el encabezado de tus facturas, presupuestos, notas de crédito, notas de débito y recibos. Si dejas el logo en blanco, los documentos salen sin logo.</p>
+      <p class="suave"><b>¿Qué hace esta sección?</b> Define los datos fiscales oficiales del RIF (Art. 13 Providencia SNAT/2011/0071 y Art. 8 SNAT/2026/00093), los datos del representante legal y el logo que se imprimen en el encabezado de tus facturas, presupuestos, notas de crédito, notas de débito y recibos. Si dejas el logo en blanco, los documentos salen sin logo.</p>
       <label>🖼️ Logo en PDF y encabezado (opcional)</label>
       <div class="logo-caja">
         <div class="logo-preview" id="logo-vista">${logoActual ? `<img src="${esc(logoActual)}" alt="Logo">` : `<span class="suave">Sin logo</span>`}</div>

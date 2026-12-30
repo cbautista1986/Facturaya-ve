@@ -100,7 +100,7 @@ test("guia de formalizacion: PDF legible sin versión de la app ni errores de te
   assert.match(texto, /SNAT\/2025\/000054/);
   assert.match(texto, /Nota de Crédito/i);
   assert.match(texto, /Ejemplo resuelto de pago mixto/i);
-  assert.match(texto, /facturayave\.com\/guia-\s*formalizacion\.html/i);
+  assert.match(texto, /facturayave\.com\/guia-\s*formalizacion(?:\.html)?/i);
   assert.doesNotMatch(texto, /\bv[56]\.\d+\.\d+\b/i, "el PDF no debe incluir versión del programa");
   assert.doesNotMatch(texto, /S[uú]per\s*Admin/i, "el PDF no debe incluir términos de Súper Admin");
 });

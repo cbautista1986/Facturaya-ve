@@ -160,8 +160,14 @@ test("v7.4.2 (H-03, H-07, Opción B): stock_minimo 0, UT de plataforma heredable
   const est = await reqApi(env, "/api/estado", { cookie });
   assert.equal(est.json?.negocio?.monedas_referencia, "AMBOS");
 
+  // Histórico pre-COT 2026 (2026-12-30): UT Bs. 43,00; desde 2026-12-31: Art. 356 COT 2026 (MAYOR_VALOR_BCV)
+  const utPre = await reqApi(env, "/api/compras/catalogo-islr?fecha=2026-12-30", { cookie });
+  assert.equal(utPre.json?.unidad_tributaria_bs_cent, 4300);
   const utIni = await reqApi(env, "/api/compras/catalogo-islr", { cookie });
-  assert.equal(utIni.json?.unidad_tributaria_bs_cent, 4300);
+  assert.ok(utIni.json?.unidad_tributaria_bs_cent >= 4300);
+  if (hoy >= "2026-12-31" && hoy <= "2028-12-31") {
+    assert.equal(utIni.json?.unidad_tributaria_modo, "MAYOR_VALOR_BCV");
+  }
 
   // Actualizar UT de plataforma (solo SUPER_ADMIN) y verificar herencia
   const utPut = await reqApi(env, "/api/sistema/unidad-tributaria-plataforma", {

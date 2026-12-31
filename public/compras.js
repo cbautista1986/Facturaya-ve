@@ -453,17 +453,9 @@ async function verCompra(id, estado) {
             ${campo("ret_concepto_desc", "Descripción del concepto", "Servicios / Honorarios profesionales", "text", 'maxlength="160"')}
             ${campo("ret_sustraendo_bs", "Sustraendo en Bs (auto para PN residentes)", "", "text", 'inputmode="decimal" placeholder="0,00"')}
             <div class="fila" style="justify-content:space-between;align-items:center;gap:8px;margin-top:4px">
-              <small class="suave" id="ret-ut-info">Unidad Tributaria vigente: Bs. 43,00</small>
-              ${puede("ajustes") ? `<button type="button" class="boton-mini" id="btn-editar-ut">Ajustar UT</button>` : ""}
+              <small class="suave" id="ret-ut-info">UT vigente: calculando según Art. 356 COT 2026…</small>
             </div>
-            <div id="caja-editar-ut" style="margin-top:6px" hidden>
-              <div class="fila" style="gap:6px;flex-wrap:wrap;align-items:center">
-                <input id="inp-ut-bs" type="text" inputmode="decimal" placeholder="43,00" style="max-width:120px" aria-label="Valor Unidad Tributaria en Bs">
-                <input id="inp-ut-vigente" type="date" aria-label="Fecha de vigencia de la Unidad Tributaria" style="max-width:165px">
-                <button type="button" class="boton-mini" id="btn-guardar-ut">Guardar UT</button>
-              </div>
-              <small class="pista" style="display:block;margin-top:4px">Según el Art. 356 del COT 2026 (G.O. Ext. 7.120), para <strong>retenciones</strong> una nueva UT rige el <strong>1.er día hábil del mes siguiente</strong>. Confirme el valor y la fecha con su contador antes de guardar.</small>
-            </div>
+            <small class="pista" style="display:block;margin-top:2px">Según el Art. 356 del COT 2026 (G.O. Ext. 7.120), la UT es administrada globalmente por la plataforma (moneda de mayor valor BCV hasta el 31/12/2028) y queda congelada en cada comprobante.</small>
           </div>
           <p class="pista" id="ret-preview"></p>
           ${ERROR}<button class="boton verde" type="submit">EMITIR COMPROBANTE DE RETENCIÓN</button>
@@ -542,14 +534,9 @@ async function verCompra(id, estado) {
   if ($("#ret-form")) {
     let catalogoIslr = [];
     let utBsCent = 4300;
-    let utVigenteDesde = "2025-06-02";
-    const primerDiaMesSiguiente = (iso) => {
-      const m = /^(\d{4})-(\d{2})/.exec(String(iso || ""));
-      if (!m) return hoy;
-      const y = Number(m[1]), mo = Number(m[2]);
-      const ny = mo === 12 ? y + 1 : y, nmo = mo === 12 ? 1 : mo + 1;
-      return `${ny}-${String(nmo).padStart(2, "0")}-01`;
-    };
+    let utVigenteDesde = "2026-12-31";
+    let utModo = "MAYOR_VALOR_BCV";
+    let utMoneda = "EUR";
     const calcularSustraendoAutoCent = (pctNum) => {
       const pctCent = Math.round((Number(pctNum) || 0) * 100);
       if (utBsCent <= 0 || pctCent <= 0) return 0;
@@ -557,7 +544,13 @@ async function verCompra(id, estado) {
     };
     const refrescarInfoUt = () => {
       const el = $("#ret-ut-info");
-      if (el) el.textContent = `Unidad Tributaria vigente: Bs. ${bs(utBsCent / 100)} (desde ${utVigenteDesde} · sustraendo PN automático)`;
+      if (!el) return;
+      const detalle = utModo === "MAYOR_VALOR_BCV"
+        ? (utMoneda === "EUR" || utMoneda === "USD" ? `Mayor valor BCV · ${utMoneda} · Art. 356 COT 2026` : "Respaldo temporal sin tasa BCV")
+        : utModo === "INPC_MENSUAL"
+          ? `Reajuste INPC mensual · desde ${utVigenteDesde}`
+          : `Valor fijo plataforma · desde ${utVigenteDesde}`;
+      el.textContent = `UT vigente: Bs. ${bs(utBsCent / 100)} (${detalle} · sustraendo PN automático)`;
     };
     const actualizarPreviewRet = () => {
       const p = $("#ret-preview"); if (!p) return;
@@ -589,6 +582,8 @@ async function verCompra(id, estado) {
           catalogoIslr = r.conceptos || [];
           if (Number(r.unidad_tributaria_bs_cent) > 0) utBsCent = Number(r.unidad_tributaria_bs_cent);
           if (r.unidad_tributaria_vigente_desde) utVigenteDesde = String(r.unidad_tributaria_vigente_desde);
+          if (r.unidad_tributaria_modo) utModo = String(r.unidad_tributaria_modo);
+          if (r.unidad_tributaria_moneda) utMoneda = String(r.unidad_tributaria_moneda);
           refrescarInfoUt();
           const sel = $("#ret_preset_islr");
           if (sel) {
@@ -602,36 +597,6 @@ async function verCompra(id, estado) {
           }
         } catch {}
       }
-    });
-    $("#btn-editar-ut")?.addEventListener("click", () => {
-      const box = $("#caja-editar-ut");
-      if (!box) return;
-      box.hidden = !box.hidden;
-      if (!box.hidden && $("#inp-ut-bs")) {
-        $("#inp-ut-bs").value = (utBsCent / 100).toFixed(2).replace(".", ",");
-        if ($("#inp-ut-vigente") && !$("#inp-ut-vigente").value) {
-          $("#inp-ut-vigente").value = primerDiaMesSiguiente(hoy);
-        }
-        $("#inp-ut-bs").focus();
-      }
-    });
-    $("#btn-guardar-ut")?.addEventListener("click", async () => {
-      const val = $("#inp-ut-bs")?.value || "";
-      const vig = $("#inp-ut-vigente")?.value || "";
-      try {
-        const payload = vig ? { valor_bs: val, vigente_desde: vig } : { valor_bs: val };
-        const r = await api("compras/unidad-tributaria", "PUT", payload);
-        if (Number(r.unidad_tributaria_bs_cent) > 0 && (!vig || vig <= hoy)) {
-          utBsCent = Number(r.unidad_tributaria_bs_cent);
-          utVigenteDesde = String(r.unidad_tributaria_vigente_desde || utVigenteDesde);
-        }
-        refrescarInfoUt();
-        $("#caja-editar-ut").hidden = true;
-        $("#ret_preset_islr")?.dispatchEvent(new Event("change"));
-        aviso(vig && vig > hoy
-          ? `UT programada: Bs. ${bs(Number(r.unidad_tributaria_bs_cent) / 100)} desde ${vig} ✅`
-          : `Unidad Tributaria actualizada a Bs. ${bs(Number(r.unidad_tributaria_bs_cent) / 100)} ✅`);
-      } catch (e) { aviso(e.message); }
     });
     $("#ret_tipo")?.addEventListener("change", syncTipoRet);
     $("#ret_pct_iva")?.addEventListener("change", actualizarPreviewRet);

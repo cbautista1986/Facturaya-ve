@@ -2,7 +2,7 @@
 // Todo el contenido sale de informe-tabla.js (mismo modelo para pantalla, CSV y PDF); aquí solo se dibuja y se descarga.
 import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261231v742";
 import { informesDisponibles, comercialesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas, esErrorRangoExcedidoInforme, quincenasDePeriodo, combinarPaginasLibro } from "./informe-tabla.js?v=20261231v742";
-import { digitoTerminalRif, obtenerCalendario2027PorRif } from "./calendario-2027.js?v=20261231v742";
+import { CALENDARIO_BASE_2027, digitoTerminalRif, obtenerCalendarioPorAnioYRif } from "./calendario-2027.js?v=20261231v742";
 
 let periodo = null; // { preset, desde, hasta }: se recuerda al pasar de un informe a otro
 let pedido = 0;     // contador para ignorar respuestas tardías
@@ -72,37 +72,76 @@ function menu(estado) {
     </section>` : ""}
     <section class="tarjeta" id="cal2027-card" style="margin-top:18px">
       <div class="reng-cab">
-        <span class="etiqueta">📅 CALENDARIO FISCAL SENIAT 2027 (G.O. 43.530)</span>
-        <span class="insignia ${esEspecial ? "azul" : "gris"}">${esEspecial ? "SPE · SNAT/2026/000102" : "Consulta referencial"}</span>
+        <span class="etiqueta" id="cal-titulo">📅 CALENDARIO FISCAL SENIAT 2027 (G.O. 43.530)</span>
+        <span class="insignia ${esEspecial ? "azul" : "gris"}" id="cal-badge">${esEspecial ? "SPE · SNAT/2026/000102" : "Consulta referencial"}</span>
       </div>
-      <p class="suave" style="margin:6px 0 10px">${esEspecial ? "Fechas oficiales 2027 según el último dígito del RIF (Providencia SNAT/2026/000102 y Contribución de Pensiones)." : "Consulta rápida del calendario 2027 para Sujetos Pasivos Especiales (SNAT/2026/000102) y Contribución de Pensiones (personas jurídicas privadas)."}</p>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-        <label for="cal2027-digito" style="display:inline-flex;align-items:center;gap:8px;margin:0;font-weight:600">Terminal de RIF:
+      <p class="suave" id="cal-sub" style="margin:6px 0 10px">${esEspecial ? "Fechas oficiales según el último dígito del RIF (Providencia SNAT/2026/000102 y Contribución de Pensiones)." : "Consulta rápida del calendario oficial para Sujetos Pasivos Especiales (SNAT/2026/000102) y Contribución de Pensiones (personas jurídicas privadas)."}</p>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+        <label for="cal-anio" style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:600">Año:
+          <select id="cal-anio" style="width:auto;min-width:84px"><option value="2027" selected>2027</option></select>
+        </label>
+        <label for="cal2027-digito" style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:600">Terminal de RIF:
           <select id="cal2027-digito" style="width:auto;min-width:74px">${["0","1","2","3","4","5","6","7","8","9"].map((d) => `<option value="${d}"${(digitoTerminalRif(estado?.negocio?.rif) ?? "0") === d ? " selected" : ""}>${d}</option>`).join("")}</select>
         </label>
         <span class="pista" id="cal2027-islr" style="margin:0"></span>
       </div>
+      <div class="cal-desliza-hint" id="cal-desliza-hint" aria-hidden="true">Desliza → para ver todos los meses</div>
       <div id="cal2027-tabla" class="tabla-scroll"></div>
-      <p class="pista" style="margin:8px 0 0"><strong>Matriz A (16–31):</strong> IVA, Anticipos, IGTF, Ret. IVA días 1–15 y Contribución de Pensiones (Art. 2: salarios en divisas se convierten a tasa oficial BCV del día de pago). <strong>Matriz B (1–15):</strong> IVA, Anticipos, IGTF, Ret. IVA días 16–fin, Ret. ISLR y Estimadas. PN SPE: 2.ª porción +20 días, 3.ª +40 días continuos (Art. 4°). Confirme siempre contra la Gaceta Oficial y su contador.</p>
+      <p class="pista" id="cal-nota" style="margin:8px 0 0"><strong>Matriz A (16–31):</strong> IVA, Anticipos, IGTF, Ret. IVA días 1–15 y Contribución de Pensiones (Art. 2: salarios en divisas se convierten a tasa oficial BCV del día de pago). <strong>Matriz B (1–15):</strong> IVA, Anticipos, IGTF, Ret. IVA días 16–fin, Ret. ISLR y Estimadas. PN SPE: 2.ª porción +20 días, 3.ª +40 días continuos (Art. 4°). Confirme siempre contra la Gaceta Oficial y su contador.</p>
     </section>
     ${navegacion("informes")}`;
   $("#atras").addEventListener("click", () => (location.hash = "#/inicio"));
   raiz.querySelectorAll("[data-informe]").forEach((b) => b.addEventListener("click", () => (location.hash = `#/informes/${b.dataset.informe}`)));
-  const pintarCal2027 = () => {
+  let calendariosMap = { "2027": CALENDARIO_BASE_2027 };
+  const pintarCalendario = () => {
+    const selAnio = $("#cal-anio");
     const sel = $("#cal2027-digito");
     const box = $("#cal2027-tabla");
     const islrEl = $("#cal2027-islr");
+    const titEl = $("#cal-titulo");
+    const badEl = $("#cal-badge");
+    const notaEl = $("#cal-nota");
+    const hintEl = $("#cal-desliza-hint");
     if (!sel || !box) return;
-    const cal = obtenerCalendario2027PorRif(sel.value);
-    if (islrEl) islrEl.innerHTML = `ISLR anual ejercicio 2026 (Lit. f): <b>${esc(cal.islrAnual2026)}</b>`;
+    const anioSel = selAnio?.value || "2027";
+    const cal = obtenerCalendarioPorAnioYRif(calendariosMap, anioSel, sel.value);
+    if (!cal) {
+      if (titEl) titEl.textContent = `📅 CALENDARIO FISCAL SENIAT ${anioSel}`;
+      if (islrEl) islrEl.textContent = "";
+      if (hintEl) hintEl.hidden = true;
+      box.innerHTML = `<p class="suave" style="margin:6px 0">El calendario fiscal SENIAT <b>${esc(anioSel)}</b> aún no ha sido publicado por la plataforma. Puedes seguir consultando el calendario 2027 disponible.</p>`;
+      return;
+    }
+    if (hintEl) hintEl.hidden = false;
+    if (titEl) titEl.textContent = `📅 CALENDARIO FISCAL SENIAT ${cal.anio} (${cal.gaceta.replace(/Ordinaria.*/i, "").trim()})`;
+    if (badEl) badEl.textContent = esEspecial ? `SPE · ${cal.providencia}` : "Consulta referencial";
+    if (islrEl) islrEl.innerHTML = `ISLR anual (Lit. f): <b>${esc(cal.islrAnual)}</b>`;
+    if (notaEl && cal.nota) {
+      notaEl.innerHTML = `${esc(cal.nota)} Confirme siempre contra la Gaceta Oficial y su contador.`;
+    }
     box.innerHTML = `<table class="informe"><thead><tr><th>Matriz</th>${cal.meses.map((x) => `<th class="der">${esc(x.mes)}</th>`).join("")}</tr></thead>
       <tbody>
         <tr><th>A (16–31 / DPP)</th>${cal.meses.map((x) => `<td class="der">${esc(x.matrizA)}</td>`).join("")}</tr>
         <tr><th>B (01–15 / ISLR)</th>${cal.meses.map((x) => `<td class="der">${esc(x.matrizB)}</td>`).join("")}</tr>
       </tbody></table>`;
   };
-  $("#cal2027-digito")?.addEventListener("change", pintarCal2027);
-  pintarCal2027();
+  $("#cal2027-digito")?.addEventListener("change", pintarCalendario);
+  $("#cal-anio")?.addEventListener("change", pintarCalendario);
+  pintarCalendario();
+  api("sistema/calendarios-seniat")
+    .then((r) => {
+      if (!r?.ok || !r?.calendarios) return;
+      calendariosMap = { "2027": CALENDARIO_BASE_2027, ...r.calendarios };
+      const selAnio = $("#cal-anio");
+      if (selAnio) {
+        const anios = Object.keys(calendariosMap).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+        const anioAct = Number(hoy.slice(0, 4));
+        const defAnio = anios.includes(anioAct) ? String(anioAct) : String(anios[anios.length - 1] || 2027);
+        selAnio.innerHTML = anios.map((a) => `<option value="${a}"${String(a) === defAnio ? " selected" : ""}>${a}</option>`).join("");
+      }
+      pintarCalendario();
+    })
+    .catch(() => {});
   $("#cierre-correo-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = $("#btn-enviar-cierre"), err = $("#cierre-correo-form .error");

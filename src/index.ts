@@ -4,7 +4,7 @@ import { asegurarLlavePlataforma, cargarLlavesLegadas, descifrarSecreto, ErrorLl
 import { recifrarSecretosHeredados } from "./recifrado";
 import { migrar } from "./migraciones";
 import { claveFalsaPara, claveTemporal, codigoRecuperacion, esModoPlanFree, hashClave, necesitaRehashClave, normalizarCodigo, resolverIteracionesPbkdf2, sha256, tokenAleatorio, verificarClave } from "./seguridad";
-import { VALOR_UT_DEFECTO_BS_CENT, evaluarPlausibilidadTasaManual, formatearTasaE8, resolverMaxDesviacionTasaManualPct, resolverProvidenciaFacturacionVigente } from "./reglas-fiscales";
+import { VALOR_UT_DEFECTO_BS_CENT, esModoUtValido, evaluarPlausibilidadTasaManual, formatearTasaE8, resolverMaxDesviacionTasaManualPct, resolverProvidenciaFacturacionVigente, validarCalendarioSeniatAnual } from "./reglas-fiscales";
 import { NOMBRE_ROL, emailSuperAdminConfig, esSuperAdmin, permisosDe, permitido, sinCostos, tiene, veCostos } from "./permisos";
 import { enviarCorreo } from "./correo";
 import { aplicarOverridePlanEnv, asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, esErrorBaseDedicadaNoDisponible, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, leerOverridePlanCacheado, obtenerDbInquilinoSeguro, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
@@ -47,7 +47,8 @@ import documentos from "./rutas/documentos";
 import sistema from "./rutas/sistema";
 import pagos from "./rutas/pagos";
 import proveedores from "./rutas/proveedores";
-import compras from "./rutas/compras";
+import compras, { leerUnidadTributariaVigente } from "./rutas/compras";
+import { CALENDARIO_BASE_2027 } from "../public/calendario-2027.js";
 import guias from "./rutas/guias";
 import contingencia from "./rutas/contingencia";
 import existencias from "./rutas/existencias";
@@ -1740,39 +1741,24 @@ app.post("/api/sistema/tasa-bcv/sincronizar", async (c) => {
   });
 });
 
-// H-03: Unidad Tributaria global de plataforma (solo lectura para admins/contadores; edición exclusiva SUPER_ADMIN).
-// No cambia VALOR_UT_DEFECTO_BS_CENT = 4300 (Bs. 43,00 — Gaceta 43.140).
+// Unidad Tributaria global de plataforma (COT 2026 · G.O. Ext. 7.120 · Art. 356):
+// Solo lectura para clientes; edición exclusiva SUPER_ADMIN. Por defecto desde 31/12/2026: MAYOR_VALOR_BCV (max USD/EUR oficial BCV).
 app.get("/api/sistema/unidad-tributaria-plataforma", async (c) => {
   const rawDb = c.get("rawDb") || c.env.DB;
   await asegurarTablasMultiTenant(rawDb);
   const fechaQ = String(c.req.query("fecha") || "").trim().slice(0, 10) || fechaCaracas();
   const f = /^\d{4}-\d{2}-\d{2}$/.test(fechaQ) ? fechaQ : fechaCaracas();
-  const fila = await rawDb
-    .prepare(
-      `SELECT valor, vigente_desde, nota, actualizado_en
-       FROM _mt_parametros_plataforma
-       WHERE clave = 'unidad_tributaria_bs_cent' AND vigente_desde <= ?
-       ORDER BY vigente_desde DESC LIMIT 1`
-    )
-    .bind(f)
-    .first<{ valor?: string; vigente_desde?: string; nota?: string; actualizado_en?: string }>()
-    .catch(() => null);
-  const parsed = Math.trunc(Number(fila?.valor ?? 0));
-  if (Number.isFinite(parsed) && parsed > 0) {
-    return c.json({
-      ok: true,
-      unidad_tributaria_bs_cent: parsed,
-      vigente_desde: String(fila?.vigente_desde || "2025-06-02"),
-      nota: String(fila?.nota || ""),
-      origen: "PLATAFORMA",
-    });
-  }
+  const ut = await leerUnidadTributariaVigente(c.env.DB, f, rawDb);
   return c.json({
     ok: true,
-    unidad_tributaria_bs_cent: VALOR_UT_DEFECTO_BS_CENT,
-    vigente_desde: "2025-06-02",
-    nota: "Gaceta Oficial 43.140 (valor por defecto sin sobrescribir)",
-    origen: "DEFECTO",
+    unidad_tributaria_bs_cent: ut.ut_bs_cent,
+    vigente_desde: ut.vigente_desde,
+    modo: ut.modo,
+    moneda: ut.moneda,
+    nota: ut.nota,
+    origen: ut.origen,
+    tasa_usd_bcv: ut.tasa_usd_bcv,
+    tasa_eur_bcv: ut.tasa_eur_bcv,
   });
 });
 
@@ -1785,28 +1771,114 @@ app.put("/api/sistema/unidad-tributaria-plataforma", async (c) => {
   }
   await asegurarTablasMultiTenant(rawDb);
   const b = await leerJson(c);
-  const valorCent = aCentavos(b.valor_bs);
-  if (valorCent === null || Number.isNaN(valorCent) || valorCent < 1 || valorCent > 100_000_000) {
-    return falla(c, 400, "Indica un valor válido de Unidad Tributaria en bolívares (ejemplo: 43,00).");
+  const modoRaw = b.modo !== undefined && String(b.modo).trim() !== "" ? String(b.modo).trim().toUpperCase() : "FIJA_BS";
+  if (!esModoUtValido(modoRaw)) {
+    return falla(c, 400, "Modo de UT inválido. Usa MAYOR_VALOR_BCV, FIJA_BS o INPC_MENSUAL.");
+  }
+  let valorCent = VALOR_UT_DEFECTO_BS_CENT;
+  if (modoRaw !== "MAYOR_VALOR_BCV") {
+    const parsed = aCentavos(b.valor_bs);
+    if (parsed === null || Number.isNaN(parsed) || parsed < 1 || parsed > 100_000_000) {
+      return falla(c, 400, "Indica un valor válido de Unidad Tributaria en bolívares (ejemplo: 43,00).");
+    }
+    valorCent = parsed;
+  } else if (b.valor_bs !== undefined && String(b.valor_bs).trim() !== "") {
+    const parsed = aCentavos(b.valor_bs);
+    if (parsed !== null && !Number.isNaN(parsed) && parsed > 0 && parsed <= 100_000_000) {
+      valorCent = parsed;
+    }
   }
   const vig = String(b.vigente_desde ?? "").trim().slice(0, 10) || fechaCaracas();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(vig)) {
     return falla(c, 400, "Fecha de vigencia inválida (usa AAAA-MM-DD).");
   }
-  const nota = String(b.nota ?? "").trim().slice(0, 200) || `UT plataforma actualizada por ${usuario.email}`;
+  const notaDef = modoRaw === "MAYOR_VALOR_BCV"
+    ? "Art. 356 COT 2026 (G.O. Ext. 7.120): moneda de mayor valor publicada por el BCV."
+    : modoRaw === "INPC_MENSUAL"
+      ? `UT reajustada por INPC mensual (${usuario.email})`
+      : `UT fija de plataforma actualizada por ${usuario.email}`;
+  const nota = String(b.nota ?? "").trim().slice(0, 200) || notaDef;
   await rawDb
     .prepare(
       `INSERT INTO _mt_parametros_plataforma (clave, vigente_desde, valor, nota, actualizado_en)
-       VALUES ('unidad_tributaria_bs_cent', ?, ?, ?, datetime('now'))
+       VALUES ('unidad_tributaria_config', ?, ?, ?, datetime('now'))
        ON CONFLICT(clave, vigente_desde) DO UPDATE SET
          valor = excluded.valor,
          nota = excluded.nota,
          actualizado_en = excluded.actualizado_en`
     )
-    .bind(vig, String(valorCent), nota)
+    .bind(vig, JSON.stringify({ modo: modoRaw, valor_bs_cent: valorCent }), nota)
     .run();
-  await auditarPlataforma(c, "UT_PLATAFORMA_ACTUALIZAR", `UT=${valorCent} cent · vigente_desde=${vig} · actor=${usuario.email}`);
-  return c.json({ ok: true, unidad_tributaria_bs_cent: valorCent, vigente_desde: vig, nota, origen: "PLATAFORMA" });
+  await auditarPlataforma(c, "UT_PLATAFORMA_ACTUALIZAR", `modo=${modoRaw} · UT=${valorCent} cent · vigente_desde=${vig} · actor=${usuario.email}`);
+  const ut = await leerUnidadTributariaVigente(c.env.DB, vig, rawDb);
+  return c.json({
+    ok: true,
+    unidad_tributaria_bs_cent: ut.ut_bs_cent,
+    vigente_desde: vig,
+    modo: ut.modo,
+    moneda: ut.moneda,
+    nota,
+    origen: "PLATAFORMA",
+    tasa_usd_bcv: ut.tasa_usd_bcv,
+    tasa_eur_bcv: ut.tasa_eur_bcv,
+  });
+});
+
+// Calendarios Fiscales SENIAT multi-año: 2027 oficial integrado + años futuros (2028+) cargados por Súper Admin.
+app.get("/api/sistema/calendarios-seniat", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  await asegurarTablasMultiTenant(rawDb);
+  const calendarios: Record<string, unknown> = { "2027": CALENDARIO_BASE_2027 };
+  const filas = await rawDb
+    .prepare(
+      `SELECT clave, valor FROM _mt_parametros_plataforma
+       WHERE clave LIKE 'calendario_seniat_%'
+       ORDER BY clave ASC`
+    )
+    .all<{ clave?: string; valor?: string }>()
+    .catch(() => ({ results: [] as { clave?: string; valor?: string }[] }));
+  for (const r of filas.results || []) {
+    const m = /^calendario_seniat_(\d{4})$/.exec(String(r.clave || ""));
+    if (!m) continue;
+    try {
+      const parsed = JSON.parse(String(r.valor || "{}"));
+      const val = validarCalendarioSeniatAnual(parsed);
+      if (val.ok) calendarios[String(val.calendario.anio)] = val.calendario;
+    } catch {}
+  }
+  const anios = Object.keys(calendarios).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+  return c.json({ ok: true, anios, calendarios });
+});
+
+app.put("/api/sistema/calendarios-seniat", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const usuario = c.get("usuario");
+  const envObj = c.env as unknown as Record<string, unknown>;
+  if (!esSuperAdmin(usuario?.rol, usuario?.email, envObj)) {
+    return falla(c, 403, "Solo el Súper Administrador puede cargar o actualizar calendarios fiscales SENIAT.");
+  }
+  await asegurarTablasMultiTenant(rawDb);
+  const b = await leerJson(c);
+  const validado = validarCalendarioSeniatAnual(b?.calendario ?? b);
+  if (!validado.ok) {
+    return falla(c, 400, validado.error);
+  }
+  const cal = validado.calendario;
+  const clave = `calendario_seniat_${cal.anio}`;
+  const vig = `${cal.anio}-01-01`;
+  await rawDb
+    .prepare(
+      `INSERT INTO _mt_parametros_plataforma (clave, vigente_desde, valor, nota, actualizado_en)
+       VALUES (?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(clave, vigente_desde) DO UPDATE SET
+         valor = excluded.valor,
+         nota = excluded.nota,
+         actualizado_en = excluded.actualizado_en`
+    )
+    .bind(clave, vig, JSON.stringify(cal), `${cal.gaceta} · ${cal.providencia} · actor=${usuario.email}`)
+    .run();
+  await auditarPlataforma(c, "CALENDARIO_SENIAT_GUARDAR", `anio=${cal.anio} · ${cal.providencia} · actor=${usuario.email}`);
+  return c.json({ ok: true, anio: cal.anio, calendario: cal });
 });
 
 // Visor de consumo de Imprenta Digital de solo lectura (sin secretos ni credenciales) para el cliente/equipo.

@@ -150,7 +150,9 @@ test("v7.4.1b (2): UT con vigente_desde futuro no altera consultas de hoy y erro
 
   const catHoy = await reqApi(env, `/api/compras/catalogo-islr?fecha=${hoy}`, { cookie });
   assert.equal(catHoy.status, 200);
-  assert.equal(catHoy.json?.unidad_tributaria_bs_cent, 4300, "La UT de hoy no debe cambiar al programar una futura");
+  // COT 2026 Art. 356: desde 31-dic-2026 sin EUR cargado usa la mayor tasa oficial BCV disponible (USD Bs. 100,00 = 10000 cent)
+  assert.equal(catHoy.json?.unidad_tributaria_bs_cent, 10000, "La UT de hoy no debe cambiar al programar una futura");
+  assert.equal(catHoy.json?.unidad_tributaria_modo, "MAYOR_VALOR_BCV");
 
   const catFut = await reqApi(env, `/api/compras/catalogo-islr?fecha=${fechaFutura}`, { cookie });
   assert.equal(catFut.status, 200);
@@ -188,22 +190,29 @@ test("v7.4.1b (2): UT con vigente_desde futuro no altera consultas de hoy y erro
   });
   assert.equal(retErr.status, 400);
   const msg = String(retErr.json?.error || "");
-  // 10 USD * 100 Bs/USD = 1.000,00 Bs -> 3% bruto = Bs. 30,00; sustraendo 3% con UT Bs. 43,00 = round(4300*300/120) = Bs. 107,50
-  assert.match(msg, /Bs\. 107,50/, `Debe incluir sustraendo exacto en Bs: ${msg}`);
+  // 10 USD * 100 Bs/USD = 1.000,00 Bs -> 3% bruto = Bs. 30,00; sustraendo 3% con UT Bs. 100,00 = round(10000*300/120) = Bs. 250,00
+  assert.match(msg, /Bs\. 250,00/, `Debe incluir sustraendo exacto en Bs: ${msg}`);
   assert.match(msg, /Bs\. 30,00/, `Debe incluir retenido bruto exacto en Bs: ${msg}`);
 });
 
 test("v7.4.1b (3): UI, manuales, legales y portada mantienen coherencia normativa exacta", () => {
   const comprasJs = fs.readFileSync(path.resolve("public/compras.js"), "utf8");
-  assert.match(comprasJs, /id="inp-ut-vigente"/);
-  assert.match(comprasJs, /vigente_desde/);
+  assert.doesNotMatch(comprasJs, /id="btn-editar-ut"/, "La edición de UT debe estar oculta a clientes");
+  assert.match(comprasJs, /COT 2026/);
   assert.match(comprasJs, /2 días hábiles/);
   assert.match(comprasJs, /20 UT/);
 
+  const inqJs = fs.readFileSync(path.resolve("public/inquilinos.js"), "utf8");
+  assert.match(inqJs, /id="ut-plat-modo"/);
+  assert.match(inqJs, /id="ut-plat-fecha"/);
+  assert.match(inqJs, /id="form-cal-seniat"/);
+
   const informesJs = fs.readFileSync(path.resolve("public/informes.js"), "utf8");
   assert.match(informesJs, /calendario-2027\.js\?v=20261231v742/);
+  assert.match(informesJs, /id="cal-anio"/);
   assert.match(informesJs, /id="cal2027-digito"/);
   assert.match(informesJs, /id="cal2027-card"/);
+  assert.match(informesJs, /Desliza →/);
 
   const docsRevisar = [
     "public/guia-formalizacion.html",

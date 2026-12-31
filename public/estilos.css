@@ -226,6 +226,8 @@ textarea:focus { outline: 3px solid rgba(0, 119, 182, .35); border-color: var(--
 
 /* Informes (Fase 6): tablas que se desplazan de lado en el celular, resumen en rejilla */
 .tabla-scroll { overflow-x: auto; margin: 0 -8px; padding: 0 8px; -webkit-overflow-scrolling: touch; }
+.cal-desliza-hint { display: none; font-size: 12px; color: var(--acento, #006874); font-weight: 600; margin: 2px 0 4px; text-align: right; }
+@media (max-width: 720px) { .cal-desliza-hint { display: block; } }
 table.informe { border-collapse: collapse; font-size: 13px; white-space: nowrap; min-width: 100%; }
 table.informe th, table.informe td { padding: 6px 8px; border-bottom: 1px solid var(--borde); text-align: left; }
 table.informe thead th { color: var(--suave); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--tarjeta); }

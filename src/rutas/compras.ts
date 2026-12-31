@@ -4,14 +4,19 @@
 import { Hono } from "hono";
 import { aCantidadMilli, aCentavos, aTasaE8, calcular, redondear } from "../../public/dinero.js";
 import { auditar, comodin, esUnico, falla, fechaCaracas, idParam, leerJson, modoActual, parametrosVigentes, requiereAdmin, requiereSesion, texto, type Env } from "../comun";
-import { tiene, veCostos } from "../permisos";
+import { esSuperAdmin, tiene, veCostos } from "../permisos";
 import { leerTipoContribuyente, reglasRegimen } from "../regimen";
 import {
   CATALOGO_ISLR_1808,
   buscarConceptoIslr1808,
   codigoIslrSegunPersona,
+  FECHA_FIN_UT_MAYOR_VALOR_BCV,
+  FECHA_VIGENCIA_COT_2026,
+  MODO_UT_DEFECTO,
   VALOR_UT_DEFECTO_BS_CENT,
   calcularSustraendoIslrBsCent,
+  calcularUtMayorValorBcvBsCent,
+  esModoUtValido,
   esProveedorPersonaJuridica,
   esTipoCreditoFiscalValido,
   esTipoDocCompraValido,
@@ -22,6 +27,7 @@ import {
   normalizarTipoDocCompra,
   normalizarTipoExencion,
   puedeInvocarImprentaDigital,
+  type ModoUt,
   type TipoCreditoFiscal,
   type TipoDocCompra,
   type TipoExencion,
@@ -96,56 +102,142 @@ const COLS_COMPRA_SIN_COSTO = `id, modo, proveedor_id, proveedor_rif, proveedor_
   COALESCE(tipo_credito_fiscal, 'TOTAL') AS tipo_credito_fiscal, planilla_importacion, expediente_importacion,
   nota, estado, registrado_en, anulado_en, motivo_anulacion, renglones_json`;
 
-async function leerUnidadTributariaVigente(
+export interface UtVigenteInfo {
+  ut_bs_cent: number;
+  vigente_desde: string;
+  origen: "PLATAFORMA" | "COT_2026" | "DEFECTO";
+  modo: ModoUt;
+  moneda: "EUR" | "USD" | "BS";
+  nota: string;
+  tasa_usd_bcv: string | null;
+  tasa_eur_bcv: string | null;
+}
+
+async function leerTasasBcvParaUt(
+  db: D1Database,
+  rawDb?: D1Database
+): Promise<{ usdStr: string | null; eurStr: string | null; usdE8: number; eurE8: number }> {
+  let usdStr: string | null = null;
+  let eurStr: string | null = null;
+  if (rawDb) {
+    const g = await rawDb
+      .prepare(`SELECT tasa_bcv, tasa_eur_bcv FROM _mt_tasa_bcv_global WHERE id = 1 LIMIT 1`)
+      .first<{ tasa_bcv?: string | null; tasa_eur_bcv?: string | null }>()
+      .catch(() => null);
+    if (g?.tasa_bcv) usdStr = String(g.tasa_bcv);
+    if (g?.tasa_eur_bcv) eurStr = String(g.tasa_eur_bcv);
+  }
+  if (!usdStr || !eurStr) {
+    const p = await db
+      .prepare(`SELECT tasa_bcv, tasa_eur_bcv FROM perfil_emisor WHERE id = 1 LIMIT 1`)
+      .first<{ tasa_bcv?: number | string | null; tasa_eur_bcv?: number | string | null }>()
+      .catch(() => null);
+    if (!usdStr && p?.tasa_bcv && Number(p.tasa_bcv) > 0) usdStr = String(p.tasa_bcv);
+    if (!eurStr && p?.tasa_eur_bcv && Number(p.tasa_eur_bcv) > 0) eurStr = String(p.tasa_eur_bcv);
+  }
+  const usdParsed = usdStr ? aTasaE8(usdStr) : 0;
+  const eurParsed = eurStr ? aTasaE8(eurStr) : 0;
+  return {
+    usdStr,
+    eurStr,
+    usdE8: usdParsed !== null && Number.isFinite(usdParsed) && usdParsed > 0 ? usdParsed : 0,
+    eurE8: eurParsed !== null && Number.isFinite(eurParsed) && eurParsed > 0 ? eurParsed : 0,
+  };
+}
+
+export async function leerUnidadTributariaVigente(
   db: D1Database,
   fechaIso: string,
   rawDb?: D1Database
-): Promise<{ ut_bs_cent: number; vigente_desde: string; origen: "EMPRESA" | "PLATAFORMA" | "DEFECTO" }> {
+): Promise<UtVigenteInfo> {
   const f = /^\d{4}-\d{2}-\d{2}$/.test(fechaIso) ? fechaIso : fechaCaracas();
-  const fila = await db
-    .prepare(
-      `SELECT valor, vigente_desde FROM parametros_fiscales
-       WHERE clave = 'unidad_tributaria_bs_cent' AND vigente_desde <= ?
-       ORDER BY vigente_desde DESC LIMIT 1`
-    )
-    .bind(f)
-    .first<{ valor?: string; vigente_desde?: string }>()
-    .catch(() => null);
-  const empCent = Math.trunc(Number(fila?.valor ?? 0));
-  const empFecha = String(fila?.vigente_desde || "2025-06-02");
-  const empValida = Number.isFinite(empCent) && empCent > 0;
+  const tasas = await leerTasasBcvParaUt(db, rawDb);
 
-  let platCent = 0;
-  let platFecha = "";
-  let platValida = false;
+  let cfgRow: { clave?: string; valor?: string; vigente_desde?: string; nota?: string } | null = null;
   if (rawDb) {
-    const plat = await rawDb
+    cfgRow = await rawDb
       .prepare(
-        `SELECT valor, vigente_desde FROM _mt_parametros_plataforma
-         WHERE clave = 'unidad_tributaria_bs_cent' AND vigente_desde <= ?
-         ORDER BY vigente_desde DESC LIMIT 1`
+        `SELECT clave, valor, vigente_desde, nota FROM _mt_parametros_plataforma
+         WHERE clave IN ('unidad_tributaria_config', 'unidad_tributaria_bs_cent') AND vigente_desde <= ?
+         ORDER BY vigente_desde DESC, CASE WHEN clave = 'unidad_tributaria_config' THEN 0 ELSE 1 END LIMIT 1`
       )
       .bind(f)
-      .first<{ valor?: string; vigente_desde?: string }>()
+      .first<{ clave?: string; valor?: string; vigente_desde?: string; nota?: string }>()
       .catch(() => null);
-    platCent = Math.trunc(Number(plat?.valor ?? 0));
-    platFecha = String(plat?.vigente_desde || "2025-06-02");
-    platValida = Number.isFinite(platCent) && platCent > 0;
   }
 
-  // Si la plataforma fijó una UT con fecha de vigencia más reciente que el registro de la empresa
-  // (ej. superando la semilla inicial 2025-06-09 de Bs. 43,00), la empresa la hereda automáticamente.
-  // Si la empresa fijó una UT en la misma fecha o posterior, prevalece el override propio de la empresa.
-  if (platValida && (!empValida || platFecha > empFecha)) {
-    return { ut_bs_cent: platCent, vigente_desde: platFecha, origen: "PLATAFORMA" };
+  let modo: ModoUt = f >= FECHA_VIGENCIA_COT_2026 && f <= FECHA_FIN_UT_MAYOR_VALOR_BCV ? MODO_UT_DEFECTO : "FIJA_BS";
+  let valorFijoCent = VALOR_UT_DEFECTO_BS_CENT;
+  let vig = f >= FECHA_VIGENCIA_COT_2026 && f <= FECHA_FIN_UT_MAYOR_VALOR_BCV ? FECHA_VIGENCIA_COT_2026 : "2025-06-02";
+  let nota = f >= FECHA_VIGENCIA_COT_2026 && f <= FECHA_FIN_UT_MAYOR_VALOR_BCV
+    ? "Art. 356 COT 2026 (G.O. Ext. 7.120): moneda de mayor valor publicada por el BCV."
+    : f > FECHA_FIN_UT_MAYOR_VALOR_BCV
+      ? "Art. 356 COT 2026: reajuste mensual INPC pendiente de cargar por la plataforma."
+      : "Gaceta Oficial 43.140 (valor histórico Bs. 43,00).";
+  let origen: "PLATAFORMA" | "COT_2026" | "DEFECTO" = f >= FECHA_VIGENCIA_COT_2026 && f <= FECHA_FIN_UT_MAYOR_VALOR_BCV ? "COT_2026" : "DEFECTO";
+
+  if (cfgRow) {
+    vig = String(cfgRow.vigente_desde || vig);
+    if (cfgRow.nota) nota = String(cfgRow.nota);
+    if (cfgRow.clave === "unidad_tributaria_config") {
+      try {
+        const parsed = JSON.parse(String(cfgRow.valor || "{}")) as Record<string, unknown>;
+        if (esModoUtValido(parsed.modo)) {
+          modo = parsed.modo;
+          origen = "PLATAFORMA";
+        }
+        const vc = Math.trunc(Number(parsed.valor_bs_cent ?? 0));
+        if (Number.isFinite(vc) && vc > 0) valorFijoCent = vc;
+      } catch {}
+    } else if (cfgRow.clave === "unidad_tributaria_bs_cent") {
+      const vc = Math.trunc(Number(cfgRow.valor ?? 0));
+      if (Number.isFinite(vc) && vc > 0) {
+        modo = "FIJA_BS";
+        valorFijoCent = vc;
+        origen = "PLATAFORMA";
+      }
+    }
   }
-  if (empValida) {
-    return { ut_bs_cent: empCent, vigente_desde: empFecha, origen: "EMPRESA" };
+
+  if (modo === "MAYOR_VALOR_BCV") {
+    const mv = calcularUtMayorValorBcvBsCent(tasas.usdE8, tasas.eurE8);
+    if (mv.ut_bs_cent > 0 && mv.moneda) {
+      return {
+        ut_bs_cent: mv.ut_bs_cent,
+        vigente_desde: vig,
+        origen,
+        modo: "MAYOR_VALOR_BCV",
+        moneda: mv.moneda,
+        nota,
+        tasa_usd_bcv: tasas.usdStr,
+        tasa_eur_bcv: tasas.eurStr,
+      };
+    }
+    return {
+      ut_bs_cent: valorFijoCent,
+      vigente_desde: vig,
+      origen: "DEFECTO",
+      modo: "MAYOR_VALOR_BCV",
+      moneda: "BS",
+      nota: "Sin tasa oficial BCV cargada aún; respaldo temporal en Bs. 43,00 (G.O. 43.140).",
+      tasa_usd_bcv: tasas.usdStr,
+      tasa_eur_bcv: tasas.eurStr,
+    };
   }
-  return { ut_bs_cent: VALOR_UT_DEFECTO_BS_CENT, vigente_desde: "2025-06-02", origen: "DEFECTO" };
+
+  return {
+    ut_bs_cent: valorFijoCent,
+    vigente_desde: vig,
+    origen,
+    modo,
+    moneda: "BS",
+    nota,
+    tasa_usd_bcv: tasas.usdStr,
+    tasa_eur_bcv: tasas.eurStr,
+  };
 }
 
-// Catálogo referencial Decreto 1.808 (ISLR Venezuela) + Unidad Tributaria vigente para cálculo automático del sustraendo
+// Catálogo referencial Decreto 1.808 (ISLR Venezuela) + Unidad Tributaria vigente de plataforma (solo lectura para clientes)
 compras.get("/catalogo-islr", async (c) => {
   const fechaQ = texto(c.req.query("fecha"), 10) || fechaCaracas();
   const ut = await leerUnidadTributariaVigente(c.env.DB, fechaQ, c.get("rawDb") || c.env.DB);
@@ -155,32 +247,60 @@ compras.get("/catalogo-islr", async (c) => {
     unidad_tributaria_bs_cent: ut.ut_bs_cent,
     unidad_tributaria_vigente_desde: ut.vigente_desde,
     unidad_tributaria_origen: ut.origen,
+    unidad_tributaria_modo: ut.modo,
+    unidad_tributaria_moneda: ut.moneda,
+    unidad_tributaria_nota: ut.nota,
   });
 });
 
-// Actualizar valor de la Unidad Tributaria SENIAT (solo ADMIN/SUPER_ADMIN, en céntimos enteros, auditado)
+// La Unidad Tributaria es un parámetro nacional heredado de la plataforma: solo Súper Admin puede modificarlo (COT 2026 · G.O. Ext. 7.120).
 compras.put("/unidad-tributaria", requiereAdmin, async (c) => {
-  const b = await leerJson(c);
   const u = c.get("usuario");
-  const valorCent = aCentavos(b.valor_bs);
-  if (valorCent === null || Number.isNaN(valorCent) || valorCent < 1 || valorCent > 100_000_000) {
-    return falla(c, 400, "Indica un valor válido de Unidad Tributaria en bolívares (ejemplo: 43,00).");
+  const envObj = c.env as unknown as Record<string, unknown>;
+  if (!esSuperAdmin(u.rol, u.email, envObj)) {
+    return falla(
+      c,
+      403,
+      "La Unidad Tributaria es un parámetro nacional administrado exclusivamente por la plataforma según el COT 2026 (G.O. Ext. 7.120)."
+    );
+  }
+  const b = await leerJson(c);
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const modoSolicitado = b.modo !== undefined ? String(b.modo).trim().toUpperCase() : "FIJA_BS";
+  if (!esModoUtValido(modoSolicitado)) {
+    return falla(c, 400, "Modo de Unidad Tributaria inválido (MAYOR_VALOR_BCV, FIJA_BS o INPC_MENSUAL).");
+  }
+  let valorCent = VALOR_UT_DEFECTO_BS_CENT;
+  if (modoSolicitado !== "MAYOR_VALOR_BCV") {
+    const parsed = aCentavos(b.valor_bs);
+    if (parsed === null || Number.isNaN(parsed) || parsed < 1 || parsed > 100_000_000) {
+      return falla(c, 400, "Indica un valor válido de Unidad Tributaria en bolívares (ejemplo: 43,00).");
+    }
+    valorCent = parsed;
   }
   const vig = texto(b.vigente_desde, 10) || fechaCaracas();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(vig)) {
     return falla(c, 400, "Fecha de vigencia inválida (usa AAAA-MM-DD).");
   }
-  const nota = texto(b.nota, 180) || `Unidad Tributaria actualizada por ${u.nombre}`;
-  await c.env.DB
+  const nota = texto(b.nota, 200) || `UT plataforma (${modoSolicitado}) actualizada por ${u.email}`;
+  await rawDb
     .prepare(
-      `INSERT INTO parametros_fiscales (clave, vigente_desde, valor, nota)
-       VALUES ('unidad_tributaria_bs_cent', ?, ?, ?)
-       ON CONFLICT(clave, vigente_desde) DO UPDATE SET valor = excluded.valor, nota = excluded.nota`
+      `INSERT INTO _mt_parametros_plataforma (clave, vigente_desde, valor, nota, actualizado_en)
+       VALUES ('unidad_tributaria_config', ?, ?, ?, datetime('now'))
+       ON CONFLICT(clave, vigente_desde) DO UPDATE SET valor = excluded.valor, nota = excluded.nota, actualizado_en = excluded.actualizado_en`
     )
-    .bind(vig, String(valorCent), nota)
+    .bind(vig, JSON.stringify({ modo: modoSolicitado, valor_bs_cent: valorCent }), nota)
     .run();
-  await auditar(c, u.id, "UT_ACTUALIZAR", `UT = ${valorCent} cent (${vig})`);
-  return c.json({ ok: true, unidad_tributaria_bs_cent: valorCent, unidad_tributaria_vigente_desde: vig });
+  await auditar(c, u.id, "UT_ACTUALIZAR", `UT plataforma modo=${modoSolicitado} val=${valorCent} cent (${vig})`);
+  const resUt = await leerUnidadTributariaVigente(c.env.DB, vig, rawDb);
+  return c.json({
+    ok: true,
+    unidad_tributaria_bs_cent: resUt.ut_bs_cent,
+    unidad_tributaria_vigente_desde: vig,
+    unidad_tributaria_modo: resUt.modo,
+    unidad_tributaria_moneda: resUt.moneda,
+    unidad_tributaria_origen: "PLATAFORMA",
+  });
 });
 
 compras.get("/", async (c) => {
@@ -257,6 +377,7 @@ compras.get("/:id", async (c) => {
                     rc.proveedor_rif, rc.proveedor_nombre, rc.factura_numero, rc.control_numero, rc.compra_tipo_documento,
                     rc.base_imponible_bs, rc.iva_compra_bs, rc.porcentaje_cent, rc.sustraendo_bs, rc.monto_retenido_bs,
                     rc.concepto_codigo, rc.concepto_descripcion, rc.estado, rc.creado_en, rc.anulado_en, rc.motivo_anulacion,
+                    rc.ut_bs_cent, rc.ut_modo, rc.ut_moneda,
                     rc.control_fiscal, rc.fiscal_serial, rc.imprenta_proveedor, rc.imprenta_pdf_url, rc.imprenta_estado, rc.imprenta_error, rc.imprenta_enviado_en,
                     prov.direccion AS proveedor_direccion, prov.email AS proveedor_email, prov.whatsapp AS proveedor_telefono
              FROM retenciones_compras rc
@@ -732,6 +853,9 @@ compras.post("/:id/retenciones", async (c) => {
   let montoRetenidoBs = 0;
   let conceptoCodigo: string | null = null;
   let conceptoDescripcion: string | null = null;
+  let utBsCentAplicada: number | null = null;
+  let utModoAplicado: string | null = null;
+  let utMonedaAplicada: string | null = null;
 
   if (tipoImp === "IVA") {
     const ivaBs = Number(co.iva_bs ?? 0) || 0;
@@ -775,13 +899,17 @@ compras.post("/:id/retenciones", async (c) => {
       }
     }
 
+    const utInfo = await leerUnidadTributariaVigente(db, fechaRet, c.get("rawDb") || db);
+    utBsCentAplicada = utInfo.ut_bs_cent;
+    utModoAplicado = utInfo.modo;
+    utMonedaAplicada = utInfo.moneda;
+
     const sustRaw = b.sustraendo_bs;
     const usarAutoSust = b.usar_sustraendo_auto === true || String(sustRaw ?? "").trim().toLowerCase() === "auto";
     if (usarAutoSust) {
       const aplicaSustraendo = !esPj && (itemCat ? itemCat.sustraendo_pn : true);
       if (aplicaSustraendo) {
-        const ut = await leerUnidadTributariaVigente(db, fechaRet, c.get("rawDb") || db);
-        sustraendoBs = calcularSustraendoIslrBsCent(ut.ut_bs_cent, porcentajeCent);
+        sustraendoBs = calcularSustraendoIslrBsCent(utInfo.ut_bs_cent, porcentajeCent);
       } else {
         sustraendoBs = 0;
       }
@@ -826,13 +954,13 @@ compras.post("/:id/retenciones", async (c) => {
            modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
            proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
            base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs,
-           concepto_codigo, concepto_descripcion, estado, creado_en, creado_por
+           concepto_codigo, concepto_descripcion, ut_bs_cent, ut_modo, ut_moneda, estado, creado_en, creado_por
          )
          VALUES (
            ?, ?, ?, ?,
            (SELECT valor FROM contadores WHERE clave = ?),
            ? || printf('%08d', (SELECT valor FROM contadores WHERE clave = ?)),
-           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VIGENTE', ?, ?
+           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VIGENTE', ?, ?
          )`
       )
       .bind(
@@ -841,7 +969,7 @@ compras.post("/:id/retenciones", async (c) => {
         prefijoYm, claveCont,
         fechaRet, co.proveedor_rif, co.proveedor_nombre, co.factura_numero, co.control_numero ?? null, co.tipo_documento,
         Number(co.subtotal_bs ?? 0), Number(co.iva_bs ?? 0), porcentajeCent, sustraendoBs, montoRetenidoBs,
-        conceptoCodigo, conceptoDescripcion, ahoraIso, u.id
+        conceptoCodigo, conceptoDescripcion, utBsCentAplicada, utModoAplicado, utMonedaAplicada, ahoraIso, u.id
       ),
   ];
 
@@ -858,7 +986,7 @@ compras.post("/:id/retenciones", async (c) => {
       `SELECT id, modo, compra_id, tipo_impuesto, periodo_ym, correlativo, numero_comprobante, fecha_retencion,
               proveedor_rif, proveedor_nombre, factura_numero, control_numero, compra_tipo_documento,
               base_imponible_bs, iva_compra_bs, porcentaje_cent, sustraendo_bs, monto_retenido_bs,
-              concepto_codigo, concepto_descripcion, estado, creado_en,
+              concepto_codigo, concepto_descripcion, ut_bs_cent, ut_modo, ut_moneda, estado, creado_en,
               control_fiscal, fiscal_serial, imprenta_proveedor, imprenta_pdf_url, imprenta_estado, imprenta_error, imprenta_enviado_en
        FROM retenciones_compras WHERE compra_id = ? AND tipo_impuesto = ? AND estado = 'VIGENTE' ORDER BY id DESC LIMIT 1`
     )

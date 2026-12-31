@@ -1530,6 +1530,33 @@ export const MIGRACIONES: Migracion[] = [
         BEGIN SELECT RAISE(ABORT, 'No se pueden borrar registros de auditoría con menos de 12 meses de antigüedad.'); END`,
     ],
   },
+  // 0036 — COT 2026 (G.O. Ext. 7.120 · Art. 356): congelar ut_bs_cent, ut_modo y ut_moneda en cada comprobante de retención para auditoría legal perpetua.
+  {
+    id: "0036_cot_2026_ut_congelada",
+    sql: [
+      `ALTER TABLE retenciones_compras ADD COLUMN ut_bs_cent INTEGER`,
+      `ALTER TABLE retenciones_compras ADD COLUMN ut_modo TEXT`,
+      `ALTER TABLE retenciones_compras ADD COLUMN ut_moneda TEXT`,
+      `DROP TRIGGER IF EXISTS retencion_compra_inmutable`,
+      `CREATE TRIGGER IF NOT EXISTS retencion_compra_inmutable BEFORE UPDATE ON retenciones_compras
+        WHEN old.modo = 'REAL' AND (
+          old.estado = 'ANULADA'
+          OR new.estado NOT IN ('VIGENTE', 'ANULADA')
+          OR new.modo IS NOT old.modo OR new.compra_id IS NOT old.compra_id OR new.tipo_impuesto IS NOT old.tipo_impuesto
+          OR new.periodo_ym IS NOT old.periodo_ym OR new.correlativo IS NOT old.correlativo OR new.numero_comprobante IS NOT old.numero_comprobante
+          OR new.fecha_retencion IS NOT old.fecha_retencion OR new.proveedor_rif IS NOT old.proveedor_rif OR new.proveedor_nombre IS NOT old.proveedor_nombre
+          OR new.factura_numero IS NOT old.factura_numero OR new.control_numero IS NOT old.control_numero
+          OR new.compra_tipo_documento IS NOT old.compra_tipo_documento OR new.base_imponible_bs IS NOT old.base_imponible_bs
+          OR new.iva_compra_bs IS NOT old.iva_compra_bs OR new.porcentaje_cent IS NOT old.porcentaje_cent
+          OR new.sustraendo_bs IS NOT old.sustraendo_bs OR new.monto_retenido_bs IS NOT old.monto_retenido_bs
+          OR new.concepto_codigo IS NOT old.concepto_codigo OR new.concepto_descripcion IS NOT old.concepto_descripcion
+          OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por
+          OR new.ut_bs_cent IS NOT old.ut_bs_cent OR new.ut_modo IS NOT old.ut_modo OR new.ut_moneda IS NOT old.ut_moneda
+          OR (new.control_fiscal IS NOT old.control_fiscal AND old.control_fiscal IS NOT NULL)
+          OR (new.fiscal_serial IS NOT old.fiscal_serial AND old.fiscal_serial IS NOT NULL))
+        BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: solo se puede anular.'); END`,
+    ],
+  },
 ];
 
 const dbsMigradasEnIsolate = new WeakSet<D1Database>();

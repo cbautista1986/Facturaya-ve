@@ -5,6 +5,17 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.4.2` · rev. `2026-12-31b` — Adecuación COT 2026 (`G.O. Ext. 7.120`), UT `MAYOR_VALOR_BCV` y Calendario SENIAT multi-año
+
+- **Unidad Tributaria automática según Art. 356 COT 2026 (`src/reglas-fiscales.ts`, `src/rutas/compras.ts`, `src/index.ts`):** Activa por defecto el modo **`MAYOR_VALOR_BCV`** desde `2026-12-31` hasta `2028-12-31` (`max(USD, EUR)` en `BigInt` exacto; `INPC_MENSUAL` previsto desde ene-2029; `VALOR_UT_DEFECTO_BS_CENT = 4300` intacto como respaldo histórico pre-`2026-12-31` / sin tasa BCV). Administración estrictamente reservada a `SUPER_ADMIN` (`403` para otros roles) y lectura heredada para todas las empresas (`public/compras.js` en modo solo lectura).
+- **Congelamiento inmutable de UT en retenciones (`src/migraciones.ts`, `src/salud-bd.ts`, `src/rutas/compras.ts`):** Nueva migración acumulativa **`0036_cot_2026_ut_congelada`** que añade `ut_bs_cent`, `ut_modo` y `ut_moneda` a `retenciones_compras` y actualiza el trigger `retencion_compra_inmutable` (26 triggers en total).
+- **Calendario Fiscal SENIAT multi-año y aviso móvil (`public/calendario-2027.js`, `public/informes.js`, `public/estilos.css`, `public/inquilinos.js`, `src/index.ts`):** Endpoints `GET/PUT /api/sistema/calendarios-seniat` (carga JSON validada de `2028+` por `SUPER_ADMIN` en `_mt_parametros_plataforma`), selector de año con respaldo seguro para años aún no publicados e indicador **`Desliza → para ver todos los meses`** en móvil.
+- **Corrección de tarjeta UT en consola Súper Admin (`public/inquilinos.js`):** Corrige lectura/envío (`unidad_tributaria_bs_cent` / `valor_bs`) y añade selector de modo (`MAYOR_VALOR_BCV` / `FIJA_BS` / `INPC_MENSUAL`).
+- **Corrección de textos legales COT 2026 y PDFs regenerados (`public/app.js`, `public/terminos.html`, `public/manual.html`, `public/guia-formalizacion.html`):** Corrige `reapertura electrónica` a **Art. 353 / Art. 111 (RIF)**, confirma prescripción **Arts. 65–67 (5/10 años)**, incorpora **Art. 354** (Documentación Electrónica en 6 meses), **Art. 10** (fallas Portal Fiscal ≥ 2 h) y enumera los 5 parafiscales derogados (**Art. 364**: LOCTI, Deporte, Turismo, Antidrogas/FONA y Resorte). Regenerados `public/Manual-FacturaYa-VE.pdf` y `public/Guia-Formalizacion-FacturaYa-VE.pdf`.
+- **Pruebas:** Añadida suite `tests/v7-4-3-cot-2026.test.ts` y actualizadas expectativas de fecha/subrequests en `v5-10-2`, `v7-4-1`, `v7-4-2` y `paquete-actualizacion.test.ts` (**273/276 en verde, 0 fallos, 3 omitidos**).
+
+---
+
 ## `v7.4.2` · rev. `2026-12-31` — Auditoría (`H-01` a `H-08`) + Euro BCV diario y cobros en `EUR` (Opción B)
 
 - **Restauración y seguridad (`H-01`, `H-02`, `src/rutas/restaurar.ts`, `src/restaurar-maestro.ts`, `src/cifrado.ts`, `public/restaurar-nucleo.js`, `src/salud-bd.ts`):**

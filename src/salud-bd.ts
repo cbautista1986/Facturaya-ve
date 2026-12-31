@@ -256,6 +256,7 @@ export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
         OR new.sustraendo_bs IS NOT old.sustraendo_bs OR new.monto_retenido_bs IS NOT old.monto_retenido_bs
         OR new.concepto_codigo IS NOT old.concepto_codigo OR new.concepto_descripcion IS NOT old.concepto_descripcion
         OR new.creado_en IS NOT old.creado_en OR new.creado_por IS NOT old.creado_por
+        OR new.ut_bs_cent IS NOT old.ut_bs_cent OR new.ut_modo IS NOT old.ut_modo OR new.ut_moneda IS NOT old.ut_moneda
         OR (new.control_fiscal IS NOT old.control_fiscal AND old.control_fiscal IS NOT NULL)
         OR (new.fiscal_serial IS NOT old.fiscal_serial AND old.fiscal_serial IS NOT NULL))
       BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: solo se puede anular.'); END`,
@@ -417,7 +418,7 @@ function triggerNecesitaReparacion(
   if (tieneEtapa2) {
     if (
       nombre === "retencion_compra_inmutable" &&
-      (!sqlActual.includes("control_fiscal") || !sqlActual.includes("fiscal_serial"))
+      (!sqlActual.includes("control_fiscal") || !sqlActual.includes("fiscal_serial") || !sqlActual.includes("ut_bs_cent"))
     ) {
       return true;
     }

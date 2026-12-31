@@ -84,3 +84,51 @@ export function obtenerCalendario2027PorRif(digitoORif) {
     })),
   };
 }
+
+// Estructura multi-año normalizada (respaldo oficial integrado 2027; editable por Súper Admin para 2028+)
+export const CALENDARIO_BASE_2027 = {
+  anio: 2027,
+  gaceta: "G.O. N.° 43.530 Ordinaria (28/12/2026)",
+  providencia: "SNAT/2026/000102",
+  meses: [...MESES_CORTOS_2027],
+  matriz_a: Object.fromEntries(Object.entries(MATRIZ_A_2027).map(([k, v]) => [k, [...v]])),
+  matriz_b: Object.fromEntries(Object.entries(MATRIZ_B_2027).map(([k, v]) => [k, [...v]])),
+  islr_anual: { ...ISLR_ANUAL_2026_POR_RIF },
+  nota: "Matriz A (16–31): IVA, Anticipos, IGTF, Ret. IVA días 1–15 y Contribución de Pensiones (Art. 2: conversión BCV). Matriz B (1–15): IVA, Anticipos, IGTF, Ret. IVA días 16–fin, Ret. ISLR y Estimadas. PN SPE: 2.ª porción +20 días, 3.ª +40 días continuos (Art. 4°).",
+};
+
+/**
+ * Devuelve las fechas del calendario fiscal SENIAT para un año y dígito terminal de RIF.
+ * Si el año aún no está publicado en el mapa recibido, retorna `null` sin inventar fechas.
+ * @param {Record<string, any>} calendariosPorAnio
+ * @param {string | number} anio
+ * @param {string | number | null | undefined} digitoORif
+ */
+export function obtenerCalendarioPorAnioYRif(calendariosPorAnio, anio, digitoORif) {
+  const key = String(Math.trunc(Number(anio)));
+  const entry = calendariosPorAnio?.[key];
+  if (!entry || !entry.matriz_a || !entry.matriz_b || !entry.islr_anual) return null;
+  const raw = String(digitoORif ?? "").trim();
+  const dig = /^[0-9]$/.test(raw) ? raw : (digitoTerminalRif(raw) ?? "0");
+  const matrizA = entry.matriz_a[dig];
+  const matrizB = entry.matriz_b[dig];
+  const islrAnual = entry.islr_anual[dig];
+  if (!Array.isArray(matrizA) || !Array.isArray(matrizB) || matrizA.length !== 12 || matrizB.length !== 12) return null;
+  const mesesNombres = Array.isArray(entry.meses) && entry.meses.length === 12 ? entry.meses : MESES_CORTOS_2027;
+  return {
+    anio: Number(entry.anio || key),
+    gaceta: String(entry.gaceta || ""),
+    providencia: String(entry.providencia || ""),
+    nota: String(entry.nota || ""),
+    digito: dig,
+    islrAnual: String(islrAnual || "—"),
+    matrizA: [...matrizA],
+    matrizB: [...matrizB],
+    meses: mesesNombres.map((mes, idx) => ({
+      mes: String(mes),
+      matrizA: String(matrizA[idx]).padStart(2, "0"),
+      matrizB: String(matrizB[idx]).padStart(2, "0"),
+    })),
+  };
+}
+

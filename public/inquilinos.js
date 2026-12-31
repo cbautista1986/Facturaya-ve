@@ -86,17 +86,47 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           <span class="insignia gris" id="ut-plat-badge">Cargando…</span>
         </div>
         <p class="suave" style="margin:6px 0 8px" id="ut-plat-info">
-          Las empresas que no fijen una UT propia heredan automáticamente este valor para el cálculo del sustraendo ISLR (Decreto 1.808). Valor oficial por defecto: <b>Bs. 43,00</b> (G.O. 43.140).
+          Todas las empresas heredan automáticamente esta configuración (solo lectura para clientes) para el sustraendo ISLR (Decreto 1.808). Según el <b>Art. 356 del COT 2026 (G.O. Ext. 7.120)</b>, del 31/12/2026 al 31/12/2028 la UT es la <b>moneda de mayor valor oficial del BCV</b> y desde enero 2029 se reajusta mensualmente por <b>INPC</b>.
         </p>
-        <form id="form-ut-plataforma" class="fila-dos-campos" style="align-items:end;gap:8px">
-          <label for="ut-plat-valor">Valor UT (Bs.)
-            <input id="ut-plat-valor" name="ut_bs" type="text" inputmode="decimal" placeholder="43,00" required>
-          </label>
-          <label for="ut-plat-fecha">Vigente desde
-            <input id="ut-plat-fecha" name="vigente_desde" type="date" required>
-          </label>
-          <button type="submit" class="boton chico verde" id="btn-guardar-ut-plat">Guardar UT</button>
+        <form id="form-ut-plataforma" style="display:flex;flex-direction:column;gap:8px">
+          <div class="fila-dos-campos" style="align-items:end;gap:8px">
+            <label for="ut-plat-modo">Modo de cálculo (Art. 356 COT 2026)
+              <select id="ut-plat-modo" name="modo">
+                <option value="MAYOR_VALOR_BCV">Moneda de mayor valor BCV (2026–2028)</option>
+                <option value="FIJA_BS">Valor fijo en Bolívares</option>
+                <option value="INPC_MENSUAL">Reajuste mensual INPC (desde 2029)</option>
+              </select>
+            </label>
+            <label for="ut-plat-fecha">Vigente desde
+              <input id="ut-plat-fecha" name="vigente_desde" type="date" required>
+            </label>
+          </div>
+          <div class="fila-dos-campos" style="align-items:end;gap:8px">
+            <label for="ut-plat-valor" id="ut-plat-valor-wrap">Valor fijo / respaldo (Bs.)
+              <input id="ut-plat-valor" name="valor_bs" type="text" inputmode="decimal" placeholder="43,00">
+            </label>
+            <button type="submit" class="boton chico verde" id="btn-guardar-ut-plat">Guardar UT global</button>
+          </div>
         </form>
+      </section>
+      <section class="tarjeta" id="card-calendarios-seniat">
+        <div class="reng-cab">
+          <span class="etiqueta">📅 CALENDARIOS FISCALES SENIAT MULTI-AÑO</span>
+          <span class="insignia azul" id="cal-plat-badge">2027</span>
+        </div>
+        <p class="suave" style="margin:6px 0 8px">
+          Solo Súper Admin carga nuevos años (2028+) y todos los clientes los heredan automáticamente en <b>Libros e Informes</b>. El sistema valida los 10 terminales (0–9), 12 días por matriz (1–31), fechas de ISLR y Gaceta Oficial antes de guardar.
+        </p>
+        <div id="cal-plat-anios" class="pista" style="margin:0 0 8px">Años publicados: 2027</div>
+        <details>
+          <summary style="cursor:pointer;font-weight:600;margin-bottom:8px">Cargar o actualizar calendario anual (JSON)</summary>
+          <form id="form-cal-seniat" style="display:flex;flex-direction:column;gap:8px">
+            <label for="cal-plat-json">JSON del calendario anual
+              <textarea id="cal-plat-json" rows="6" placeholder='{"anio":2028,"gaceta":"G.O. N.° ...","providencia":"SNAT/2027/000XXX","matriz_a":{"0":[...12 días...],...},"matriz_b":{...},"islr_anual":{"0":"DD/MM/AAAA",...}}' style="font-family:ui-monospace,monospace;font-size:12px"></textarea>
+            </label>
+            <button type="submit" class="boton chico verde" id="btn-guardar-cal-plat">Validar y publicar calendario</button>
+          </form>
+        </details>
       </section>
       ${diagPlan ? (() => {
         const esPaidAct = !diagPlan.modo_plan_free || diagPlan.plan_d1 === "PRO_5USD";
@@ -402,39 +432,90 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
 
     const utForm = $("#form-ut-plataforma");
     if (utForm) {
+      const syncModoUtUi = () => {
+        const modo = $("#ut-plat-modo")?.value || "MAYOR_VALOR_BCV";
+        const inpVal = $("#ut-plat-valor");
+        if (inpVal) inpVal.required = modo !== "MAYOR_VALOR_BCV";
+      };
+      const pintarUtBadge = (u) => {
+        const badge = $("#ut-plat-badge");
+        const cent = Number(u?.unidad_tributaria_bs_cent ?? 4300);
+        const modo = String(u?.modo || "MAYOR_VALOR_BCV");
+        const mon = String(u?.moneda || "BS");
+        if (badge) {
+          const suf = modo === "MAYOR_VALOR_BCV" && (mon === "EUR" || mon === "USD") ? ` · ${mon}` : "";
+          badge.textContent = `Bs. ${(cent / 100).toFixed(2).replace(".", ",")}${suf}`;
+          badge.className = `insignia ${modo === "MAYOR_VALOR_BCV" ? "verde" : "azul"}`;
+        }
+      };
+      $("#ut-plat-modo")?.addEventListener("change", syncModoUtUi);
       api("sistema/unidad-tributaria-plataforma")
         .then((u) => {
-          const badge = $("#ut-plat-badge");
           const inpVal = $("#ut-plat-valor");
           const inpFec = $("#ut-plat-fecha");
-          const cent = Number(u?.ut_bs_cent ?? 4300);
+          const selModo = $("#ut-plat-modo");
+          const cent = Number(u?.unidad_tributaria_bs_cent ?? 4300);
+          if (selModo && u?.modo) selModo.value = String(u.modo);
           if (inpVal) inpVal.value = (cent / 100).toFixed(2).replace(".", ",");
-          if (inpFec) inpFec.value = String(u?.vigente_desde || "2025-06-02").slice(0, 10);
-          if (badge) {
-            badge.textContent = `Bs. ${(cent / 100).toFixed(2).replace(".", ",")}`;
-            badge.className = `insignia ${u?.origen === "PLATAFORMA" ? "azul" : "verde"}`;
-          }
+          if (inpFec) inpFec.value = String(u?.vigente_desde || "2026-12-31").slice(0, 10);
+          syncModoUtUi();
+          pintarUtBadge(u);
         })
         .catch(() => {
           const badge = $("#ut-plat-badge");
-          if (badge) badge.textContent = "Bs. 43,00";
+          if (badge) badge.textContent = "Sin tasa BCV";
         });
       utForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const btn = $("#btn-guardar-ut-plat");
         if (btn) btn.disabled = true;
         try {
+          const modo = $("#ut-plat-modo")?.value || "MAYOR_VALOR_BCV";
           const r = await api("sistema/unidad-tributaria-plataforma", "PUT", {
-            ut_bs: $("#ut-plat-valor")?.value || "",
+            modo,
+            valor_bs: $("#ut-plat-valor")?.value || "",
             vigente_desde: $("#ut-plat-fecha")?.value || "",
           });
-          const cent = Number(r?.ut_bs_cent ?? 4300);
-          const badge = $("#ut-plat-badge");
-          if (badge) {
-            badge.textContent = `Bs. ${(cent / 100).toFixed(2).replace(".", ",")}`;
-            badge.className = "insignia azul";
-          }
-          aviso(`Unidad Tributaria de plataforma actualizada a Bs. ${(cent / 100).toFixed(2).replace(".", ",")} ✅`);
+          pintarUtBadge(r);
+          const cent = Number(r?.unidad_tributaria_bs_cent ?? 4300);
+          aviso(`UT global actualizada (${modo}): Bs. ${(cent / 100).toFixed(2).replace(".", ",")} ✅`);
+        } catch (err) {
+          aviso(err.message || ERROR);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    const calForm = $("#form-cal-seniat");
+    if (calForm) {
+      const cargarAniosCal = () => api("sistema/calendarios-seniat")
+        .then((r) => {
+          const anios = Array.isArray(r?.anios) && r.anios.length ? r.anios : [2027];
+          const elLista = $("#cal-plat-anios");
+          const badge = $("#cal-plat-badge");
+          if (elLista) elLista.textContent = `Años publicados: ${anios.join(", ")}`;
+          if (badge) badge.textContent = `${anios.length} año${anios.length === 1 ? "" : "s"}`;
+        })
+        .catch(() => {});
+      cargarAniosCal();
+      calForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = $("#btn-guardar-cal-plat");
+        const raw = $("#cal-plat-json")?.value?.trim() || "";
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          aviso("El JSON del calendario no es válido. Revisa comillas y comas.");
+          return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+          const r = await api("sistema/calendarios-seniat", "PUT", parsed);
+          aviso(`Calendario fiscal SENIAT ${r.anio} validado y publicado ✅`);
+          if ($("#cal-plat-json")) $("#cal-plat-json").value = "";
+          cargarAniosCal();
         } catch (err) {
           aviso(err.message || ERROR);
         } finally {

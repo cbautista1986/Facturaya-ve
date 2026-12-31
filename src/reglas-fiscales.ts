@@ -521,8 +521,151 @@ export function codigoIslrSegunPersona(item: ConceptoIslr1808, esPj: boolean): s
   return esPj ? item.codigo_pj : item.codigo_pn;
 }
 
-// Valor referencial de la Unidad Tributaria SENIAT en céntimos de Bs (Bs. 43,00 · Gaceta 43.140 / SNAT/2025/000048 del 02-jun-2025; editable por empresa)
+// Valor referencial histórico de la Unidad Tributaria SENIAT en céntimos de Bs (Bs. 43,00 · Gaceta 43.140 / SNAT/2025/000048 del 02-jun-2025; respaldo previo al 31-dic-2026)
 export const VALOR_UT_DEFECTO_BS_CENT = 4300;
+
+// Reforma del COT 2026 (G.O. Ext. 7.120 · 28/12/2026 · Art. 356 / Disp. Transitoria Séptima y Art. 366):
+// Desde el 31/12/2026 hasta el 31/12/2028 la UT equivale al tipo de cambio oficial de la moneda de mayor valor publicada por el BCV.
+// A partir de enero de 2029 pasa a reajustarse mensualmente según el INPC del BCV (base al 31/12/2028).
+export const FECHA_VIGENCIA_COT_2026 = "2026-12-31";
+export const FECHA_FIN_UT_MAYOR_VALOR_BCV = "2028-12-31";
+export const MODOS_UT = ["MAYOR_VALOR_BCV", "FIJA_BS", "INPC_MENSUAL"] as const;
+export type ModoUt = (typeof MODOS_UT)[number];
+export const MODO_UT_DEFECTO: ModoUt = "MAYOR_VALOR_BCV";
+
+export function esModoUtValido(valor: unknown): valor is ModoUt {
+  return typeof valor === "string" && (MODOS_UT as readonly string[]).includes(valor);
+}
+
+// Convierte una tasa oficial BCV en escala 10^8 (tasa_e8) a céntimos de Bs (escala 10^2) usando BigInt exacto.
+export function tasaE8ABsCent(tasaE8: number | string | bigint): number {
+  let n: bigint;
+  try {
+    n = typeof tasaE8 === "bigint" ? tasaE8 : BigInt(Math.trunc(Number(tasaE8) || 0));
+  } catch {
+    return 0;
+  }
+  if (n <= 0n) return 0;
+  return Number((n + 500_000n) / 1_000_000n);
+}
+
+// Art. 356 COT 2026: compara USD y EUR oficiales del BCV en enteros exactos (escala 10^8) y devuelve la moneda de mayor valor.
+export function calcularUtMayorValorBcvBsCent(
+  tasaUsdE8: number | string | bigint | null | undefined,
+  tasaEurE8: number | string | bigint | null | undefined
+): { ut_bs_cent: number; moneda: "EUR" | "USD" | null; tasa_e8: number } {
+  const norm = (v: number | string | bigint | null | undefined): bigint => {
+    try {
+      const b = typeof v === "bigint" ? v : BigInt(Math.trunc(Number(v) || 0));
+      return b > 0n ? b : 0n;
+    } catch {
+      return 0n;
+    }
+  };
+  const usd = norm(tasaUsdE8);
+  const eur = norm(tasaEurE8);
+  if (usd === 0n && eur === 0n) {
+    return { ut_bs_cent: 0, moneda: null, tasa_e8: 0 };
+  }
+  if (eur >= usd) {
+    return { ut_bs_cent: tasaE8ABsCent(eur), moneda: "EUR", tasa_e8: Number(eur) };
+  }
+  return { ut_bs_cent: tasaE8ABsCent(usd), moneda: "USD", tasa_e8: Number(usd) };
+}
+
+export interface CalendarioSeniatAnual {
+  anio: number;
+  gaceta: string;
+  providencia: string;
+  meses: string[];
+  matriz_a: Record<string, number[]>;
+  matriz_b: Record<string, number[]>;
+  islr_anual: Record<string, string>;
+  nota?: string;
+}
+
+const MESES_CORTOS_STD = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+
+export function validarCalendarioSeniatAnual(
+  raw: unknown
+): { ok: true; calendario: CalendarioSeniatAnual } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object") {
+    return { ok: false, error: "Envía un objeto JSON válido con los datos del calendario anual." };
+  }
+  const obj = raw as Record<string, unknown>;
+  const anio = Math.trunc(Number(obj.anio));
+  if (!Number.isFinite(anio) || anio < 2026 || anio > 2100) {
+    return { ok: false, error: "El año del calendario debe estar entre 2026 y 2100." };
+  }
+  const gaceta = String(obj.gaceta ?? "").trim().slice(0, 120);
+  if (!gaceta) {
+    return { ok: false, error: "Indica el número y fecha de la Gaceta Oficial." };
+  }
+  const providencia = String(obj.providencia ?? "").trim().slice(0, 120);
+  if (!providencia) {
+    return { ok: false, error: "Indica el número de la Providencia Administrativa (ej. SNAT/2027/000XXX)." };
+  }
+  const mesesRaw = Array.isArray(obj.meses) && obj.meses.length === 12 ? obj.meses : MESES_CORTOS_STD;
+  const meses = mesesRaw.map((m) => String(m ?? "").trim().toUpperCase().slice(0, 5));
+  if (meses.some((m) => !m)) {
+    return { ok: false, error: "Los 12 nombres cortos de meses deben ser texto no vacío." };
+  }
+  const validarMatriz = (mRaw: unknown, nombre: string): Record<string, number[]> | string => {
+    if (!mRaw || typeof mRaw !== "object") return `Falta ${nombre} (objeto con terminales "0" a "9").`;
+    const m = mRaw as Record<string, unknown>;
+    const out: Record<string, number[]> = {};
+    for (let d = 0; d <= 9; d++) {
+      const k = String(d);
+      const arr = m[k];
+      if (!Array.isArray(arr) || arr.length !== 12) {
+        return `${nombre}: el terminal "${k}" debe tener exactamente 12 días (uno por mes).`;
+      }
+      const nums: number[] = [];
+      for (let i = 0; i < 12; i++) {
+        const dia = Math.trunc(Number(arr[i]));
+        if (!Number.isInteger(dia) || dia < 1 || dia > 31) {
+          return `${nombre}: día inválido en terminal "${k}", mes ${meses[i]} (debe ser 1–31).`;
+        }
+        nums.push(dia);
+      }
+      out[k] = nums;
+    }
+    return out;
+  };
+  const matA = validarMatriz(obj.matriz_a, "Matriz A");
+  if (typeof matA === "string") return { ok: false, error: matA };
+  const matB = validarMatriz(obj.matriz_b, "Matriz B");
+  if (typeof matB === "string") return { ok: false, error: matB };
+
+  const islrRaw = obj.islr_anual;
+  if (!islrRaw || typeof islrRaw !== "object") {
+    return { ok: false, error: 'Falta islr_anual (objeto con fechas para terminales "0" a "9").' };
+  }
+  const islrObj = islrRaw as Record<string, unknown>;
+  const islrAnual: Record<string, string> = {};
+  for (let d = 0; d <= 9; d++) {
+    const k = String(d);
+    const val = String(islrObj[k] ?? "").trim().slice(0, 20);
+    if (!/^(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})$/.test(val)) {
+      return { ok: false, error: `islr_anual: fecha inválida en terminal "${k}" (usa DD/MM/AAAA o AAAA-MM-DD).` };
+    }
+    islrAnual[k] = val;
+  }
+  const nota = String(obj.nota ?? "").trim().slice(0, 400);
+  return {
+    ok: true,
+    calendario: {
+      anio,
+      gaceta,
+      providencia,
+      meses,
+      matriz_a: matA,
+      matriz_b: matB,
+      islr_anual: islrAnual,
+      ...(nota ? { nota } : {}),
+    },
+  };
+}
 
 export function esProveedorPersonaJuridica(rifRaw: string | null | undefined): boolean {
   return /^[JGC]/i.test(String(rifRaw ?? "").trim());

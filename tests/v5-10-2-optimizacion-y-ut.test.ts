@@ -110,10 +110,13 @@ test("v5.10.2 (2): Unidad Tributaria configurable, sustraendo ISLR Decreto 1.808
   assert.ok(Array.isArray(est.json?.inquilinos));
   assert.ok(est.json?.seguridad);
 
-  // 2) Catálogo ISLR incluye UT inicial (Bs. 43,00 = 4300 cent)
+  // 2) Catálogo ISLR incluye UT histórica (Bs. 43,00 pre-COT 2026) y UT vigente COT 2026 (MAYOR_VALOR_BCV desde 2026-12-31)
+  const catPre = await reqApi(env, "/api/compras/catalogo-islr?fecha=2026-12-30", { cookie: cookieSuper });
+  assert.equal(catPre.status, 200);
+  assert.equal(catPre.json?.unidad_tributaria_bs_cent, 4300);
   const cat1 = await reqApi(env, "/api/compras/catalogo-islr", { cookie: cookieSuper });
   assert.equal(cat1.status, 200);
-  assert.equal(cat1.json?.unidad_tributaria_bs_cent, 4300);
+  assert.ok(cat1.json?.unidad_tributaria_bs_cent >= 4300);
 
   // 3) Actualizar UT a Bs. 50,00 (5000 cent)
   const updUt = await reqApi(env, "/api/compras/unidad-tributaria", {

@@ -765,7 +765,17 @@ compras.post("/:id/retenciones", async (c) => {
     }
     const brutoRet = redondear(baseBs, porcentajeCent, 10000);
     if (sustraendoBs >= brutoRet) {
-      return falla(c, 400, "El sustraendo no puede ser igual o mayor al impuesto retenido bruto.");
+      const fmtBs = (cent: number) => {
+        const neg = cent < 0 ? "-" : "";
+        const abs = Math.trunc(Math.abs(cent));
+        const ent = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        return `${neg}${ent},${String(abs % 100).padStart(2, "0")}`;
+      };
+      return falla(
+        c,
+        400,
+        `El sustraendo (Bs. ${fmtBs(sustraendoBs)}) no puede ser igual o mayor al impuesto retenido bruto (Bs. ${fmtBs(brutoRet)}). Revisa la Unidad Tributaria vigente o consulta con tu contador.`
+      );
     }
     montoRetenidoBs = brutoRet - sustraendoBs;
 

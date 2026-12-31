@@ -414,6 +414,7 @@ async function verCompra(id, estado) {
           ${esImpRet && !rt.control_fiscal && rt.imprenta_error ? `<p class="error" style="margin:4px 0">${esc(rt.imprenta_error)}</p>` : ""}
           <small class="suave">Fecha: ${fechaDoc(rt.fecha_retencion)} · ${(rt.porcentaje_cent / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 })}%${rt.sustraendo_bs ? ` · Sustr. Bs. ${bs(rt.sustraendo_bs / 100)}` : ""}${rt.concepto_codigo ? ` · Cód. ${esc(rt.concepto_codigo)}` : ""}</small>
           <div class="tot"><span>Impuesto retenido</span><b>Bs. ${bs(rt.monto_retenido_bs / 100)}</b></div>
+          ${rt.tipo_impuesto === "IVA" && rt.estado === "VIGENTE" ? `<small class="pista" style="display:block;margin-top:4px">Plazo legal de entrega al proveedor: dentro de los 2 días hábiles del período siguiente (Art. 16 SNAT/2025/000054).</small>` : ""}
           <div class="dos-botones" style="margin-top:6px">
             <button type="button" class="boton chico verde" data-ret-pdf="${rt.id}">🖨️ PDF Interno</button>
             ${C.modo === "REAL" && rt.control_fiscal ? `<button type="button" class="boton chico" data-ret-imprenta-pdf="${rt.id}">🏛️ PDF Imprenta Oficial</button>` : ""}
@@ -439,6 +440,7 @@ async function verCompra(id, estado) {
             <label for="ret_pct_iva">% Retención IVA
               <select id="ret_pct_iva"><option value="75" selected>75% (Proveedor contribuyente ordinario)</option><option value="100">100% (Factura sin requisitos / caso especial)</option></select>
             </label>
+            <small class="pista" style="display:block;margin-top:4px">SNAT/2025/000054: entregar al proveedor en los primeros <strong>2 días hábiles</strong> del período siguiente (Art. 16). Referencia: compras de caja chica o viáticos ≤ <strong>20 UT</strong> suelen estar exceptuadas (confirme con su contador).</small>
           </div>
           <div id="caja-ret-islr" ${puedeRetIva ? "hidden" : ""}>
             <label for="ret_preset_islr">Concepto Decreto 1.808 (opcional)
@@ -454,9 +456,13 @@ async function verCompra(id, estado) {
               <small class="suave" id="ret-ut-info">Unidad Tributaria vigente: Bs. 43,00</small>
               ${puede("ajustes") ? `<button type="button" class="boton-mini" id="btn-editar-ut">Ajustar UT</button>` : ""}
             </div>
-            <div id="caja-editar-ut" class="fila" style="gap:6px;margin-top:6px" hidden>
-              <input id="inp-ut-bs" type="text" inputmode="decimal" placeholder="43,00" style="max-width:120px" aria-label="Valor Unidad Tributaria en Bs">
-              <button type="button" class="boton-mini" id="btn-guardar-ut">Guardar UT</button>
+            <div id="caja-editar-ut" style="margin-top:6px" hidden>
+              <div class="fila" style="gap:6px;flex-wrap:wrap;align-items:center">
+                <input id="inp-ut-bs" type="text" inputmode="decimal" placeholder="43,00" style="max-width:120px" aria-label="Valor Unidad Tributaria en Bs">
+                <input id="inp-ut-vigente" type="date" aria-label="Fecha de vigencia de la Unidad Tributaria" style="max-width:165px">
+                <button type="button" class="boton-mini" id="btn-guardar-ut">Guardar UT</button>
+              </div>
+              <small class="pista" style="display:block;margin-top:4px">Según el Art. 356 del COT 2026 (G.O. Ext. 7.120), para <strong>retenciones</strong> una nueva UT rige el <strong>1.er día hábil del mes siguiente</strong>. Confirme el valor y la fecha con su contador antes de guardar.</small>
             </div>
           </div>
           <p class="pista" id="ret-preview"></p>
@@ -536,6 +542,14 @@ async function verCompra(id, estado) {
   if ($("#ret-form")) {
     let catalogoIslr = [];
     let utBsCent = 4300;
+    let utVigenteDesde = "2025-06-02";
+    const primerDiaMesSiguiente = (iso) => {
+      const m = /^(\d{4})-(\d{2})/.exec(String(iso || ""));
+      if (!m) return hoy;
+      const y = Number(m[1]), mo = Number(m[2]);
+      const ny = mo === 12 ? y + 1 : y, nmo = mo === 12 ? 1 : mo + 1;
+      return `${ny}-${String(nmo).padStart(2, "0")}-01`;
+    };
     const calcularSustraendoAutoCent = (pctNum) => {
       const pctCent = Math.round((Number(pctNum) || 0) * 100);
       if (utBsCent <= 0 || pctCent <= 0) return 0;
@@ -543,7 +557,7 @@ async function verCompra(id, estado) {
     };
     const refrescarInfoUt = () => {
       const el = $("#ret-ut-info");
-      if (el) el.textContent = `Unidad Tributaria vigente: Bs. ${bs(utBsCent / 100)} (sustraendo PN automático)`;
+      if (el) el.textContent = `Unidad Tributaria vigente: Bs. ${bs(utBsCent / 100)} (desde ${utVigenteDesde} · sustraendo PN automático)`;
     };
     const actualizarPreviewRet = () => {
       const p = $("#ret-preview"); if (!p) return;
@@ -574,6 +588,7 @@ async function verCompra(id, estado) {
           const r = await api("compras/catalogo-islr");
           catalogoIslr = r.conceptos || [];
           if (Number(r.unidad_tributaria_bs_cent) > 0) utBsCent = Number(r.unidad_tributaria_bs_cent);
+          if (r.unidad_tributaria_vigente_desde) utVigenteDesde = String(r.unidad_tributaria_vigente_desde);
           refrescarInfoUt();
           const sel = $("#ret_preset_islr");
           if (sel) {
@@ -594,18 +609,28 @@ async function verCompra(id, estado) {
       box.hidden = !box.hidden;
       if (!box.hidden && $("#inp-ut-bs")) {
         $("#inp-ut-bs").value = (utBsCent / 100).toFixed(2).replace(".", ",");
+        if ($("#inp-ut-vigente") && !$("#inp-ut-vigente").value) {
+          $("#inp-ut-vigente").value = primerDiaMesSiguiente(hoy);
+        }
         $("#inp-ut-bs").focus();
       }
     });
     $("#btn-guardar-ut")?.addEventListener("click", async () => {
       const val = $("#inp-ut-bs")?.value || "";
+      const vig = $("#inp-ut-vigente")?.value || "";
       try {
-        const r = await api("compras/unidad-tributaria", "PUT", { valor_bs: val });
-        utBsCent = Number(r.unidad_tributaria_bs_cent) || utBsCent;
+        const payload = vig ? { valor_bs: val, vigente_desde: vig } : { valor_bs: val };
+        const r = await api("compras/unidad-tributaria", "PUT", payload);
+        if (Number(r.unidad_tributaria_bs_cent) > 0 && (!vig || vig <= hoy)) {
+          utBsCent = Number(r.unidad_tributaria_bs_cent);
+          utVigenteDesde = String(r.unidad_tributaria_vigente_desde || utVigenteDesde);
+        }
         refrescarInfoUt();
         $("#caja-editar-ut").hidden = true;
         $("#ret_preset_islr")?.dispatchEvent(new Event("change"));
-        aviso(`Unidad Tributaria actualizada a Bs. ${bs(utBsCent / 100)} ✅`);
+        aviso(vig && vig > hoy
+          ? `UT programada: Bs. ${bs(Number(r.unidad_tributaria_bs_cent) / 100)} desde ${vig} ✅`
+          : `Unidad Tributaria actualizada a Bs. ${bs(Number(r.unidad_tributaria_bs_cent) / 100)} ✅`);
       } catch (e) { aviso(e.message); }
     });
     $("#ret_tipo")?.addEventListener("change", syncTipoRet);

@@ -36,8 +36,10 @@ function validar(b: Record<string, unknown>, regimen: TipoContribuyente) {
   }
   const tipo_exencion: TipoExencion = iva === 0 ? normalizarTipoExencion(teRaw) : "EXENTA";
   // Existencias: solo los productos las controlan. Si no se dice nada: al crear queda sin control; al editar se conserva lo que había.
-  const cs = b.controla_stock, minimo = aCantidadMilli(b.stock_minimo);
-  if (Number.isNaN(minimo)) return "El mínimo de existencias no es válido (ejemplo: 5).";
+  const cs = b.controla_stock;
+  const minRaw = String(b.stock_minimo ?? "").trim().replace(/\s/g, "").replace(",", ".");
+  const minimo = minRaw === "" ? null : /^0+(\.0{1,3})?$/.test(minRaw) ? 0 : aCantidadMilli(b.stock_minimo);
+  if (Number.isNaN(minimo)) return "El mínimo de existencias no es válido (ejemplo: 0 o 5).";
   const controla = tipo !== "PRODUCTO" ? 0 : cs === undefined ? undefined : String(cs) === "0" || cs === false ? 0 : 1;
   return { nombre, tipo, codigo, costo, precio, iva, tipo_exencion, activo, controla, minimo: tipo === "PRODUCTO" ? minimo : null }; // precio vacío en un servicio = "se define al facturar"
 }

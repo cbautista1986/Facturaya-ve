@@ -247,6 +247,8 @@ test("v6.0.5 (5): Informes en Plan Free muestran Primera/Segunda quincena tras H
     }
     return new Response(
       JSON.stringify({
+        ok: true,
+        hay_mas: false,
         desde: "2026-11-01",
         hasta: "2026-11-15",
         modo: "REAL",

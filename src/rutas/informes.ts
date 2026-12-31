@@ -46,8 +46,24 @@ informes.get("/ventas", async (c) => {
   const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
   const envObj = c.env as unknown as Record<string, unknown>;
   const enFree = esModoPlanFree(envObj);
-  const limiteSql = enFree ? ` LIMIT ${MAX_FILAS_INFORME_FREE + 1}` : "";
+  const pagRaw = c.req.query("pagina");
+  const limRaw = c.req.query("limite");
+  const paginado = pagRaw !== undefined && pagRaw !== "";
+  const pagina = paginado ? Math.max(1, Math.floor(Number(pagRaw) || 1)) : 1;
+  const limite = paginado ? Math.max(1, Math.min(MAX_FILAS_INFORME_FREE, Math.floor(Number(limRaw) || 250))) : MAX_FILAS_INFORME_FREE;
+  const offset = (pagina - 1) * limite;
+  const limiteSql = paginado ? ` LIMIT ${limite + 1} OFFSET ${offset}` : (enFree ? ` LIMIT ${MAX_FILAS_INFORME_FREE + 1}` : "");
   const modo = await modoActual(c.env.DB), db = c.env.DB;
+  const impSql = paginado
+    ? `SELECT i.documento_id, i.alicuota_cent, i.base_bs, i.iva_bs, COALESCE(i.exonerada_bs, 0) AS exonerada_bs, COALESCE(i.no_sujeta_bs, 0) AS no_sujeta_bs
+       FROM documento_impuestos i
+       WHERE i.documento_id IN (
+         SELECT d2.id FROM documentos d2
+         WHERE d2.tipo = 'FACTURA' AND d2.modo = ? AND d2.estado IN ('EMITIDO', 'ANULADO') AND d2.fecha_emision BETWEEN ? AND ?
+         ORDER BY d2.fecha_emision, d2.id LIMIT ${limite} OFFSET ${offset}
+       )`
+    : `SELECT i.documento_id, i.alicuota_cent, i.base_bs, i.iva_bs, COALESCE(i.exonerada_bs, 0) AS exonerada_bs, COALESCE(i.no_sujeta_bs, 0) AS no_sujeta_bs FROM documento_impuestos i JOIN documentos d ON d.id = i.documento_id
+        WHERE d.tipo = 'FACTURA' AND d.modo = ? AND d.estado IN ('EMITIDO', 'ANULADO') AND d.fecha_emision BETWEEN ? AND ?`;
   const [docs, imp, rets, contRes] = await Promise.all([
     db.prepare(`SELECT d.id, d.es_nota_credito, COALESCE(d.es_nota_debito, 0) AS es_nota_debito, d.factura_afectada_id,
           (SELECT fa.numero FROM documentos fa WHERE fa.id = d.factura_afectada_id) AS factura_afectada_numero,
@@ -58,9 +74,7 @@ informes.get("/ventas", async (c) => {
           d.aplica_igtf, d.igtf_base_usd, d.igtf_base_bs, d.igtf_usd, d.igtf_bs, d.total_usd, d.total_bs
         FROM documentos d WHERE d.tipo = 'FACTURA' AND d.modo = ? AND d.estado IN ('EMITIDO', 'ANULADO') AND d.fecha_emision BETWEEN ? AND ? ORDER BY d.fecha_emision, d.id${limiteSql}`)
       .bind(modo, r.desde, r.hasta).all<Fila>(),
-    db.prepare(`SELECT i.documento_id, i.alicuota_cent, i.base_bs, i.iva_bs, COALESCE(i.exonerada_bs, 0) AS exonerada_bs, COALESCE(i.no_sujeta_bs, 0) AS no_sujeta_bs FROM documento_impuestos i JOIN documentos d ON d.id = i.documento_id
-        WHERE d.tipo = 'FACTURA' AND d.modo = ? AND d.estado IN ('EMITIDO', 'ANULADO') AND d.fecha_emision BETWEEN ? AND ?`)
-      .bind(modo, r.desde, r.hasta).all<Fila>(),
+    db.prepare(impSql).bind(modo, r.desde, r.hasta).all<Fila>(),
     // v4.2.1: una fila por retención recibida en el período (por fecha del pago/comprobante), aunque la factura sea de otro mes.
     db.prepare(`SELECT p.id AS pago_id, p.documento_id, p.fecha_pago, p.comprobante_retencion,
           d.numero AS factura_numero, d.es_nota_credito, d.cliente_rif, d.cliente_nombre, d.fecha_emision AS factura_fecha_emision,
@@ -69,10 +83,14 @@ informes.get("/ventas", async (c) => {
         WHERE p.estado = 'VIGENTE' AND p.es_retencion_iva = 1 AND d.tipo = 'FACTURA' AND d.modo = ? AND p.fecha_pago BETWEEN ? AND ?
         ORDER BY p.fecha_pago, p.id`)
       .bind(modo, r.desde, r.hasta).all<Fila>(),
-    db.prepare(`SELECT * FROM contingencia_documentos WHERE modo = ? AND fecha_emision BETWEEN ? AND ? ORDER BY fecha_emision, id`)
-      .bind(modo, r.desde, r.hasta).all<Fila>().catch(() => ({ results: [] as Fila[] })),
+    (!paginado || pagina === 1)
+      ? db.prepare(`SELECT * FROM contingencia_documentos WHERE modo = ? AND fecha_emision BETWEEN ? AND ? ORDER BY fecha_emision, id`)
+          .bind(modo, r.desde, r.hasta).all<Fila>().catch(() => ({ results: [] as Fila[] }))
+      : Promise.resolve({ results: [] as Fila[] }),
   ]);
-  if (enFree && docs.results.length + contRes.results.length > MAX_FILAS_INFORME_FREE) {
+  const hayMasDocs = paginado && docs.results.length > limite;
+  const docsPagina = hayMasDocs ? docs.results.slice(0, limite) : docs.results;
+  if (!paginado && enFree && docsPagina.length + contRes.results.length > MAX_FILAS_INFORME_FREE) {
     return falla(c, 400, `Este periodo supera el límite de ${MAX_FILAS_INFORME_FREE} documentos en Plan Free. Acorta el rango de fechas (por ejemplo, por quincena o semana).`);
   }
   const porDoc = new Map<number, Fila[]>();
@@ -93,7 +111,7 @@ informes.get("/ventas", async (c) => {
     });
   }
   const ivaRetenidoOtrosPeriodosBs = retenciones_periodo.filter((x) => !x.factura_en_periodo).reduce((t, x) => t + x.iva_retenido_bs, 0);
-  const filasDocs: Fila[] = docs.results.map((d) => {
+  const filasDocs: Fila[] = docsPagina.map((d) => {
     const signo = d.es_nota_credito ? -1 : 1;
     const rt = retPorDoc.get(d.id);
     const imps = (porDoc.get(d.id) ?? []).map((i) => {
@@ -220,10 +238,11 @@ informes.get("/ventas", async (c) => {
     ventas_exentas_bs: suma(vigentes, "exenta_bs"),
     ventas_exoneradas_bs: suma(vigentes, "exonerada_bs"),
     ventas_no_sujetas_bs: suma(vigentes, "no_sujeta_bs"),
-    iva_retenido_bs: totalRetenidoPeriodoBs,
+    ...(paginado ? { pagina, limite, hay_mas: hayMasDocs } : {}),
+    iva_retenido_bs: paginado && pagina > 1 ? 0 : totalRetenidoPeriodoBs,
     // Retenciones del período cuya factura es de otro mes: no tienen fila en el libro, por eso se listan aparte.
-    iva_retenido_otros_periodos_bs: ivaRetenidoOtrosPeriodosBs,
-    retenciones_periodo,
+    iva_retenido_otros_periodos_bs: paginado && pagina > 1 ? 0 : ivaRetenidoOtrosPeriodosBs,
+    retenciones_periodo: paginado && pagina > 1 ? [] : retenciones_periodo,
     igtf_bs: suma(vigentes, "igtf_bs"), igtf_usd: suma(vigentes, "igtf_usd"),
     total_bs: suma(vigentes, "total_bs"), total_usd: suma(vigentes, "total_usd"),
   });
@@ -234,8 +253,24 @@ informes.get("/compras", async (c) => {
   const r = rango(c); if (typeof r === "string") return falla(c, 400, r);
   const envObj = c.env as unknown as Record<string, unknown>;
   const enFree = esModoPlanFree(envObj);
-  const limiteSql = enFree ? ` LIMIT ${MAX_FILAS_INFORME_FREE + 1}` : "";
+  const pagRaw = c.req.query("pagina");
+  const limRaw = c.req.query("limite");
+  const paginado = pagRaw !== undefined && pagRaw !== "";
+  const pagina = paginado ? Math.max(1, Math.floor(Number(pagRaw) || 1)) : 1;
+  const limite = paginado ? Math.max(1, Math.min(MAX_FILAS_INFORME_FREE, Math.floor(Number(limRaw) || 250))) : MAX_FILAS_INFORME_FREE;
+  const offset = (pagina - 1) * limite;
+  const limiteSql = paginado ? ` LIMIT ${limite + 1} OFFSET ${offset}` : (enFree ? ` LIMIT ${MAX_FILAS_INFORME_FREE + 1}` : "");
   const modo = await modoActual(c.env.DB), db = c.env.DB;
+  const impSql = paginado
+    ? `SELECT i.compra_id, i.alicuota_cent, i.base_bs, i.iva_bs, COALESCE(i.exonerada_bs, 0) AS exonerada_bs, COALESCE(i.no_sujeta_bs, 0) AS no_sujeta_bs
+       FROM compra_impuestos i
+       WHERE i.compra_id IN (
+         SELECT c2.id FROM compras c2
+         WHERE c2.modo = ? AND c2.fecha BETWEEN ? AND ?
+         ORDER BY c2.fecha, c2.id LIMIT ${limite} OFFSET ${offset}
+       )`
+    : `SELECT i.compra_id, i.alicuota_cent, i.base_bs, i.iva_bs, COALESCE(i.exonerada_bs, 0) AS exonerada_bs, COALESCE(i.no_sujeta_bs, 0) AS no_sujeta_bs FROM compra_impuestos i JOIN compras c ON c.id = i.compra_id
+        WHERE c.modo = ? AND c.fecha BETWEEN ? AND ?`;
   const [docs, imp, rets] = await Promise.all([
     db.prepare(`SELECT c.id, c.fecha, c.proveedor_rif, c.proveedor_nombre, c.factura_numero, c.control_numero, c.estado, c.tasa_e8,
         COALESCE(c.tipo_documento, 'FACTURA') AS tipo_documento, c.compra_afectada_id,
@@ -255,8 +290,7 @@ informes.get("/compras", async (c) => {
           ELSE 'PRODUCTO'
         END AS tipo_compra
         FROM compras c WHERE c.modo = ? AND c.fecha BETWEEN ? AND ? ORDER BY c.fecha, c.id${limiteSql}`).bind(modo, r.desde, r.hasta).all<Fila>(),
-    db.prepare(`SELECT i.compra_id, i.alicuota_cent, i.base_bs, i.iva_bs, COALESCE(i.exonerada_bs, 0) AS exonerada_bs, COALESCE(i.no_sujeta_bs, 0) AS no_sujeta_bs FROM compra_impuestos i JOIN compras c ON c.id = i.compra_id
-        WHERE c.modo = ? AND c.fecha BETWEEN ? AND ?`).bind(modo, r.desde, r.hasta).all<Fila>(),
+    db.prepare(impSql).bind(modo, r.desde, r.hasta).all<Fila>(),
     db.prepare(`SELECT rc.compra_id, rc.tipo_impuesto, rc.numero_comprobante, rc.monto_retenido_bs, rc.porcentaje_cent, rc.fecha_retencion,
         rc.proveedor_rif, rc.proveedor_nombre, rc.factura_numero, co.fecha AS compra_fecha
         FROM retenciones_compras rc JOIN compras co ON co.id = rc.compra_id
@@ -264,10 +298,12 @@ informes.get("/compras", async (c) => {
         ORDER BY rc.fecha_retencion ASC, rc.id ASC`)
       .bind(modo, r.desde, r.hasta).all<Fila>().catch(() => ({ results: [] as Fila[] })),
   ]);
-  if (enFree && docs.results.length > MAX_FILAS_INFORME_FREE) {
+  const hayMasDocs = paginado && docs.results.length > limite;
+  const docsPagina = hayMasDocs ? docs.results.slice(0, limite) : docs.results;
+  if (!paginado && enFree && docsPagina.length > MAX_FILAS_INFORME_FREE) {
     return falla(c, 400, `Este periodo supera el límite de ${MAX_FILAS_INFORME_FREE} compras en Plan Free. Acorta el rango de fechas (por ejemplo, por quincena o semana).`);
   }
-  const idsComprasMes = new Set(docs.results.map((d) => Number(d.id)));
+  const idsComprasMes = new Set(docsPagina.map((d) => Number(d.id)));
   const porCompra = new Map<number, Fila[]>();
   for (const i of imp.results) porCompra.set(i.compra_id, [...(porCompra.get(i.compra_id) ?? []), i]);
   const retPorCompra = new Map<number, { ivaComp: string; ivaBs: number; islrComp: string; islrBs: number }>();
@@ -305,7 +341,7 @@ informes.get("/compras", async (c) => {
       else if (rt.tipo_impuesto === "ISLR") islrRetOtrosPeriodosBs += montoBs;
     }
   }
-  const filas: Fila[] = docs.results.map((d) => {
+  const filas: Fila[] = docsPagina.map((d) => {
     const signo = d.tipo_documento === "NOTA_CREDITO" ? -1 : 1;
     const rt = retPorCompra.get(d.id);
     const imps = (porCompra.get(d.id) ?? []).map((i) => {
@@ -360,7 +396,8 @@ informes.get("/compras", async (c) => {
   const alicuotas = [...porAlicuota].sort((a, b) => a[0] - b[0]).map(([alicuota_cent, t]) => ({ alicuota_cent, ...t }));
   return c.json({
     ok: true, modo, desde: r.desde, hasta: r.hasta, filas, alicuotas,
-    retenciones_periodo: retencionesPeriodo,
+    ...(paginado ? { pagina, limite, hay_mas: hayMasDocs } : {}),
+    retenciones_periodo: paginado && pagina > 1 ? [] : retencionesPeriodo,
     n_vigentes: vigentes.length,
     n_facturas: vigentes.filter((f) => f.tipo_documento === "FACTURA").length,
     n_notas_credito: vigentes.filter((f) => f.tipo_documento === "NOTA_CREDITO").length,
@@ -373,10 +410,10 @@ informes.get("/compras", async (c) => {
     iva_credito_total_bs: suma(vigentes, "iva_credito_total_bs"),
     iva_credito_prorrata_bs: suma(vigentes, "iva_credito_prorrata_bs"),
     iva_sin_derecho_bs: suma(vigentes, "iva_sin_derecho_bs"),
-    iva_retenido_otros_periodos_bs: ivaRetOtrosPeriodosBs,
-    islr_retenido_otros_periodos_bs: islrRetOtrosPeriodosBs,
-    iva_retenido_practicado_bs: suma(vigentes, "iva_retenido_bs") + ivaRetOtrosPeriodosBs,
-    islr_retenido_practicado_bs: suma(vigentes, "islr_retenido_bs") + islrRetOtrosPeriodosBs,
+    iva_retenido_otros_periodos_bs: paginado && pagina > 1 ? 0 : ivaRetOtrosPeriodosBs,
+    islr_retenido_otros_periodos_bs: paginado && pagina > 1 ? 0 : islrRetOtrosPeriodosBs,
+    iva_retenido_practicado_bs: suma(vigentes, "iva_retenido_bs") + (paginado && pagina > 1 ? 0 : ivaRetOtrosPeriodosBs),
+    islr_retenido_practicado_bs: suma(vigentes, "islr_retenido_bs") + (paginado && pagina > 1 ? 0 : islrRetOtrosPeriodosBs),
     subtotal_bs: suma(vigentes, "subtotal_bs"), iva_bs: suma(vigentes, "iva_bs"), total_bs: suma(vigentes, "total_bs"),
     subtotal_usd: suma(vigentes, "subtotal_usd"), iva_usd: suma(vigentes, "iva_usd"), total_usd: suma(vigentes, "total_usd"),
   });

@@ -25,6 +25,13 @@ export function emailSuperAdminConfig(env: Record<string, unknown>): string {
   return String(env?.SUPER_ADMIN_EMAIL ?? "").trim().toLowerCase();
 }
 
+export function listaSuperAdminEmails(env: Record<string, unknown>): string[] {
+  return String(env?.SUPER_ADMIN_EMAIL ?? "")
+    .split(/[,;\s]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 export const esSuperAdmin = (rol: string | undefined, email: string | undefined, env: Record<string, unknown>) => {
   if (rol === "SUPER_ADMIN") return true;
   const cfg = emailSuperAdminConfig(env);
@@ -63,6 +70,8 @@ const REGLAS: Regla[] = [
   [P, /^\/api\/sistema\/tasa-bcv\/feriados$/, ["super"]],                // gestión de feriados nacionales / día sin publicación BCV (Súper Admin)
   [P, /^\/api\/sistema\/tasa-bcv\/aprobar-pendiente$/, ["super"]],       // aprobar o descartar salto anómalo de tasa BCV (Súper Admin)
   [P, /^\/api\/sistema\/tasa-bcv\/sincronizar$/, ["admin", "tasa"]],     // sincronizar tasa BCV oficial (Dueño, Súper Admin o Supervisor)
+  [G, /^\/api\/sistema\/unidad-tributaria-plataforma$/, ["admin", "inventario", "informes_contador"]], // leer UT de plataforma
+  [U, /^\/api\/sistema\/unidad-tributaria-plataforma$/, ["super"]],       // editar UT global de plataforma: EXCLUSIVO Súper Admin
   [TODOS, /^\/api\/usuarios(\/|$)/, ["admin"]],
   [TODOS, /^\/api\/sistema(\/|$)/, ["admin"]],
   [U, /^\/api\/config\/regimen$/, ["admin"]],                             // cambio de tipo de contribuyente: solo Dueño o Súper Admin (con clave + confirmación)

@@ -149,6 +149,11 @@ export function calcular(lineas, tasaE8, opciones = {}) {
 // Pagos: Bs (centavos) ÷ tasa del día del pago = USD (centavos); y al revés. Mitad hacia arriba, exacto.
 export const bsAUsd = (bsCent, tasaE8) => redondear(bsCent, E8, tasaE8);
 export const usdABs = (usdCent, tasaE8) => redondear(usdCent, tasaE8, E8);
+// Pagos en Euros (Opción B): EUR → Bs con tasa BCV EUR congelada, y Bs → USD con tasa BCV USD congelada (todo en BigInt exacto).
+export const eurABs = (eurCent, tasaEurE8) => redondear(eurCent, tasaEurE8, E8);
+export const bsAEur = (bsCent, tasaEurE8) => redondear(bsCent, E8, tasaEurE8);
+export const eurAUsd = (eurCent, tasaEurE8, tasaUsdE8) => bsAUsd(eurABs(eurCent, tasaEurE8), tasaUsdE8);
+export const usdAEur = (usdCent, tasaUsdE8, tasaEurE8) => bsAEur(usdABs(usdCent, tasaUsdE8), tasaEurE8);
 
 // Convierte una cédula o RIF venezolano (ej. "V-12345678" o "V123456781") al formato RIF SENIAT con dígito verificador Módulo 11 ("V-12345678-1").
 export function aRifSeniat(valor) {

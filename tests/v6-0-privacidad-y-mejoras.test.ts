@@ -326,15 +326,20 @@ test("v6.0.0 (3): Enfriamiento global de 10 minutos en BCV evita saturar API ext
   const cookie = inst.cookie!;
 
   let llamadasExternas = 0;
+  let llamadasEurExternas = 0;
   const fetchOrig = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes("bcv.org.ve")) {
       return new Response("offline", { status: 503 });
     }
-    if (url.includes("dolarapi.com")) {
+    if (url.includes("dolarapi.com/v1/dolares/oficial")) {
       llamadasExternas++;
       return new Response(JSON.stringify({ promedio: 54.32, fechaActualizacion: "2026-12-02T14:00:00.000Z" }), { status: 200 });
+    }
+    if (url.includes("dolarapi.com/v1/euros/oficial")) {
+      llamadasEurExternas++;
+      return new Response(JSON.stringify({ promedio: 59.10, fechaActualizacion: "2026-12-02T14:00:00.000Z" }), { status: 200 });
     }
     return fetchOrig(input, init);
   }) as typeof fetch;
@@ -350,6 +355,7 @@ test("v6.0.0 (3): Enfriamiento global de 10 minutos en BCV evita saturar API ext
     assert.equal(r1.json.tasa_bcv, "54.32");
     assert.equal(r1.json.enfriamiento_activo, false);
     assert.equal(llamadasExternas, 1);
+    assert.equal(llamadasEurExternas, 1);
 
     // 4 clics adicionales inmediatos (simulando 5 usuarios pulsando "Sincronizar con BCV ahora"):
     // TODOS deben leer desde D1 sin disparar ni una sola petición externa adicional
@@ -364,7 +370,8 @@ test("v6.0.0 (3): Enfriamiento global de 10 minutos en BCV evita saturar API ext
       assert.equal(rExtra.json.desde_cache, true);
       assert.equal(rExtra.json.enfriamiento_activo, true);
     }
-    assert.equal(llamadasExternas, 1, "5 usuarios pulsando actualizar BCV dentro de 10 min solo deben hacer 1 consulta externa");
+    assert.equal(llamadasExternas, 1, "5 usuarios pulsando actualizar BCV dentro de 10 min solo deben hacer 1 consulta externa USD");
+    assert.equal(llamadasEurExternas, 1, "5 usuarios pulsando actualizar BCV dentro de 10 min solo deben hacer 1 consulta externa EUR");
   } finally {
     globalThis.fetch = fetchOrig;
   }
@@ -390,8 +397,8 @@ test("v6.0.0 (4): Avatar neutro sin logo de plataforma, mensajes de error amigab
   assert.ok(comunJs.includes("export function traducirErrorHttp("));
 
   // Metadatos v7.0.0 sincronizados
-  assert.ok(indexHtml.includes('"softwareVersion": "7.4.1"'));
-  assert.ok(swJs.includes('const CACHE_NAME = "facturaya-shell-v741"'));
+  assert.ok(indexHtml.includes('"softwareVersion": "7.4.2"'));
+  assert.ok(swJs.includes('const CACHE_NAME = "facturaya-shell-v742"'));
 });
 
 test("v6.0.1 (5): Auditoría de plataforma aislada en rawDb y baja definitiva limpia mientras se visualiza el mismo inquilino", async () => {

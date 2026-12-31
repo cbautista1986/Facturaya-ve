@@ -7,6 +7,7 @@
 //    recrea todos los triggers en un bloque `finally` (nunca quedan desactivados).
 import {
   asegurarTablasMultiTenant,
+  buscarDuenioCorreoDirectorio,
   invalidarCacheInquilinos,
   obtenerDbInquilino,
   prefijoTablaDeCodigo,
@@ -14,6 +15,7 @@ import {
   tieneBindingDedicado,
 } from "./inquilinos";
 import { invalidarCacheMigraciones, migrar } from "./migraciones";
+import { listaSuperAdminEmails } from "./permisos";
 import { invalidarCacheRestauracion, PLAN, verificarIntegridadRespaldo } from "./rutas/restaurar";
 import { claveTemporal, hashClave } from "./seguridad";
 import { huellaHex } from "./salud-bd";
@@ -191,6 +193,7 @@ export async function restaurarEmpresaDesdeRespaldo(
     await asegurarTablasMultiTenant(rawDb);
     const mapaUsuarios: Record<string, number> = {};
     const usuariosRespaldo = Array.isArray(datos.usuarios) ? datos.usuarios : [];
+    const supers = new Set(listaSuperAdminEmails(envObj));
     for (const u of usuariosRespaldo) {
       if (!u || typeof u !== "object") continue;
       const email = String(u.email ?? "").trim().toLowerCase();
@@ -201,6 +204,10 @@ export async function restaurarEmpresaDesdeRespaldo(
         usuariosExistentesMapeados++;
         continue;
       }
+      // H-01: jamás secuestrar un correo que ya pertenece a otra empresa o al Súper Admin.
+      if (cod !== "principal" && supers.has(email)) continue;
+      const duenio = await buscarDuenioCorreoDirectorio(rawDb, email);
+      if (duenio && duenio.inquilino_codigo !== cod) continue;
       const rolValido = ["ADMIN", "SUPERVISOR", "CAJERO", "BODEGA", "CONTADOR"].includes(String(u.rol))
         ? String(u.rol)
         : "CAJERO";

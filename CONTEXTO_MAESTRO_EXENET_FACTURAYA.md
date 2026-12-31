@@ -1,6 +1,6 @@
-# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v7.4.1` · rev. `2026-12-30b`
+# DOSSIER MAESTRO DE SUPERVISIÓN Y AUDITORÍA — FACTURAYA VENEZUELA (`EXENET`) · `v7.4.2` · rev. `2026-12-31`
 
-> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`, **`v1.6.1`**) hasta el cierre de **`v7.4.1` · rev. `2026-12-30b`** (actualización integral sobre `rev. 2026-12-30`: nuevo módulo puro `public/calendario-2027.js` y tarjeta de solo lectura **Calendario Fiscal SENIAT 2027 · G.O. N.° 43.530** en Libros e Informes; selector `vigente_desde` al ajustar UT según `COT 2026 Art. 356`; recordatorios `2 días hábiles` Art. 16 y `≤ 20 UT` en Compras; error `HTTP 400` con montos exactos en `Bs.` cuando el sustraendo ISLR ≥ retenido bruto; incorporación informativa de **`G.O. Ext. 7.122` Reforma ISLR/IGP**, **`G.O. N.° 43.530` Calendarios 2027**, **`Arts. 128 y 129` Ley BCV**, **`15 días hábiles` DFE COT 2026**, **`Art. 10` SNAT/2026/00080** y **`SNAT/2026/00099`**; regeneración de ambos PDFs; manteniendo intactos los ítems de **Prioridad Baja** pendientes de confirmación oficial o de contador), incluyendo qué está verificado en código/pruebas, qué quedó pendiente fuera del software y dónde enfocar una segunda opinión crítica.
+> **Propósito de este documento:** Entregar a **Claude** y **Gemini** (actuando como arquitectos supervisores, auditores fiscales y revisores de seguridad) el mapa **completo, verificado y sin omisiones** del ecosistema **FacturaYa Venezuela** (`https://facturayave.com`) y **EXENET Venezuela** (`https://exenetve.facturayave.com`, **`v1.6.1`**) hasta el cierre de **`v7.4.2` · rev. `2026-12-31`** (cierre de auditoría **`H-01` a `H-08`** + **Euro BCV diario `AMBOS/USD/EUR`** + **cobros en `EUR` exactos en `BigInt` — Opción B** + **UT de plataforma heredable** + **Libros paginados en Plan Free** + **26 triggers incluyendo `auditoria`** + **restauración firmada por lote `firma_lotes_hmac`** + **migración `0035_h_auditoria_eur_ut_v7_4_2`**), incluyendo qué está verificado en código/pruebas, qué quedó pendiente fuera del software y dónde enfocar una segunda opinión crítica.
 
 ---
 
@@ -32,9 +32,15 @@ Cuando leas este dossier para auditar el repositorio (`https://github.com/cbauti
 
 ---
 
-## 2. ESTADO ACTUAL VERIFICADO (`v7.4.1` · rev. `2026-12-30b`)
+## 2. ESTADO ACTUAL VERIFICADO (`v7.4.2` · rev. `2026-12-31`)
 
-- **Versión sincronizada:** **`7.4.1`** en `package.json`, `package-lock.json`, `src/auditoria-sistema.ts`, `public/index.html` (`?v=20261227v741` y Schema.org `softwareVersion`), `public/sw.js` (`facturaya-shell-v741`), `public/*.js`, `README.md`, `CHANGELOG.md` y **`public/manual.html` (`Edición 27-dic-2026 · v7.4.1`, con cuadro `Actualización normativa (30-dic-2026)` ampliado a 5 normas)** *(nota: la Guía de Formalización sigue siendo atemporal `2026`, sin versión del sistema)*.
+- **Versión sincronizada:** **`7.4.2`** en `package.json`, `package-lock.json`, `src/auditoria-sistema.ts`, `public/index.html` (`?v=20261231v742` y Schema.org `softwareVersion`), `public/sw.js` (`facturaya-shell-v742`), `public/*.js`, `README.md`, `CHANGELOG.md` y **`public/manual.html` (`Edición 31-dic-2026 · v7.4.2`)**.
+- **Cierre `v7.4.2` (Opción B + hallazgos `H-01` a `H-08`):**
+  - *`H-01` + `H-02`:* bloqueo anti-secuestro de correos entre empresas en restauración (`409` sin escrituras), restauración `REAL` exclusiva para `SUPER_ADMIN` (`403`), firma HMAC por lote (`firma_lotes_hmac` / `hmac-lotes:v1:...` conservando `hmac:v2` para R2) y respaldos legados sin firma restringidos a `SUPER_ADMIN`.
+  - *`H-03` + Opción B:* tasa oficial **`EUR` BCV diaria** desde el mismo HTML de `bcv.org.ve` (`id="euro"`, 0 peticiones extra + respaldo `ve.dolarapi.com/v1/euros/oficial`), selector `Moneda de referencia` con **`AMBOS`** por defecto (`AMBOS / USD / EUR`), UT de plataforma (`_mt_parametros_plataforma`) heredable sin alterar `VALOR_UT_DEFECTO_BS_CENT = 4300`, y **pagos en `EUR`** convertidos `EUR → Bs → USD` en `BigInt` con `tasa_eur_e8` congelada y guardia `409 SIN_IGTF_DIVISAS` para SPE (precios, facturas, notas, libros e imprentas digitales siguen en `Bs.` legal + `USD` referencia).
+  - *`H-04`:* paginación opcional `?pagina=&limite=` en `GET /api/informes/ventas` y `/compras` para mantener operativo el Plan Free (`< 5` clientes pagos), ensamblado en cliente con `combinarPaginasLibro()` sin mostrar nunca totales parciales ante fallos.
+  - *`H-05`:* triggers `auditoria_no_editar` (bloqueo total `UPDATE`) y `auditoria_no_borrar_reciente` (protege 12 meses, permitiendo purga anual `> 365 días` tras archivo en R2), llevando el total a **26 triggers**; `/api/restaurar/cancelar` ya no borra `auditoria`.
+  - *`H-06`, `H-07`, `H-08`:* protección CSV contra fórmulas tipo `-2+3` (`src/zip-export.ts`), `stock_minimo: "0"` permitido en catálogo (`src/rutas/catalogo.ts`), nueva fotografía local en `public/img/home-hero.jpg` (1280×720) y ajustes de redacción en `public/app.js` y `exenetve-site/index.html`.
 - **Cierre `rev. 2026-12-30b` (actualización integral Alta + Media + Baja):**
   - *Prioridad Alta:* módulo puro `public/calendario-2027.js` (`G.O. N.° 43.530`, `SNAT/2026/000102` + DPP) y tarjeta `#cal2027-card` de solo lectura en `public/informes.js`; selector `#inp-ut-vigente` (`vigente_desde`) en `public/compras.js` (`COT 2026 Art. 356`, sin sobrescribir la UT vigente de hoy cuando se programa a futuro); recordatorios `2 días hábiles` (`Art. 16 SNAT/2025/000054`) y `≤ 20 UT` en Compras; y montos exactos en `Bs.` dentro del error `HTTP 400` de sustraendo ≥ retenido bruto en `src/rutas/compras.ts`.
   - *Prioridad Media:* actualización informativa de **`G.O. Ext. 7.122`** (Reforma ISLR/derogación IGP, vigente `29/12/2026`), **`G.O. N.° 43.530`** (Calendarios 2027), **`Arts. 128 y 129` Ley del BCV**, **`Art. 10` `SNAT/2026/00080`**, umbrales **`SNAT/2026/00099`**, **`15 días hábiles` DFE `COT 2026`** y **`002S`/`051`/`073`/`078`/radio `3%`** en `guia-formalizacion.html`, `manual.html`, `terminos.html`, `index.html`, `app.js`, `README.md` y este dossier, más regeneración de ambos PDFs.
@@ -162,7 +168,7 @@ El sistema adapta UI, validaciones, PDFs y libros a `FORMAL` (Art. 8 LIVA), `ORD
 
 ---
 
-## 7. MAPA COMPLETO DEL CÓDIGO, BASE DE DATOS Y API (`v7.4.1` · rev. `2026-12-30b`)
+## 7. MAPA COMPLETO DEL CÓDIGO, BASE DE DATOS Y API (`v7.4.2` · `2026-12-31`)
 
 ### 7.1 Inventario de Archivos del Repositorio
 - **Raíz (10):** `.env.example`, `.gitignore`, `CHANGELOG.md`, `CONTEXTO_MAESTRO_EXENET_FACTURAYA.md` *(incluido fuera de `public/` para lectura directa de Claude/Gemini en GitHub sin exponerse en `facturayave.com`)*, `LICENSE`, `README.md`, `package.json`, `package-lock.json`, `tsconfig.json`, `wrangler.toml` *(nota: `server.ts`, `metadata.json` y `bun.lock` pertenecen únicamente al entorno de preview local)*.

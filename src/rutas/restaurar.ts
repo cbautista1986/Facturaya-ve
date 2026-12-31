@@ -9,11 +9,12 @@
 //  4. Cada tabla nueva del sistema debe figurar en PLAN o en NO_RESTAURAR: si no, la restauración se niega (así nunca se pierden datos en silencio).
 import { Hono } from "hono";
 import { calcular } from "../../public/dinero.js";
-import { verificarHmacDigestRespaldo, verificarHmacRespaldo } from "../cifrado";
+import { sha256LoteCanonical } from "../../public/restaurar-nucleo.js";
+import { verificarHmacDigestRespaldo, verificarHmacLotesRespaldo, verificarHmacRespaldo } from "../cifrado";
 import { auditar, falla, leerJson, modoActual, requiereAdmin, requiereSesion, type Ctx, type Env } from "../comun";
-import { asegurarTablasMultiTenant, prefijoTablaDeCodigo, registrarCorreoDirectorio, tieneBindingDedicado } from "../inquilinos";
+import { asegurarTablasMultiTenant, buscarDuenioCorreoDirectorio, prefijoTablaDeCodigo, registrarCorreoDirectorio, tieneBindingDedicado } from "../inquilinos";
 import { claveTemporal, hashClave, sha256, verificarClave } from "../seguridad";
-import { esSuperAdmin } from "../permisos";
+import { esSuperAdmin, listaSuperAdminEmails } from "../permisos";
 
 export const restaurar = new Hono<Env>();
 restaurar.use("*", requiereSesion, requiereAdmin);
@@ -369,9 +370,11 @@ restaurar.post("/iniciar", async (c) => {
   const m = b.manifiesto as Fila | undefined;
   if (!m || typeof m !== "object" || ![1, 2].includes(Number(m.version)) || typeof m.conteos !== "object" || typeof m.sumas !== "object") return falla(c, 400, "El archivo no parece un respaldo de este sistema.");
   const modoOrigen = m.modo_origen === "REAL" ? "REAL" : "PRACTICA";
+  const esSuper = esSuperAdmin(yo.rol, yo.email, envObj);
   // v4.2.1 + v5.6: soporta tanto firma legada hmac:v1:<kid>:<hex> como firma streaming hmac:v2:<kid>:<hex> (SHA-256 de datos).
   const firmaRecibida = typeof m.firma_hmac === "string" ? m.firma_hmac.trim() : "";
   const firmaLegada = firmaRecibida.startsWith("hmac:v1:def:"); // v4.1: firmada con una semilla pública, no prueba nada -> se trata como respaldo sin firma
+  let algoritmoFirma: string = "sin_firma";
   if (firmaRecibida && !firmaLegada) {
     const sha256Datos = typeof m.sha256_datos === "string" ? m.sha256_datos : typeof m.huella === "string" ? m.huella : "";
     const okFirma = firmaRecibida.startsWith("hmac:v2:")
@@ -385,8 +388,39 @@ restaurar.post("/iniciar", async (c) => {
           typeof m.huella === "string" ? m.huella : undefined
         );
     if (!okFirma) return falla(c, 400, "La firma criptográfica HMAC del respaldo no es válida, fue alterada o se firmó con otra llave maestra.");
-  } else if (!esSuperAdmin(yo.rol, yo.email, envObj)) {
+    algoritmoFirma = firmaRecibida.startsWith("hmac:v2:") ? "hmac:v2" : "hmac:v1";
+  } else if (!esSuper) {
     return falla(c, 403, "Este respaldo no está firmado. Por seguridad solo el Súper Admin puede restaurar respaldos sin firma; descarga uno nuevo con MASTER_KEY configurada.");
+  }
+  // H-02: restaurar un respaldo EN VIVO (REAL) queda restringido exclusivamente al Súper Admin.
+  if (modoOrigen === "REAL" && !esSuper) {
+    return falla(c, 403, "Por seguridad, restaurar respaldos EN VIVO (REAL) solo está permitido para el Súper Admin.");
+  }
+  // H-02: firma criptográfica por lote (hmac-lotes:v1 + lotes_hashes SHA-256).
+  // Respaldos legados sin firma_lotes_hmac solo pueden restaurarse por el Súper Admin.
+  const firmaLotes = typeof m.firma_lotes_hmac === "string" ? m.firma_lotes_hmac.trim() : "";
+  let lotesHashesValidados: Record<string, string[]> | null = null;
+  if (firmaLotes) {
+    const lh = m.lotes_hashes;
+    if (!lh || typeof lh !== "object" || Array.isArray(lh)) {
+      return falla(c, 400, "El manifiesto no contiene los hashes por lote requeridos.");
+    }
+    const tablasValidas = new Set(PLAN.map((p) => p.tabla));
+    const limpio: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(lh as Record<string, unknown>)) {
+      if (!tablasValidas.has(k) || !Array.isArray(v) || !v.every((h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h))) {
+        return falla(c, 400, "Los hashes por lote del manifiesto no son válidos.");
+      }
+      limpio[k] = v as string[];
+    }
+    const okLotes = await verificarHmacLotesRespaldo(firmaLotes, modoOrigen, limpio, m.conteos, m.sumas, envObj);
+    if (!okLotes) {
+      return falla(c, 400, "La firma HMAC por lotes del respaldo no es válida, fue alterada o corresponde a otra llave maestra.");
+    }
+    lotesHashesValidados = limpio;
+    algoritmoFirma = `${algoritmoFirma}+hmac-lotes:v1`;
+  } else if (!esSuper) {
+    return falla(c, 403, "Este respaldo es de una versión anterior sin verificación criptográfica por lote. Por seguridad solo el Súper Admin puede restaurarlo; descarga un respaldo nuevo.");
   }
   // Se guarda cómo estaba lo pequeño que la restauración reemplaza, por si hay que cancelar
   const previo = { perfil: await db.prepare(`SELECT * FROM perfil_emisor WHERE id = 1`).first(), ajustes: (await db.prepare(`SELECT * FROM ajustes`).all()).results,
@@ -398,15 +432,27 @@ restaurar.post("/iniciar", async (c) => {
   await db.batch([
     db.prepare(`INSERT INTO ajustes (clave, valor) VALUES ('restauracion_previo', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor`).bind(JSON.stringify(previo)),
     db.prepare(`INSERT INTO ajustes (clave, valor) VALUES ('restauracion_usuarios', '{}') ON CONFLICT(clave) DO UPDATE SET valor = '{}'`),
-    guardarEstado(db, { desde: new Date().toISOString(), por: yo.id, version: Number(m.version), modo_origen: modoOrigen, conteos: m.conteos, sumas: m.sumas, cargadas: {} }),
+    guardarEstado(db, {
+      desde: new Date().toISOString(),
+      por: yo.id,
+      version: Number(m.version),
+      modo_origen: modoOrigen,
+      conteos: m.conteos,
+      sumas: m.sumas,
+      cargadas: {},
+      algoritmo_firma: algoritmoFirma,
+      lotes_hashes: lotesHashesValidados,
+      lotes_recibidos: {},
+      huella: typeof m.huella === "string" ? m.huella.slice(0, 64) : null,
+    }),
   ]);
   invalidarCacheRestauracion(db);
-  await auditar(c, yo.id, "RESTAURAR_INICIO", `${modoOrigen} v${m.version}`);
+  await auditar(c, yo.id, "RESTAURAR_INICIO", `${modoOrigen} v${m.version} · actor=${yo.email} · firma=${algoritmoFirma}`);
   // El registro de «inicio» es de esta restauración, no del respaldo: el punto de partida para contar y para cancelar se fija DESPUÉS de anotarlo (así queda constancia aunque se cancele)
   previo.auditoria_max = (await db.prepare(`SELECT COALESCE(MAX(id), 0) AS m FROM auditoria`).first<{ m: number }>())?.m ?? 0;
   previo.auditoria_n = await n(db, "auditoria");
   await db.prepare(`UPDATE ajustes SET valor = ? WHERE clave = 'restauracion_previo'`).bind(JSON.stringify(previo)).run();
-  return c.json({ ok: true });
+  return c.json({ ok: true, lotes_verificados: Boolean(lotesHashesValidados) });
 });
 
 const columnasDe = async (db: D1Database, t: string) => new Set(((await db.prepare(`PRAGMA table_info(${t})`).all()).results as Fila[]).map((x) => String(x.name)));
@@ -421,12 +467,56 @@ restaurar.post("/lote", async (c) => {
   if (!plan || !nombreValido(plan.tabla)) return falla(c, 400, "Tabla desconocida.");
   const filas = b.filas;
   if (!Array.isArray(filas) || !filas.length || filas.length > MAX_LOTE) return falla(c, 400, `Cada lote lleva de 1 a ${MAX_LOTE} filas.`);
-  const cols = await columnasDe(db, plan.tabla), mapa = await mapaUsuarios(db), t = plan.tabla;
+  const t = plan.tabla;
+  // H-02: si el manifiesto trae hashes SHA-256 por lote firmados con HMAC, validar índice, unicidad y hash ANTES de tocar la BD.
+  let loteIdxValidado: number | null = null;
+  if (e.lotes_hashes && typeof e.lotes_hashes === "object") {
+    const esperados = (e.lotes_hashes as Record<string, string[]>)[t];
+    if (!Array.isArray(esperados) || !esperados.length) {
+      return falla(c, 400, `La tabla ${t} no estaba autorizada en el manifiesto firmado.`);
+    }
+    const idx = b.lote_idx;
+    if (typeof idx !== "number" || !Number.isInteger(idx) || idx < 0 || idx >= esperados.length) {
+      return falla(c, 400, `Índice de lote inválido para ${t}.`);
+    }
+    const recibidos = ((e.lotes_recibidos as Record<string, number[]> | undefined)?.[t] ?? []);
+    if (recibidos.includes(idx)) {
+      return falla(c, 400, `El lote ${idx} de ${t} ya fue cargado anteriormente (duplicado rechazado).`);
+    }
+    const hashReal = await sha256LoteCanonical(t, filas);
+    if (hashReal !== esperados[idx]) {
+      return falla(c, 400, `El lote ${idx} de ${t} no coincide con su huella SHA-256 firmada (datos alterados).`);
+    }
+    loteIdxValidado = idx;
+  }
+  const cols = await columnasDe(db, plan.tabla), mapa = await mapaUsuarios(db);
   const remapUsuario = (v: unknown) => (v == null ? null : (mapa[String(v)] ?? yo.id));
   const sentencias: D1PreparedStatement[] = [];
   const nuevosUsuarios: number[] = [];
   const nuevosCorreos: string[] = [];
-  if (plan.tipo === "usuarios") await asegurarTablasMultiTenant(rawDb);
+  const envObj = c.env as unknown as Record<string, unknown>;
+  if (plan.tipo === "usuarios") {
+    await asegurarTablasMultiTenant(rawDb);
+    // H-01: pre-validar TODOS los correos del lote ANTES de insertar una sola fila para impedir secuestro entre empresas.
+    const supers = new Set(listaSuperAdminEmails(envObj));
+    const vistosEnLote = new Set<string>();
+    for (const f of filas as Fila[]) {
+      if (!f || typeof f !== "object" || Array.isArray(f)) return falla(c, 400, "Una fila del respaldo no es válida.");
+      const email = String(f.email ?? "").trim().toLowerCase();
+      if (!email) return falla(c, 400, "Una fila de usuario en el respaldo no tiene correo válido.");
+      if (vistosEnLote.has(email)) return falla(c, 400, `El correo ${email} está repetido dentro del mismo lote de usuarios.`);
+      vistosEnLote.add(email);
+      const existente = await db.prepare(`SELECT id FROM usuarios WHERE email = ?`).bind(email).first<{ id: number }>();
+      if (existente) continue;
+      if (inqCod !== "principal" && supers.has(email)) {
+        return falla(c, 409, `El correo ${email} pertenece al administrador de plataforma y no puede restaurarse en otra empresa.`);
+      }
+      const duenio = await buscarDuenioCorreoDirectorio(rawDb, email);
+      if (duenio && duenio.inquilino_codigo !== inqCod) {
+        return falla(c, 409, `El correo ${email} ya pertenece a otra empresa registrada. No se aplicaron cambios en este lote.`);
+      }
+    }
+  }
   for (const f of filas as Fila[]) {
     if (!f || typeof f !== "object" || Array.isArray(f)) return falla(c, 400, "Una fila del respaldo no es válida.");
     const claves = Object.keys(f);
@@ -437,11 +527,14 @@ restaurar.post("/lote", async (c) => {
       const email = String(f.email ?? "").trim().toLowerCase(), existente = await db.prepare(`SELECT id FROM usuarios WHERE email = ?`).bind(email).first<{ id: number }>();
       if (existente) { mapa[String(f.id)] = existente.id; continue; } // la misma persona (ej. el dueño que restaura)
       const rolValido = ["ADMIN", "SUPERVISOR", "CAJERO", "BODEGA", "CONTADOR"].includes(String(f.rol)) ? String(f.rol) : "CAJERO";
+      const duenioPrevio = await buscarDuenioCorreoDirectorio(rawDb, email);
       // Los usuarios del respaldo vuelven DESACTIVADOS y con clave inutilizable: el dueño los reactiva y les da clave nueva si quiere
       const r = await db.prepare(`INSERT INTO usuarios (nombre, email, password_hash, rol, activo, debe_cambiar_clave) VALUES (?, ?, ?, ?, 0, 1) RETURNING id`)
-        .bind(String(f.nombre ?? "Usuario").slice(0, 120), email, await hashClave(claveTemporal(), c.env as unknown as Record<string, unknown>), rolValido).first<{ id: number }>();
-      await registrarCorreoDirectorio(rawDb, email, inqCod, rolValido, c.env as unknown as Record<string, unknown>);
-      mapa[String(f.id)] = r!.id; nuevosUsuarios.push(r!.id); nuevosCorreos.push(email);
+        .bind(String(f.nombre ?? "Usuario").slice(0, 120), email, await hashClave(claveTemporal(), envObj), rolValido).first<{ id: number }>();
+      await registrarCorreoDirectorio(rawDb, email, inqCod, rolValido, envObj);
+      mapa[String(f.id)] = r!.id;
+      nuevosUsuarios.push(r!.id);
+      if (!duenioPrevio) nuevosCorreos.push(email);
       continue;
     }
     if (plan.tipo === "singleton") { // perfil_emisor: una sola fila, se reemplaza su contenido (el id no se toca)
@@ -471,6 +564,10 @@ restaurar.post("/lote", async (c) => {
     const cuantas = plan.tipo === "usuarios" ? (filas as Fila[]).length : res.reduce((s, r) => s + (r.meta.changes ?? 0), 0);
     if (plan.tipo === "usuarios") await db.prepare(`UPDATE ajustes SET valor = ? WHERE clave = 'restauracion_usuarios'`).bind(JSON.stringify(mapa)).run();
     e.cargadas[t] = (e.cargadas[t] ?? 0) + cuantas;
+    if (loteIdxValidado !== null) {
+      e.lotes_recibidos = e.lotes_recibidos ?? {};
+      e.lotes_recibidos[t] = [...(e.lotes_recibidos[t] ?? []), loteIdxValidado];
+    }
     if (nuevosUsuarios.length) e.usuarios_creados = [...(e.usuarios_creados ?? []), ...nuevosUsuarios];
     if (nuevosCorreos.length) e.correos_creados = [...(e.correos_creados ?? []), ...nuevosCorreos];
     await guardarEstado(db, e).run();
@@ -521,6 +618,15 @@ restaurar.post("/terminar", async (c) => {
     return !/^(?:t|db)\d+_/.test(tabla) && !tabla.startsWith("_mt_");
   });
   if (fk.length) problemas.push(`${fk.length} referencias rotas entre tablas`);
+  // H-02: comprobar que todos los lotes firmados hayan llegado íntegramente.
+  if (e.lotes_hashes && typeof e.lotes_hashes === "object") {
+    for (const [tabla, esperados] of Object.entries(e.lotes_hashes as Record<string, string[]>)) {
+      const rec = new Set<number>((e.lotes_recibidos as Record<string, number[]> | undefined)?.[tabla] ?? []);
+      if (rec.size !== esperados.length) {
+        problemas.push(`${tabla}: llegaron ${rec.size} de ${esperados.length} lotes firmados`);
+      }
+    }
+  }
   if (problemas.length) return c.json({ ok: false, error: "La verificación no cuadra: " + problemas.slice(0, 5).join("; ") + ". No se activó nada; puedes reintentar el envío o cancelar.", problemas }, 409);
   const pasos = [db.prepare(`DELETE FROM ajustes WHERE clave IN ('restauracion', 'restauracion_previo', 'restauracion_usuarios')`)];
   if (e.modo_origen === "REAL") pasos.unshift(
@@ -531,11 +637,12 @@ restaurar.post("/terminar", async (c) => {
     db.prepare(`UPDATE ajustes SET valor = 'REAL' WHERE clave = 'modo'`));
   await db.batch(pasos); // una sola operación: o pasa todo a real, o nada
   invalidarCacheRestauracion(db);
-  await auditar(c, yo.id, "RESTAURAR_FIN", `${e.modo_origen}: ${Object.entries(e.cargadas).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+  await auditar(c, yo.id, "RESTAURAR_FIN", `${e.modo_origen} · actor=${yo.email} · firma=${e.algoritmo_firma ?? "desconocida"}: ${Object.entries(e.cargadas).map(([k, v]) => `${k} ${v}`).join(", ")}`);
   return c.json({ ok: true, modo: e.modo_origen, cargadas: e.cargadas });
 });
 
-// 4) Cancelar: borra lo cargado (todo está como «práctica», así que se puede) y deja el sistema como estaba
+// 4) Cancelar: borra lo cargado (todo está como «práctica», así que se puede) y deja el sistema como estaba.
+// H-05: la tabla `auditoria` es inmutable y NUNCA se borra al cancelar una restauración.
 restaurar.post("/cancelar", async (c) => {
   const db = c.env.DB, rawDb = c.get("rawDb") || db, inqCod = c.get("inquilinoCodigo") || "principal", yo = c.get("usuario"), e = await leerEstado(db);
   if (!e) return falla(c, 409, "No hay una restauración en curso.");
@@ -550,7 +657,6 @@ restaurar.post("/cancelar", async (c) => {
     db.prepare(`UPDATE documentos SET presupuesto_id = NULL, factura_afectada_id = NULL WHERE modo = 'PRACTICA'`), db.prepare(`DELETE FROM documentos WHERE modo = 'PRACTICA'`),
     db.prepare(`DELETE FROM catalogo`), db.prepare(`DELETE FROM proveedores`), db.prepare(`DELETE FROM clientes`),
     db.prepare(`DELETE FROM medio_historial WHERE id > ?`).bind(previo.medio_historial_max ?? 0),
-    db.prepare(`DELETE FROM auditoria WHERE id > ?`).bind(previo.auditoria_max),
     db.prepare(`UPDATE perfil_emisor SET ${cols.map((k) => `${k} = ?`).join(", ")} WHERE id = 1`).bind(...cols.map((k) => p[k])),
   ];
   for (const f of previo.contadores as Fila[]) pasos.push(db.prepare(`UPDATE contadores SET valor = ? WHERE clave = ?`).bind(f.valor, f.clave));
@@ -567,6 +673,6 @@ restaurar.post("/cancelar", async (c) => {
       await rawDb.prepare(`DELETE FROM _mt_directorio WHERE email = ? AND inquilino_codigo = ?`).bind(em, inqCod).run();
     }
   }
-  await auditar(c, yo.id, "RESTAURAR_CANCELAR", "");
+  await auditar(c, yo.id, "RESTAURAR_CANCELAR", `actor=${yo.email} · firma=${e.algoritmo_firma ?? "desconocida"}`);
   return c.json({ ok: true });
 });

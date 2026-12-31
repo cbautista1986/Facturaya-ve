@@ -289,6 +289,67 @@ export async function verificarHmacDigestRespaldo(
   return false;
 }
 
+// Firma HMAC de hashes SHA-256 por lote (H-02): complementa hmac:v2 para verificar cada lote en /api/sistema/restaurar/lote
+async function hmacHexLotes(semilla: string, mensaje: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(`hmac-respaldo-lotes-v1:${semilla}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(mensaje));
+  return aHex(sig);
+}
+
+function mensajeCanonicLotes(modoOrigen: string, lotesHashes: unknown, conteos: unknown, sumas: unknown): string {
+  const obj = lotesHashes && typeof lotesHashes === "object" ? (lotesHashes as Record<string, unknown>) : {};
+  const ordenado: Record<string, unknown> = {};
+  for (const k of Object.keys(obj).sort()) ordenado[k] = obj[k];
+  return JSON.stringify({
+    v: 1,
+    modo_origen: modoOrigen === "REAL" ? "REAL" : "PRACTICA",
+    lotes_hashes: ordenado,
+    conteos: conteos ?? {},
+    sumas: sumas ?? {},
+  });
+}
+
+export async function firmarHmacLotesRespaldo(
+  modoOrigen: string,
+  lotesHashes: Record<string, string[]>,
+  conteos: unknown,
+  sumas: unknown,
+  env?: Record<string, unknown>
+): Promise<string> {
+  if (!llaveMaestraConfigurada(env) && !permiteLlaveEnBd(env)) return "";
+  if (env?.DB && !llaveMaestraConfigurada(env)) await asegurarLlavePlataforma(env.DB as D1Database, env);
+  const { kid, semilla } = obtenerSemillaActiva(env);
+  const hex = await hmacHexLotes(semilla, mensajeCanonicLotes(modoOrigen, lotesHashes, conteos, sumas));
+  return `hmac-lotes:v1:${kid}:${hex}`;
+}
+
+export async function verificarHmacLotesRespaldo(
+  firma: string | null | undefined,
+  modoOrigen: string,
+  lotesHashes: unknown,
+  conteos: unknown,
+  sumas: unknown,
+  env?: Record<string, unknown>
+): Promise<boolean> {
+  const f = String(firma ?? "").trim();
+  if (!f.startsWith("hmac-lotes:v1:")) return false;
+  const partes = f.slice("hmac-lotes:v1:".length).split(":");
+  if (partes.length !== 2 || partes[0] === "def" || !lotesHashes || typeof lotesHashes !== "object") return false;
+  const hexRecibido = partes[1];
+  const msg = mensajeCanonicLotes(modoOrigen, lotesHashes, conteos, sumas);
+  for (const sem of obtenerCandidatosSemilla(env, false)) {
+    const esperado = await hmacHexLotes(sem, msg);
+    if (comparacionConstante(esperado, hexRecibido)) return true;
+  }
+  return false;
+}
+
 // HMAC-SHA256 con propósito separado (ej. hash de correos bloqueados) usando MASTER_KEY (fail-closed en producción).
 export async function hmacTextoPlataforma(
   proposito: string,

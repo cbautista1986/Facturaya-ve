@@ -1,7 +1,7 @@
 // Pantalla RESTAURAR RESPALDO (Fase 7.2, solo el administrador): elegir el archivo, ver qué trae, confirmar con la contraseña y seguir el avance.
 // El trabajo pesado (leer, verificar la huella, enviar por lotes) está en restaurar-nucleo.js; el servidor decide si el sistema está vacío y valida todo.
-import { $, raiz, esc, api, aviso, campo, ERROR } from "./comun.js?v=20261227v741";
-import { leerRespaldo, restaurar } from "./restaurar-nucleo.js?v=20261227v741";
+import { $, raiz, esc, api, aviso, campo, ERROR } from "./comun.js?v=20261231v742";
+import { leerRespaldo, restaurar } from "./restaurar-nucleo.js?v=20261231v742";
 
 const leerArchivo = (f) => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => mal(new Error("No se pudo leer el archivo.")); r.readAsText(f); });
 const NOMBRES = { documentos: "documentos", clientes: "clientes", catalogo: "productos y servicios", pagos: "pagos", compras: "compras", proveedores: "proveedores", movimientos_stock: "movimientos de existencias", usuarios: "usuarios" };
@@ -56,7 +56,7 @@ export async function vistaRestaurar(estado, alTerminar) {
       <section class="tarjeta"><span class="etiqueta">📦 ESTE RESPALDO TRAE</span>
         <p><strong>${esc(resp.negocio || "(sin nombre)")}</strong><br><small class="suave">${esc(resp.rif)} · ${resp.generado_en ? esc(String(resp.generado_en).slice(0, 10)) : "fecha desconocida"} · ${resp.modo_origen === "REAL" ? "EN VIVO" : "en práctica"}</small></p>
         <ul>${Object.entries(NOMBRES).map(([t, n]) => `<li>${cuenta(t)} ${n}</li>`).join("")}</ul>
-        <p class="pista">${resp.huella_ok === true ? "✅ Verificado: el archivo no está dañado ni modificado." : "⚠️ Es un respaldo de una versión anterior: no trae verificación de integridad. Se restaura igual y el sistema comprueba que los totales cuadren."}</p></section>
+        <p class="pista">${resp.huella_ok === true && resp.firma_lotes_hmac ? "✅ Verificado: el archivo trae firma criptográfica completa y por cada lote." : resp.huella_ok === true ? "ℹ️ Huella verificada (respaldo anterior sin firma por lote: solo el Súper Admin puede restaurarlo)." : "⚠️ Respaldo de una versión anterior sin verificación de integridad: solo el Súper Admin puede restaurarlo."}</p></section>
       <section class="tarjeta"><form id="f">
         ${campo("clave", "🔒 Tu contraseña de administrador", "", "password", 'required autocomplete="current-password"')}
         <label class="opcion"><input type="checkbox" id="entiendo"> Entiendo que este sistema quedará con los datos del respaldo${resp.modo_origen === "REAL" ? " y EN VIVO (las facturas no se podrán editar ni borrar, solo anular)" : ""}. Los usuarios del respaldo quedarán desactivados.</label>

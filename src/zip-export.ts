@@ -130,11 +130,11 @@ export function crearZip(archivos: ArchivoZip[], fecha = new Date()): Uint8Array
 }
 
 // Neutraliza fórmulas de hoja de cálculo (=, +, @, -, tab, CR) solo en textos potencialmente ejecutables
-function celdaCsvSegura(v: unknown): string {
+export function celdaCsvSegura(v: unknown): string {
   if (v === null || v === undefined) return "";
   if (typeof v === "number" || typeof v === "boolean") return String(v);
   let s = typeof v === "object" ? JSON.stringify(v) : String(v);
-  if (/^[=+\t\r@]/.test(s) || /^-[^0-9.,\s]/.test(s)) {
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?[\d.,]+$/.test(s)) {
     s = `'${s}`;
   }
   if (/[",\r\n]/.test(s)) {

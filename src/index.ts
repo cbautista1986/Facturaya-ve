@@ -4,7 +4,7 @@ import { asegurarLlavePlataforma, cargarLlavesLegadas, descifrarSecreto, ErrorLl
 import { recifrarSecretosHeredados } from "./recifrado";
 import { migrar } from "./migraciones";
 import { claveFalsaPara, claveTemporal, codigoRecuperacion, esModoPlanFree, hashClave, necesitaRehashClave, normalizarCodigo, resolverIteracionesPbkdf2, sha256, tokenAleatorio, verificarClave } from "./seguridad";
-import { evaluarPlausibilidadTasaManual, formatearTasaE8, resolverMaxDesviacionTasaManualPct, resolverProvidenciaFacturacionVigente } from "./reglas-fiscales";
+import { VALOR_UT_DEFECTO_BS_CENT, evaluarPlausibilidadTasaManual, formatearTasaE8, resolverMaxDesviacionTasaManualPct, resolverProvidenciaFacturacionVigente } from "./reglas-fiscales";
 import { NOMBRE_ROL, emailSuperAdminConfig, esSuperAdmin, permisosDe, permitido, sinCostos, tiene, veCostos } from "./permisos";
 import { enviarCorreo } from "./correo";
 import { aplicarOverridePlanEnv, asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, esErrorBaseDedicadaNoDisponible, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, leerOverridePlanCacheado, obtenerDbInquilinoSeguro, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
@@ -20,7 +20,7 @@ import {
   verificarLimiteIp,
   verificarTurnstile,
 } from "./seguridad-red";
-import { aRifSeniat, aTasaE8 } from "../public/dinero.js";
+import { aCentavos, aRifSeniat, aTasaE8 } from "../public/dinero.js";
 import {
   COOLDOWN_SYNC_BCV_MS,
   guardarConfigSemaforoBcv,
@@ -77,7 +77,7 @@ const OPCIONALES = [
   "firma_personal", "zona_postal", "sector_seniat", "rif_comprobante", "rif_fecha_inscripcion", "rif_fecha_actualizacion", "rif_codigo_firma",
   "representante_nombre", "representante_cedula", "representante_fecha_nac", "representante_estado_civil", "representante_cedula_venc",
 ];
-const COLUMNAS_NEGOCIO = [...OBLIGATORIOS, ...OPCIONALES, "logo_base64", "tasa_bcv", "tasa_bcv_fecha", "tasa_bcv_modo", "cierre_mensual_correo", "ultimo_cierre_correo", "medio_facturacion", "igtf_activo", "tipo_contribuyente"].join(", ");
+const COLUMNAS_NEGOCIO = [...OBLIGATORIOS, ...OPCIONALES, "logo_base64", "tasa_bcv", "tasa_bcv_fecha", "tasa_bcv_modo", "tasa_eur_bcv", "tasa_eur_fecha", "tasa_eur_modo", "monedas_referencia", "cierre_mensual_correo", "ultimo_cierre_correo", "medio_facturacion", "igtf_activo", "tipo_contribuyente"].join(", ");
 
 function flagsCookieSesion(c: Ctx) {
   const url = new URL(c.req.url);
@@ -523,7 +523,11 @@ app.get("/api/estado", async (c) => {
       negocio.tasa_bcv_fecha = syncBcv.tasa_bcv_fecha ?? negocio.tasa_bcv_fecha;
       negocio.tasa_bcv_modo = "AUTOMATICO";
     }
-    if (esNavegador && !tasaVacia && negocio.tasa_bcv_modo !== "MANUAL") {
+    if (syncBcv?.actualizado && syncBcv.tasa_eur_bcv) {
+      negocio.tasa_eur_bcv = syncBcv.tasa_eur_bcv;
+      negocio.tasa_eur_fecha = syncBcv.tasa_eur_fecha ?? negocio.tasa_eur_fecha;
+    }
+    if (esNavegador && !tasaVacia && (negocio.tasa_bcv_modo !== "MANUAL" || negocio.tasa_eur_modo !== "MANUAL")) {
       const promBcv = sincronizarTasaInquilinoSiAuto(rawDb, c.env.DB, { permitirRed: true }).catch(() => null);
       try {
         c.executionCtx?.waitUntil?.(promBcv);
@@ -532,7 +536,11 @@ app.get("/api/estado", async (c) => {
       }
     }
     negocio.tasa_bcv_modo = negocio.tasa_bcv_modo === "MANUAL" ? "MANUAL" : "AUTOMATICO";
+    negocio.tasa_eur_modo = negocio.tasa_eur_modo === "MANUAL" ? "MANUAL" : "AUTOMATICO";
+    const monRef = String(negocio.monedas_referencia ?? "AMBOS").trim().toUpperCase();
+    negocio.monedas_referencia = monRef === "USD" || monRef === "EUR" ? monRef : "AMBOS";
     negocio.tasa_bcv_fuente = syncBcv?.fuente || (negocio.tasa_bcv_modo === "MANUAL" ? "Manual" : "BCV Oficial");
+    negocio.tasa_eur_fuente = syncBcv?.fuente_eur || (negocio.tasa_eur_modo === "MANUAL" ? "Manual" : "BCV Oficial");
 
     // Envío automático de cierre mensual en los primeros 5 días del mes SOLO fuera de horario comercial diurno (nunca de 6 AM a 9 PM ni en Demo)
     const hoyIso = fechaCaracas();
@@ -634,8 +642,8 @@ app.get("/api/estado", async (c) => {
       .catch(() => ({ results: [] as { modo?: string; n?: number }[] })),
     negocio
       ? rawDb
-          .prepare(`SELECT tasa_bcv FROM _mt_tasa_bcv_global WHERE id = 1`)
-          .first<{ tasa_bcv?: string | null }>()
+          .prepare(`SELECT tasa_bcv, tasa_eur_bcv, fecha_valor_eur, fuente_eur FROM _mt_tasa_bcv_global WHERE id = 1`)
+          .first<{ tasa_bcv?: string | null; tasa_eur_bcv?: string | null; fecha_valor_eur?: string | null; fuente_eur?: string | null }>()
           .catch(() => null)
       : Promise.resolve(null),
   ]);
@@ -663,6 +671,7 @@ app.get("/api/estado", async (c) => {
         impAmbiente !== "PRODUCCION"
     );
     negocio.tasa_bcv_global = tasaGlobalEstadoRow?.tasa_bcv ?? null;
+    negocio.tasa_eur_bcv_global = tasaGlobalEstadoRow?.tasa_eur_bcv ?? null;
     negocio.tasa_manual_max_desviacion_pct = resolverMaxDesviacionTasaManualPct(envObj);
   }
   const filasSinControl = (batchDbRes?.[4]?.results ?? []) as Array<{ modo?: string; n?: number }>;
@@ -1261,7 +1270,7 @@ app.put("/api/config", async (c) => {
   const usuario = c.get("usuario"), b = await leerJson(c, 380_000);
   if (b.__demasiadoGrande) return falla(c, 413, "La configuración o el logo exceden el tamaño permitido.");
   const rawDb = c.get("rawDb") || c.env.DB, inqCod = c.get("inquilinoCodigo") || "principal";
-  const CAMPOS_TASA = new Set(["tasa_bcv", "tasa_bcv_modo", "confirmar_tasa_distinta"]);
+  const CAMPOS_TASA = new Set(["tasa_bcv", "tasa_bcv_modo", "tasa_eur_bcv", "tasa_eur_modo", "monedas_referencia", "confirmar_tasa_distinta"]);
   const envObjCfg = c.env as unknown as Record<string, unknown>;
   const esAdmin = tiene(usuario.rol, "admin", usuario.email, envObjCfg);
   const esSuper = esSuperAdmin(usuario.rol, usuario.email, envObjCfg);
@@ -1306,18 +1315,18 @@ app.put("/api/config", async (c) => {
     return falla(c, 403, "El Supervisor no puede confirmar variaciones amplias de tasa BCV. Requiere autorización de un Administrador.");
   }
 
-  const tocaTasa = "tasa_bcv" in b || "tasa_bcv_modo" in b;
+  const tocaTasa = "tasa_bcv" in b || "tasa_bcv_modo" in b || "tasa_eur_bcv" in b || "tasa_eur_modo" in b || "monedas_referencia" in b;
   const perfilAntes = tocaTasa
     ? await c.env.DB
-        .prepare(`SELECT tasa_bcv, tasa_bcv_modo, nombre_razon_social, rif, email FROM perfil_emisor WHERE id = 1`)
-        .first<{ tasa_bcv?: number | string | null; tasa_bcv_modo?: string | null; nombre_razon_social?: string; rif?: string; email?: string | null }>()
+        .prepare(`SELECT tasa_bcv, tasa_bcv_modo, tasa_eur_bcv, tasa_eur_modo, monedas_referencia, nombre_razon_social, rif, email FROM perfil_emisor WHERE id = 1`)
+        .first<{ tasa_bcv?: number | string | null; tasa_bcv_modo?: string | null; tasa_eur_bcv?: string | null; tasa_eur_modo?: string | null; monedas_referencia?: string | null; nombre_razon_social?: string; rif?: string; email?: string | null }>()
         .catch(() => null)
     : null;
   const globalTasaAntes =
     tocaTasa
       ? await rawDb
-          .prepare(`SELECT tasa_bcv FROM _mt_tasa_bcv_global WHERE id = 1`)
-          .first<{ tasa_bcv?: string | null }>()
+          .prepare(`SELECT tasa_bcv, tasa_eur_bcv FROM _mt_tasa_bcv_global WHERE id = 1`)
+          .first<{ tasa_bcv?: string | null; tasa_eur_bcv?: string | null }>()
           .catch(() => null)
       : null;
 
@@ -1410,6 +1419,60 @@ app.put("/api/config", async (c) => {
 
     sets.push("tasa_bcv = ?", "tasa_bcv_fecha = datetime('now')"); valores.push(tasa);
   }
+  let modoEurNuevo: "AUTOMATICO" | "MANUAL" | null = null;
+  if ("monedas_referencia" in b) {
+    const mr = String(b.monedas_referencia ?? "").trim().toUpperCase();
+    if (mr !== "AMBOS" && mr !== "USD" && mr !== "EUR") {
+      return falla(c, 400, "La moneda de referencia debe ser AMBOS, USD o EUR.");
+    }
+    sets.push("monedas_referencia = ?");
+    valores.push(mr);
+  }
+  if ("tasa_eur_modo" in b) {
+    const me = String(b.tasa_eur_modo ?? "").trim().toUpperCase();
+    if (me !== "AUTOMATICO" && me !== "MANUAL") {
+      return falla(c, 400, "El modo de la tasa EUR debe ser AUTOMATICO o MANUAL.");
+    }
+    modoEurNuevo = me;
+    sets.push("tasa_eur_modo = ?");
+    valores.push(me);
+  }
+  if ("tasa_eur_bcv" in b && modoEurNuevo !== "AUTOMATICO") {
+    const rawEur = String(b.tasa_eur_bcv ?? "").trim();
+    if (rawEur) {
+      const tasaEur = Number(rawEur.replace(",", "."));
+      const eurNuevaE8 = aTasaE8(rawEur);
+      if (!Number.isFinite(tasaEur) || tasaEur <= 0 || tasaEur > 1e9 || !eurNuevaE8 || Number.isNaN(eurNuevaE8)) {
+        return falla(c, 400, "La tasa EUR BCV debe ser un número mayor que 0.");
+      }
+      const eurEmpE8Raw = perfilAntes?.tasa_eur_bcv && Number(String(perfilAntes.tasa_eur_bcv).replace(",", ".")) > 0
+        ? aTasaE8(String(perfilAntes.tasa_eur_bcv))
+        : null;
+      const eurGlobE8Raw = globalTasaAntes?.tasa_eur_bcv ? aTasaE8(String(globalTasaAntes.tasa_eur_bcv)) : null;
+      const evalEur = evaluarPlausibilidadTasaManual({
+        nuevaTasaE8: eurNuevaE8,
+        tasaEmpresaE8: eurEmpE8Raw && !Number.isNaN(eurEmpE8Raw) ? eurEmpE8Raw : null,
+        tasaGlobalE8: eurGlobE8Raw && !Number.isNaN(eurGlobE8Raw) ? eurGlobE8Raw : null,
+        maxDesviacionPct: resolverMaxDesviacionTasaManualPct(envObjCfg),
+      });
+      if ((evalEur.absurda && !esSuper) || ((evalEur.absurda || evalEur.fuera_de_rango) && (!esAdmin || !confirmaTasa))) {
+        return c.json(
+          {
+            ok: false,
+            codigo: "TASA_FUERA_DE_RANGO",
+            absurda: evalEur.absurda,
+            puede_forzar: esAdmin && (!evalEur.absurda || esSuper),
+            desviacion_pct: evalEur.desviacion_pct,
+            tolerancia_pct: evalEur.tolerancia_pct,
+            error: `La tasa EUR ingresada (${formatearTasaE8(eurNuevaE8)} Bs/EUR) difiere ${evalEur.desviacion_pct.toFixed(2)}% de la referencia. Confirma como Administrador para aplicarla.`,
+          },
+          409
+        );
+      }
+      sets.push("tasa_eur_bcv = ?", "tasa_eur_fecha = datetime('now')");
+      valores.push(String(tasaEur));
+    }
+  }
   if ("tipo_contribuyente" in b || "igtf_activo" in b) {
     return falla(c, 400, "Para cambiar la condición fiscal (Formal, Ordinario o Especial) usa la sección «Condición Fiscal» en Ajustes con tu contraseña y confirmación.");
   }
@@ -1424,7 +1487,7 @@ app.put("/api/config", async (c) => {
     const hLogo = await sha256(logoNuevoGuardar);
     await c.env.DB.prepare(`INSERT OR IGNORE INTO emisor_logos (hash, logo_base64) VALUES (?, ?)`).bind(hLogo, logoNuevoGuardar).run().catch(() => {});
   }
-  if (modoTasaNuevo === "AUTOMATICO") {
+  if (modoTasaNuevo === "AUTOMATICO" || modoEurNuevo === "AUTOMATICO") {
     await sincronizarTasaInquilinoSiAuto(rawDb, c.env.DB, { permitirRed: true }).catch(() => null);
   }
   if ("nombre_razon_social" in b || "rif" in b || "direccion_fiscal" in b || "representante_cedula" in b || "zona_postal" in b || "firma_personal" in b) {
@@ -1630,17 +1693,32 @@ app.post("/api/sistema/tasa-bcv/sincronizar", async (c) => {
   }
   if (!global.pendiente_aprobacion) {
     const fechaGuardar = global.fecha_valor_asumida ? global.actualizado_en : global.fecha_valor || global.actualizado_en;
-    await c.env.DB
-      .prepare(`UPDATE perfil_emisor SET tasa_bcv = ?, tasa_bcv_fecha = ?, tasa_bcv_modo = 'AUTOMATICO' WHERE id = 1`)
-      .bind(global.tasa_bcv, fechaGuardar)
-      .run();
+    const fechaEurGuardar = global.fecha_valor_eur_asumida
+      ? global.actualizado_en_eur || global.actualizado_en
+      : global.fecha_valor_eur || global.actualizado_en_eur || global.actualizado_en;
+    if (global.tasa_eur_bcv) {
+      await c.env.DB
+        .prepare(
+          `UPDATE perfil_emisor
+           SET tasa_bcv = ?, tasa_bcv_fecha = ?, tasa_bcv_modo = 'AUTOMATICO',
+               tasa_eur_bcv = ?, tasa_eur_fecha = ?, tasa_eur_modo = 'AUTOMATICO'
+           WHERE id = 1`
+        )
+        .bind(global.tasa_bcv, fechaGuardar, global.tasa_eur_bcv, fechaEurGuardar)
+        .run();
+    } else {
+      await c.env.DB
+        .prepare(`UPDATE perfil_emisor SET tasa_bcv = ?, tasa_bcv_fecha = ?, tasa_bcv_modo = 'AUTOMATICO' WHERE id = 1`)
+        .bind(global.tasa_bcv, fechaGuardar)
+        .run();
+    }
   }
 
   // Escala Pro (50–200+ empresas): NO iteramos las N bases de clientes en una sola petición HTTP.
   // La tasa oficial ya quedó guardada en `_mt_tasa_bcv_global` y cada empresa en modo AUTOMATICO la hereda
   // instantáneamente en su siguiente lectura de `/api/estado` (y durante el mantenimiento nocturno 2:00 AM).
   if (!global.enfriamiento_activo) {
-    await auditar(c, usuario.id, "TASA_BCV_SYNC", `${global.tasa_bcv} (${global.fuente})${global.pendiente_aprobacion ? " [PENDIENTE_APROBACION]" : ""}`);
+    await auditar(c, usuario.id, "TASA_BCV_SYNC", `${global.tasa_bcv}${global.tasa_eur_bcv ? ` | EUR ${global.tasa_eur_bcv}` : ""} (${global.fuente})${global.pendiente_aprobacion ? " [PENDIENTE_APROBACION]" : ""}`);
   }
   return c.json({
     ok: true,
@@ -1648,6 +1726,10 @@ app.post("/api/sistema/tasa-bcv/sincronizar", async (c) => {
     fuente: global.fuente,
     fecha_valor: global.fecha_valor,
     fecha_valor_asumida: global.fecha_valor_asumida ?? 0,
+    tasa_eur_bcv: global.tasa_eur_bcv ?? null,
+    fuente_eur: global.fuente_eur ?? null,
+    fecha_valor_eur: global.fecha_valor_eur ?? null,
+    fecha_valor_eur_asumida: global.fecha_valor_eur_asumida ?? 0,
     actualizado_en: global.actualizado_en,
     desde_cache: Boolean(global.desde_cache),
     enfriamiento_activo: Boolean(global.enfriamiento_activo),
@@ -1656,6 +1738,75 @@ app.post("/api/sistema/tasa-bcv/sincronizar", async (c) => {
     pendiente_aprobacion: Boolean(global.pendiente_aprobacion),
     tasa_pendiente: global.tasa_pendiente ?? null,
   });
+});
+
+// H-03: Unidad Tributaria global de plataforma (solo lectura para admins/contadores; edición exclusiva SUPER_ADMIN).
+// No cambia VALOR_UT_DEFECTO_BS_CENT = 4300 (Bs. 43,00 — Gaceta 43.140).
+app.get("/api/sistema/unidad-tributaria-plataforma", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  await asegurarTablasMultiTenant(rawDb);
+  const fechaQ = String(c.req.query("fecha") || "").trim().slice(0, 10) || fechaCaracas();
+  const f = /^\d{4}-\d{2}-\d{2}$/.test(fechaQ) ? fechaQ : fechaCaracas();
+  const fila = await rawDb
+    .prepare(
+      `SELECT valor, vigente_desde, nota, actualizado_en
+       FROM _mt_parametros_plataforma
+       WHERE clave = 'unidad_tributaria_bs_cent' AND vigente_desde <= ?
+       ORDER BY vigente_desde DESC LIMIT 1`
+    )
+    .bind(f)
+    .first<{ valor?: string; vigente_desde?: string; nota?: string; actualizado_en?: string }>()
+    .catch(() => null);
+  const parsed = Math.trunc(Number(fila?.valor ?? 0));
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return c.json({
+      ok: true,
+      unidad_tributaria_bs_cent: parsed,
+      vigente_desde: String(fila?.vigente_desde || "2025-06-02"),
+      nota: String(fila?.nota || ""),
+      origen: "PLATAFORMA",
+    });
+  }
+  return c.json({
+    ok: true,
+    unidad_tributaria_bs_cent: VALOR_UT_DEFECTO_BS_CENT,
+    vigente_desde: "2025-06-02",
+    nota: "Gaceta Oficial 43.140 (valor por defecto sin sobrescribir)",
+    origen: "DEFECTO",
+  });
+});
+
+app.put("/api/sistema/unidad-tributaria-plataforma", async (c) => {
+  const rawDb = c.get("rawDb") || c.env.DB;
+  const usuario = c.get("usuario");
+  const envObj = c.env as unknown as Record<string, unknown>;
+  if (!esSuperAdmin(usuario?.rol, usuario?.email, envObj)) {
+    return falla(c, 403, "Solo el Súper Administrador puede modificar la Unidad Tributaria global de la plataforma.");
+  }
+  await asegurarTablasMultiTenant(rawDb);
+  const b = await leerJson(c);
+  const valorCent = aCentavos(b.valor_bs);
+  if (valorCent === null || Number.isNaN(valorCent) || valorCent < 1 || valorCent > 100_000_000) {
+    return falla(c, 400, "Indica un valor válido de Unidad Tributaria en bolívares (ejemplo: 43,00).");
+  }
+  const vig = String(b.vigente_desde ?? "").trim().slice(0, 10) || fechaCaracas();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(vig)) {
+    return falla(c, 400, "Fecha de vigencia inválida (usa AAAA-MM-DD).");
+  }
+  const nota = String(b.nota ?? "").trim().slice(0, 200) || `UT plataforma actualizada por ${usuario.email}`;
+  await rawDb
+    .prepare(
+      `INSERT INTO _mt_parametros_plataforma (clave, vigente_desde, valor, nota, actualizado_en)
+       VALUES ('unidad_tributaria_bs_cent', ?, ?, ?, datetime('now'))
+       ON CONFLICT(clave, vigente_desde) DO UPDATE SET
+         valor = excluded.valor,
+         nota = excluded.nota,
+         actualizado_en = excluded.actualizado_en`
+    )
+    .bind(vig, String(valorCent), nota)
+    .run();
+  await auditarPlataforma(c, "UT_PLATAFORMA_ACTUALIZAR", `UT=${valorCent} cent · vigente_desde=${vig} · actor=${usuario.email}`);
+  return c.json({ ok: true, unidad_tributaria_bs_cent: valorCent, vigente_desde: vig, nota, origen: "PLATAFORMA" });
 });
 
 // Visor de consumo de Imprenta Digital de solo lectura (sin secretos ni credenciales) para el cliente/equipo.

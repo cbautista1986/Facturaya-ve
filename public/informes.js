@@ -1,8 +1,8 @@
 // Pantallas de INFORMES (Fase 6): menú de informes y cada informe con selector de periodo, vista compacta y exportación CSV / PDF.
 // Todo el contenido sale de informe-tabla.js (mismo modelo para pantalla, CSV y PDF); aquí solo se dibuja y se descarga.
-import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261227v741";
-import { informesDisponibles, comercialesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas, esErrorRangoExcedidoInforme, quincenasDePeriodo } from "./informe-tabla.js?v=20261227v741";
-import { digitoTerminalRif, obtenerCalendario2027PorRif } from "./calendario-2027.js?v=20261227v741";
+import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20261231v742";
+import { informesDisponibles, comercialesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas, esErrorRangoExcedidoInforme, quincenasDePeriodo, combinarPaginasLibro } from "./informe-tabla.js?v=20261231v742";
+import { digitoTerminalRif, obtenerCalendario2027PorRif } from "./calendario-2027.js?v=20261231v742";
 
 let periodo = null; // { preset, desde, hasta }: se recuerda al pasar de un informe a otro
 let pedido = 0;     // contador para ignorar respuestas tardías
@@ -162,8 +162,45 @@ export async function vistaInformes(estado, clave) {
     $("#exportar").hidden = true; $("#resultado").innerHTML = `<p class="cargando">Cargando…</p>`;
     try {
       const rutaApi = inf.apiTipo ? `informes/comercial/${inf.apiTipo}` : `informes/${clave}`;
-      const datos = await api(`${rutaApi}${inf.periodo ? `?desde=${periodo.desde}&hasta=${periodo.hasta}` : ""}`);
-      if (mio !== pedido || !$("#resultado")) return; // llegó tarde: el usuario ya cambió de pantalla o de periodo
+      const esLibroPaginable = clave === "ventas" || clave === "compras";
+      const cargarPaginado = async () => {
+        const paginas = [];
+        let pag = 1;
+        let completo = false;
+        while (pag <= 60) {
+          if (mio !== pedido || !$("#resultado")) return null;
+          $("#resultado").innerHTML = `<p class="cargando">Cargando página ${pag} del libro…</p>`;
+          const resp = await api(`${rutaApi}?desde=${periodo.desde}&hasta=${periodo.hasta}&pagina=${pag}&limite=250`);
+          if (!resp?.ok || !Array.isArray(resp.filas)) {
+            throw new Error(`No se pudo cargar la página ${pag} del libro. Se canceló para no mostrar totales incompletos.`);
+          }
+          paginas.push(resp);
+          if (!resp.hay_mas) {
+            completo = true;
+            break;
+          }
+          pag++;
+        }
+        if (!completo) {
+          throw new Error("El periodo supera 15.000 documentos y no puede ensamblarse completo en una sola consulta. Acorta el rango de fechas para obtener totales exactos.");
+        }
+        return combinarPaginasLibro(clave, paginas);
+      };
+      let datos;
+      if (esLibroPaginable && estado?.modo_plan_free) {
+        datos = await cargarPaginado();
+      } else {
+        try {
+          datos = await api(`${rutaApi}${inf.periodo ? `?desde=${periodo.desde}&hasta=${periodo.hasta}` : ""}`);
+        } catch (errPrim) {
+          if (esLibroPaginable && esErrorRangoExcedidoInforme(errPrim)) {
+            datos = await cargarPaginado();
+          } else {
+            throw errPrim;
+          }
+        }
+      }
+      if (!datos || mio !== pedido || !$("#resultado")) return; // llegó tarde: el usuario ya cambió de pantalla o de periodo
       const m = construirModelo(clave, datos, { tipo_contribuyente: estado?.negocio?.tipo_contribuyente || "ORDINARIO" }); ultimo = { m, datos };
       $("#resultado").innerHTML = `
         <section class="tarjeta resumen"><span class="etiqueta">${esc(m.periodo)}${datos.modo === "PRACTICA" ? " · 🧪 PRÁCTICA" : ""}</span>

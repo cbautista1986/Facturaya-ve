@@ -1,9 +1,9 @@
 // Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN):
 // Alta/baja de clientes, suscripciones, Cloudflare D1/builds, Salud BD, respaldo R2, mantenimiento nocturno y correos.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261227v741";
-import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261227v741";
-import { renderVistaBuilds, renderVistaMantenimiento } from "./inquilinos-ops.js?v=20261227v741";
-import { renderCajaSuscripcionEmpresa, enlazarEventosSuscripcion } from "./inquilinos-suscripcion.js?v=20261227v741";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, navegacion, activar, fijarInquilinoTab, puede, ERROR } from "./comun.js?v=20261231v742";
+import { vistaPanelCorreosPlataforma } from "./correos.js?v=20261231v742";
+import { renderVistaBuilds, renderVistaMantenimiento } from "./inquilinos-ops.js?v=20261231v742";
+import { renderCajaSuscripcionEmpresa, enlazarEventosSuscripcion } from "./inquilinos-suscripcion.js?v=20261231v742";
 
 export async function vistaInquilinos(subvista = "", ctx = {}) {
   const {
@@ -80,6 +80,24 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
           </div>
         </section>`;
       })() : ""}
+      <section class="tarjeta" id="card-ut-plataforma">
+        <div class="reng-cab">
+          <span class="etiqueta">🏛️ UNIDAD TRIBUTARIA (UT) DE PLATAFORMA</span>
+          <span class="insignia gris" id="ut-plat-badge">Cargando…</span>
+        </div>
+        <p class="suave" style="margin:6px 0 8px" id="ut-plat-info">
+          Las empresas que no fijen una UT propia heredan automáticamente este valor para el cálculo del sustraendo ISLR (Decreto 1.808). Valor oficial por defecto: <b>Bs. 43,00</b> (G.O. 43.140).
+        </p>
+        <form id="form-ut-plataforma" class="fila-dos-campos" style="align-items:end;gap:8px">
+          <label for="ut-plat-valor">Valor UT (Bs.)
+            <input id="ut-plat-valor" name="ut_bs" type="text" inputmode="decimal" placeholder="43,00" required>
+          </label>
+          <label for="ut-plat-fecha">Vigente desde
+            <input id="ut-plat-fecha" name="vigente_desde" type="date" required>
+          </label>
+          <button type="submit" class="boton chico verde" id="btn-guardar-ut-plat">Guardar UT</button>
+        </form>
+      </section>
       ${diagPlan ? (() => {
         const esPaidAct = !diagPlan.modo_plan_free || diagPlan.plan_d1 === "PRO_5USD";
         const destinoOpuesto = esPaidAct ? "FREE" : "PAID";
@@ -381,6 +399,49 @@ export async function vistaInquilinos(subvista = "", ctx = {}) {
     };
     $("#btn-bcv-aprobar")?.addEventListener("click", () => resolverBcvPendiente(true));
     $("#btn-bcv-rechazar")?.addEventListener("click", () => resolverBcvPendiente(false));
+
+    const utForm = $("#form-ut-plataforma");
+    if (utForm) {
+      api("sistema/unidad-tributaria-plataforma")
+        .then((u) => {
+          const badge = $("#ut-plat-badge");
+          const inpVal = $("#ut-plat-valor");
+          const inpFec = $("#ut-plat-fecha");
+          const cent = Number(u?.ut_bs_cent ?? 4300);
+          if (inpVal) inpVal.value = (cent / 100).toFixed(2).replace(".", ",");
+          if (inpFec) inpFec.value = String(u?.vigente_desde || "2025-06-02").slice(0, 10);
+          if (badge) {
+            badge.textContent = `Bs. ${(cent / 100).toFixed(2).replace(".", ",")}`;
+            badge.className = `insignia ${u?.origen === "PLATAFORMA" ? "azul" : "verde"}`;
+          }
+        })
+        .catch(() => {
+          const badge = $("#ut-plat-badge");
+          if (badge) badge.textContent = "Bs. 43,00";
+        });
+      utForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = $("#btn-guardar-ut-plat");
+        if (btn) btn.disabled = true;
+        try {
+          const r = await api("sistema/unidad-tributaria-plataforma", "PUT", {
+            ut_bs: $("#ut-plat-valor")?.value || "",
+            vigente_desde: $("#ut-plat-fecha")?.value || "",
+          });
+          const cent = Number(r?.ut_bs_cent ?? 4300);
+          const badge = $("#ut-plat-badge");
+          if (badge) {
+            badge.textContent = `Bs. ${(cent / 100).toFixed(2).replace(".", ",")}`;
+            badge.className = "insignia azul";
+          }
+          aviso(`Unidad Tributaria de plataforma actualizada a Bs. ${(cent / 100).toFixed(2).replace(".", ",")} ✅`);
+        } catch (err) {
+          aviso(err.message || ERROR);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
 
     swToggle?.addEventListener("change", () => {
       const cambioSolicitado = swToggle.checked !== estPaidIni;

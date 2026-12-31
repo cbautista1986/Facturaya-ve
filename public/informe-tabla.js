@@ -2,7 +2,7 @@
 // la vista del celular, el CSV y el PDF (los tres salen del MISMO modelo, así nunca dicen cosas distintas).
 // Modelo: { clave, titulo, periodo, resumen: [[etiqueta, valor]], notas: [texto], secciones: [{ titulo, columnas: [{ t, der }], filas: [[texto]], totales: [[texto]] }] }
 // Solo muestra números que ya calculó el servidor; aquí no se hace ninguna cuenta de dinero salvo sumas de la propia pantalla.
-import { cantidadTexto } from "./dinero.js?v=20261227v741";
+import { cantidadTexto } from "./dinero.js?v=20261231v742";
 
 export const num = (c) => (c == null ? "" : (c / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const fecha = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
@@ -978,4 +978,143 @@ export async function construirPdfInforme(L, m, { negocio, modo, esDemo = false 
   const generado = `Reporte administrativo de control interno · Documento de consulta · ${hoyCaracas().split("-").reverse().join("/")}`;
   paginas.forEach((p, i) => { const t = limpio(`${generado} · Página ${i + 1} de ${paginas.length}`); p.drawText(t, { x: M, y: 14, size: 7, font: f, color: rgb(0.45, 0.45, 0.45) }); });
   return pdf.save();
+}
+
+// ---------------------------------------------------------------- H-04: ensamblado estricto de páginas para Plan Free (nunca devuelve totales parciales)
+export function combinarPaginasLibro(tipo, paginas) {
+  if (tipo !== "ventas" && tipo !== "compras") throw new Error("Tipo de libro no soportado para paginación.");
+  if (!Array.isArray(paginas) || !paginas.length) throw new Error("No se recibió ninguna página del libro.");
+  const primera = paginas[0];
+  if (!primera || !primera.ok || !Array.isArray(primera.filas)) {
+    throw new Error("La primera página del libro está incompleta o falló.");
+  }
+  const vistos = new Set();
+  const filas = [];
+  for (let idx = 0; idx < paginas.length; idx++) {
+    const pg = paginas[idx];
+    if (!pg || !pg.ok || !Array.isArray(pg.filas)) {
+      throw new Error(`La página ${idx + 1} del libro falló; se canceló para no mostrar totales parciales.`);
+    }
+    for (const f of pg.filas) {
+      const claveId = `${f.es_contingencia ? "C" : "D"}:${f.id}`;
+      if (vistos.has(claveId)) continue;
+      vistos.add(claveId);
+      filas.push(f);
+    }
+  }
+  const estadoVigente = tipo === "ventas" ? "EMITIDO" : "REGISTRADA";
+  const vigentes = filas.filter((f) => f.estado === estadoVigente);
+  const sumaBig = (xs, k) => Number(xs.reduce((acc, x) => acc + BigInt(Math.round(Number(x?.[k] ?? 0) || 0)), 0n));
+
+  const porAlicuota = new Map();
+  for (const f of vigentes) {
+    for (const i of f.impuestos || []) {
+      const ali = Number(i.alicuota_cent);
+      const t = porAlicuota.get(ali) ?? (ali === 0
+        ? { base_bs: 0n, iva_bs: 0n, exenta_bs: 0n, exonerada_bs: 0n, no_sujeta_bs: 0n }
+        : { base_bs: 0n, iva_bs: 0n });
+      t.base_bs += BigInt(Math.round(Number(i.base_bs ?? 0) || 0));
+      t.iva_bs += BigInt(Math.round(Number(i.iva_bs ?? 0) || 0));
+      if (ali === 0) {
+        t.exenta_bs += BigInt(Math.round(Number(i.exenta_bs ?? 0) || 0));
+        t.exonerada_bs += BigInt(Math.round(Number(i.exonerada_bs ?? 0) || 0));
+        t.no_sujeta_bs += BigInt(Math.round(Number(i.no_sujeta_bs ?? 0) || 0));
+      }
+      porAlicuota.set(ali, t);
+    }
+  }
+  const alicuotas = [...porAlicuota]
+    .sort((a, b) => a[0] - b[0])
+    .map(([alicuota_cent, t]) => ({
+      alicuota_cent,
+      base_bs: Number(t.base_bs),
+      iva_bs: Number(t.iva_bs),
+      ...(alicuota_cent === 0 ? {
+        exenta_bs: Number(t.exenta_bs),
+        exonerada_bs: Number(t.exonerada_bs),
+        no_sujeta_bs: Number(t.no_sujeta_bs),
+      } : {}),
+    }));
+
+  if (tipo === "ventas") {
+    filas.sort((a, b) => String(a.fecha_emision || "").localeCompare(String(b.fecha_emision || "")) || Number(a.id) - Number(b.id));
+    const retPeriodo = Array.isArray(primera.retenciones_periodo) ? primera.retenciones_periodo : [];
+    const ivaRetTotal = Number(retPeriodo.reduce((acc, x) => acc + BigInt(Math.round(Number(x?.iva_retenido_bs ?? 0) || 0)), 0n));
+    const ivaRetOtros = Number(retPeriodo.filter((x) => !x.factura_en_periodo).reduce((acc, x) => acc + BigInt(Math.round(Number(x?.iva_retenido_bs ?? 0) || 0)), 0n));
+    return {
+      ok: true,
+      modo: primera.modo,
+      tipo_contribuyente: primera.tipo_contribuyente,
+      desde: primera.desde,
+      hasta: primera.hasta,
+      filas,
+      alicuotas,
+      n_vigentes: vigentes.filter((f) => !f.es_nota_credito && !f.es_nota_debito).length,
+      n_notas_credito: vigentes.filter((f) => f.es_nota_credito).length,
+      n_notas_debito: vigentes.filter((f) => f.es_nota_debito).length,
+      n_contingencia: vigentes.filter((f) => f.es_contingencia).length,
+      n_anuladas: filas.length - vigentes.length,
+      n_sin_fiscal: vigentes.filter((f) => f.medio && !f.control_fiscal).length,
+      ventas_exentas_bs: sumaBig(vigentes, "exenta_bs"),
+      ventas_exoneradas_bs: sumaBig(vigentes, "exonerada_bs"),
+      ventas_no_sujetas_bs: sumaBig(vigentes, "no_sujeta_bs"),
+      iva_retenido_bs: ivaRetTotal,
+      iva_retenido_otros_periodos_bs: ivaRetOtros,
+      retenciones_periodo: retPeriodo,
+      igtf_bs: sumaBig(vigentes, "igtf_bs"),
+      igtf_usd: sumaBig(vigentes, "igtf_usd"),
+      total_bs: sumaBig(vigentes, "total_bs"),
+      total_usd: sumaBig(vigentes, "total_usd"),
+      paginas_combinadas: paginas.length,
+    };
+  }
+
+  filas.sort((a, b) => String(a.fecha || "").localeCompare(String(b.fecha || "")) || Number(a.id) - Number(b.id));
+  const idsCompras = new Set(filas.map((d) => Number(d.id)));
+  const retPeriodo = (Array.isArray(primera.retenciones_periodo) ? primera.retenciones_periodo : []).map((rt) => ({
+    ...rt,
+    otro_periodo: !idsCompras.has(Number(rt.compra_id)),
+  }));
+  let ivaRetOtros = 0n;
+  let islrRetOtros = 0n;
+  for (const rt of retPeriodo) {
+    if (rt.otro_periodo) {
+      if (rt.tipo_impuesto === "IVA") ivaRetOtros += BigInt(Math.round(Number(rt.monto_retenido_bs ?? 0) || 0));
+      else if (rt.tipo_impuesto === "ISLR") islrRetOtros += BigInt(Math.round(Number(rt.monto_retenido_bs ?? 0) || 0));
+    }
+  }
+  const ivaRetEnPeriodo = BigInt(sumaBig(vigentes, "iva_retenido_bs"));
+  const islrRetEnPeriodo = BigInt(sumaBig(vigentes, "islr_retenido_bs"));
+  return {
+    ok: true,
+    modo: primera.modo,
+    desde: primera.desde,
+    hasta: primera.hasta,
+    filas,
+    alicuotas,
+    retenciones_periodo: retPeriodo,
+    n_vigentes: vigentes.length,
+    n_facturas: vigentes.filter((f) => f.tipo_documento === "FACTURA").length,
+    n_notas_credito: vigentes.filter((f) => f.tipo_documento === "NOTA_CREDITO").length,
+    n_notas_debito: vigentes.filter((f) => f.tipo_documento === "NOTA_DEBITO").length,
+    n_anuladas: filas.length - vigentes.length,
+    n_sin_tasa: vigentes.filter((f) => f.tasa_e8 == null).length,
+    compras_exentas_bs: sumaBig(vigentes, "exenta_bs"),
+    compras_exoneradas_bs: sumaBig(vigentes, "exonerada_bs"),
+    compras_no_sujetas_bs: sumaBig(vigentes, "no_sujeta_bs"),
+    iva_credito_total_bs: sumaBig(vigentes, "iva_credito_total_bs"),
+    iva_credito_prorrata_bs: sumaBig(vigentes, "iva_credito_prorrata_bs"),
+    iva_sin_derecho_bs: sumaBig(vigentes, "iva_sin_derecho_bs"),
+    iva_retenido_otros_periodos_bs: Number(ivaRetOtros),
+    islr_retenido_otros_periodos_bs: Number(islrRetOtros),
+    iva_retenido_practicado_bs: Number(ivaRetEnPeriodo + ivaRetOtros),
+    islr_retenido_practicado_bs: Number(islrRetEnPeriodo + islrRetOtros),
+    subtotal_bs: sumaBig(vigentes, "subtotal_bs"),
+    iva_bs: sumaBig(vigentes, "iva_bs"),
+    total_bs: sumaBig(vigentes, "total_bs"),
+    subtotal_usd: sumaBig(vigentes, "subtotal_usd"),
+    iva_usd: sumaBig(vigentes, "iva_usd"),
+    total_usd: sumaBig(vigentes, "total_usd"),
+    paginas_combinadas: paginas.length,
+  };
 }

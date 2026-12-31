@@ -1123,6 +1123,7 @@ sistema.post("/reiniciar-fabrica", async (c) => {
     "guia_no_borrar", "guia_inmutable",
     "contingencia_no_borrar", "contingencia_inmutable",
     "ctrl_fiscal_hist_no_borrar", "ctrl_fiscal_hist_no_cambiar",
+    "auditoria_no_editar", "auditoria_no_borrar_reciente",
   ];
   await db.batch(triggersConocidos.map((t) => db.prepare(`DROP TRIGGER IF EXISTS ${t}`))).catch(() => {});
   const ordenTablas = [

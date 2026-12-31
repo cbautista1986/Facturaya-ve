@@ -1429,6 +1429,107 @@ export const MIGRACIONES: Migracion[] = [
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_doc_renglon_orden ON documento_renglones(documento_id, orden)`,
     ],
   },
+  {
+    id: "0035_h_auditoria_eur_ut_v7_4_2",
+    sql: [
+      `ALTER TABLE perfil_emisor ADD COLUMN tasa_eur_bcv TEXT`,
+      `ALTER TABLE perfil_emisor ADD COLUMN tasa_eur_fecha TEXT`,
+      `ALTER TABLE perfil_emisor ADD COLUMN tasa_eur_modo TEXT NOT NULL DEFAULT 'AUTOMATICO'`,
+      `ALTER TABLE perfil_emisor ADD COLUMN monedas_referencia TEXT NOT NULL DEFAULT 'AMBOS'`,
+      // Rebuild atómico de pagos para admitir moneda 'EUR' en CHECK y agregar tasa_eur_e8 preservando filas, índices y triggers
+      `CREATE TABLE pagos_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        documento_id INTEGER NOT NULL REFERENCES documentos(id),
+        modo TEXT NOT NULL CHECK (modo IN ('PRACTICA', 'REAL')),
+        numero INTEGER,
+        metodo TEXT NOT NULL CHECK (metodo IN ('PAGO_MOVIL', 'TRANSFERENCIA', 'EFECTIVO', 'ZELLE', 'BINANCE', 'PAYPAL', 'OTRO')),
+        moneda TEXT NOT NULL CHECK (moneda IN ('USD', 'BS', 'EUR')),
+        monto_recibido INTEGER NOT NULL CHECK (monto_recibido > 0),
+        tasa_e8 INTEGER,
+        monto_usd INTEGER NOT NULL CHECK (monto_usd > 0),
+        saldo_despues_usd INTEGER NOT NULL,
+        referencia TEXT, nota TEXT,
+        fecha_pago TEXT NOT NULL,
+        registrado_en TEXT NOT NULL, registrado_por INTEGER,
+        reglas_json TEXT,
+        estado TEXT NOT NULL DEFAULT 'VIGENTE' CHECK (estado IN ('VIGENTE', 'ANULADO')),
+        anulado_en TEXT, anulado_por INTEGER, motivo_anulacion TEXT,
+        es_retencion_iva INTEGER NOT NULL DEFAULT 0 CHECK (es_retencion_iva IN (0, 1)),
+        comprobante_retencion TEXT,
+        es_retencion_islr INTEGER NOT NULL DEFAULT 0 CHECK (es_retencion_islr IN (0, 1)),
+        porcentaje_retencion INTEGER,
+        banco_emisor TEXT,
+        banco_receptor TEXT,
+        pagador_nombre TEXT,
+        pagador_documento TEXT,
+        pagador_contacto TEXT,
+        referencia_norm TEXT,
+        detalle_efectivo_json TEXT,
+        tasa_eur_e8 INTEGER)`,
+      `INSERT INTO pagos_new (
+        id, documento_id, modo, numero, metodo, moneda, monto_recibido, tasa_e8, monto_usd, saldo_despues_usd,
+        referencia, nota, fecha_pago, registrado_en, registrado_por, reglas_json, estado, anulado_en, anulado_por,
+        motivo_anulacion, es_retencion_iva, comprobante_retencion, es_retencion_islr, porcentaje_retencion,
+        banco_emisor, banco_receptor, pagador_nombre, pagador_documento, pagador_contacto, referencia_norm,
+        detalle_efectivo_json, tasa_eur_e8
+      ) SELECT
+        id, documento_id, modo, numero, metodo, moneda, monto_recibido, tasa_e8, monto_usd, saldo_despues_usd,
+        referencia, nota, fecha_pago, registrado_en, registrado_por, reglas_json, estado, anulado_en, anulado_por,
+        motivo_anulacion, es_retencion_iva, comprobante_retencion, es_retencion_islr, porcentaje_retencion,
+        banco_emisor, banco_receptor, pagador_nombre, pagador_documento, pagador_contacto, referencia_norm,
+        detalle_efectivo_json, NULL
+      FROM pagos`,
+      `DROP TABLE pagos`,
+      `ALTER TABLE pagos_new RENAME TO pagos`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_pago_numero ON pagos(modo, numero) WHERE numero IS NOT NULL`,
+      `CREATE INDEX IF NOT EXISTS idx_pago_documento ON pagos(documento_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_pagos_modo_fecha ON pagos(modo, estado, fecha_pago DESC, id DESC)`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_pagos_ref_banco_unica
+        ON pagos (modo, metodo, COALESCE(banco_emisor, ''), referencia_norm, fecha_pago)
+        WHERE estado = 'VIGENTE' AND referencia_norm IS NOT NULL AND metodo IN ('PAGO_MOVIL', 'TRANSFERENCIA')`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_pagos_ref_global_unica
+        ON pagos (modo, metodo, referencia_norm)
+        WHERE estado = 'VIGENTE' AND referencia_norm IS NOT NULL AND metodo IN ('ZELLE', 'BINANCE', 'PAYPAL')`,
+      `CREATE TRIGGER IF NOT EXISTS pago_no_borrar BEFORE DELETE ON pagos WHEN old.modo = 'REAL'
+        BEGIN SELECT RAISE(ABORT, 'Un pago registrado no se borra: se anula.'); END`,
+      `CREATE TRIGGER IF NOT EXISTS pago_inmutable BEFORE UPDATE ON pagos
+        WHEN old.modo = 'REAL' AND (
+          old.estado = 'ANULADO'
+          OR new.numero IS NOT old.numero
+          OR new.documento_id IS NOT old.documento_id
+          OR new.fecha_pago IS NOT old.fecha_pago
+          OR new.metodo IS NOT old.metodo
+          OR new.moneda IS NOT old.moneda
+          OR new.monto_recibido IS NOT old.monto_recibido
+          OR new.tasa_e8 IS NOT old.tasa_e8
+          OR new.tasa_eur_e8 IS NOT old.tasa_eur_e8
+          OR new.monto_usd IS NOT old.monto_usd
+          OR new.saldo_despues_usd IS NOT old.saldo_despues_usd
+          OR new.referencia IS NOT old.referencia
+          OR new.referencia_norm IS NOT old.referencia_norm
+          OR new.banco_emisor IS NOT old.banco_emisor
+          OR new.banco_receptor IS NOT old.banco_receptor
+          OR new.pagador_nombre IS NOT old.pagador_nombre
+          OR new.pagador_documento IS NOT old.pagador_documento
+          OR new.pagador_contacto IS NOT old.pagador_contacto
+          OR new.detalle_efectivo_json IS NOT old.detalle_efectivo_json
+          OR new.es_retencion_iva IS NOT old.es_retencion_iva
+          OR new.es_retencion_islr IS NOT old.es_retencion_islr
+          OR new.porcentaje_retencion IS NOT old.porcentaje_retencion
+          OR new.comprobante_retencion IS NOT old.comprobante_retencion
+          OR new.reglas_json IS NOT old.reglas_json
+          OR new.modo IS NOT old.modo
+          OR new.estado <> 'ANULADO'
+          OR new.motivo_anulacion IS NULL
+          OR length(trim(new.motivo_anulacion)) < 5)
+        BEGIN SELECT RAISE(ABORT, 'Un pago emitido no se puede modificar; solo anularse con motivo'); END`,
+      `CREATE TRIGGER IF NOT EXISTS auditoria_no_editar BEFORE UPDATE ON auditoria
+        BEGIN SELECT RAISE(ABORT, 'Los registros de auditoría son inmutables y no se pueden modificar.'); END`,
+      `CREATE TRIGGER IF NOT EXISTS auditoria_no_borrar_reciente BEFORE DELETE ON auditoria
+        WHEN substr(replace(old.creado_en, 'T', ' '), 1, 19) >= datetime('now', '-365 days')
+        BEGIN SELECT RAISE(ABORT, 'No se pueden borrar registros de auditoría con menos de 12 meses de antigüedad.'); END`,
+    ],
+  },
 ];
 
 const dbsMigradasEnIsolate = new WeakSet<D1Database>();

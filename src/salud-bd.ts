@@ -1,11 +1,12 @@
 // Auditoría, Diagnóstico de Salud y Reparación No Destructiva de Base de Datos (SENIAT + Multi-Tenant).
 // REGLA DE ORO: Las funciones de reparación JAMÁS borran ni editan facturas, notas de crédito, pagos, compras ni clientes existentes.
-import { asegurarLlavePlataforma, firmarHmacDigestRespaldo, firmarHmacRespaldo } from "./cifrado";
+import { asegurarLlavePlataforma, firmarHmacDigestRespaldo, firmarHmacLotesRespaldo, firmarHmacRespaldo } from "./cifrado";
 import { auditar, modoActual, type Ctx } from "./comun";
 import { asegurarTablasMultiTenant, hidratarBindingsCloudflare, obtenerDbInquilino, prefijoTablaDeCodigo, tieneBindingDedicado } from "./inquilinos";
 import { invalidarCacheMigraciones, MIGRACIONES, migrar } from "./migraciones";
 import { emailSuperAdminConfig } from "./permisos";
-import { calcularSumas } from "./rutas/restaurar";
+import { calcularSumas, PLAN } from "./rutas/restaurar";
+import { calcularHashesLotes } from "../public/restaurar-nucleo.js";
 
 export type ProblemaSalud = {
   nivel: "CRITICO" | "ADVERTENCIA";
@@ -40,7 +41,7 @@ export type SaludInquilino = {
   reparables: number;
 };
 
-// Definición canónica final (post-migración 0032) de los 24 triggers de inmutabilidad SENIAT.
+// Definición canónica final (post-migración 0035) de los 26 triggers de inmutabilidad SENIAT y auditoría.
 export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
   {
     nombre: "doc_no_borrar",
@@ -170,6 +171,7 @@ export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
         OR new.moneda IS NOT old.moneda
         OR new.monto_recibido IS NOT old.monto_recibido
         OR new.tasa_e8 IS NOT old.tasa_e8
+        OR new.tasa_eur_e8 IS NOT old.tasa_eur_e8
         OR new.monto_usd IS NOT old.monto_usd
         OR new.saldo_despues_usd IS NOT old.saldo_despues_usd
         OR new.referencia IS NOT old.referencia
@@ -325,6 +327,17 @@ export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
     nombre: "ctrl_fiscal_hist_no_cambiar",
     sql: `CREATE TRIGGER IF NOT EXISTS ctrl_fiscal_hist_no_cambiar BEFORE UPDATE ON control_fiscal_historial
       BEGIN SELECT RAISE(ABORT, 'El historial de correcciones del N.º de control es inmutable y no se puede editar.'); END`,
+  },
+  {
+    nombre: "auditoria_no_editar",
+    sql: `CREATE TRIGGER IF NOT EXISTS auditoria_no_editar BEFORE UPDATE ON auditoria
+      BEGIN SELECT RAISE(ABORT, 'Los registros de auditoría son inmutables y no se pueden modificar.'); END`,
+  },
+  {
+    nombre: "auditoria_no_borrar_reciente",
+    sql: `CREATE TRIGGER IF NOT EXISTS auditoria_no_borrar_reciente BEFORE DELETE ON auditoria
+      WHEN substr(replace(old.creado_en, 'T', ' '), 1, 19) >= datetime('now', '-365 days')
+      BEGIN SELECT RAISE(ABORT, 'No se pueden borrar registros de auditoría con menos de 12 meses de antigüedad.'); END`,
   },
 ];
 
@@ -947,6 +960,8 @@ export async function generarRespaldoNegocio(
   const sumas = calcularSumas(datos);
   const cobertura_real = await obtenerFirmaCoberturaReal(db);
   const firma_hmac = await firmarHmacRespaldo(modo_origen, conteos, sumas, opts?.env, huella);
+  const lotes_hashes = await calcularHashesLotes(datos, PLAN.map((p) => p.tabla), 100);
+  const firma_lotes_hmac = await firmarHmacLotesRespaldo(modo_origen, lotes_hashes, conteos, sumas, opts?.env);
   return {
     formato: "respaldo-facturacion",
     version: 2,
@@ -954,6 +969,8 @@ export async function generarRespaldoNegocio(
     ...(anioStr ? { anio_filtro: Number(anioStr) } : {}),
     huella,
     firma_hmac,
+    ...(firma_lotes_hmac ? { firma_lotes_hmac } : {}),
+    lotes_hashes,
     modo_origen,
     cobertura_real,
     conteos,

@@ -5,6 +5,33 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.4.2` · rev. `2026-12-31` — Auditoría (`H-01` a `H-08`) + Euro BCV diario y cobros en `EUR` (Opción B)
+
+- **Restauración y seguridad (`H-01`, `H-02`, `src/rutas/restaurar.ts`, `src/restaurar-maestro.ts`, `src/cifrado.ts`, `public/restaurar-nucleo.js`, `src/salud-bd.ts`):**
+  - Bloquea la apropiación de correos entre inquilinos en restauración (`409` sin escribir nada en D1 antes de validar contra `_mt_directorio` y `SUPER_ADMIN`).
+  - Restringe la restauración en `MODO REAL` exclusivamente a `SUPER_ADMIN` (`403` para otros roles).
+  - Añade firma criptográfica por lote (`lotes_hashes` + `firma_lotes_hmac` con formato `hmac-lotes:v1:...`), conservando intacto `hmac:v2` para respaldos en *streaming* de R2. Los respaldos legados sin `firma_lotes_hmac` solo pueden ser restaurados por `SUPER_ADMIN`.
+- **Euro BCV diario + selector `AMBOS / USD / EUR` + UT de Plataforma (`H-03`, `src/tasa-bcv.ts`, `src/inquilinos.ts`, `src/index.ts`, `src/rutas/compras.ts`, `public/app.js`, `public/inquilinos.js`):**
+  - Extrae la tasa oficial `EUR/VES` del mismo HTML de `bcv.org.ve` (`id="euro"`, **0 peticiones HTTP extra**) con respaldo secundario (`ve.dolarapi.com/v1/euros/oficial`), caché, feriados, fines de semana, semáforo verde/amarillo/rojo y guardia anti-anomalía del 15%.
+  - Selector **`Moneda de referencia`** en Ajustes con valor por defecto **`AMBOS`** (`USD + EUR`), más opciones `USD` y `EUR`.
+  - Nuevo parámetro global **`_mt_parametros_plataforma`** editable por `SUPER_ADMIN` (con `vigente_desde`) heredado por las empresas sin ajuste propio; **`VALOR_UT_DEFECTO_BS_CENT = 4300` (`Bs. 43,00`) permanece intacto**.
+- **Cobros en Euros (`EUR`) exactos en `BigInt` (Opción B, `public/dinero.js`, `src/rutas/pagos.ts`, `public/pagos.js`, `public/pdf.js`, `src/migraciones.ts`):**
+  - Precios, facturas, notas, libros e imprentas digitales (The Factory HKA / CG La Imprenta Digital) se mantienen en **`Bs.` legal + `USD` referencia** (sin romper esquemas de 2 monedas).
+  - Permite cobrar en `EUR` (`TRANSFERENCIA`, `EFECTIVO`, `OTRO`) convirtiendo **`EUR → Bs → USD`** en `BigInt` exacto con `tasa_eur_e8` congelada (inmutable por trigger `pago_inmutable`), aplicando las mismas guardias de tasa vigente, desviación ±5% e **IGTF 3% SPE (`409 SIN_IGTF_DIVISAS`)** que `USD`.
+- **Paginación de Libros en Plan Free (`H-04`, `src/rutas/informes.ts`, `public/informe-tabla.js`, `public/informes.js`):**
+  - Añade `?pagina=&limite=` opcional a `GET /api/informes/ventas` y `/compras` manteniendo 100% de retrocompatibilidad sin parámetros.
+  - El cliente ensambla páginas con `combinarPaginasLibro()` en enteros exactos y **aborta sin mostrar totales parciales** si alguna página falla o si se excede el tope de seguridad.
+- **Inmutabilidad de auditoría (`H-05`, `src/migraciones.ts`, `src/salud-bd.ts`, `src/inquilinos-db.ts`, `src/rutas/sistema.ts`):**
+  - Migración acumulativa **`0035_h_auditoria_eur_ut_v7_4_2`** añade `auditoria_no_editar` (bloqueo incondicional `UPDATE`) y `auditoria_no_borrar_reciente` (protege últimos 12 meses; permite purga anual `> 365 días` tras archivo en R2). Total: **26 triggers de inmutabilidad**.
+  - `POST /api/restaurar/cancelar` ya no elimina filas de `auditoria`.
+- **Seguridad CSV, catálogo y portada (`H-06`, `H-07`, `H-08`):**
+  - `celdaCsvSegura` en `src/zip-export.ts` neutraliza fórmulas tipo `-2+3` conservando números negativos simples.
+  - `src/rutas/catalogo.ts` permite `stock_minimo: "0"` sin relajar validaciones de facturación/compras.
+  - Reemplazo de `public/img/home-hero.jpg` (escritorio corporativo luminoso en tonos `#006874`, 1280×720), ajustes de redacción en `public/app.js` (*«Ref. ilustrativa»*, *«solo SPE»*, *«Preparado para conectarse con The Factory HKA…»*) y `exenetve-site/index.html`.
+- **Sin cambios en conectores certificados de Imprentas Digitales ni migraciones `0001`–`0034`:** `src/imprenta-cg*.ts`, `src/imprenta-tfhka*.ts`, `src/rutas/sistema-imprenta.ts` y `VALOR_UT_DEFECTO_BS_CENT = 4300` permanecen intactos.
+
+---
+
 ## `v7.4.1` · rev. `2026-12-27` — Cierre de Auditoría (`compra_ref`, guarda `0034`, NC atómica y `CONTADOR` solo lectura)
 
 - **Vínculo exacto de movimientos de inventario en compras (`src/stock.ts`, `src/rutas/compras.ts`):** `compra_ref` ahora exige `(proveedor_id, factura_numero, modo, tipo_documento)` en lugar de solo `(proveedor_id, factura_numero)`, evitando que una `NOTA_CREDITO` o compra en otro modo con el mismo número quede vinculada al `compra_id` equivocado.

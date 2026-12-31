@@ -1,24 +1,24 @@
 // Entrada de la aplicación: instalador, login, inicio, ajustes y panel Multi-Tenant Súper Admin.
-import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261227v741";
-import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261227v741";
-import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261227v741";
-import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261227v741";
+import { $, raiz, esc, bs, usd, fechaLocal, api, aviso, campo, enviar, montarTurnstile, navegacion, activar, fijarPermisos, fijarInquilinoTab, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20261231v742";
+import { estadoSemaforoTasaBcv, aTasaE8 } from "./dinero.js?v=20261231v742";
+import { pantallaCodigo, vistaRecuperar, vistaCambiarClave, vistaUsuarios, formularioCodigo, enlazarCodigo } from "./usuarios.js?v=20261231v742";
+import { iniciarPwaYConectividad, botonInstalarPwaHtml, enlazarBotonesPwa, puedeMostrarBotonInstalar } from "./pwa.js?v=20261231v742";
 
 // Carga bajo demanda (v7.2.0): los módulos internos solo se descargan tras iniciar sesión o abrir su sección,
 // acelerando la portada pública en móviles y datos lentos.
-const modRestaurar = () => import("./restaurar.js?v=20261227v741");
-const modMedio = () => import("./medio.js?v=20261227v741");
-const modClientes = () => import("./clientes.js?v=20261227v741");
-const modCatalogo = () => import("./catalogo.js?v=20261227v741");
-const modFactura = () => import("./factura.js?v=20261227v741");
-const modGuias = () => import("./guias.js?v=20261227v741");
-const modContingencia = () => import("./contingencia.js?v=20261227v741");
-const modPagos = () => import("./pagos.js?v=20261227v741");
-const modCompras = () => import("./compras.js?v=20261227v741");
-const modInformes = () => import("./informes.js?v=20261227v741");
-const modQr = () => import("./qr.js?v=20261227v741");
-const modCorreos = () => import("./correos.js?v=20261227v741");
-const modInquilinos = () => import("./inquilinos.js?v=20261227v741");
+const modRestaurar = () => import("./restaurar.js?v=20261231v742");
+const modMedio = () => import("./medio.js?v=20261231v742");
+const modClientes = () => import("./clientes.js?v=20261231v742");
+const modCatalogo = () => import("./catalogo.js?v=20261231v742");
+const modFactura = () => import("./factura.js?v=20261231v742");
+const modGuias = () => import("./guias.js?v=20261231v742");
+const modContingencia = () => import("./contingencia.js?v=20261231v742");
+const modPagos = () => import("./pagos.js?v=20261231v742");
+const modCompras = () => import("./compras.js?v=20261231v742");
+const modInformes = () => import("./informes.js?v=20261231v742");
+const modQr = () => import("./qr.js?v=20261231v742");
+const modCorreos = () => import("./correos.js?v=20261231v742");
+const modInquilinos = () => import("./inquilinos.js?v=20261231v742");
 
 const NEGOCIO = [
   ["nombre_razon_social", "🏷️ Nombre o razón social (según RIF SENIAT)"],
@@ -293,7 +293,7 @@ function barraSuper() {
 function vistaInstalar() {
   raiz.innerHTML = `<section class="tarjeta">
     <div class="instalar-marca">
-      <img src="/logo-oficial.png?v=20261227v741" alt="FacturaYa Venezuela" width="52" height="52">
+      <img src="/logo-oficial.png?v=20261231v742" alt="FacturaYa Venezuela" width="52" height="52">
       <div>
         <h1 style="margin:0">Bienvenido a FacturaYa Venezuela</h1>
         <p class="suave" style="margin:4px 0 0">Configuración inicial del contribuyente conforme a la normativa SENIAT (${esc(etiquetaProvidencia(null, estado?.providencia_vigente))}).</p>
@@ -372,7 +372,7 @@ function vistaLogin() {
     <div class="portada">
       <header class="portada-topbar" id="inicio-portada">
         <button type="button" class="portada-marca" data-scroll="inicio-portada" aria-label="FacturaYa Venezuela">
-          <img src="/logo-oficial.png?v=20261227v741" alt="FacturaYa Venezuela" width="38" height="38">
+          <img src="/logo-oficial.png?v=20261231v742" alt="FacturaYa Venezuela" width="38" height="38">
           <span>FacturaYa Venezuela</span>
         </button>
         <nav class="portada-nav" aria-label="Secciones principales">
@@ -395,7 +395,7 @@ function vistaLogin() {
         <div class="portada-hero-texto">
           <p class="portada-kicker">FACTURAYAVE.COM · PLATAFORMA EMPRESARIAL DE EXENET PARA VENEZUELA</p>
           <h1 id="hero-titulo">Facturación digital en bolívares y dólares, lista para el SENIAT y fácil de usar.</h1>
-          <p class="portada-lead">Emita facturas, presupuestos y comprobantes con su imagen corporativa a tasa oficial del BCV, desde cualquier teléfono, tablet o computadora. Integre <b>The Factory HKA</b>, <b>CG La Imprenta Digital</b> o el <b>Sistema Digital SENIAT</b>, y entregue los libros contables listos a su contador.</p>
+          <p class="portada-lead">Emita facturas, presupuestos y comprobantes con su imagen corporativa a tasa oficial del BCV, desde cualquier teléfono, tablet o computadora. Preparado para conectarse con <b>The Factory HKA</b>, <b>CG La Imprenta Digital</b> o el <b>Sistema Digital SENIAT</b>, y entregar los libros contables listos a su contador.</p>
           <div class="portada-hero-ctas">
             ${wa
               ? `<a class="portada-btn-wa" href="${esc(wa.url)}" target="_blank" rel="nofollow noopener noreferrer">${ICONO_WA_SVG}<span>Solicitar activación por WhatsApp</span></a>
@@ -413,7 +413,7 @@ function vistaLogin() {
           <div class="doc-demo" aria-hidden="true">
             <div class="doc-demo-cab">
               <div class="doc-demo-emisor">
-                <img src="/logo-oficial.png?v=20261227v741" alt="FacturaYa Venezuela" width="36" height="36">
+                <img src="/logo-oficial.png?v=20261231v742" alt="FacturaYa Venezuela" width="36" height="36">
                 <div>
                   <strong>Su Empresa C.A.</strong>
                   <span>RIF J-00000000-0 · Imprenta Digital</span>
@@ -438,9 +438,9 @@ function vistaLogin() {
             <div class="doc-demo-totales">
               <div><span>Base imponible + Exento</span><b>Bs. 15.900,00</b></div>
               <div><span>IVA (16% s/ Bs. 12.000,00)</span><b>Bs. 1.920,00</b></div>
-              <div><span>IGTF (3% s/ Bs. 6.000,00 en divisas)</span><b>Bs. 180,00</b></div>
+              <div><span>IGTF (3% s/ Bs. 6.000,00 en divisas · solo SPE)</span><b>Bs. 180,00</b></div>
               <div class="doc-demo-total-final"><span>Total legal en Bolívares</span><b>Bs. 18.000,00</b></div>
-              <div class="doc-demo-ref"><span>Ref. ejemplo BCV Bs. 60,00/USD (Art. 128)</span><span>USD 300,00</span></div>
+              <div class="doc-demo-ref"><span>Ref. ilustrativa BCV Bs. 60,00/USD (Art. 128)</span><span>USD 300,00</span></div>
             </div>
             <div class="doc-demo-pie">
               <span>PDF con su marca</span>
@@ -629,7 +629,7 @@ function vistaLogin() {
         </div>
         <div class="portada-exenet-pie">
           <div class="portada-exenet-sello">
-            <img src="/logo-oficial.png?v=20261227v741" alt="EXENET Venezuela" width="32" height="32">
+            <img src="/logo-oficial.png?v=20261231v742" alt="EXENET Venezuela" width="32" height="32">
             <span><b>EXENET Venezuela</b> · Soporte directo de ingeniería · Certificación CompTIA A+</span>
           </div>
           <a class="portada-exenet-link" href="https://exenetve.facturayave.com" target="_blank" rel="noopener noreferrer">Explorar exenetve.facturayave.com ↗</a>
@@ -664,7 +664,7 @@ function vistaLogin() {
       </section>
 
       <footer class="portada-pie">
-        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261227v741" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
+        <span class="portada-pie-marca"><img src="/logo-oficial.png?v=20261231v742" alt="FacturaYa Venezuela" width="24" height="24">FacturaYa Venezuela · Respaldado por EXENET · facturayave.com</span>
         <div class="portada-pie-enlaces">
           <a href="/manual" target="_blank" rel="noopener noreferrer">Manual ilustrado</a>
           <a href="/guia-formalizacion" target="_blank" rel="noopener noreferrer">Guía de formalización</a>
@@ -755,13 +755,25 @@ function vistaLogin() {
 
 function vistaInicio() {
   const n = estado.negocio || {}, tasa = Number(n.tasa_bcv) || 0;
+  const tasaEur = Number(String(n.tasa_eur_bcv ?? "").replace(",", ".")) || 0;
+  const monedasRef = ["USD", "EUR", "AMBOS"].includes(String(n.monedas_referencia || "").toUpperCase())
+    ? String(n.monedas_referencia).toUpperCase()
+    : "AMBOS";
   const modoTasa = n.tasa_bcv_modo === "MANUAL" ? "MANUAL" : "AUTOMATICO";
   const semTasa = estadoSemaforoTasaBcv(tasa, n.tasa_bcv_fecha);
+  const semEur = estadoSemaforoTasaBcv(tasaEur, n.tasa_eur_fecha || n.tasa_bcv_fecha);
+  const semMostrar = monedasRef === "EUR" ? semEur : semTasa;
   const regInfo = infoRegimen(n.tipo_contribuyente);
   const esFormal = n.tipo_contribuyente === "FORMAL";
   const subTasa = n.tasa_bcv_fecha
-    ? `${semTasa.detalle ? `${semTasa.detalle} · ` : ""}Actualizada: ${fechaLocal(n.tasa_bcv_fecha)}`
-    : semTasa.detalle;
+    ? `${semMostrar.detalle ? `${semMostrar.detalle} · ` : ""}Actualizada: ${fechaLocal(monedasRef === "EUR" ? (n.tasa_eur_fecha || n.tasa_bcv_fecha) : n.tasa_bcv_fecha)}`
+    : semMostrar.detalle;
+  const tasaPrincipalHtml = monedasRef === "EUR"
+    ? `<strong id="inicio-tasa-eur">${tasaEur ? `Bs. ${bs(tasaEur)} <small style="font-size:0.55em;font-weight:600">/ EUR</small>` : "EUR sin definir"}</strong>`
+    : monedasRef === "USD"
+      ? `<strong>${tasa ? `Bs. ${bs(tasa)} <small style="font-size:0.55em;font-weight:600">/ USD</small>` : "Sin definir"}</strong>`
+      : `<strong>${tasa ? `Bs. ${bs(tasa)} <small style="font-size:0.55em;font-weight:600">/ USD</small>` : "Sin definir"}</strong>
+         <div id="inicio-tasa-eur" style="font-size:0.95rem;font-weight:700;margin-top:2px;color:var(--tinta)">${semEur.punto} EUR BCV: ${tasaEur ? `Bs. ${bs(tasaEur)}` : "Sin definir"}</div>`;
   raiz.innerHTML = `
     ${barraSuper()}
     <header class="encabezado">${logoHeader(n)}<h1>Hola, ${esc(n.nombre_razon_social || "Mi Negocio")}</h1>
@@ -777,12 +789,12 @@ function vistaInicio() {
     ${(estado.facturas_sin_control || 0) > 0 && puede("caja") ? `<section class="aviso-control" id="inicio-aviso-sin-control" data-destino="#/factura?sin_control=1">⏳ <b>FACTURAS SIN N.º DE CONTROL:</b> Tienes <b>${estado.facturas_sin_control}</b> factura(s) emitida(s) pendiente(s) de registrar su N.º de control fiscal. Toca aquí para verlas.</section>` : ""}
     <div id="onboarding-slot"></div>
     <div class="inicio-resumen">
-      <section class="tarjeta tasa ${semTasa.clase}" id="inicio-tasa-card" data-tasa-estado="${semTasa.estado}">
+      <section class="tarjeta tasa ${semMostrar.clase}" id="inicio-tasa-card" data-tasa-estado="${semMostrar.estado}" data-monedas-ref="${monedasRef}">
         <div id="tasa-vista">
-          <span class="etiqueta">${semTasa.punto} TASA OFICIAL BCV (ART. 128 LEY BCV)</span><br>
-          <strong>${tasa ? `Bs. ${bs(tasa)}` : "Sin definir"}</strong>
+          <span class="etiqueta">${semMostrar.punto} TASA OFICIAL BCV (ART. 128 LEY BCV)</span><br>
+          ${tasaPrincipalHtml}
           <div class="tasa-insignias">
-            <span class="insignia ${semTasa.insignia}" id="tasa-estado-badge">${esc(semTasa.etiqueta)}</span>
+            <span class="insignia ${semMostrar.insignia}" id="tasa-estado-badge">${esc(semMostrar.etiqueta)}</span>
             <span class="insignia ${modoTasa === "MANUAL" ? "ambar" : "verde"}" id="tasa-modo-badge">${modoTasa === "MANUAL" ? "✍️ Manual" : "🔄 Automático BCV"}</span>
             <span class="insignia ${regInfo.insignia}" id="inicio-regimen-badge">${esc(regInfo.corto)}</span>
           </div>
@@ -850,10 +862,7 @@ function vistaInicio() {
   });
 }
 
-// ---------------------------------------------------------------- Panel Multi-Tenant Exclusivo del Súper Administrador (SUPER_ADMIN)
 // Panel Multi-Tenant extraído a ./inquilinos.js (v5.9.0)
-
-
 async function vistaAjustes() {
   const n = estado.negocio || {}, admin = puede("admin"), superAdmin = puede("super"), puedeTasa = puede("tasa");
   const esDemoCliente = Boolean(estado?.demo?.activo) && !superAdmin;
@@ -883,22 +892,29 @@ async function vistaAjustes() {
         <h2>💱 Tasa de Cambio BCV (Art. 128 Ley BCV)</h2>
         <span class="insignia ${modoTasaActual === "MANUAL" ? "ambar" : "verde"}" id="aj-tasa-badge">${modoTasaActual === "MANUAL" ? "✍️ Manual" : "🔄 Automático (BCV Oficial)"}</span>
       </div>
-      <p class="suave">Tasa vigente: <b id="aj-tasa-valor">${tasaActual ? `Bs. ${bs(tasaActual)}` : "Sin definir"}</b> · <span id="aj-tasa-fecha">${n.tasa_bcv_fecha ? `Actualizada: ${fechaLocal(n.tasa_bcv_fecha)}` : "Sin fecha registrada"}</span></p>
-      <p class="pista">En modo <b>Automático</b>, el sistema consulta la tasa oficial del BCV una sola vez y la replica a todas las empresas sin saturar el servidor. Las facturas ya emitidas conservan su tasa histórica congelada.</p>
+      <p class="suave">USD vigente: <b id="aj-tasa-valor">${tasaActual ? `Bs. ${bs(tasaActual)}` : "Sin definir"}</b> · EUR vigente: <b id="aj-tasa-eur-valor">${Number(String(n.tasa_eur_bcv ?? "").replace(",", ".")) > 0 ? `Bs. ${bs(Number(String(n.tasa_eur_bcv).replace(",", ".")))}` : "Sin definir"}</b> · <span id="aj-tasa-fecha">${n.tasa_bcv_fecha ? `Actualizada: ${fechaLocal(n.tasa_bcv_fecha)}` : "Sin fecha registrada"}</span></p>
+      <p class="pista">En modo <b>Automático</b>, el sistema consulta USD y EUR oficiales del BCV en una sola lectura y los replica a todas las empresas. Los precios, facturas, notas y libros siguen en <b>Bs. + USD</b> (exigencia SENIAT/imprentas digitales); los pagos también aceptan EUR convertido con su tasa BCV congelada.</p>
       <form id="tasa-ajustes-form">
         <label for="tasa_bcv_modo">Modo de actualización de la tasa BCV</label>
         <select id="tasa_bcv_modo" name="tasa_bcv_modo">
           <option value="AUTOMATICO" ${modoTasaActual === "AUTOMATICO" ? "selected" : ""}>🔄 Automático (Sincronización Oficial BCV)</option>
           <option value="MANUAL" ${modoTasaActual === "MANUAL" ? "selected" : ""}>✍️ Manual (Yo escribo la tasa cuando quiera)</option>
         </select>
+        <label for="monedas_referencia">Moneda de referencia en pantalla principal</label>
+        <select id="monedas_referencia" name="monedas_referencia">
+          <option value="AMBOS" ${(n.monedas_referencia || "AMBOS") === "AMBOS" ? "selected" : ""}>💵💶 Ambos (Dólar USD y Euro EUR)</option>
+          <option value="USD" ${n.monedas_referencia === "USD" ? "selected" : ""}>💵 Solo Dólar (USD)</option>
+          <option value="EUR" ${n.monedas_referencia === "EUR" ? "selected" : ""}>💶 Solo Euro (EUR)</option>
+        </select>
         <div id="caja-tasa-manual" ${modoTasaActual === "MANUAL" ? "" : "hidden"}>
           ${campo("tasa_bcv", "✍️ Tasa BCV manual (Bs por USD)", tasaActual ? String(tasaActual).replace(".", ",") : "", "text", 'inputmode="decimal" placeholder="Ej: 95,45"')}
+          ${campo("tasa_eur_bcv", "✍️ Tasa BCV Euro manual (Bs por EUR, opcional)", n.tasa_eur_bcv ? String(n.tasa_eur_bcv).replace(".", ",") : "", "text", 'inputmode="decimal" placeholder="Ej: 103,80"')}
           <div id="tasa-advertencia-desv" class="aviso-anulado" hidden style="margin:8px 0"></div>
           ${admin ? `<label class="opcion" id="caja-tasa-confirmar" hidden><input type="checkbox" id="tasa_confirmar_distinta" name="confirmar_tasa_distinta"> ☑️ Confirmo aplicar esta tasa BCV distinta a la referencia (${superAdmin ? "Súper Admin" : "Administrador"}).</label>` : ""}
         </div>
         ${ERROR}
         <div class="dos-botones">
-          <button class="boton verde" type="submit" id="tasa-guardar-btn">${modoTasaActual === "MANUAL" ? "💾 Guardar Tasa Manual" : "💾 Guardar Modo Automático"}</button>
+          <button class="boton verde" type="submit" id="tasa-guardar-btn">${modoTasaActual === "MANUAL" ? "💾 Guardar Tasa Manual" : "💾 Guardar Configuración BCV"}</button>
           <button class="boton contorno-azul" type="button" id="tasa-sync-ahora">🔄 Sincronizar con BCV ahora</button>
         </div>
       </form>
@@ -1236,7 +1252,6 @@ async function vistaAjustes() {
         if (!mostrarCheck && chkConfirmarTasa) chkConfirmarTasa.checked = false;
       }
     };
-
     selModo?.addEventListener("change", () => {
       const esManual = selModo.value === "MANUAL";
       if (cajaManual) cajaManual.hidden = !esManual;
@@ -1245,12 +1260,15 @@ async function vistaAjustes() {
     });
     inpTasaManual?.addEventListener("input", evaluarAdvertenciaTasaUi);
     evaluarAdvertenciaTasaUi();
-
     enviar($("#tasa-ajustes-form"), async (d) => {
       const modoElegido = d.tasa_bcv_modo === "MANUAL" ? "MANUAL" : "AUTOMATICO";
-      const payload = { tasa_bcv_modo: modoElegido };
+      const monRef = ["USD", "EUR", "AMBOS"].includes(String(d.monedas_referencia || "").toUpperCase())
+        ? String(d.monedas_referencia).toUpperCase()
+        : "AMBOS";
+      const payload = { tasa_bcv_modo: modoElegido, tasa_eur_modo: modoElegido, monedas_referencia: monRef };
       if (modoElegido === "MANUAL") {
         payload.tasa_bcv = d.tasa_bcv;
+        if (String(d.tasa_eur_bcv || "").trim()) payload.tasa_eur_bcv = d.tasa_eur_bcv;
         if (admin && chkConfirmarTasa?.checked) payload.confirmar_tasa_distinta = true;
       }
       try {
@@ -1268,7 +1286,7 @@ async function vistaAjustes() {
         }
         throw err;
       }
-      aviso(modoElegido === "MANUAL" ? "Tasa BCV manual guardada ✅" : "Modo Automático BCV activado ✅");
+      aviso(modoElegido === "MANUAL" ? "Tasas BCV manuales y moneda de referencia guardadas ✅" : "Configuración BCV guardada ✅");
       await ruta();
     });
     $("#tasa-sync-ahora")?.addEventListener("click", async (ev) => {
@@ -1277,13 +1295,14 @@ async function vistaAjustes() {
       btn.textContent = "⏳ Consultando BCV…";
       try {
         const r = await api("sistema/tasa-bcv/sincronizar", "POST", {});
+        const eurNota = r.tasa_eur_bcv ? ` · EUR Bs. ${bs(Number(r.tasa_eur_bcv))}` : "";
         if (r.pendiente_aprobacion && r.tasa_pendiente) {
           aviso(`⚠️ Tasa retenida por variación alta (${r.tasa_pendiente.variacion_pct}%): Bs. ${bs(Number(r.tasa_pendiente.tasa_bcv))} requiere aprobación del Súper Admin. Sigue vigente Bs. ${bs(Number(r.tasa_bcv))}.`);
         } else if (r.enfriamiento_activo) {
           const hace = r.minutos_hace > 0 ? `hace ${r.minutos_hace} min` : "hace menos de 1 min";
-          aviso(`Tasa BCV al día (${hace}): Bs. ${bs(Number(r.tasa_bcv))} (${r.fuente}) ✅`);
+          aviso(`Tasa BCV al día (${hace}): USD Bs. ${bs(Number(r.tasa_bcv))}${eurNota} (${r.fuente}) ✅`);
         } else {
-          aviso(`Tasa BCV sincronizada: Bs. ${bs(Number(r.tasa_bcv))} (${r.fuente}) ✅`);
+          aviso(`Tasa BCV sincronizada: USD Bs. ${bs(Number(r.tasa_bcv))}${eurNota} (${r.fuente}) ✅`);
         }
         await ruta();
       } catch (e) {
@@ -1565,13 +1584,8 @@ window.addEventListener("facturaya:app-resume", async () => {
       estado = nuevo;
       if (cambio) vistaInicio();
     }
-  } catch {
-    // Silencioso en segundo plano
-  } finally {
-    refrescandoResumen = false;
-  }
+  } catch {} finally { refrescandoResumen = false; }
 });
 window.addEventListener("hashchange", ruta);
 iniciarPwaYConectividad();
 ruta();
-

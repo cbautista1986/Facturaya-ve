@@ -15,6 +15,11 @@ export type TasaBcvGlobal = {
   fecha_valor: string;
   fecha_valor_asumida?: number; // 0 = extraída de la fuente oficial, 1 = asumida con fecha actual
   actualizado_en: string;
+  tasa_eur_bcv?: string | null;
+  fuente_eur?: string | null;
+  fecha_valor_eur?: string | null;
+  fecha_valor_eur_asumida?: number;
+  actualizado_en_eur?: string | null;
   desde_cache?: boolean;
   enfriamiento_activo?: boolean;
   minutos_hace?: number;
@@ -46,6 +51,15 @@ export type ResultadoConsultaBcv = {
   confirmada_doble?: boolean;
   fuente_confirmacion?: string;
   alerta_discrepancia?: string;
+  eur?: {
+    tasa_bcv: string;
+    fuente: string;
+    fecha_valor: string;
+    fecha_valor_asumida: number;
+    confirmada_doble?: boolean;
+    fuente_confirmacion?: string;
+    alerta_discrepancia?: string;
+  } | null;
 };
 
 const TTL_CACHE_BCV_MS = 4 * 60 * 60 * 1000; // 4 horas entre consultas externas automáticas
@@ -86,14 +100,21 @@ export async function asegurarTablaTasaBcvGlobal(rawDb: D1Database): Promise<voi
         fuente TEXT NOT NULL,
         fecha_valor TEXT NOT NULL,
         fecha_valor_asumida INTEGER NOT NULL DEFAULT 0,
-        actualizado_en TEXT NOT NULL
+        actualizado_en TEXT NOT NULL,
+        tasa_eur_bcv TEXT,
+        fuente_eur TEXT,
+        fecha_valor_eur TEXT,
+        fecha_valor_eur_asumida INTEGER NOT NULL DEFAULT 0,
+        actualizado_en_eur TEXT
       )`
     )
     .run();
-  await rawDb
-    .prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_asumida INTEGER NOT NULL DEFAULT 0`)
-    .run()
-    .catch(() => {});
+  await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_asumida INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
+  await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN tasa_eur_bcv TEXT`).run().catch(() => {});
+  await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fuente_eur TEXT`).run().catch(() => {});
+  await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_eur TEXT`).run().catch(() => {});
+  await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_eur_asumida INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
+  await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN actualizado_en_eur TEXT`).run().catch(() => {});
   tablaTasaBcvAsegurada.add(rawDb);
 }
 
@@ -170,6 +191,17 @@ export function extraerTasaUsdBcvHtml(html: string): { tasa: string; fecha_valor
   return { tasa, fecha_valor: extraerFechaValorBcvHtml(html) };
 }
 
+export function extraerTasaEurBcvHtml(html: string): { tasa: string; fecha_valor: string | null } | null {
+  const bloqueEuro = ventanaTexto(html, ['id="euro"', "id='euro'", ">EUR<", "EUR"], 100, 1800);
+  const m =
+    bloqueEuro.match(/id=["']euro["'][\s\S]{0,1200}?<strong\b[^>]*>\s*([0-9]+[.,][0-9]+)\s*<\/strong>/i) ||
+    bloqueEuro.match(/\bEUR\b[\s\S]{0,600}?<strong\b[^>]*>\s*([0-9]+[.,][0-9]+)\s*<\/strong>/i);
+  if (!m?.[1]) return null;
+  const tasa = normalizarTasaTexto(m[1]);
+  if (!tasa) return null;
+  return { tasa, fecha_valor: extraerFechaValorBcvHtml(html) };
+}
+
 const UA_BCV = "Mozilla/5.0 (compatible; FacturaYaVE/6.0; +https://facturayave.com)";
 const FECHA_VALOR_VET_MEDIANOCHE_RE = /^(\d{4}-\d{2}-\d{2})T00:00:00-04:00$/;
 
@@ -192,11 +224,21 @@ async function consultarBcvDirecto(fetchFn: typeof fetch, hoy: string): Promise<
       console.warn(`[tasa-bcv] bcv.org.ve HTML sin tasa USD reconocible (${html.length} bytes)`);
       return null;
     }
+    // H-03: extrae EUR del MISMO HTML oficial de bcv.org.ve (0 peticiones HTTP adicionales).
+    const extraidoEur = extraerTasaEurBcvHtml(html);
     return {
       tasa_bcv: extraido.tasa,
       fuente: "BCV Oficial (bcv.org.ve)",
       fecha_valor: extraido.fecha_valor ?? hoy,
       fecha_valor_asumida: extraido.fecha_valor ? 0 : 1,
+      eur: extraidoEur
+        ? {
+            tasa_bcv: extraidoEur.tasa,
+            fuente: "BCV Oficial (bcv.org.ve)",
+            fecha_valor: extraidoEur.fecha_valor ?? hoy,
+            fecha_valor_asumida: extraidoEur.fecha_valor ? 0 : 1,
+          }
+        : null,
     };
   } catch (e) {
     console.warn(`[tasa-bcv] bcv.org.ve fallo: ${String((e as Error)?.message || e).slice(0, 120)}`);
@@ -204,9 +246,14 @@ async function consultarBcvDirecto(fetchFn: typeof fetch, hoy: string): Promise<
   }
 }
 
-async function consultarDolarApi(fetchFn: typeof fetch, hoy: string): Promise<ResultadoConsultaBcv | null> {
+async function consultarDolarApiGenerica(
+  fetchFn: typeof fetch,
+  url: string,
+  hoy: string,
+  etiqueta: string
+): Promise<ResultadoConsultaBcv | null> {
   try {
-    const r = await fetchFn("https://ve.dolarapi.com/v1/dolares/oficial", {
+    const r = await fetchFn(url, {
       headers: {
         Accept: "application/json",
         "User-Agent": UA_BCV,
@@ -214,13 +261,13 @@ async function consultarDolarApi(fetchFn: typeof fetch, hoy: string): Promise<Re
       signal: AbortSignal.timeout(5000),
     });
     if (!r.ok) {
-      console.warn(`[tasa-bcv] dolarapi HTTP ${r.status}`);
+      console.warn(`[tasa-bcv] ${etiqueta} HTTP ${r.status}`);
       return null;
     }
     const j = (await r.json()) as { promedio?: unknown; fechaActualizacion?: string; fechaValor?: string };
     const tasa = normalizarTasaTexto(j?.promedio);
     if (!tasa) {
-      console.warn("[tasa-bcv] dolarapi respuesta sin promedio válido");
+      console.warn(`[tasa-bcv] ${etiqueta} respuesta sin promedio válido`);
       return null;
     }
     const fvExplicita = typeof j.fechaValor === "string" ? validarFechaIso(j.fechaValor.slice(0, 10)) : null;
@@ -237,9 +284,17 @@ async function consultarDolarApi(fetchFn: typeof fetch, hoy: string): Promise<Re
       fecha_valor_asumida: esFechaValorReal ? 0 : 1,
     };
   } catch (e) {
-    console.warn(`[tasa-bcv] dolarapi fallo: ${String((e as Error)?.message || e).slice(0, 120)}`);
+    console.warn(`[tasa-bcv] ${etiqueta} fallo: ${String((e as Error)?.message || e).slice(0, 120)}`);
     return null;
   }
+}
+
+async function consultarDolarApi(fetchFn: typeof fetch, hoy: string): Promise<ResultadoConsultaBcv | null> {
+  return consultarDolarApiGenerica(fetchFn, "https://ve.dolarapi.com/v1/dolares/oficial", hoy, "dolarapi");
+}
+
+async function consultarDolarApiEur(fetchFn: typeof fetch, hoy: string): Promise<ResultadoConsultaBcv | null> {
+  return consultarDolarApiGenerica(fetchFn, "https://ve.dolarapi.com/v1/euros/oficial", hoy, "dolarapi-eur");
 }
 
 async function consultarPyDolarVe(fetchFn: typeof fetch, hoy: string): Promise<ResultadoConsultaBcv | null> {
@@ -351,12 +406,41 @@ export async function consultarFuentesBcvOficial(
   const cotizaveKey = String(opc?.cotizaveApiKey || "").trim();
 
   // Orden oficial SENIAT/BCV:
-  // 1) bcv.org.ve directo (TLS estricto), 2) DolarApi VE (cruce y respaldo),
-  // 3) Cotizave API v2 (requiere secreto COTIZAVE_API_KEY), 4) PyDolarVE (último respaldo).
-  const [oficial, dolarApi] = await Promise.all([
+  // 1) bcv.org.ve directo (extrae USD y EUR del mismo HTML, 0 peticiones extra),
+  // 2) DolarApi VE (USD y EUR en paralelo para cruce y respaldo),
+  // 3) Cotizave API v2 (USD, requiere secreto COTIZAVE_API_KEY), 4) PyDolarVE (último respaldo USD).
+  const [oficial, dolarApi, dolarApiEur] = await Promise.all([
     consultarBcvDirecto(fetchFn, hoy),
     consultarDolarApi(fetchFn, hoy),
+    consultarDolarApiEur(fetchFn, hoy),
   ]);
+
+  const resolverEur = (): ResultadoConsultaBcv["eur"] => {
+    const eurOficial = oficial?.eur ?? null;
+    if (eurOficial && dolarApiEur) {
+      const diffPct = diferenciaRelativaPct(eurOficial.tasa_bcv, dolarApiEur.tasa_bcv);
+      if (diffPct > 0.5) {
+        return {
+          ...eurOficial,
+          confirmada_doble: false,
+          alerta_discrepancia: `Discrepancia EUR de ${diffPct.toFixed(2)}% entre ${eurOficial.fuente} (${eurOficial.tasa_bcv}) y ${dolarApiEur.fuente} (${dolarApiEur.tasa_bcv}). Se aplicó la fuente oficial BCV.`,
+        };
+      }
+      return { ...eurOficial, confirmada_doble: true, fuente_confirmacion: dolarApiEur.fuente };
+    }
+    if (eurOficial) return { ...eurOficial, confirmada_doble: false };
+    if (dolarApiEur) {
+      return {
+        tasa_bcv: dolarApiEur.tasa_bcv,
+        fuente: dolarApiEur.fuente,
+        fecha_valor: dolarApiEur.fecha_valor,
+        fecha_valor_asumida: dolarApiEur.fecha_valor_asumida,
+        confirmada_doble: false,
+      };
+    }
+    return null;
+  };
+  const eurRes = resolverEur();
 
   if (oficial) {
     const cruce = dolarApi ?? (cotizaveKey ? await consultarCotizave(fetchFn, hoy, cotizaveKey) : null);
@@ -365,13 +449,14 @@ export async function consultarFuentesBcvOficial(
       if (diffPct > 0.5) {
         return {
           ...oficial,
+          eur: eurRes,
           confirmada_doble: false,
           alerta_discrepancia: `Discrepancia de ${diffPct.toFixed(2)}% entre ${oficial.fuente} (${oficial.tasa_bcv}) y ${cruce.fuente} (${cruce.tasa_bcv}). Se aplicó la fuente oficial BCV.`,
         };
       }
-      return { ...oficial, confirmada_doble: true, fuente_confirmacion: cruce.fuente };
+      return { ...oficial, eur: eurRes, confirmada_doble: true, fuente_confirmacion: cruce.fuente };
     }
-    return { ...oficial, confirmada_doble: false };
+    return { ...oficial, eur: eurRes, confirmada_doble: false };
   }
 
   // Si bcv.org.ve no respondió, consultamos Cotizave API (si está configurada) para validación cruzada o respaldo.
@@ -385,15 +470,16 @@ export async function consultarFuentesBcvOficial(
     if (diffPct > 0.5) {
       return {
         ...primera,
+        eur: eurRes,
         confirmada_doble: false,
         alerta_discrepancia: `Discrepancia de ${diffPct.toFixed(2)}% entre ${primera.fuente} (${primera.tasa_bcv}) y ${segunda.fuente} (${segunda.tasa_bcv}) con bcv.org.ve no disponible.`,
       };
     }
-    return { ...primera, confirmada_doble: true, fuente_confirmacion: segunda.fuente };
+    return { ...primera, eur: eurRes, confirmada_doble: true, fuente_confirmacion: segunda.fuente };
   }
 
   const unica = disponibles[0] ?? null;
-  return unica ? { ...unica, confirmada_doble: false } : null;
+  return unica ? { ...unica, eur: eurRes, confirmada_doble: false } : null;
 }
 
 async function registrarAuditoriaGlobal(rawDb: D1Database, accion: string, detalle: string): Promise<void> {
@@ -575,8 +661,23 @@ export async function obtenerTasaBcvGlobal(
 ): Promise<TasaBcvGlobal | null> {
   await asegurarTablaTasaBcvGlobal(rawDb);
   const actual = await rawDb
-    .prepare(`SELECT tasa_bcv, fuente, fecha_valor, COALESCE(fecha_valor_asumida, 0) AS fecha_valor_asumida, actualizado_en FROM _mt_tasa_bcv_global WHERE id = 1`)
-    .first<{ tasa_bcv: string; fuente: string; fecha_valor: string; fecha_valor_asumida: number; actualizado_en: string }>()
+    .prepare(
+      `SELECT tasa_bcv, fuente, fecha_valor, COALESCE(fecha_valor_asumida, 0) AS fecha_valor_asumida, actualizado_en,
+              tasa_eur_bcv, fuente_eur, fecha_valor_eur, COALESCE(fecha_valor_eur_asumida, 0) AS fecha_valor_eur_asumida, actualizado_en_eur
+       FROM _mt_tasa_bcv_global WHERE id = 1`
+    )
+    .first<{
+      tasa_bcv: string;
+      fuente: string;
+      fecha_valor: string;
+      fecha_valor_asumida: number;
+      actualizado_en: string;
+      tasa_eur_bcv: string | null;
+      fuente_eur: string | null;
+      fecha_valor_eur: string | null;
+      fecha_valor_eur_asumida: number;
+      actualizado_en_eur: string | null;
+    }>()
     .catch(() => null);
 
   const ahoraMs = Date.now();
@@ -671,18 +772,83 @@ export async function obtenerTasaBcvGlobal(
 
     const ts = ahoraSqlUtc();
     const fuenteGuardar = saltoConfirmadoDetalle ? `${externa.fuente} [Doble confirm.]` : externa.fuente;
+
+    // H-03: evaluar EUR con la misma guardia anti-salto anómalo (15%). Si falla o supera el tope sin doble confirmación, se conserva el EUR anterior.
+    let eurGuardar: {
+      tasa: string | null;
+      fuente: string | null;
+      fecha: string | null;
+      asumida: number;
+      actualizado: string | null;
+    } = {
+      tasa: actual?.tasa_eur_bcv ?? null,
+      fuente: actual?.fuente_eur ?? null,
+      fecha: actual?.fecha_valor_eur ?? null,
+      asumida: actual?.fecha_valor_eur_asumida ?? 0,
+      actualizado: actual?.actualizado_en_eur ?? null,
+    };
+    if (externa.eur?.tasa_bcv) {
+      if (externa.eur.alerta_discrepancia) {
+        await registrarAuditoriaGlobal(rawDb, "TASA_BCV_EUR_DISCREPANCIA", externa.eur.alerta_discrepancia);
+      }
+      let eurRetenida = false;
+      if (actual?.tasa_eur_bcv) {
+        const nPrevEur = Number(actual.tasa_eur_bcv);
+        const nNuevaEur = Number(externa.eur.tasa_bcv);
+        if (Number.isFinite(nPrevEur) && nPrevEur > 0 && Number.isFinite(nNuevaEur) && nNuevaEur > 0) {
+          const varEur = (Math.abs(nNuevaEur - nPrevEur) / nPrevEur) * 100;
+          if (varEur > topePct && !externa.eur.confirmada_doble) {
+            eurRetenida = true;
+            await registrarAuditoriaGlobal(
+              rawDb,
+              "TASA_BCV_EUR_SALTO_ANOMALO",
+              `Retenida tasa EUR ${externa.eur.tasa_bcv} (${externa.eur.fuente}): variación de ${varEur.toFixed(2)}% respecto a ${actual.tasa_eur_bcv} supera el tope de ${topePct}% sin doble confirmación.`
+            );
+          }
+        }
+      }
+      if (!eurRetenida) {
+        eurGuardar = {
+          tasa: externa.eur.tasa_bcv,
+          fuente: externa.eur.fuente,
+          fecha: externa.eur.fecha_valor,
+          asumida: externa.eur.fecha_valor_asumida,
+          actualizado: ts,
+        };
+      }
+    }
+
     await rawDb
       .prepare(
-        `INSERT INTO _mt_tasa_bcv_global (id, tasa_bcv, fuente, fecha_valor, fecha_valor_asumida, actualizado_en)
-         VALUES (1, ?, ?, ?, ?, ?)
+        `INSERT INTO _mt_tasa_bcv_global (
+           id, tasa_bcv, fuente, fecha_valor, fecha_valor_asumida, actualizado_en,
+           tasa_eur_bcv, fuente_eur, fecha_valor_eur, fecha_valor_eur_asumida, actualizado_en_eur
+         )
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            tasa_bcv = excluded.tasa_bcv,
            fuente = excluded.fuente,
            fecha_valor = excluded.fecha_valor,
            fecha_valor_asumida = excluded.fecha_valor_asumida,
-           actualizado_en = excluded.actualizado_en`
+           actualizado_en = excluded.actualizado_en,
+           tasa_eur_bcv = excluded.tasa_eur_bcv,
+           fuente_eur = excluded.fuente_eur,
+           fecha_valor_eur = excluded.fecha_valor_eur,
+           fecha_valor_eur_asumida = excluded.fecha_valor_eur_asumida,
+           actualizado_en_eur = excluded.actualizado_en_eur`
       )
-      .bind(externa.tasa_bcv, fuenteGuardar, externa.fecha_valor, externa.fecha_valor_asumida, ts)
+      .bind(
+        externa.tasa_bcv,
+        fuenteGuardar,
+        externa.fecha_valor,
+        externa.fecha_valor_asumida,
+        ts,
+        eurGuardar.tasa,
+        eurGuardar.fuente,
+        eurGuardar.fecha,
+        eurGuardar.asumida,
+        eurGuardar.actualizado
+      )
       .run();
     if (saltoConfirmadoDetalle) {
       await registrarAuditoriaGlobal(rawDb, "TASA_BCV_SALTO_CONFIRMADO", saltoConfirmadoDetalle);
@@ -695,6 +861,11 @@ export async function obtenerTasaBcvGlobal(
       fecha_valor: externa.fecha_valor,
       fecha_valor_asumida: externa.fecha_valor_asumida,
       actualizado_en: ts,
+      tasa_eur_bcv: eurGuardar.tasa,
+      fuente_eur: eurGuardar.fuente,
+      fecha_valor_eur: eurGuardar.fecha,
+      fecha_valor_eur_asumida: eurGuardar.asumida,
+      actualizado_en_eur: eurGuardar.actualizado,
       desde_cache: false,
       ...(externa.alerta_discrepancia ? { alerta_discrepancia: externa.alerta_discrepancia } : {}),
     };
@@ -710,24 +881,48 @@ export async function obtenerTasaBcvGlobal(
   return actual ? { ...actual, actualizado_en: String(actual.actualizado_en), desde_cache: true } : null;
 }
 
-// Replicación inteligente: si el negocio tiene tasa_bcv_modo = 'AUTOMATICO', copia la tasa global BCV sin hacer N consultas externas.
+// Replicación inteligente: si el negocio tiene tasa_bcv_modo = 'AUTOMATICO', copia la tasa global BCV (USD y EUR) sin hacer N consultas externas.
 export async function sincronizarTasaInquilinoSiAuto(
   rawDb: D1Database,
   dbInq: D1Database,
   opc?: { forzarRed?: boolean; permitirRed?: boolean; fetchFn?: typeof fetch; env?: Record<string, unknown> }
-): Promise<{ actualizado: boolean; tasa_bcv?: string; tasa_bcv_fecha?: string; fuente?: string; modo?: string; pendiente_aprobacion?: boolean }> {
+): Promise<{
+  actualizado: boolean;
+  tasa_bcv?: string;
+  tasa_bcv_fecha?: string;
+  tasa_eur_bcv?: string | null;
+  tasa_eur_fecha?: string | null;
+  fuente?: string;
+  fuente_eur?: string | null;
+  modo?: string;
+  pendiente_aprobacion?: boolean;
+}> {
   const perfil = await dbInq
-    .prepare(`SELECT tasa_bcv, tasa_bcv_fecha, COALESCE(tasa_bcv_modo, 'AUTOMATICO') AS tasa_bcv_modo FROM perfil_emisor WHERE id = 1`)
-    .first<{ tasa_bcv: string; tasa_bcv_fecha: string | null; tasa_bcv_modo: string }>()
+    .prepare(
+      `SELECT tasa_bcv, tasa_bcv_fecha, COALESCE(tasa_bcv_modo, 'AUTOMATICO') AS tasa_bcv_modo,
+              tasa_eur_bcv, tasa_eur_fecha, COALESCE(tasa_eur_modo, 'AUTOMATICO') AS tasa_eur_modo
+       FROM perfil_emisor WHERE id = 1`
+    )
+    .first<{
+      tasa_bcv: string;
+      tasa_bcv_fecha: string | null;
+      tasa_bcv_modo: string;
+      tasa_eur_bcv?: string | null;
+      tasa_eur_fecha?: string | null;
+      tasa_eur_modo?: string | null;
+    }>()
     .catch(() => null);
   if (!perfil) return { actualizado: false };
 
   const modo = perfil.tasa_bcv_modo === "MANUAL" ? "MANUAL" : "AUTOMATICO";
-  if (modo === "MANUAL" && !opc?.forzarRed) {
+  const modoEur = perfil.tasa_eur_modo === "MANUAL" ? "MANUAL" : "AUTOMATICO";
+  if (modo === "MANUAL" && modoEur === "MANUAL" && !opc?.forzarRed) {
     return {
       actualizado: false,
       tasa_bcv: String(perfil.tasa_bcv ?? ""),
       tasa_bcv_fecha: perfil.tasa_bcv_fecha ? String(perfil.tasa_bcv_fecha) : undefined,
+      tasa_eur_bcv: perfil.tasa_eur_bcv ? String(perfil.tasa_eur_bcv) : null,
+      tasa_eur_fecha: perfil.tasa_eur_fecha ? String(perfil.tasa_eur_fecha) : null,
       modo,
     };
   }
@@ -738,54 +933,99 @@ export async function sincronizarTasaInquilinoSiAuto(
     fetchFn: opc?.fetchFn,
     env: opc?.env,
   });
-  if (!global?.tasa_bcv) {
+  if (!global?.tasa_bcv && !global?.tasa_eur_bcv) {
     return {
       actualizado: false,
       tasa_bcv: String(perfil.tasa_bcv ?? ""),
       tasa_bcv_fecha: perfil.tasa_bcv_fecha ? String(perfil.tasa_bcv_fecha) : undefined,
+      tasa_eur_bcv: perfil.tasa_eur_bcv ? String(perfil.tasa_eur_bcv) : null,
+      tasa_eur_fecha: perfil.tasa_eur_fecha ? String(perfil.tasa_eur_fecha) : null,
       modo,
     };
   }
 
-  // Usar fecha_valor real (como YYYY-MM-DD) o actualizado_en según frescura, preservando fecha_valor si viene de bcv.org.ve
-  const fechaAplicar = global.fecha_valor_asumida === 0 && global.fecha_valor
-    ? global.fecha_valor
-    : global.actualizado_en;
-  const fechaInqMs = parsearFechaUtcMs(perfil.tasa_bcv_fecha);
-  const fechaGlobMs = parsearFechaUtcMs(global.actualizado_en);
-  const fechaInqIso = perfil.tasa_bcv_fecha ? String(perfil.tasa_bcv_fecha).trim().slice(0, 10) : "";
-  const fechaValorMasNueva =
-    global.fecha_valor_asumida === 0 &&
-    Boolean(global.fecha_valor && FECHA_ISO_RE.test(global.fecha_valor)) &&
-    (!FECHA_ISO_RE.test(fechaInqIso) || global.fecha_valor > fechaInqIso);
-  const necesitaActualizar =
-    opc?.forzarRed ||
-    !perfil.tasa_bcv ||
-    String(perfil.tasa_bcv) !== String(global.tasa_bcv) ||
-    !perfil.tasa_bcv_fecha ||
-    fechaValorMasNueva ||
-    (fechaGlobMs > 0 && fechaGlobMs > fechaInqMs);
+  const sets: string[] = [];
+  const binds: (string | null)[] = [];
+  let outUsd = String(perfil.tasa_bcv ?? "");
+  let outUsdFecha = perfil.tasa_bcv_fecha ? String(perfil.tasa_bcv_fecha) : undefined;
+  let outEur: string | null = perfil.tasa_eur_bcv ? String(perfil.tasa_eur_bcv) : null;
+  let outEurFecha: string | null = perfil.tasa_eur_fecha ? String(perfil.tasa_eur_fecha) : null;
 
-  if (necesitaActualizar) {
-    await dbInq
-      .prepare(`UPDATE perfil_emisor SET tasa_bcv = ?, tasa_bcv_fecha = ?, tasa_bcv_modo = 'AUTOMATICO' WHERE id = 1`)
-      .bind(global.tasa_bcv, fechaAplicar)
-      .run();
+  if (global?.tasa_bcv && (modo === "AUTOMATICO" || opc?.forzarRed)) {
+    const fechaAplicar = global.fecha_valor_asumida === 0 && global.fecha_valor ? global.fecha_valor : global.actualizado_en;
+    const fechaInqMs = parsearFechaUtcMs(perfil.tasa_bcv_fecha);
+    const fechaGlobMs = parsearFechaUtcMs(global.actualizado_en);
+    const fechaInqIso = perfil.tasa_bcv_fecha ? String(perfil.tasa_bcv_fecha).trim().slice(0, 10) : "";
+    const fechaValorMasNueva =
+      global.fecha_valor_asumida === 0 &&
+      Boolean(global.fecha_valor && FECHA_ISO_RE.test(global.fecha_valor)) &&
+      (!FECHA_ISO_RE.test(fechaInqIso) || global.fecha_valor > fechaInqIso);
+    const necesitaUsd =
+      opc?.forzarRed ||
+      !perfil.tasa_bcv ||
+      String(perfil.tasa_bcv) !== String(global.tasa_bcv) ||
+      !perfil.tasa_bcv_fecha ||
+      fechaValorMasNueva ||
+      (fechaGlobMs > 0 && fechaGlobMs > fechaInqMs);
+    if (necesitaUsd) {
+      sets.push("tasa_bcv = ?", "tasa_bcv_fecha = ?", "tasa_bcv_modo = 'AUTOMATICO'");
+      binds.push(global.tasa_bcv, fechaAplicar);
+      outUsd = global.tasa_bcv;
+      outUsdFecha = String(fechaAplicar);
+    }
+  }
+
+  if (global?.tasa_eur_bcv && (modoEur === "AUTOMATICO" || opc?.forzarRed)) {
+    const fechaEurAplicar =
+      global.fecha_valor_eur_asumida === 0 && global.fecha_valor_eur
+        ? global.fecha_valor_eur
+        : global.actualizado_en_eur || global.actualizado_en;
+    const fechaEurInqMs = parsearFechaUtcMs(perfil.tasa_eur_fecha);
+    const fechaEurGlobMs = parsearFechaUtcMs(global.actualizado_en_eur || global.actualizado_en);
+    const fechaEurInqIso = perfil.tasa_eur_fecha ? String(perfil.tasa_eur_fecha).trim().slice(0, 10) : "";
+    const fechaValorEur = String(global.fecha_valor_eur || "").trim();
+    const fechaEurMasNueva =
+      global.fecha_valor_eur_asumida === 0 &&
+      FECHA_ISO_RE.test(fechaValorEur) &&
+      (!FECHA_ISO_RE.test(fechaEurInqIso) || fechaValorEur > fechaEurInqIso);
+    const necesitaEur =
+      opc?.forzarRed ||
+      !perfil.tasa_eur_bcv ||
+      String(perfil.tasa_eur_bcv) !== String(global.tasa_eur_bcv) ||
+      !perfil.tasa_eur_fecha ||
+      fechaEurMasNueva ||
+      (fechaEurGlobMs > 0 && fechaEurGlobMs > fechaEurInqMs);
+    if (necesitaEur) {
+      sets.push("tasa_eur_bcv = ?", "tasa_eur_fecha = ?", "tasa_eur_modo = 'AUTOMATICO'");
+      binds.push(global.tasa_eur_bcv, fechaEurAplicar);
+      outEur = global.tasa_eur_bcv;
+      outEurFecha = String(fechaEurAplicar);
+    }
+  }
+
+  if (sets.length > 0) {
+    await dbInq.prepare(`UPDATE perfil_emisor SET ${sets.join(", ")} WHERE id = 1`).bind(...binds).run();
     return {
       actualizado: true,
-      tasa_bcv: global.tasa_bcv,
-      tasa_bcv_fecha: String(fechaAplicar),
+      tasa_bcv: outUsd,
+      tasa_bcv_fecha: outUsdFecha,
+      tasa_eur_bcv: outEur,
+      tasa_eur_fecha: outEurFecha,
       fuente: global.fuente,
-      modo: "AUTOMATICO",
+      fuente_eur: global.fuente_eur ?? null,
+      modo: sets.some((s) => s.startsWith("tasa_bcv_modo")) ? "AUTOMATICO" : modo,
       ...(global.pendiente_aprobacion ? { pendiente_aprobacion: true } : {}),
     };
   }
 
   return {
     actualizado: false,
-    tasa_bcv: String(perfil.tasa_bcv ?? ""),
-    tasa_bcv_fecha: perfil.tasa_bcv_fecha ? String(perfil.tasa_bcv_fecha) : undefined,
+    tasa_bcv: outUsd,
+    tasa_bcv_fecha: outUsdFecha,
+    tasa_eur_bcv: outEur,
+    tasa_eur_fecha: outEurFecha,
     fuente: global.fuente,
+    fuente_eur: global.fuente_eur ?? null,
     modo,
     ...(global.pendiente_aprobacion ? { pendiente_aprobacion: true } : {}),
   };

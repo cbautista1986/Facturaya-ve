@@ -886,14 +886,19 @@ test("6. Paquete v3.4: Tasa BCV Centralizada (Auto vs Manual), Notas de Débito 
 
   // 1) Sincronizar Tasa BCV Centralizada: 1 sola consulta externa replica a principal y DB_1 (AUTOMATICO), pero respeta DB_2 (MANUAL = 95,00)
   let llamadasBcvExternas = 0;
+  let llamadasEurExternas = 0;
   let ultimoCorreoPayload: any = null;
   const fetchOrig = globalThis.fetch;
   try {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes("dolarapi.com")) {
+      if (url.includes("dolarapi.com/v1/dolares/oficial")) {
         llamadasBcvExternas++;
         return new Response(JSON.stringify({ promedio: 78.45, fechaActualizacion: "2026-11-16T12:00:00.000Z" }), { status: 200 });
+      }
+      if (url.includes("dolarapi.com/v1/euros/oficial")) {
+        llamadasEurExternas++;
+        return new Response(JSON.stringify({ promedio: 85.10, fechaActualizacion: "2026-11-16T12:00:00.000Z" }), { status: 200 });
       }
       if (url.includes("api.brevo.com")) {
         ultimoCorreoPayload = JSON.parse(String(init?.body || "{}"));
@@ -905,7 +910,8 @@ test("6. Paquete v3.4: Tasa BCV Centralizada (Auto vs Manual), Notas de Débito 
     const syncRes = await reqJson(env, jar, "/api/sistema/tasa-bcv/sincronizar", "POST", {});
     assert.equal(syncRes.status, 200);
     assert.equal(syncRes.data.tasa_bcv, "78.45");
-    assert.equal(llamadasBcvExternas, 1, "Debe realizar 1 sola consulta externa al BCV");
+    assert.equal(llamadasBcvExternas, 1, "Debe realizar 1 sola consulta externa USD al BCV");
+    assert.ok(llamadasEurExternas <= 1, "Debe realizar a lo sumo 1 consulta externa EUR en fallback");
 
     // En v5.0.0 las demás empresas en AUTOMATICO heredan la tasa global de forma perezosa en /api/estado (sin bucle N-empresas)
     await reqJson(env, jar, "/api/inquilinos/cambiar", "POST", { codigo: "DB_1" });
@@ -1220,7 +1226,8 @@ test("7. Paquete v3.4.1: ISLR 1..34% estricto, CSV seguro con ; y prefijo ND-, c
   const { MIGRACIONES } = await import("../src/migraciones");
   const dbInqAntigua = crearBaseDatosD1(":memory:");
   await dbInqAntigua.prepare(`CREATE TABLE IF NOT EXISTS _migraciones (id TEXT PRIMARY KEY, aplicada_en TEXT NOT NULL DEFAULT (datetime('now')))`).run();
-  for (const m of MIGRACIONES.filter((x) => x.id !== "0015_paquete_v3_4")) {
+  const idx0015 = MIGRACIONES.findIndex((x) => x.id === "0015_paquete_v3_4");
+  for (const m of MIGRACIONES.slice(0, idx0015)) {
     await dbInqAntigua.batch([...m.sql.map((s) => dbInqAntigua.prepare(s)), dbInqAntigua.prepare(`INSERT INTO _migraciones (id) VALUES (?)`).bind(m.id)]);
   }
   await dbInqAntigua.prepare(`INSERT INTO perfil_emisor (id, instalado, nombre_razon_social, rif, direccion_fiscal, tasa_bcv) VALUES (1, 1, 'Inquilino Antiguo C.A.', 'J-40000099-9', 'Caracas', 100)`).run();

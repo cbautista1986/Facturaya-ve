@@ -1,7 +1,7 @@
 // PDF de presupuestos y facturas. Se genera en el navegador con pdf-lib (incluida en /vendor, sin internet).
 // construirPdf(PDFLib, { doc, lineas, impuestos }) -> Uint8Array. Los datos son los que devuelve GET /api/documentos/:id.
 // Solo depende de dinero.js, para poder probarlo fuera del navegador.
-import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261227v741";
+import { tasaTexto, cantidadTexto, aRifSeniat, usdABs } from "./dinero.js?v=20261231v742";
 
 const etiquetaExencionPdf = (t) => (t === "EXONERADA" ? "Exon." : t === "NO_SUJETA" ? "No Suj." : "Exento");
 const etiquetaProvidenciaPdf = (fechaIso, corte = "2027-04-19") => {
@@ -371,7 +371,7 @@ export async function construirRecibo(L, { pago: P, documento: D, esDemo = false
     ["Por concepto de", `${D.tipo === "FACTURA" ? (D.es_nota_debito ? "Pago de la Nota de Débito N.º" : "Pago de la factura N.º") : "Abono al presupuesto N.º"} ${numeroDoc(D)}`],
     nroControl && ["N.º de Control Fiscal", nroControl],
     nroPresupuesto && ["Presupuesto de origen N.º", nroPresupuesto],
-    ["Forma de pago", `${metodoNombre(P.metodo)} (${P.moneda === "BS" ? "Bolívares" : "Divisas USD"})`],
+    ["Forma de pago", `${metodoNombre(P.metodo)} (${P.moneda === "BS" ? "Bolívares" : P.moneda === "EUR" ? "Divisas EUR" : "Divisas USD"})`],
     P.comprobante_retencion && [P.es_retencion_islr ? `Comprobante Retención ISLR (${P.porcentaje_retencion || ""}%)` : "Comprobante Retención SENIAT", P.comprobante_retencion],
     P.referencia && P.referencia !== P.comprobante_retencion && ["Referencia", P.referencia],
     P.banco_emisor && ["Banco emisor", P.banco_emisor],
@@ -381,8 +381,10 @@ export async function construirRecibo(L, { pago: P, documento: D, esDemo = false
     P.pagador_contacto && ["Contacto del pago", P.pagador_contacto],
     billetesTxt && ["Billetes recibidos", `${billetesTxt} (${detEf.moneda === "BS" ? `Bs. ${num(detEf.recibido_cent)}` : dolar(detEf.recibido_cent)})`],
     vueltoTxt && ["Vuelto entregado", detEf.vuelto_moneda !== detEf.moneda && detEf.vuelto_tasa_e8 ? `${vueltoTxt} (tasa Bs. ${tasaTexto(detEf.vuelto_tasa_e8)})` : vueltoTxt],
-    ["Monto recibido", P.moneda === "BS" ? `Bs. ${num(P.monto_recibido)}` : dolar(P.monto_recibido)],
+    ["Monto recibido", P.moneda === "BS" ? `Bs. ${num(P.monto_recibido)}` : P.moneda === "EUR" ? `EUR ${num(P.monto_recibido)}` : dolar(P.monto_recibido)],
     P.moneda === "BS" && ["Tasa BCV del día del pago", `Bs. ${tasaTexto(P.tasa_e8)} por USD`],
+    P.moneda === "EUR" && ["Tasa BCV EUR del día del pago", `Bs. ${tasaTexto(P.tasa_eur_e8)} por EUR`],
+    P.moneda === "EUR" && ["Tasa BCV USD del día del pago", `Bs. ${tasaTexto(P.tasa_e8)} por USD`],
     ["Equivale a (acreditado)", dolar(P.monto_usd)], ["Total del documento", dolar(D.total_usd)],
     ["Saldo después de este pago", P.saldo_despues_usd === 0 ? `${dolar(0)}  (PAGADO)` : dolar(P.saldo_despues_usd)],
   ].filter(Boolean);

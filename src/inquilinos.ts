@@ -41,7 +41,7 @@ export {
   esErrorBaseDedicadaNoDisponible,
 };
 
-export const MT_ESQUEMA_VERSION = "v700";
+export const MT_ESQUEMA_VERSION = "v742";
 export const RANURAS_ESTANDAR_D1 = ["DB_1", "DB_2", "DB_3", "DB_4", "DB_5", "DB_6", "DB_7", "DB_8", "DB_9"] as const;
 
 // Caché en memoria de Isolate (TTL 60s) para evitar consultar `integraciones` y `_mt_inquilinos` en cada petición de 500 usuarios concurrentes
@@ -455,6 +455,14 @@ export async function asegurarTablasMultiTenant(rawDb: D1Database, env: Record<s
         resumen TEXT NOT NULL DEFAULT '',
         detalle_json TEXT NOT NULL DEFAULT '{}'
       )`),
+      rawDb.prepare(`CREATE TABLE IF NOT EXISTS _mt_parametros_plataforma (
+        clave TEXT NOT NULL,
+        vigente_desde TEXT NOT NULL,
+        valor TEXT NOT NULL,
+        nota TEXT NOT NULL DEFAULT '',
+        actualizado_en TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (clave, vigente_desde)
+      )`),
     ]);
 
     // Asegurar columnas adicionales en instalaciones previas (append-only seguro)
@@ -473,6 +481,11 @@ export async function asegurarTablasMultiTenant(rawDb: D1Database, env: Record<s
     await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN motivo_suspension TEXT DEFAULT ''`).run().catch(() => {});
     await rawDb.prepare(`ALTER TABLE _mt_inquilinos ADD COLUMN limite_usuarios INTEGER NOT NULL DEFAULT 5`).run().catch(() => {});
     await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_asumida INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
+    await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN tasa_eur_bcv TEXT`).run().catch(() => {});
+    await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fuente_eur TEXT`).run().catch(() => {});
+    await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_eur TEXT`).run().catch(() => {});
+    await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN fecha_valor_eur_asumida INTEGER NOT NULL DEFAULT 0`).run().catch(() => {});
+    await rawDb.prepare(`ALTER TABLE _mt_tasa_bcv_global ADD COLUMN actualizado_en_eur TEXT`).run().catch(() => {});
     // Auto-sanación única v6.0.3: si la base principal fue reiniciada e instalada y quedó atrapada en modo PRACTICA sin documentos de práctica emitidos,
     // pasarla automáticamente a modo REAL (el modo Práctica fue reemplazado por el Entorno Demo aislado DB_DEMO).
     await rawDb
@@ -866,6 +879,19 @@ export async function esCorreoSuperAdmin(
     .first<{ ok: number }>()
     .catch(() => null);
   return Boolean(fila);
+}
+
+export async function buscarDuenioCorreoDirectorio(
+  rawDb: D1Database,
+  email: string
+): Promise<{ email: string; inquilino_codigo: string; rol: string } | null> {
+  const limpio = String(email || "").trim().toLowerCase();
+  if (!limpio) return null;
+  return await rawDb
+    .prepare(`SELECT email, inquilino_codigo, rol FROM _mt_directorio WHERE email = ? LIMIT 1`)
+    .bind(limpio)
+    .first<{ email: string; inquilino_codigo: string; rol: string }>()
+    .catch(() => null);
 }
 
 export async function registrarCorreoDirectorio(rawDb: D1Database, email: string, codigo: string, rol: string, env: Record<string, unknown>) {

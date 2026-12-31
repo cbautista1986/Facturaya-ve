@@ -65,6 +65,8 @@ export const TRIGGERS_CONOCIDOS_INQUILINO = [
   "contingencia_inmutable",
   "ctrl_fiscal_hist_no_borrar",
   "ctrl_fiscal_hist_no_cambiar",
+  "auditoria_no_editar",
+  "auditoria_no_borrar_reciente",
 ] as const;
 
 export const OBJETOS_ESQUEMA_INQUILINO = [

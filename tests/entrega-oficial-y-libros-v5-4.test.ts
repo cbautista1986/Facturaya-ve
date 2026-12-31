@@ -551,7 +551,7 @@ test("4. Aislamiento de correo del cliente en CG/TFHKA (jamás filtra correo del
     cliente_nombre: "LABORATORIO AVILAB",
     cliente_email: null,
     cliente_direccion: "Caracas",
-    cliente_telefono: "584123169520",
+    cliente_telefono: "584120001234",
     condicion: "CONTADO",
     emisor: { rif: "J-30000001-0", nombre_razon_social: "FACTURAYA", email: "dueno-privado@emisor.com" },
     tasa_e8: 50_00000000,

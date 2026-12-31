@@ -1,16 +1,16 @@
 // Módulo PAGOS (pantallas): por cobrar, cobros, datos de cobro, registrar un pago y recibos.
 // El saldo siempre lo calcula el servidor (total - pagos vigentes); aquí solo se muestra. Los Bs se convierten con la tasa del día del pago.
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20261227v741";
-import { aTasaE8, aCentavos, bsAUsd, usdABs } from "./dinero.js?v=20261227v741";
-import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20261227v741";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20261231v742";
+import { aTasaE8, aCentavos, bsAUsd, usdABs, eurABs, eurAUsd, usdAEur } from "./dinero.js?v=20261231v742";
+import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20261231v742";
 
 const fechaDoc = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
 const hoyCaracas = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(new Date());
-const METODOS_UI = [["PAGO_MOVIL", "📱", "Pago móvil", ["BS"]], ["TRANSFERENCIA", "🏦", "Transferencia", ["BS", "USD"]], ["EFECTIVO", "💵", "Efectivo", ["BS", "USD"]],
+const METODOS_UI = [["PAGO_MOVIL", "📱", "Pago móvil", ["BS"]], ["TRANSFERENCIA", "🏦", "Transferencia", ["BS", "USD", "EUR"]], ["EFECTIVO", "💵", "Efectivo", ["BS", "USD", "EUR"]],
   ["ZELLE", "🟣", "Zelle", ["USD"]], ["BINANCE", "🟡", "Binance Pay", ["USD"]], ["PAYPAL", "🔵", "PayPal", ["USD"]],
   ["RETENCION_IVA", "🧾", "Retención de IVA (SENIAT 75% / 100%)", ["BS"]],
   ["RETENCION_ISLR", "📑", "Retención de ISLR (Decreto 1.808 — 1% a 34%)", ["BS"]],
-  ["OTRO", "➕", "Otro", ["BS", "USD"]]];
+  ["OTRO", "➕", "Otro", ["BS", "USD", "EUR"]]];
 const BANCOS = ["0102 Banco de Venezuela", "0104 Venezolano de Crédito", "0105 Mercantil", "0108 Provincial", "0114 Bancaribe", "0115 Exterior", "0128 Banco Caroní",
   "0134 Banesco", "0137 Sofitasa", "0138 Banco Plaza", "0151 BFC Banco Fondo Común", "0156 100% Banco", "0157 DelSur", "0163 Banco del Tesoro", "0166 Banco Agrícola",
   "0168 Bancrecer", "0169 Mi Banco", "0171 Banco Activo", "0172 Bancamiga", "0174 Banplus", "0175 Banco Bicentenario", "0177 Banfanb", "0191 BNC Nacional de Crédito"];
@@ -202,7 +202,7 @@ async function cargarCobrosLista() {
       const extra = resumenConciliacion(p);
       return `<article class="fila ${p.estado === "ANULADO" ? "apagado" : ""}" data-ir="#/pagos/recibo/${p.id}">
       <div class="dato"><strong>Recibo ${numeroRecibo(p.numero)} · ${esc(p.cliente_nombre)}</strong>
-      <small class="suave">${esc(metodoNombre(p.metodo))} · ${p.moneda === "BS" ? "Bs. " + bs(p.monto_recibido / 100) : usd(p.monto_recibido)} · ${fechaDoc(p.fecha_pago)}</small>${extra ? `<small class="suave">${esc(extra)}</small>` : ""}</div>
+      <small class="suave">${esc(metodoNombre(p.metodo))} · ${p.moneda === "BS" ? "Bs. " + bs(p.monto_recibido / 100) : p.moneda === "EUR" ? "EUR " + bs(p.monto_recibido / 100) : usd(p.monto_recibido)} · ${fechaDoc(p.fecha_pago)}</small>${extra ? `<small class="suave">${esc(extra)}</small>` : ""}</div>
       <span class="insignia ${p.estado === "ANULADO" ? "rojo" : "verde"}">${usd(p.monto_usd)}</span></article>`;
     }).join("") : `<p class="suave">${cobrosFiltroQ || cobrosFiltroMes || cobrosFiltroMetodo || cobrosFiltroBanco ? "Sin cobros para este filtro." : "Todavía no has registrado cobros."}</p>`;
     $("#cobros-lista").querySelectorAll("[data-ir]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.ir)));
@@ -346,6 +346,7 @@ async function formPago(estado, docId) {
       <select id="metodo" name="metodo">${metodosDisp.map(([v, ic, t]) => `<option value="${v}">${ic} ${t}</option>`).join("")}</select>
       <fieldset><legend>Moneda del pago</legend>
         <label class="opcion"><input type="radio" name="moneda" value="USD" checked> 💵 Dólares / Divisas (USD)</label>
+        <label class="opcion"><input type="radio" name="moneda" value="EUR"> 💶 Euros / Divisas (EUR${esEspecial ? " · IGTF 3% SPE" : ""})</label>
         <label class="opcion"><input type="radio" name="moneda" value="BS"> 🇻🇪 Bolívares (Bs.${esEspecial ? " · Sin IGTF" : ""})</label></fieldset>
       <p class="pista" id="pista-igtf-pago"></p>
       <div id="caja-retencion" class="tarjeta" hidden>
@@ -366,6 +367,7 @@ async function formPago(estado, docId) {
         <input id="islr_pct_custom" type="number" min="1" max="34" step="1" value="2" inputmode="numeric">
       </div>
       ${campo("monto", "💰 Monto recibido", "", "text", 'inputmode="decimal" required placeholder="0,00"')}
+      <div id="caja-tasa-eur" hidden>${campo("tasa_eur", "🇪🇺 Tasa BCV EUR del día del pago (Bs por EUR)", String(estado.negocio.tasa_eur_bcv || "").replace(".", ","), "text", 'inputmode="decimal"')}</div>
       <div id="caja-tasa" hidden>${campo("tasa", "📈 Tasa BCV del día del pago (Bs por USD)", String(estado.negocio.tasa_bcv || tasaDocTxt || "").replace(".", ","), "text", 'inputmode="decimal"')}</div>
       <p class="pista" id="equivale"></p>
       <button type="button" class="boton chico verde" id="todo">Cobrar el saldo completo</button>
@@ -555,22 +557,24 @@ async function formPago(estado, docId) {
 
   const recalcular = () => {
     const met = $("#metodo").value;
-    const esBs = moneda() === "BS", esRetIva = met === "RETENCION_IVA", esRetIslr = met === "RETENCION_ISLR", esRet = esRetIva || esRetIslr;
+    const mon = moneda();
+    const esBs = mon === "BS", esEur = mon === "EUR", esRetIva = met === "RETENCION_IVA", esRetIslr = met === "RETENCION_ISLR", esRet = esRetIva || esRetIslr;
     const esEf = met === "EFECTIVO", esBanco = met === "PAGO_MOVIL" || met === "TRANSFERENCIA";
     const esDigital = met === "ZELLE" || met === "BINANCE" || met === "PAYPAL";
-    $("#caja-tasa").hidden = !esBs;
+    $("#caja-tasa").hidden = !esBs && !esEur;
+    if ($("#caja-tasa-eur")) $("#caja-tasa-eur").hidden = !esEur;
     $("#caja-retencion").hidden = !esRetIva;
     $("#caja-retencion-islr").hidden = !esRetIslr;
     $("#todo").hidden = esRet;
     const bloq = $("#bloque-conciliacion");
-    if (bloq) bloq.hidden = esRet;
+    if (bloq) bloq.hidden = esRet || (esEf && esEur);
     if (!esRet) {
       $("#titulo-conciliacion").textContent = esEf
         ? "💵 Contar billetes y calcular vuelto (opcional)"
         : "🧾 Datos de comprobación y conciliación (opcional)";
       $("#campos-banco").hidden = !esBanco;
       $("#campos-pagador").hidden = esEf;
-      $("#campos-efectivo").hidden = !esEf;
+      $("#campos-efectivo").hidden = !esEf || esEur;
       const lblCont = raiz.querySelector('label[for="pagador_contacto"]');
       const inpCont = $("#pagador_contacto");
       if (lblCont && inpCont) {
@@ -601,7 +605,7 @@ async function formPago(estado, docId) {
       }
       if (!tocado.has("pagador_nombre") && $("#pagador_nombre")) $("#pagador_nombre").value = D.cliente_nombre || "";
       if (!tocado.has("pagador_documento") && $("#pagador_documento")) $("#pagador_documento").value = D.cliente_rif || "";
-      if (esEf) renderGridBilletes(moneda());
+      if (esEf && !esEur) renderGridBilletes(mon);
     }
     const lblRef = raiz.querySelector('label[for="referencia"]');
     if (lblRef) {
@@ -627,27 +631,42 @@ async function formPago(estado, docId) {
             ? (esEspecial
                 ? "🇻🇪 Pago en Bolívares: no causa IGTF (0%). Se convierte a USD con la tasa BCV del día."
                 : "🇻🇪 Pago en Bolívares: se convierte a USD con la tasa BCV del día.")
-            : esEspecial
-              ? (D.aplica_igtf
-                  ? "💵 Pago en divisas (Zelle / Binance / PayPal / Efectivo USD): esta factura ya incluye el IGTF (3% SNAT/2022/000013)."
-                  : "⚠️ Pago en divisas (SPE): esta factura fue emitida sin IGTF (3%). Verifica con tu contador cómo regularizar el IGTF (SNAT/2022/000013). Solo un Administrador puede confirmar registrarlo así.")
-              : "💵 Pago en divisas (Zelle / Binance / PayPal / Efectivo USD): se acredita directamente al saldo en USD (sin IGTF).";
+            : esEur
+              ? (esEspecial
+                  ? (D.aplica_igtf
+                      ? "💶 Pago en Euros (divisas): se convierte exacto EUR → Bs → USD a tasas BCV. Esta factura ya incluye IGTF (3% SNAT/2022/000013)."
+                      : "⚠️ Pago en Euros (divisas, SPE): esta factura fue emitida sin IGTF (3%). Verifica con tu contador cómo regularizar el IGTF (SNAT/2022/000013). Solo un Administrador puede confirmar registrarlo así.")
+                  : "💶 Pago en Euros (divisas): se convierte exacto EUR → Bs → USD usando las tasas oficiales BCV del día (sin IGTF).")
+              : esEspecial
+                ? (D.aplica_igtf
+                    ? "💵 Pago en divisas (Zelle / Binance / PayPal / Efectivo USD): esta factura ya incluye el IGTF (3% SNAT/2022/000013)."
+                    : "⚠️ Pago en divisas (SPE): esta factura fue emitida sin IGTF (3%). Verifica con tu contador cómo regularizar el IGTF (SNAT/2022/000013). Solo un Administrador puede confirmar registrarlo así.")
+                : "💵 Pago en divisas (Zelle / Binance / PayPal / Efectivo USD): se acredita directamente al saldo en USD (sin IGTF).";
     }
     if (esBs || esRet) {
       const cIgtf = $("#caja-sin-igtf"), kIgtf = $("#confirmar_sin_igtf");
       if (cIgtf) cIgtf.hidden = true;
       if (kIgtf) kIgtf.checked = false;
     }
-    const monto = aCentavos($("#monto").value), tasa = aTasaE8($("#tasa").value), el = $("#equivale");
-    if (!monto || Number.isNaN(monto)) { el.textContent = ""; if (esEf) actualizarResumenBilletes(); return; }
+    const monto = aCentavos($("#monto").value), tasa = aTasaE8($("#tasa").value), tasaEur = aTasaE8($("#tasa_eur")?.value), el = $("#equivale");
+    if (!monto || Number.isNaN(monto)) { el.textContent = ""; if (esEf && !esEur) actualizarResumenBilletes(); return; }
     let u = monto;
+    let extraBsTxt = "";
     if (esBs) {
       if (!tasa || Number.isNaN(tasa)) { el.textContent = "Escribe la tasa BCV del día del pago."; if (esEf) actualizarResumenBilletes(); return; }
       try { u = bsAUsd(monto, tasa); } catch { el.textContent = "El monto es demasiado grande."; return; }
       if (Math.abs(saldo_usd - u) <= 1) u = saldo_usd; // diferencia de redondeo de un centavo: se cierra el saldo
+    } else if (esEur) {
+      if (!tasaEur || Number.isNaN(tasaEur) || !tasa || Number.isNaN(tasa)) { el.textContent = "Escribe las tasas BCV EUR y USD del día del pago."; return; }
+      try {
+        const mBs = eurABs(monto, tasaEur);
+        u = eurAUsd(monto, tasaEur, tasa);
+        extraBsTxt = `Bs. ${bs(mBs / 100)} · `;
+      } catch { el.textContent = "El monto es demasiado grande."; return; }
+      if (Math.abs(saldo_usd - u) <= 1) u = saldo_usd;
     }
-    el.textContent = u > saldo_usd ? `⚠️ Equivale a ${usd(u)}: es más que el saldo (${usd(saldo_usd)}).` : `Equivale a ${usd(u)} · Saldo después: ${usd(saldo_usd - u)}`;
-    if (esEf) actualizarResumenBilletes();
+    el.textContent = u > saldo_usd ? `⚠️ Equivale a ${extraBsTxt}${usd(u)}: es más que el saldo (${usd(saldo_usd)}).` : `Equivale a ${extraBsTxt}${usd(u)} · Saldo después: ${usd(saldo_usd - u)}`;
+    if (esEf && !esEur) actualizarResumenBilletes();
   };
   const limpiarError = () => { const er = $("#f .error"); if (er) { er.hidden = true; er.textContent = ""; } };
   const aplicarMetodo = () => {
@@ -670,7 +689,7 @@ async function formPago(estado, docId) {
   $("#referencia")?.addEventListener("input", limpiarError);
   $("#banco_emisor")?.addEventListener("change", limpiarError);
   radios().forEach((r) => r.addEventListener("change", recalcular));
-  $("#monto").addEventListener("input", recalcular); $("#tasa").addEventListener("input", recalcular);
+  $("#monto").addEventListener("input", recalcular); $("#tasa").addEventListener("input", recalcular); $("#tasa_eur")?.addEventListener("input", recalcular);
   $("#btn-ret-75")?.addEventListener("click", () => {
     if (tasaDocTxt) $("#tasa").value = tasaDocTxt;
     $("#monto").value = aTexto(iva75Bs);
@@ -700,8 +719,13 @@ async function formPago(estado, docId) {
     }
   });
   $("#todo").addEventListener("click", () => {
-    if (moneda() === "USD") $("#monto").value = aTexto(saldo_usd);
-    else { const t = aTasaE8($("#tasa").value); if (!t || Number.isNaN(t)) { aviso("Escribe primero la tasa BCV del día."); return; } $("#monto").value = aTexto(usdABs(saldo_usd, t)); }
+    const mon = moneda();
+    if (mon === "USD") $("#monto").value = aTexto(saldo_usd);
+    else if (mon === "EUR") {
+      const tUsd = aTasaE8($("#tasa").value), tEur = aTasaE8($("#tasa_eur")?.value);
+      if (!tUsd || Number.isNaN(tUsd) || !tEur || Number.isNaN(tEur)) { aviso("Escribe primero las tasas BCV USD y EUR del día."); return; }
+      $("#monto").value = aTexto(usdAEur(saldo_usd, tUsd, tEur));
+    } else { const t = aTasaE8($("#tasa").value); if (!t || Number.isNaN(t)) { aviso("Escribe primero la tasa BCV del día."); return; } $("#monto").value = aTexto(usdABs(saldo_usd, t)); }
     recalcular();
   });
   aplicarMetodo();
@@ -710,13 +734,14 @@ async function formPago(estado, docId) {
       const esRet = v.metodo === "RETENCION_IVA" || v.metodo === "RETENCION_ISLR";
       const esEf = v.metodo === "EFECTIVO";
       const bancoEm = $("#banco_emisor")?.value === "OTRO" ? (v.banco_emisor_otro || "") : (v.banco_emisor || "");
-      const billetesAct = esEf ? leerBilletesActivos(v.moneda) : [];
+      const billetesAct = esEf && v.moneda !== "EUR" ? leerBilletesActivos(v.moneda) : [];
       const r = await api("pagos", "POST", {
         documento_id: D.id,
         metodo: v.metodo,
         moneda: v.moneda,
         monto: v.monto,
         tasa: v.tasa,
+        tasa_eur: v.moneda === "EUR" ? v.tasa_eur : undefined,
         referencia: v.referencia,
         banco_emisor: !esRet && !esEf && bancoEm ? bancoEm : undefined,
         banco_receptor: !esRet && !esEf && v.banco_receptor ? v.banco_receptor : undefined,
@@ -764,7 +789,7 @@ async function verRecibo(estado, id) {
       <div class="tot"><span>${D.tipo === "FACTURA" ? (D.es_nota_debito ? "Nota de Débito N.º" : "Factura asociada N.º") : "Presupuesto N.º"}</span><b>${esc(numeroDoc(D))}</b></div>
       ${nroControl ? `<div class="tot"><span>N.º de Control Fiscal</span><b>${esc(nroControl)}</b></div>` : ""}
       ${nroPresupuesto ? `<div class="tot"><span>Presupuesto de origen N.º</span><b>${esc(nroPresupuesto)}</b></div>` : ""}
-      <div class="tot"><span>Forma de pago</span><b>${esc(metodoNombre(P.metodo))}${P.es_retencion_islr && P.porcentaje_retencion ? ` (${P.porcentaje_retencion}%)` : ""} (${P.moneda === "BS" ? (estado?.negocio?.tipo_contribuyente === "ESPECIAL" ? "Bolívares · Sin IGTF" : "Bolívares") : "Divisas USD"})</b></div>
+      <div class="tot"><span>Forma de pago</span><b>${esc(metodoNombre(P.metodo))}${P.es_retencion_islr && P.porcentaje_retencion ? ` (${P.porcentaje_retencion}%)` : ""} (${P.moneda === "BS" ? (estado?.negocio?.tipo_contribuyente === "ESPECIAL" ? "Bolívares · Sin IGTF" : "Bolívares") : P.moneda === "EUR" ? "Divisas EUR" : "Divisas USD"})</b></div>
       ${P.comprobante_retencion ? `<div class="tot"><span>${P.es_retencion_islr ? "Comprobante Retención ISLR" : "Comprobante Retención SENIAT"}</span><b>${esc(P.comprobante_retencion)}</b></div>` : ""}
       ${P.referencia && P.referencia !== P.comprobante_retencion ? `<div class="tot"><span>Referencia</span><b>${esc(P.referencia)}</b></div>` : ""}
       ${P.banco_emisor ? `<div class="tot"><span>Banco emisor</span><b>${esc(P.banco_emisor)}</b></div>` : ""}
@@ -782,8 +807,9 @@ async function verRecibo(estado, id) {
           : "Pago exacto";
         return `${txtB ? `<div class="tot"><span>Billetes recibidos</span><b>${esc(txtB)} (${recTxt})</b></div>` : ""}<div class="tot"><span>Vuelto entregado</span><b>${esc(vTxt)}</b></div>`;
       })()}
-      <div class="tot"><span>Monto recibido</span><b>${P.moneda === "BS" ? "Bs. " + bs(P.monto_recibido / 100) : usd(P.monto_recibido)}</b></div>
+      <div class="tot"><span>Monto recibido</span><b>${P.moneda === "BS" ? "Bs. " + bs(P.monto_recibido / 100) : P.moneda === "EUR" ? "EUR " + bs(P.monto_recibido / 100) : usd(P.monto_recibido)}</b></div>
       ${P.moneda === "BS" ? `<div class="tot"><span>Tasa BCV del pago</span><b>Bs. ${bs(P.tasa_e8 / 1e8)}</b></div>` : ""}
+      ${P.moneda === "EUR" ? `<div class="tot"><span>Tasa BCV EUR del pago</span><b>Bs. ${bs(P.tasa_eur_e8 / 1e8)}</b></div><div class="tot"><span>Tasa BCV USD del pago</span><b>Bs. ${bs(P.tasa_e8 / 1e8)}</b></div>` : ""}
       <div class="tot"><span>Acreditado al documento</span><b>${usd(P.monto_usd)}</b></div>
       <div class="tot"><span>Fecha del pago</span><b>${fechaDoc(P.fecha_pago)}</b></div>
       <div class="tot grande"><span>Saldo tras este pago</span><b>${usd(P.saldo_despues_usd)}</b></div></section>
@@ -822,7 +848,7 @@ async function verRecibo(estado, id) {
     whatsapp: () => pedir(async () => {
       if (!D.cliente_whatsapp) throw new Error("Este cliente no tiene WhatsApp guardado en su ficha. Ve a Clientes para agregar su número antes de enviar por WhatsApp.");
       const texto = `Hola ${D.cliente_nombre} 👋\nRecibimos tu pago: Recibo N.º ${numeroRecibo(P.numero)} por ${usd(P.monto_usd)}`
-        + `${P.moneda === "BS" ? ` (Bs. ${bs(P.monto_recibido / 100)}, tasa ${bs(P.tasa_e8 / 1e8)})` : ""} del ${fechaDoc(P.fecha_pago)}, `
+        + `${P.moneda === "BS" ? ` (Bs. ${bs(P.monto_recibido / 100)}, tasa ${bs(P.tasa_e8 / 1e8)})` : P.moneda === "EUR" ? ` (EUR ${bs(P.monto_recibido / 100)}, tasa ${bs(P.tasa_eur_e8 / 1e8)} Bs/EUR)` : ""} del ${fechaDoc(P.fecha_pago)}, `
         + `${D.tipo === "FACTURA" ? `${D.es_nota_debito ? "Nota de Débito" : "Factura"} N.º ${numeroDoc(D)}${nroControl ? ` (Control ${nroControl})` : ""}` : `Presupuesto N.º ${numeroDoc(D)}`}`
         + `${nroPresupuesto ? ` · Presupuesto origen ${nroPresupuesto}` : ""}.\n`
         + `${P.saldo_despues_usd > 0 ? `Saldo pendiente: ${usd(P.saldo_despues_usd)}` : "✅ Documento pagado por completo"}\nGracias 🙏`;

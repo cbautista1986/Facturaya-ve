@@ -98,8 +98,9 @@ const COLS_COMPRA_SIN_COSTO = `id, modo, proveedor_id, proveedor_rif, proveedor_
 
 async function leerUnidadTributariaVigente(
   db: D1Database,
-  fechaIso: string
-): Promise<{ ut_bs_cent: number; vigente_desde: string }> {
+  fechaIso: string,
+  rawDb?: D1Database
+): Promise<{ ut_bs_cent: number; vigente_desde: string; origen: "EMPRESA" | "PLATAFORMA" | "DEFECTO" }> {
   const f = /^\d{4}-\d{2}-\d{2}$/.test(fechaIso) ? fechaIso : fechaCaracas();
   const fila = await db
     .prepare(
@@ -110,22 +111,50 @@ async function leerUnidadTributariaVigente(
     .bind(f)
     .first<{ valor?: string; vigente_desde?: string }>()
     .catch(() => null);
-  const parsed = Math.trunc(Number(fila?.valor ?? 0));
-  if (Number.isFinite(parsed) && parsed > 0) {
-    return { ut_bs_cent: parsed, vigente_desde: String(fila?.vigente_desde || "2025-06-02") };
+  const empCent = Math.trunc(Number(fila?.valor ?? 0));
+  const empFecha = String(fila?.vigente_desde || "2025-06-02");
+  const empValida = Number.isFinite(empCent) && empCent > 0;
+
+  let platCent = 0;
+  let platFecha = "";
+  let platValida = false;
+  if (rawDb) {
+    const plat = await rawDb
+      .prepare(
+        `SELECT valor, vigente_desde FROM _mt_parametros_plataforma
+         WHERE clave = 'unidad_tributaria_bs_cent' AND vigente_desde <= ?
+         ORDER BY vigente_desde DESC LIMIT 1`
+      )
+      .bind(f)
+      .first<{ valor?: string; vigente_desde?: string }>()
+      .catch(() => null);
+    platCent = Math.trunc(Number(plat?.valor ?? 0));
+    platFecha = String(plat?.vigente_desde || "2025-06-02");
+    platValida = Number.isFinite(platCent) && platCent > 0;
   }
-  return { ut_bs_cent: VALOR_UT_DEFECTO_BS_CENT, vigente_desde: "2025-06-02" };
+
+  // Si la plataforma fijó una UT con fecha de vigencia más reciente que el registro de la empresa
+  // (ej. superando la semilla inicial 2025-06-09 de Bs. 43,00), la empresa la hereda automáticamente.
+  // Si la empresa fijó una UT en la misma fecha o posterior, prevalece el override propio de la empresa.
+  if (platValida && (!empValida || platFecha > empFecha)) {
+    return { ut_bs_cent: platCent, vigente_desde: platFecha, origen: "PLATAFORMA" };
+  }
+  if (empValida) {
+    return { ut_bs_cent: empCent, vigente_desde: empFecha, origen: "EMPRESA" };
+  }
+  return { ut_bs_cent: VALOR_UT_DEFECTO_BS_CENT, vigente_desde: "2025-06-02", origen: "DEFECTO" };
 }
 
 // Catálogo referencial Decreto 1.808 (ISLR Venezuela) + Unidad Tributaria vigente para cálculo automático del sustraendo
 compras.get("/catalogo-islr", async (c) => {
   const fechaQ = texto(c.req.query("fecha"), 10) || fechaCaracas();
-  const ut = await leerUnidadTributariaVigente(c.env.DB, fechaQ);
+  const ut = await leerUnidadTributariaVigente(c.env.DB, fechaQ, c.get("rawDb") || c.env.DB);
   return c.json({
     ok: true,
     conceptos: CATALOGO_ISLR_1808,
     unidad_tributaria_bs_cent: ut.ut_bs_cent,
     unidad_tributaria_vigente_desde: ut.vigente_desde,
+    unidad_tributaria_origen: ut.origen,
   });
 });
 
@@ -751,7 +780,7 @@ compras.post("/:id/retenciones", async (c) => {
     if (usarAutoSust) {
       const aplicaSustraendo = !esPj && (itemCat ? itemCat.sustraendo_pn : true);
       if (aplicaSustraendo) {
-        const ut = await leerUnidadTributariaVigente(db, fechaRet);
+        const ut = await leerUnidadTributariaVigente(db, fechaRet, c.get("rawDb") || db);
         sustraendoBs = calcularSustraendoIslrBsCent(ut.ut_bs_cent, porcentajeCent);
       } else {
         sustraendoBs = 0;

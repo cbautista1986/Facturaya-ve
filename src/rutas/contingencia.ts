@@ -19,6 +19,7 @@ import {
   texto,
   type Env,
 } from "../comun";
+import { tiene } from "../permisos";
 import { leerTipoContribuyente, reglasRegimen } from "../regimen";
 import { esTipoExencionValido, normalizarTipoExencion, type TipoExencion } from "../reglas-fiscales";
 
@@ -153,9 +154,41 @@ contingencia.post("/", async (c) => {
   const perfil = await db
     .prepare(`SELECT tasa_bcv, tipo_contribuyente, igtf_activo FROM perfil_emisor WHERE id = 1`)
     .first<Fila>();
-  const tasa = aTasaE8(String(b.tasa_bcv ?? perfil?.tasa_bcv ?? ""));
-  if (!tasa || Number.isNaN(tasa)) {
+  const tasaDadaStr = b.tasa_bcv !== undefined && b.tasa_bcv !== null ? String(b.tasa_bcv).trim() : "";
+  const tasa = aTasaE8(tasaDadaStr || String(perfil?.tasa_bcv ?? ""));
+  if (!tasa || Number.isNaN(tasa) || tasa <= 0) {
     return falla(c, 400, "Indica una tasa BCV válida para expresar el documento de contingencia.");
+  }
+  let overrideTasaCont = "";
+  if (tasaDadaStr && fechaEmision === hoy && modo === "REAL") {
+    const envObj = c.env as unknown as Record<string, unknown>;
+    const refE8 = perfil?.tasa_bcv ? aTasaE8(perfil.tasa_bcv) : null;
+    if (refE8 && !Number.isNaN(refE8) && refE8 > 0) {
+      const maxPctRaw = Number(envObj?.MAX_DESVIACION_TASA_PAGO_PCT);
+      const tolPct = Number.isFinite(maxPctRaw) && maxPctRaw > 0 && maxPctRaw <= 100 ? maxPctRaw : 5;
+      const diffE8 = BigInt(Math.abs(tasa - refE8));
+      const baseE8 = BigInt(refE8);
+      if (diffE8 * 10000n > baseE8 * BigInt(Math.round(tolPct * 100))) {
+        const desv = Number((diffE8 * 10000n) / baseE8) / 100;
+        const puedeForzar = tiene(u.rol, "admin", u.email, envObj);
+        if (!puedeForzar || !b.confirmar_tasa_distinta) {
+          return c.json(
+            {
+              ok: false,
+              codigo: "TASA_DISTINTA",
+              puede_forzar: puedeForzar,
+              desviacion_pct: desv,
+              tolerancia_pct: tolPct,
+              error: puedeForzar
+                ? `La tasa BCV ingresada (${(tasa / 1e8).toFixed(4)}) difiere en ${desv.toFixed(2)}% de la vigente hoy (${(refE8 / 1e8).toFixed(4)}). Confirma explícitamente si deseas registrar la contingencia con esa tasa.`
+                : `La tasa BCV ingresada (${(tasa / 1e8).toFixed(4)}) difiere más de ${tolPct}% de la vigente hoy (${(refE8 / 1e8).toFixed(4)}). Solo un Administrador puede autorizar una tasa distinta.`,
+            },
+            409
+          );
+        }
+        overrideTasaCont = `ingresada=${(tasa / 1e8).toFixed(4)} vigente=${(refE8 / 1e8).toFixed(4)} desv=${desv.toFixed(2)}%`;
+      }
+    }
   }
 
   const tipoContrib = await leerTipoContribuyente(db);
@@ -361,6 +394,9 @@ contingencia.post("/", async (c) => {
       )
       .first<Fila>();
 
+    if (overrideTasaCont) {
+      await auditar(c, u.id, "TASA_CONTINGENCIA_DISTINTA_OVERRIDE", `${tipoDoc} ${numeroTalonario} · ${overrideTasaCont}`);
+    }
     await auditar(c, u.id, "CONTINGENCIA_REGISTRAR", `${tipoDoc} ${numeroTalonario} (Ctl ${controlTalonario}) -> ${clienteNombre}`);
     return c.json({ ok: true, documento: enriquecerContingencia(ins!, hoy) });
   } catch (e) {

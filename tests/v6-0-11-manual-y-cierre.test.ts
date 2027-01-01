@@ -80,7 +80,7 @@ test("v6.0.11 (1-3): Manual público sin Súper Admin, citas por confirmar, text
   assert.match(manualHtml, /integración con .*The Factory HKA.*CG La Imprenta Digital/s);
   assert.match(manualHtml, /certificada en el ambiente de pruebas del proveedor/);
 
-  assert.match(manualHtml, /Edición 31-dic-2026 · v7\.4\.2/);
+  assert.match(manualHtml, /Edición 01-ene-2027 · v7\.4\.2/);
   assert.match(
     manualHtml,
     /Esta edición cita SNAT\/2011\/0071 y SNAT\/2024\/000102 vigentes hasta que se cumplan los 180 días continuos de la SNAT\/2026\/00093 \(19–20 de abril de 2027, según cómputo oficial\)\./

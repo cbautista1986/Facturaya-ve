@@ -319,6 +319,6 @@ test("v7.4.2 (H-08): portada y sitio EXENET con textos precisos", () => {
   if (fs.existsSync(exenetPath)) {
     const exenetHtml = fs.readFileSync(exenetPath, "utf8");
     assert.match(exenetHtml, /10\+ años/);
-    assert.match(exenetHtml, /UT Bs\. 43,00/);
+    assert.match(exenetHtml, /UT Art\. 356 COT 2026/);
   }
 });

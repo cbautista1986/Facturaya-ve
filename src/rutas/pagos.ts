@@ -317,13 +317,97 @@ pagos.post("/", async (c) => {
   const fecha = texto(b.fecha, 10) || hoy;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha > hoy || fecha < D.fecha_emision) return falla(c, 400, "La fecha del pago no es válida (no puede ser futura ni anterior a la emisión).");
 
+  // Helper único en enteros exactos (BigInt) para validar toda tasa manual (BS, EUR, USD, retenciones y vuelto).
+  const leerToleranciaTasaPago = (envObj: Record<string, unknown>) => {
+    const maxPctRaw = Number(envObj?.MAX_DESVIACION_TASA_PAGO_PCT);
+    return Number.isFinite(maxPctRaw) && maxPctRaw > 0 && maxPctRaw <= 100 ? maxPctRaw : 5;
+  };
+  const detallesTasaDistinta: string[] = [];
+  const validarTasaManualPago = (
+    envObj: Record<string, unknown>,
+    etiqueta: "USD" | "EUR",
+    tasaManualE8: number,
+    tasaRefE8: number | null,
+    contexto: string
+  ): { ok: true; override: boolean; detalle: string } | { ok: false; respuesta: Response } => {
+    const unidad = etiqueta === "EUR" ? "Bs/EUR" : "Bs/USD";
+    const toleranciaPct = leerToleranciaTasaPago(envObj);
+    const puedeForzar = tiene(u.rol, "admin", u.email, envObj);
+    const confirma = Boolean(b.confirmar_tasa_distinta);
+    if (!tasaRefE8 || Number.isNaN(tasaRefE8) || tasaRefE8 <= 0) {
+      if (!puedeForzar || !confirma) {
+        return {
+          ok: false,
+          respuesta: c.json(
+            {
+              ok: false,
+              codigo: "TASA_DISTINTA",
+              moneda_tasa: etiqueta,
+              puede_forzar: puedeForzar,
+              tasa_vigente: null,
+              tasa_vigente_e8: null,
+              tasa_ingresada: Number((tasaManualE8 / 1e8).toFixed(4)),
+              tasa_ingresada_e8: tasaManualE8,
+              desviacion_pct: null,
+              tolerancia_pct: toleranciaPct,
+              error: puedeForzar
+                ? `No hay tasa BCV ${etiqueta} de referencia cargada para ${contexto}. Confirma explícitamente como Administrador si deseas registrar ${Number((tasaManualE8 / 1e8).toFixed(4))} ${unidad}.`
+                : `No hay tasa BCV ${etiqueta} de referencia cargada para ${contexto}. Solo un Administrador puede ingresar una tasa manual sin referencia.`,
+            },
+            409
+          ),
+        };
+      }
+      return {
+        ok: true,
+        override: true,
+        detalle: `${etiqueta.toLowerCase()}_sin_ref=${(tasaManualE8 / 1e8).toFixed(4)}`,
+      };
+    }
+    const toleranciaBps = BigInt(Math.round(toleranciaPct * 100));
+    const diffE8 = BigInt(Math.abs(tasaManualE8 - tasaRefE8));
+    const baseE8 = BigInt(tasaRefE8);
+    if (diffE8 * 10000n > baseE8 * toleranciaBps) {
+      const desviacionPct = Number((diffE8 * 10000n) / baseE8) / 100;
+      if (!puedeForzar || !confirma) {
+        return {
+          ok: false,
+          respuesta: c.json(
+            {
+              ok: false,
+              codigo: "TASA_DISTINTA",
+              moneda_tasa: etiqueta,
+              puede_forzar: puedeForzar,
+              tasa_vigente: Number((tasaRefE8 / 1e8).toFixed(4)),
+              tasa_vigente_e8: tasaRefE8,
+              tasa_ingresada: Number((tasaManualE8 / 1e8).toFixed(4)),
+              tasa_ingresada_e8: tasaManualE8,
+              desviacion_pct: desviacionPct,
+              tolerancia_pct: toleranciaPct,
+              error: puedeForzar
+                ? `La tasa ${etiqueta} ingresada (${(tasaManualE8 / 1e8).toFixed(4)} ${unidad}) difiere en ${desviacionPct.toFixed(2)}% de la tasa BCV ${etiqueta} vigente (${(tasaRefE8 / 1e8).toFixed(4)} ${unidad}, tolerancia ±${toleranciaPct}%). Confirma explícitamente si deseas registrarla así.`
+                : `La tasa ${etiqueta} ingresada (${(tasaManualE8 / 1e8).toFixed(4)} ${unidad}) difiere más de ${toleranciaPct}% de la tasa BCV ${etiqueta} vigente (${(tasaRefE8 / 1e8).toFixed(4)} ${unidad}). Solo un Administrador puede autorizar una tasa distinta.`,
+            },
+            409
+          ),
+        };
+      }
+      return {
+        ok: true,
+        override: true,
+        detalle: `${etiqueta.toLowerCase()}_ingresada=${(tasaManualE8 / 1e8).toFixed(4)} ${etiqueta.toLowerCase()}_vigente=${(tasaRefE8 / 1e8).toFixed(4)} desv=${desviacionPct.toFixed(2)}%`,
+      };
+    }
+    return { ok: true, override: false, detalle: "" };
+  };
+
   let tasa: number | null = null, tasaEur: number | null = null, montoUsd = monto;
   let usoOverrideTasaPago = false;
   let usoOverrideTasaDistinta = false;
   let detalleTasaDistinta = "";
   let perfilPagoTasa: { tasa_bcv?: string | null; tasa_bcv_fecha?: string | null; tasa_eur_bcv?: string | null; tasa_eur_fecha?: string | null } | null = null;
+  const envObj = c.env as unknown as Record<string, unknown>;
   if (moneda === "BS") {
-    const envObj = c.env as unknown as Record<string, unknown>;
     perfilPagoTasa = await db.prepare(`SELECT tasa_bcv, tasa_bcv_fecha FROM perfil_emisor WHERE id = 1`).first<{ tasa_bcv?: string | null; tasa_bcv_fecha?: string | null }>();
     if (D.modo === "REAL" && !esRetencion && fecha === hoy) {
       const rawDb = c.get("rawDb") || db;
@@ -335,53 +419,26 @@ pagos.post("/", async (c) => {
     }
     const tieneTasaManual = b.tasa !== undefined && b.tasa !== null && String(b.tasa).trim() !== "";
     const tasaManual = tieneTasaManual ? aTasaE8(b.tasa) : null;
-    if (tieneTasaManual && (!tasaManual || Number.isNaN(tasaManual))) {
+    if (tieneTasaManual && (!tasaManual || Number.isNaN(tasaManual) || tasaManual <= 0)) {
       return falla(c, 400, "Escribe la tasa BCV del día del pago (ejemplo: 123,45).");
     }
     const tasaPerfilE8 = perfilPagoTasa?.tasa_bcv ? aTasaE8(perfilPagoTasa.tasa_bcv) : null;
-    tasa = tasaManual || tasaPerfilE8 || (esRetencion && D.tasa_e8 ? Number(D.tasa_e8) : null);
-    if (!tasa || Number.isNaN(tasa)) return falla(c, 400, "Escribe la tasa BCV del día del pago (ejemplo: 123,45).");
-
-    // v5.7 (3.3): contrastar la tasa tecleada a mano contra perfil_emisor.tasa_bcv para evitar errores de tipeo
-    if (tasaManual && tasaPerfilE8 && !Number.isNaN(tasaPerfilE8) && tasaPerfilE8 > 0 && !esRetencion) {
-      const maxPctRaw = Number(envObj?.MAX_DESVIACION_TASA_PAGO_PCT);
-      const toleranciaPct = Number.isFinite(maxPctRaw) && maxPctRaw > 0 && maxPctRaw <= 100 ? maxPctRaw : 5;
-      const toleranciaBps = BigInt(Math.round(toleranciaPct * 100));
-      const diffE8 = BigInt(Math.abs(tasaManual - tasaPerfilE8));
-      const baseE8 = BigInt(tasaPerfilE8);
-      if (diffE8 * 10000n > baseE8 * toleranciaBps) {
-        const desviacionPct = Number((diffE8 * 10000n) / baseE8) / 100;
-        const puedeForzar = tiene(u.rol, "admin", u.email, envObj);
-        const confirma = Boolean(b.confirmar_tasa_distinta);
-        if (!puedeForzar || !confirma) {
-          return c.json(
-            {
-              ok: false,
-              codigo: "TASA_DISTINTA",
-              puede_forzar: puedeForzar,
-              tasa_vigente: Number((tasaPerfilE8 / 1e8).toFixed(4)),
-              tasa_vigente_e8: tasaPerfilE8,
-              tasa_ingresada: Number((tasaManual / 1e8).toFixed(4)),
-              tasa_ingresada_e8: tasaManual,
-              desviacion_pct: desviacionPct,
-              tolerancia_pct: toleranciaPct,
-              error: puedeForzar
-                ? `La tasa ingresada (${(tasaManual / 1e8).toFixed(4)} Bs/USD) difiere en ${desviacionPct.toFixed(2)}% de la tasa BCV vigente (${(tasaPerfilE8 / 1e8).toFixed(4)} Bs/USD, tolerancia ±${toleranciaPct}%). Confirma explícitamente si deseas registrarla así.`
-                : `La tasa ingresada (${(tasaManual / 1e8).toFixed(4)} Bs/USD) difiere más de ${toleranciaPct}% de la tasa BCV vigente (${(tasaPerfilE8 / 1e8).toFixed(4)} Bs/USD). Solo un Administrador puede autorizar una tasa distinta.`,
-            },
-            409
-          );
-        }
+    const tasaRefBsE8 = esRetencion && D.tasa_e8 ? Number(D.tasa_e8) : (tasaPerfilE8 && !Number.isNaN(tasaPerfilE8) && tasaPerfilE8 > 0 ? tasaPerfilE8 : null);
+    if (tasaManual) {
+      const vr = validarTasaManualPago(envObj, "USD", tasaManual, tasaRefBsE8, esRetencion ? "la retención" : "el pago en Bs");
+      if (!vr.ok) return vr.respuesta;
+      if (vr.override) {
         usoOverrideTasaDistinta = true;
-        detalleTasaDistinta = `ingresada=${(tasaManual / 1e8).toFixed(4)} vigente=${(tasaPerfilE8 / 1e8).toFixed(4)} desv=${desviacionPct.toFixed(2)}%`;
+        detallesTasaDistinta.push(vr.detalle);
       }
     }
+    tasa = tasaManual || tasaPerfilE8 || (esRetencion && D.tasa_e8 ? Number(D.tasa_e8) : null);
+    if (!tasa || Number.isNaN(tasa) || tasa <= 0) return falla(c, 400, "Escribe la tasa BCV del día del pago (ejemplo: 123,45).");
 
     try { montoUsd = bsAUsd(monto, tasa); } catch (e) { return falla(c, 400, (e as Error).message); }
     if (montoUsd < 1) return falla(c, 400, "El monto es demasiado pequeño para esa tasa.");
     if (Math.abs(saldoAntes - montoUsd) <= 1) montoUsd = saldoAntes; // diferencia de redondeo de un centavo: se cierra el saldo
   } else if (moneda === "EUR") {
-    const envObj = c.env as unknown as Record<string, unknown>;
     perfilPagoTasa = await db
       .prepare(`SELECT tasa_bcv, tasa_bcv_fecha, tasa_eur_bcv, tasa_eur_fecha FROM perfil_emisor WHERE id = 1`)
       .first<{ tasa_bcv?: string | null; tasa_bcv_fecha?: string | null; tasa_eur_bcv?: string | null; tasa_eur_fecha?: string | null }>();
@@ -395,53 +452,37 @@ pagos.post("/", async (c) => {
     }
     const tieneTasaEurManual = b.tasa_eur !== undefined && b.tasa_eur !== null && String(b.tasa_eur).trim() !== "";
     const tasaEurManual = tieneTasaEurManual ? aTasaE8(b.tasa_eur) : null;
-    if (tieneTasaEurManual && (!tasaEurManual || Number.isNaN(tasaEurManual))) {
+    if (tieneTasaEurManual && (!tasaEurManual || Number.isNaN(tasaEurManual) || tasaEurManual <= 0)) {
       return falla(c, 400, "Escribe la tasa BCV EUR del día del pago (ejemplo: 49,50).");
     }
     const tasaEurPerfilE8 = perfilPagoTasa?.tasa_eur_bcv ? aTasaE8(perfilPagoTasa.tasa_eur_bcv) : null;
+    if (tasaEurManual) {
+      const vrEur = validarTasaManualPago(envObj, "EUR", tasaEurManual, tasaEurPerfilE8, "el pago en EUR");
+      if (!vrEur.ok) return vrEur.respuesta;
+      if (vrEur.override) {
+        usoOverrideTasaDistinta = true;
+        detallesTasaDistinta.push(vrEur.detalle);
+      }
+    }
     tasaEur = tasaEurManual || tasaEurPerfilE8 || null;
     if (!tasaEur || Number.isNaN(tasaEur) || tasaEur <= 0) {
       return falla(c, 400, "No hay tasa BCV EUR disponible. Sincroniza la tasa BCV o ingrésala manualmente.");
     }
-    if (tasaEurManual && tasaEurPerfilE8 && !Number.isNaN(tasaEurPerfilE8) && tasaEurPerfilE8 > 0 && !esRetencion) {
-      const maxPctRaw = Number(envObj?.MAX_DESVIACION_TASA_PAGO_PCT);
-      const toleranciaPct = Number.isFinite(maxPctRaw) && maxPctRaw > 0 && maxPctRaw <= 100 ? maxPctRaw : 5;
-      const toleranciaBps = BigInt(Math.round(toleranciaPct * 100));
-      const diffE8 = BigInt(Math.abs(tasaEurManual - tasaEurPerfilE8));
-      const baseE8 = BigInt(tasaEurPerfilE8);
-      if (diffE8 * 10000n > baseE8 * toleranciaBps) {
-        const desviacionPct = Number((diffE8 * 10000n) / baseE8) / 100;
-        const puedeForzar = tiene(u.rol, "admin", u.email, envObj);
-        const confirma = Boolean(b.confirmar_tasa_distinta);
-        if (!puedeForzar || !confirma) {
-          return c.json(
-            {
-              ok: false,
-              codigo: "TASA_DISTINTA",
-              puede_forzar: puedeForzar,
-              tasa_vigente: Number((tasaEurPerfilE8 / 1e8).toFixed(4)),
-              tasa_vigente_e8: tasaEurPerfilE8,
-              tasa_ingresada: Number((tasaEurManual / 1e8).toFixed(4)),
-              tasa_ingresada_e8: tasaEurManual,
-              desviacion_pct: desviacionPct,
-              tolerancia_pct: toleranciaPct,
-              error: puedeForzar
-                ? `La tasa EUR ingresada (${(tasaEurManual / 1e8).toFixed(4)} Bs/EUR) difiere en ${desviacionPct.toFixed(2)}% de la tasa BCV EUR vigente (${(tasaEurPerfilE8 / 1e8).toFixed(4)} Bs/EUR, tolerancia ±${toleranciaPct}%). Confirma explícitamente si deseas registrarla así.`
-                : `La tasa EUR ingresada (${(tasaEurManual / 1e8).toFixed(4)} Bs/EUR) difiere más de ${toleranciaPct}% de la tasa BCV EUR vigente (${(tasaEurPerfilE8 / 1e8).toFixed(4)} Bs/EUR). Solo un Administrador puede autorizar una tasa distinta.`,
-            },
-            409
-          );
-        }
-        usoOverrideTasaDistinta = true;
-        detalleTasaDistinta = `eur_ingresada=${(tasaEurManual / 1e8).toFixed(4)} eur_vigente=${(tasaEurPerfilE8 / 1e8).toFixed(4)} desv=${desviacionPct.toFixed(2)}%`;
-      }
-    }
+
     const tieneTasaUsdManual = b.tasa !== undefined && b.tasa !== null && String(b.tasa).trim() !== "";
     const tasaUsdManual = tieneTasaUsdManual ? aTasaE8(b.tasa) : null;
-    if (tieneTasaUsdManual && (!tasaUsdManual || Number.isNaN(tasaUsdManual))) {
+    if (tieneTasaUsdManual && (!tasaUsdManual || Number.isNaN(tasaUsdManual) || tasaUsdManual <= 0)) {
       return falla(c, 400, "Escribe la tasa BCV USD del día del pago (ejemplo: 45,50).");
     }
     const tasaUsdPerfilE8 = perfilPagoTasa?.tasa_bcv ? aTasaE8(perfilPagoTasa.tasa_bcv) : null;
+    if (tasaUsdManual) {
+      const vrUsd = validarTasaManualPago(envObj, "USD", tasaUsdManual, tasaUsdPerfilE8, "convertir el pago en EUR");
+      if (!vrUsd.ok) return vrUsd.respuesta;
+      if (vrUsd.override) {
+        usoOverrideTasaDistinta = true;
+        detallesTasaDistinta.push(vrUsd.detalle);
+      }
+    }
     tasa = tasaUsdManual || tasaUsdPerfilE8 || null;
     if (!tasa || Number.isNaN(tasa) || tasa <= 0) {
       return falla(c, 400, "No hay tasa BCV USD disponible para convertir el pago en EUR.");
@@ -460,15 +501,27 @@ pagos.post("/", async (c) => {
   let tasaCambioVuelto: number | null = tasa;
   const vmReq = String(b.vuelto_moneda ?? "").trim().toUpperCase();
   if (metodo === "EFECTIVO" && !esRetencion && b.billetes != null && vmReq && vmReq !== moneda && !tasaCambioVuelto) {
-    const tasaManualEv = aTasaE8(b.tasa);
-    if (tasaManualEv && !Number.isNaN(tasaManualEv)) {
+    const pfTasa = await db.prepare(`SELECT tasa_bcv FROM perfil_emisor WHERE id = 1`).first<{ tasa_bcv?: string | null }>();
+    const pfE8 = pfTasa?.tasa_bcv ? aTasaE8(pfTasa.tasa_bcv) : null;
+    const refVueltoE8 = pfE8 && !Number.isNaN(pfE8) && pfE8 > 0 ? pfE8 : null;
+    const tieneTasaVueltoManual = b.tasa !== undefined && b.tasa !== null && String(b.tasa).trim() !== "";
+    const tasaManualEv = tieneTasaVueltoManual ? aTasaE8(b.tasa) : null;
+    if (tieneTasaVueltoManual && (!tasaManualEv || Number.isNaN(tasaManualEv) || tasaManualEv <= 0)) {
+      return falla(c, 400, "Escribe una tasa BCV USD válida para calcular el vuelto.");
+    }
+    if (tasaManualEv) {
+      const vrVuelto = validarTasaManualPago(envObj, "USD", tasaManualEv, refVueltoE8, "calcular el vuelto");
+      if (!vrVuelto.ok) return vrVuelto.respuesta;
+      if (vrVuelto.override) {
+        usoOverrideTasaDistinta = true;
+        detallesTasaDistinta.push(`vuelto:${vrVuelto.detalle}`);
+      }
       tasaCambioVuelto = tasaManualEv;
     } else {
-      const pfTasa = await db.prepare(`SELECT tasa_bcv FROM perfil_emisor WHERE id = 1`).first<{ tasa_bcv?: string | null }>();
-      const pfE8 = pfTasa?.tasa_bcv ? aTasaE8(pfTasa.tasa_bcv) : null;
-      tasaCambioVuelto = pfE8 && !Number.isNaN(pfE8) ? pfE8 : null;
+      tasaCambioVuelto = refVueltoE8;
     }
   }
+  detalleTasaDistinta = detallesTasaDistinta.join(" · ");
   const concil = limpiarConciliacionPago({
     metodo,
     moneda,

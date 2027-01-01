@@ -537,6 +537,7 @@ async function verCompra(id, estado) {
     let utVigenteDesde = "2026-12-31";
     let utModo = "MAYOR_VALOR_BCV";
     let utMoneda = "EUR";
+    let utSinTasaBcv = false;
     const calcularSustraendoAutoCent = (pctNum) => {
       const pctCent = Math.round((Number(pctNum) || 0) * 100);
       if (utBsCent <= 0 || pctCent <= 0) return 0;
@@ -545,6 +546,14 @@ async function verCompra(id, estado) {
     const refrescarInfoUt = () => {
       const el = $("#ret-ut-info");
       if (!el) return;
+      if (utSinTasaBcv) {
+        el.classList.remove("suave");
+        el.classList.add("imp-num-ambar");
+        el.textContent = `⚠️ Sin tasa BCV cargada aún; sincroniza la tasa BCV antes de emitir retenciones (respaldo temporal Bs. ${bs(utBsCent / 100)}).`;
+        return;
+      }
+      el.classList.remove("imp-num-ambar");
+      el.classList.add("suave");
       const detalle = utModo === "MAYOR_VALOR_BCV"
         ? (utMoneda === "EUR" || utMoneda === "USD" ? `Mayor valor BCV · ${utMoneda} · Art. 356 COT 2026` : "Respaldo temporal sin tasa BCV")
         : utModo === "INPC_MENSUAL"
@@ -584,6 +593,7 @@ async function verCompra(id, estado) {
           if (r.unidad_tributaria_vigente_desde) utVigenteDesde = String(r.unidad_tributaria_vigente_desde);
           if (r.unidad_tributaria_modo) utModo = String(r.unidad_tributaria_modo);
           if (r.unidad_tributaria_moneda) utMoneda = String(r.unidad_tributaria_moneda);
+          utSinTasaBcv = Boolean(r.sin_tasa_bcv);
           refrescarInfoUt();
           const sel = $("#ret_preset_islr");
           if (sel) {

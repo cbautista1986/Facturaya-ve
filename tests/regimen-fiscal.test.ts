@@ -130,7 +130,8 @@ test("2. Ciclo completo de Regímenes Fiscales: alta FORMAL, bloqueos, cambio pr
   assert.equal(est.data.regimen.cobraIva, false);
   assert.equal(est.data.regimen.cobraIgtf, false);
 
-  await reqJson(env, jarAdmin, "/api/config", "PUT", { tasa_bcv: "100,00" });
+  const cfgTasa = await reqJson(env, jarAdmin, "/api/config", "PUT", { tasa_bcv: "100,00", confirmar_tasa_distinta: true });
+  assert.equal(cfgTasa.status, 200);
 
   // B) Reglas estrictas de FORMAL
   const cli = await reqJson(env, jarAdmin, "/api/clientes", "POST", {

@@ -1557,6 +1557,51 @@ export const MIGRACIONES: Migracion[] = [
         BEGIN SELECT RAISE(ABORT, 'Comprobante de retención emitido: solo se puede anular.'); END`,
     ],
   },
+  // 0037 — N-02 (re-auditoría): crea los 3 índices faltantes en empresas en modo PREFIJO (ya agregados a OBJETOS_ESQUEMA_INQUILINO en src/inquilinos-db.ts).
+  {
+    id: "0037_indices_prefijo_y_auditoria",
+    antes: async (db) => {
+      const dupBanco = await db
+        .prepare(
+          `SELECT modo, metodo, COALESCE(banco_emisor, '') AS banco, referencia_norm, fecha_pago, COUNT(*) AS n
+           FROM pagos
+           WHERE estado = 'VIGENTE' AND referencia_norm IS NOT NULL AND metodo IN ('PAGO_MOVIL', 'TRANSFERENCIA')
+           GROUP BY modo, metodo, COALESCE(banco_emisor, ''), referencia_norm, fecha_pago
+           HAVING COUNT(*) > 1
+           LIMIT 1`
+        )
+        .first<{ modo: string; metodo: string; referencia_norm: string; n: number }>();
+      if (dupBanco) {
+        throw new Error(
+          `Migración 0037 detenida sin borrar datos: existen ${dupBanco.n} pagos bancarios vigentes duplicados (${dupBanco.modo} ${dupBanco.metodo} ref=${dupBanco.referencia_norm}). Anula el duplicado y reintenta.`
+        );
+      }
+      const dupGlobal = await db
+        .prepare(
+          `SELECT modo, metodo, referencia_norm, COUNT(*) AS n
+           FROM pagos
+           WHERE estado = 'VIGENTE' AND referencia_norm IS NOT NULL AND metodo IN ('ZELLE', 'BINANCE', 'PAYPAL')
+           GROUP BY modo, metodo, referencia_norm
+           HAVING COUNT(*) > 1
+           LIMIT 1`
+        )
+        .first<{ modo: string; metodo: string; referencia_norm: string; n: number }>();
+      if (dupGlobal) {
+        throw new Error(
+          `Migración 0037 detenida sin borrar datos: existen ${dupGlobal.n} pagos digitales vigentes duplicados (${dupGlobal.modo} ${dupGlobal.metodo} ref=${dupGlobal.referencia_norm}). Anula el duplicado y reintenta.`
+        );
+      }
+    },
+    sql: [
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_pagos_ref_banco_unica
+        ON pagos (modo, metodo, COALESCE(banco_emisor, ''), referencia_norm, fecha_pago)
+        WHERE estado = 'VIGENTE' AND referencia_norm IS NOT NULL AND metodo IN ('PAGO_MOVIL', 'TRANSFERENCIA')`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_pagos_ref_global_unica
+        ON pagos (modo, metodo, referencia_norm)
+        WHERE estado = 'VIGENTE' AND referencia_norm IS NOT NULL AND metodo IN ('ZELLE', 'BINANCE', 'PAYPAL')`,
+      `CREATE INDEX IF NOT EXISTS idx_compras_modo_fecha ON compras (modo, fecha)`,
+    ],
+  },
 ];
 
 const dbsMigradasEnIsolate = new WeakSet<D1Database>();

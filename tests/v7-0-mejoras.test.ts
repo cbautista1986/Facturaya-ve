@@ -188,10 +188,11 @@ test("v7.0.0 (2): Base dedicada sin binding lanza ErrorBaseDedicadaNoDisponible 
   });
   assert.equal(alta.status, 200, JSON.stringify(alta.data));
 
-  // Cobro en empresa cortesía $0,00 debe omitirse sin crear documentos
+  // Cobro en empresa cortesía $0,00 debe omitirse sin crear documentos (período dinámico = mes actual)
+  const periodoActualYm = new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 7);
   const resCortesia = await emitirYEnviarCobroSaas(dbMain, env, {
     codigo: "DB_1",
-    periodoYm: "2026-12",
+    periodoYm: periodoActualYm,
     usuarioId: 1,
   });
   assert.equal(resCortesia.ok, true);

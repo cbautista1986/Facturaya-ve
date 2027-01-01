@@ -5,6 +5,25 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.4.2` · rev. `2027-01-01` — Cierre de reauditoría (`N-01` a `N-04`), migración `0037` y revisión `wrangler.toml`
+
+- **`N-01` — Validación unificada de tasa manual en `BigInt` (`src/rutas/pagos.ts`, `src/rutas/compras.ts`, `src/rutas/contingencia.ts`):**
+  - Extrae `validarTasaManualPago()` en enteros exactos (`BigInt`) y lo aplica a **todo** cobro con tasa manual: `BS` (incluidas retenciones `RETENCION_IVA` / `RETENCION_ISLR`), `EUR` (tanto `tasa_eur` como `tasa` USD), **vuelto** cruzado `USD ↔ BS` y ausencia de tasa de referencia (`!tasaRefE8` → `409 TASA_DISTINTA`, no forzar por `CAJERO`; `ADMIN`/`SUPER_ADMIN` requiere `confirmar_tasa_distinta: true` y registra cada tasa sobrescrita en `auditoria` como `TASA_PAGO_DISTINTA_OVERRIDE`).
+  - Añade guardia exacta ±5% para `tasa_bcv` manual en **mismo día (`fecha === hoy`) y modo `REAL`** en `POST /api/compras` (`TASA_COMPRA_DISTINTA_OVERRIDE`) y `POST /api/contingencia` (`TASA_CONTINGENCIA_DISTINTA_OVERRIDE`), manteniendo flexibles las facturas de fechas anteriores para cargar la tasa histórica oficial BCV.
+- **`N-02` — Paridad total de índices y triggers en modo `PREFIJO` (`src/inquilinos-db.ts`, `src/migraciones.ts`):**
+  - Añade `idx_pagos_ref_banco_unica`, `idx_pagos_ref_global_unica` e `idx_compras_modo_fecha` a `OBJETOS_ESQUEMA_INQUILINO`.
+  - Añade migración acumulativa **`0037_indices_prefijo_y_auditoria`** con pre-chequeo no destructivo `antes(db)` antes de crear los índices `UNIQUE` parciales. Verificado: paridad exacta de **26/26 triggers** y todos los índices de inquilino entre `principal` y empresas con prefijo.
+- **`N-03` — Prueba independiente de fecha (`tests/v7-0-mejoras.test.ts`):** Sustituye `"2026-12"` fijo por el mes actual de Caracas (`YYYY-MM`).
+- **`N-04` — Textos vigentes COT 2026 y alerta `sin_tasa_bcv` (`public/index.html`, `exenetve-site/index.html`, `src/rutas/compras.ts`, `public/compras.js`):**
+  - Reemplaza menciones obsoletas a `"UT Bs. 43,00"` por `UT dinámica Art. 356 COT 2026` en las portadas web.
+  - Añade bandera `sin_tasa_bcv` a `GET /api/compras/catalogo-islr` y aviso visual en ámbar (`#ret-ut-info`) en **Compras → Emitir retención** cuando aún no hay tasa BCV cargada.
+  - **Nota normativa Art. 3 COT 2026 (`G.O. Ext. 7.120`):** la regla del *1.er día hábil del mes siguiente* para retenciones figura literalmente en el texto de la Gaceta Oficial; el motor actualmente calcula con la tasa BCV diaria (`MAYOR_VALOR_BCV`), por lo que se documenta para confirmación expresa con el contador.
+- **Revisión `wrangler.toml`:** Actualizado y limpio para **Workers Free Plan** (`MODO_PLAN_FREE = "1"`, `PRINCIPAL_D1_UUID` sincronizado con `DB`, `[placement] mode = "smart"`, `crons = ["*/2 6-7 * * *", "0 12,17,22 * * *"]`, sin secretos en el repo). Al migrar a **Workers Paid**, cambiar únicamente `MODO_PLAN_FREE = "0"`.
+- **Pruebas:** Añadida suite `tests/v7-4-4-reauditoria-n01-n03.test.ts` (`N-01`, `N-02`, `N-04`), actualizadas `tests/regimen-fiscal.test.ts` (confirma explícitamente `tasa_bcv: "100,00"`), `tests/v7-4-2-auditoria-y-eur.test.ts` y `tests/paquete-actualizacion.test.ts` (tope 44 subrequests HTTP D1).
+- **Alcance protegido:** Sin cambios en `src/imprenta-cg*.ts`, `src/imprenta-tfhka*.ts`, `src/rutas/sistema-imprenta.ts`, migraciones `0001`–`0036` ni `VALOR_UT_DEFECTO_BS_CENT = 4300`.
+
+---
+
 ## `v7.4.2` · rev. `2026-12-31b` — Adecuación COT 2026 (`G.O. Ext. 7.120`), UT `MAYOR_VALOR_BCV` y Calendario SENIAT multi-año
 
 - **Unidad Tributaria automática según Art. 356 COT 2026 (`src/reglas-fiscales.ts`, `src/rutas/compras.ts`, `src/index.ts`):** Activa por defecto el modo **`MAYOR_VALOR_BCV`** desde `2026-12-31` hasta `2028-12-31` (`max(USD, EUR)` en `BigInt` exacto; `INPC_MENSUAL` previsto desde ene-2029; `VALOR_UT_DEFECTO_BS_CENT = 4300` intacto como respaldo histórico pre-`2026-12-31` / sin tasa BCV). Administración estrictamente reservada a `SUPER_ADMIN` (`403` para otros roles) y lectura heredada para todas las empresas (`public/compras.js` en modo solo lectura).

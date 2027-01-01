@@ -4,7 +4,7 @@
 import { Hono } from "hono";
 import { aCentavos, aRifSeniat, aTasaE8, bsAUsd, eurABs } from "../../public/dinero.js";
 import { enviarCorreo } from "../correo";
-import { EMAIL, PAGADO, RIF, auditar, comodin, falla, fechaCaracas, idParam, leerJson, modoActual, normalizarWhatsapp, parametrosVigentes, requiereAdmin, requiereSesion, texto, type Env } from "../comun";
+import { EMAIL, PAGADO, RIF, auditar, comodin, esFlagVerdadero, falla, fechaCaracas, idParam, leerJson, modoActual, normalizarWhatsapp, parametrosVigentes, requiereAdmin, requiereSesion, texto, type Env } from "../comun";
 import { leerTipoContribuyente } from "../regimen";
 import { tiene } from "../permisos";
 import { evaluarAnulacionPago } from "../reglas-fiscales";
@@ -333,7 +333,7 @@ pagos.post("/", async (c) => {
     const unidad = etiqueta === "EUR" ? "Bs/EUR" : "Bs/USD";
     const toleranciaPct = leerToleranciaTasaPago(envObj);
     const puedeForzar = tiene(u.rol, "admin", u.email, envObj);
-    const confirma = Boolean(b.confirmar_tasa_distinta);
+    const confirma = esFlagVerdadero(b.confirmar_tasa_distinta);
     if (!tasaRefE8 || Number.isNaN(tasaRefE8) || tasaRefE8 <= 0) {
       if (!puedeForzar || !confirma) {
         return {
@@ -444,11 +444,15 @@ pagos.post("/", async (c) => {
       .first<{ tasa_bcv?: string | null; tasa_bcv_fecha?: string | null; tasa_eur_bcv?: string | null; tasa_eur_fecha?: string | null }>();
     if (D.modo === "REAL" && !esRetencion && fecha === hoy) {
       const rawDb = c.get("rawDb") || db;
-      const valTasa = await validarTasaFiscalVigente(rawDb, perfilPagoTasa, D.modo, u, envObj, b);
-      if (!valTasa.ok) {
-        return c.json({ ok: false, error: valTasa.error, codigo: valTasa.codigo, puede_forzar: valTasa.puede_forzar, semaforo: valTasa.semaforo }, 409);
+      const valTasaEur = await validarTasaFiscalVigente(rawDb, perfilPagoTasa, D.modo, u, envObj, b, Date.now(), "EUR");
+      if (!valTasaEur.ok) {
+        return c.json({ ok: false, error: valTasaEur.error, codigo: valTasaEur.codigo, puede_forzar: valTasaEur.puede_forzar, semaforo: valTasaEur.semaforo }, 409);
       }
-      usoOverrideTasaPago = valTasa.override;
+      const valTasaUsd = await validarTasaFiscalVigente(rawDb, perfilPagoTasa, D.modo, u, envObj, b, Date.now(), "USD");
+      if (!valTasaUsd.ok) {
+        return c.json({ ok: false, error: valTasaUsd.error, codigo: valTasaUsd.codigo, puede_forzar: valTasaUsd.puede_forzar, semaforo: valTasaUsd.semaforo }, 409);
+      }
+      usoOverrideTasaPago = valTasaEur.override || valTasaUsd.override;
     }
     const tieneTasaEurManual = b.tasa_eur !== undefined && b.tasa_eur !== null && String(b.tasa_eur).trim() !== "";
     const tasaEurManual = tieneTasaEurManual ? aTasaE8(b.tasa_eur) : null;
@@ -499,26 +503,53 @@ pagos.post("/", async (c) => {
   if (montoUsd > saldoAntes) return falla(c, 400, `El pago (${dolares(montoUsd)}) es mayor que el saldo (${dolares(saldoAntes)}).`);
 
   let tasaCambioVuelto: number | null = tasa;
+  let tasaEurCambioVuelto: number | null = tasaEur;
   const vmReq = String(b.vuelto_moneda ?? "").trim().toUpperCase();
-  if (metodo === "EFECTIVO" && !esRetencion && b.billetes != null && vmReq && vmReq !== moneda && !tasaCambioVuelto) {
-    const pfTasa = await db.prepare(`SELECT tasa_bcv FROM perfil_emisor WHERE id = 1`).first<{ tasa_bcv?: string | null }>();
-    const pfE8 = pfTasa?.tasa_bcv ? aTasaE8(pfTasa.tasa_bcv) : null;
-    const refVueltoE8 = pfE8 && !Number.isNaN(pfE8) && pfE8 > 0 ? pfE8 : null;
-    const tieneTasaVueltoManual = b.tasa !== undefined && b.tasa !== null && String(b.tasa).trim() !== "";
-    const tasaManualEv = tieneTasaVueltoManual ? aTasaE8(b.tasa) : null;
-    if (tieneTasaVueltoManual && (!tasaManualEv || Number.isNaN(tasaManualEv) || tasaManualEv <= 0)) {
-      return falla(c, 400, "Escribe una tasa BCV USD válida para calcular el vuelto.");
-    }
-    if (tasaManualEv) {
-      const vrVuelto = validarTasaManualPago(envObj, "USD", tasaManualEv, refVueltoE8, "calcular el vuelto");
-      if (!vrVuelto.ok) return vrVuelto.respuesta;
-      if (vrVuelto.override) {
-        usoOverrideTasaDistinta = true;
-        detallesTasaDistinta.push(`vuelto:${vrVuelto.detalle}`);
+  if (metodo === "EFECTIVO" && !esRetencion && b.billetes != null && vmReq && vmReq !== moneda) {
+    const necesitaUsd = !tasaCambioVuelto && (moneda === "USD" || vmReq === "USD" || (moneda === "BS" && vmReq !== "EUR"));
+    const necesitaEur = !tasaEurCambioVuelto && vmReq === "EUR";
+    if (necesitaUsd || necesitaEur) {
+      const pfTasa = await db.prepare(`SELECT tasa_bcv, tasa_eur_bcv FROM perfil_emisor WHERE id = 1`).first<{ tasa_bcv?: string | null; tasa_eur_bcv?: string | null }>();
+      if (necesitaUsd) {
+        const pfE8 = pfTasa?.tasa_bcv ? aTasaE8(pfTasa.tasa_bcv) : null;
+        const refVueltoE8 = pfE8 && !Number.isNaN(pfE8) && pfE8 > 0 ? pfE8 : null;
+        const tieneTasaVueltoManual = b.tasa !== undefined && b.tasa !== null && String(b.tasa).trim() !== "";
+        const tasaManualEv = tieneTasaVueltoManual ? aTasaE8(b.tasa) : null;
+        if (tieneTasaVueltoManual && (!tasaManualEv || Number.isNaN(tasaManualEv) || tasaManualEv <= 0)) {
+          return falla(c, 400, "Escribe una tasa BCV USD válida para calcular el vuelto.");
+        }
+        if (tasaManualEv) {
+          const vrVuelto = validarTasaManualPago(envObj, "USD", tasaManualEv, refVueltoE8, "calcular el vuelto");
+          if (!vrVuelto.ok) return vrVuelto.respuesta;
+          if (vrVuelto.override) {
+            usoOverrideTasaDistinta = true;
+            detallesTasaDistinta.push(`vuelto:${vrVuelto.detalle}`);
+          }
+          tasaCambioVuelto = tasaManualEv;
+        } else {
+          tasaCambioVuelto = refVueltoE8;
+        }
       }
-      tasaCambioVuelto = tasaManualEv;
-    } else {
-      tasaCambioVuelto = refVueltoE8;
+      if (necesitaEur) {
+        const pfEurE8 = pfTasa?.tasa_eur_bcv ? aTasaE8(pfTasa.tasa_eur_bcv) : null;
+        const refEurVueltoE8 = pfEurE8 && !Number.isNaN(pfEurE8) && pfEurE8 > 0 ? pfEurE8 : null;
+        const tieneTasaEurVueltoManual = b.tasa_eur !== undefined && b.tasa_eur !== null && String(b.tasa_eur).trim() !== "";
+        const tasaEurManualEv = tieneTasaEurVueltoManual ? aTasaE8(b.tasa_eur) : null;
+        if (tieneTasaEurVueltoManual && (!tasaEurManualEv || Number.isNaN(tasaEurManualEv) || tasaEurManualEv <= 0)) {
+          return falla(c, 400, "Escribe una tasa BCV EUR válida para calcular el vuelto.");
+        }
+        if (tasaEurManualEv) {
+          const vrEurVuelto = validarTasaManualPago(envObj, "EUR", tasaEurManualEv, refEurVueltoE8, "calcular el vuelto en EUR");
+          if (!vrEurVuelto.ok) return vrEurVuelto.respuesta;
+          if (vrEurVuelto.override) {
+            usoOverrideTasaDistinta = true;
+            detallesTasaDistinta.push(`vuelto:${vrEurVuelto.detalle}`);
+          }
+          tasaEurCambioVuelto = tasaEurManualEv;
+        } else {
+          tasaEurCambioVuelto = refEurVueltoE8;
+        }
+      }
     }
   }
   detalleTasaDistinta = detallesTasaDistinta.join(" · ");
@@ -529,6 +560,7 @@ pagos.post("/", async (c) => {
     body: b,
     montoAplicadoCent: monto,
     tasaE8: tasaCambioVuelto && !Number.isNaN(tasaCambioVuelto) ? Number(tasaCambioVuelto) : null,
+    tasaEurE8: tasaEurCambioVuelto && !Number.isNaN(tasaEurCambioVuelto) ? Number(tasaEurCambioVuelto) : null,
   });
   if (!concil.ok) return falla(c, 400, concil.error);
 
@@ -611,7 +643,10 @@ pagos.post("/", async (c) => {
   const nuevo = (r[1].results as Fila[])[0];
   if (!nuevo) return falla(c, 409, "El saldo cambió mientras registrabas el pago. Revisa y vuelve a intentarlo.");
   if (usoOverrideTasaPago) {
-    await auditar(c, u.id, "TASA_VIEJA_OVERRIDE", `PAGO ${moneda} ${D.modo} recibo ${nuevo.numero} -> doc ${docId} · tasa=${perfilPagoTasa?.tasa_bcv ?? ""} fecha=${perfilPagoTasa?.tasa_bcv_fecha ?? ""}`);
+    const refAudit = moneda === "EUR"
+      ? `tasa_eur=${perfilPagoTasa?.tasa_eur_bcv ?? ""} fecha_eur=${perfilPagoTasa?.tasa_eur_fecha ?? ""} tasa_usd=${perfilPagoTasa?.tasa_bcv ?? ""} fecha_usd=${perfilPagoTasa?.tasa_bcv_fecha ?? ""}`
+      : `tasa=${perfilPagoTasa?.tasa_bcv ?? ""} fecha=${perfilPagoTasa?.tasa_bcv_fecha ?? ""}`;
+    await auditar(c, u.id, "TASA_VIEJA_OVERRIDE", `PAGO ${moneda} ${D.modo} recibo ${nuevo.numero} -> doc ${docId} · ${refAudit}`);
   }
   if (usoOverrideTasaDistinta) {
     await auditar(c, u.id, "TASA_PAGO_DISTINTA_OVERRIDE", `PAGO ${moneda} ${D.modo} recibo ${nuevo.numero} -> doc ${docId} · ${detalleTasaDistinta}`);

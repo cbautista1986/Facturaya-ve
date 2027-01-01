@@ -10,7 +10,7 @@ import { enviarCorreo } from "./correo";
 import { aplicarOverridePlanEnv, asegurarTablasMultiTenant, buscarInquilinoPorCorreo, esCorreoSuperAdmin, esErrorBaseDedicadaNoDisponible, fijarVistaSuperAdmin, hidratarBindingsCloudflare, invalidarCacheInquilinos, leerOverridePlanCacheado, obtenerDbInquilinoSeguro, obtenerEstadoInquilino, obtenerSuperAdminPrincipal, registrarCorreoDirectorio, tieneBindingDedicado, type InquilinoInfo } from "./inquilinos";
 import { usuarios, cuenta } from "./rutas/usuarios";
 import { estaRestaurandoCacheado, restaurar } from "./rutas/restaurar";
-import { EMAIL, ErrorPayloadGrande, RIF, ahora, auditar, auditarPlataforma, falla, fechaCaracas, ip, leerJson, modoActual, usuarioActual, validarAceptacionTerminos, type Ctx, type Env } from "./comun";
+import { EMAIL, ErrorPayloadGrande, RIF, ahora, auditar, auditarPlataforma, esFlagVerdadero, falla, fechaCaracas, ip, leerJson, modoActual, usuarioActual, validarAceptacionTerminos, type Ctx, type Env } from "./comun";
 import {
   POLITICA_LIMITE,
   asegurarTablaLimitesRed,
@@ -1306,12 +1306,7 @@ app.put("/api/config", async (c) => {
     if (logo) logoNuevoGuardar = logo;
   }
 
-  const confirmaTasa =
-    b.confirmar_tasa_distinta === true ||
-    b.confirmar_tasa_distinta === "true" ||
-    b.confirmar_tasa_distinta === 1 ||
-    b.confirmar_tasa_distinta === "1" ||
-    b.confirmar_tasa_distinta === "on";
+  const confirmaTasa = esFlagVerdadero(b.confirmar_tasa_distinta);
   if (!esAdmin && confirmaTasa) {
     return falla(c, 403, "El Supervisor no puede confirmar variaciones amplias de tasa BCV. Requiere autorización de un Administrador.");
   }

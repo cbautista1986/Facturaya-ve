@@ -5,6 +5,32 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.4.3` · rev. `2027-01-01` — Reparaciones de seguridad y flujo EUR (`R-01` a `R-04`, `R-06`)
+
+- **`R-01` — Validación booleana estricta de *overrides* fiscales (`src/comun.ts`, `src/rutas/pagos.ts`, `src/rutas/compras.ts`, `src/rutas/contingencia.ts`, `src/tasa-bcv.ts`, `src/index.ts`):**
+  - Añade helper central `esFlagVerdadero()` (acepta únicamente `true`, `1`, `"1"`, `"true"`, `"on"`; rechaza `"false"`, `"0"`, `false`, `""` y cualquier otra cadena).
+  - Corrige el desvío donde `confirmar_tasa_distinta: "false"` se evaluaba como verdadero en **pagos** (`Boolean("false") === true`), **compras** y **contingencia**, y lo reutiliza en `validarTasaFiscalVigente()` y `PUT /api/config`.
+- **`R-02` — Validación de vigencia `tasa_eur_fecha` en cobros `EUR` (`src/tasa-bcv.ts`, `src/rutas/pagos.ts`):**
+  - Extiende `validarTasaFiscalVigente()` con parámetro opcional `monedaRef: "USD" | "EUR"` (por defecto `"USD"`).
+  - Los cobros en `EUR` en Modo `REAL` (mismo día) ahora validan la vigencia de **ambas** tasas (`tasa_eur_bcv`/`tasa_eur_fecha` **y** `tasa_bcv`/`tasa_bcv_fecha`), respondiendo `409 TASA_DESACTUALIZADA` con mensaje específico de `BCV EUR` cuando corresponda y registrando ambas tasas y fechas en auditoría (`TASA_VIEJA_OVERRIDE`) si un Administrador autoriza la excepción.
+- **`R-03` — Efectivo en Euros (`EUR`) con desglose completo de billetes y vuelto exacto `BigInt` (`src/pagos-conciliacion.ts`, `src/rutas/pagos.ts`, `public/pagos.js`):**
+  - Implementa `DENOMINACIONES_EUR_CENT` (`500€` a `1€`) en servidor y cliente, habilitando el contador de billetes y el selector de vuelto en **`USD`**, **`EUR`** o **`BS`** para pagos en efectivo en Euros.
+  - Calcula las 6 conversiones cruzadas posibles (`USD↔BS`, `EUR↔BS`, `EUR↔USD`) en enteros exactos (`BigInt`) usando `usdABs`, `bsAUsd`, `eurABs` y `bsAEur`, congela `vuelto_tasa_eur_e8` cuando interviene `EUR`, valida también cualquier `tasa_eur` manual del vuelto y actualiza la vista del recibo para mostrar `€` correctamente.
+- **`R-04` — Batería E2E `workerd` hermética (`scripts/prueba_e2e_workerd_facturaya.py`):**
+  - Deriva `tasa_base` desde `GET /api/estado` (con respaldo `100,00` solo cuando no hay tasa global cargada) y calcula los umbrales `+4%`, `-30%`, `+2%`, `+50%` y contingencia de forma relativa, pasando igual en entornos *offline* y cuando `workerd` consulta `bcv.org.ve` en vivo.
+- **`R-06` — Higiene, cabeceras y sincronización `v7.4.3` (`public/sw.js`, `public/_headers`, `src/auditoria-sistema.ts`, `package.json`, `package-lock.json`, `public/*.js`, `public/*.html`, `CHANGELOG.md`):**
+  - Elimina la ruta residual `/__preview_compat.js` de `public/sw.js`.
+  - Añade `payment=()` a `Permissions-Policy` en `public/_headers`.
+  - Precisa la nota histórica de `v7.3.1` en `CHANGELOG.md`: `script-src` no usa `'unsafe-inline'`; `style-src 'self' 'unsafe-inline'` se mantiene para estilos en línea de la SPA.
+  - Sincroniza `v7.4.3` (`facturaya-shell-v743` / `?v=20270101v743`).
+- **Decisiones operativas confirmadas (sin cambios de código):**
+  - **`R-05` (Cloudflare Bot Fight Mode / JS Detections):** se mantiene **encendido** intencionalmente en el Plan Free (en Free es encendido/apagado total sin opción intermedia), sin debilitar la CSP del sitio.
+  - **Visibilidad del repositorio:** GitHub (`cbautista1986/Facturaya-ve`) se mantiene **público** intencionalmente para facilitar lecturas y auditorías técnicas.
+- **Pruebas:** Añadida suite `tests/v7-4-3-reparaciones-r01-r04.test.ts` cubriendo `R-01`, `R-02`, `R-03` y `R-06`.
+- **Alcance protegido:** Sin cambios en `src/imprenta-cg*.ts`, `src/imprenta-tfhka*.ts`, `src/rutas/sistema-imprenta.ts`, migraciones `0001`–`0037`, `MT_ESQUEMA_VERSION = "v742"` ni `VALOR_UT_DEFECTO_BS_CENT = 4300`.
+
+---
+
 ## `v7.4.2` · rev. `2027-01-01` — Cierre de reauditoría (`N-01` a `N-04`), migración `0037` y revisión `wrangler.toml`
 
 - **`N-01` — Validación unificada de tasa manual en `BigInt` (`src/rutas/pagos.ts`, `src/rutas/compras.ts`, `src/rutas/contingencia.ts`):**
@@ -154,7 +180,7 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 - **Manual Ilustrado y Guía de Formalización en trato formal de «usted» (`public/manual.html`, `public/manual.js`, `public/guia-formalizacion.html`, `public/guia-formalizacion.js`):** Conversión completa de ambos manuales y sus scripts interactivos al mismo tono corporativo formal y claro de la portada principal, conservando todas las capturas, diagramas SVG, simuladores, citas legales y advertencias de verificación contable.
 - **PDFs regenerados (`public/Manual-FacturaYa-VE.pdf` y `public/Guia-Formalizacion-FacturaYa-VE.pdf`):** Recompilados con `npm run manual:pdf` desde las fuentes actualizadas.
-- **SEO / Search Console (`public/sitemap.xml`):** Fecha `<lastmod>` de `guia-formalizacion.html` actualizada a `2026-12-25` y caché de activos incrementado a `v7.3.1` (`facturaya-shell-v731` / `20261225v731`). Se mantiene la política CSP estricta sin `'unsafe-inline'`.
+- **SEO / Search Console (`public/sitemap.xml`):** Fecha `<lastmod>` de `guia-formalizacion.html` actualizada a `2026-12-25` y caché de activos incrementado a `v7.3.1` (`facturaya-shell-v731` / `20261225v731`). Se mantiene la política CSP estricta (`script-src` sin `'unsafe-inline'`; `style-src 'self' 'unsafe-inline'` para estilos en línea de la SPA).
 
 ---
 

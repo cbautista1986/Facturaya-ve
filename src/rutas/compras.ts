@@ -3,7 +3,7 @@
 // importaciones (Planilla DUA / Expediente) y emisión de Comprobantes de Retención de IVA (SPE 75%/100%) e ISLR (Decreto 1.808) con correlativo atómico AAAAMMSSSSSSSS.
 import { Hono } from "hono";
 import { aCantidadMilli, aCentavos, aTasaE8, calcular, redondear } from "../../public/dinero.js";
-import { auditar, comodin, esUnico, falla, fechaCaracas, idParam, leerJson, modoActual, parametrosVigentes, requiereAdmin, requiereSesion, texto, type Env } from "../comun";
+import { auditar, comodin, esFlagVerdadero, esUnico, falla, fechaCaracas, idParam, leerJson, modoActual, parametrosVigentes, requiereAdmin, requiereSesion, texto, type Env } from "../comun";
 import { esSuperAdmin, tiene, veCostos } from "../permisos";
 import { leerTipoContribuyente, reglasRegimen } from "../regimen";
 import {
@@ -574,7 +574,7 @@ compras.post("/", async (c) => {
       if (diffE8 * 10000n > baseE8 * BigInt(Math.round(tolPct * 100))) {
         const desv = Number((diffE8 * 10000n) / baseE8) / 100;
         const puedeForzar = tiene(u.rol, "admin", u.email, envObj);
-        if (!puedeForzar || !b.confirmar_tasa_distinta) {
+        if (!puedeForzar || !esFlagVerdadero(b.confirmar_tasa_distinta)) {
           return c.json(
             {
               ok: false,

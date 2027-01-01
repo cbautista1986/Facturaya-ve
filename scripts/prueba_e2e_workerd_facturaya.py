@@ -196,9 +196,33 @@ def main() -> int:
     st, _, _ = SesionHttp(base_url).json("POST", "/api/login", {"email": args.super_email, "clave": "ClaveIncorrecta999!"})
     v.check("Login clave mala -> 401", st == 401, f"status={st}")
 
-    # 4. Configurar tasa inicial en 100,00 MANUAL y probar guardias de plausibilidad (v6.0.15)
-    st, _, r_tasa_init = s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": "100,00", "confirmar_tasa_distinta": True})
-    v.check("Tasa inicial 100,00 -> 200", st == 200, f"resp={r_tasa_init}")
+    # 4. Tomar la tasa BCV global vigente (o 100,00 si no hay red) y probar guardias de plausibilidad (v6.0.15)
+    # Así la batería pasa igual en entornos offline y cuando workerd consulta bcv.org.ve en vivo.
+    st_est2, _, est_post = s_super.json("GET", "/api/estado")
+    raw_tasa_global = None
+    if st_est2 == 200 and isinstance(est_post, dict):
+        raw_tasa_global = (
+            (est_post.get("tasa_bcv_global") or {}).get("tasa_bcv")
+            or (est_post.get("negocio") or {}).get("tasa_bcv")
+            or est_post.get("tasa_bcv")
+        )
+    def _parse_tasa(val: object) -> float:
+        try:
+            n = float(str(val or "").strip().replace(",", "."))
+            return round(n, 2) if n > 0 else 100.0
+        except Exception:
+            return 100.0
+    def _fmt_tasa(val: float) -> str:
+        return f"{val:.2f}".replace(".", ",")
+    tasa_base = _parse_tasa(raw_tasa_global)
+    tasa_base_str = _fmt_tasa(tasa_base)
+    tasa_mas_4_str = _fmt_tasa(round(tasa_base * 1.04, 2))
+    tasa_menos_30_str = _fmt_tasa(round(tasa_base * 0.70, 2))
+    tasa_mas_2_str = _fmt_tasa(round(tasa_base * 1.02, 2))
+    tasa_mas_50_str = _fmt_tasa(round(tasa_base * 1.50, 2))
+
+    st, _, r_tasa_init = s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": tasa_base_str, "confirmar_tasa_distinta": True})
+    v.check(f"Tasa inicial {tasa_base_str} -> 200", st == 200, f"resp={r_tasa_init}")
 
     # Crear empleados (SUPERVISOR, CAJERO, CONTADOR, BODEGA) y un ADMIN normal de empresa
     empleados = [
@@ -240,21 +264,21 @@ def main() -> int:
     s_bod = abrir_sesion_rol(EMAIL_BOD, "Bodega")
 
     # Plausibilidad tasa manual
-    st, _, r_4 = s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": "104,00"})
-    v.check("Tasa 100 -> 104 (+4%) -> 200", st == 200, f"status={st} resp={r_4}")
-    s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": "100,00"})
+    st, _, r_4 = s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": tasa_mas_4_str})
+    v.check(f"Tasa {tasa_base_str} -> {tasa_mas_4_str} (+4%) -> 200", st == 200, f"status={st} resp={r_4}")
+    s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": tasa_base_str})
 
-    st, _, r_30 = s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": "70,00"})
-    v.check("Tasa 100 -> 70 (-30%) sin confirmar -> 409 TASA_FUERA_DE_RANGO", st == 409 and r_30.get("codigo") == "TASA_FUERA_DE_RANGO", f"status={st} resp={r_30}")
+    st, _, r_30 = s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": tasa_menos_30_str})
+    v.check(f"Tasa {tasa_base_str} -> {tasa_menos_30_str} (-30%) sin confirmar -> 409 TASA_FUERA_DE_RANGO", st == 409 and r_30.get("codigo") == "TASA_FUERA_DE_RANGO", f"status={st} resp={r_30}")
 
-    st, _, _ = s_sup.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": "70,00", "confirmar_tasa_distinta": True})
+    st, _, _ = s_sup.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": tasa_menos_30_str, "confirmar_tasa_distinta": True})
     v.check("Supervisor intentando confirmar tasa distinta -> 403", st == 403, f"status={st}")
 
-    st, _, _ = s_sup.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": "102,00"})
-    v.check("Supervisor ajuste menor (+2%) -> 200", st == 200, f"status={st}")
+    st, _, _ = s_sup.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": tasa_mas_2_str})
+    v.check(f"Supervisor ajuste menor (+2%: {tasa_mas_2_str}) -> 200", st == 200, f"status={st}")
 
-    # Restaurar tasa exacta 100,00
-    s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": "100,00", "confirmar_tasa_distinta": True})
+    # Restaurar tasa base exacta
+    s_super.json("PUT", "/api/config", {"tasa_bcv_modo": "MANUAL", "tasa_bcv": tasa_base_str, "confirmar_tasa_distinta": True})
 
     # 5. Salir a Modo REAL
     s_super.json(
@@ -312,7 +336,7 @@ def main() -> int:
     v.check("Control fiscal '00-00000001' aceptado -> 200", st == 200, f"status={st} resp={r_ok_cf}")
 
     # Pagos parciales, desvío tasa >5%, sobrepago, bloqueo de anulación
-    st, _, _ = s_super.json("POST", "/api/pagos", {"documento_id": fac_id, "moneda": "BS", "metodo": "PAGO_MOVIL", "monto": "1000,00", "tasa": "150,00", "fecha_pago": hoy})
+    st, _, _ = s_super.json("POST", "/api/pagos", {"documento_id": fac_id, "moneda": "BS", "metodo": "PAGO_MOVIL", "monto": "1000,00", "tasa": tasa_mas_50_str, "fecha_pago": hoy})
     v.check("Pago en Bs con tasa +50% sin confirmar -> 409", st == 409, f"status={st}")
 
     st, _, r_pago = s_super.json("POST", "/api/pagos", {"documento_id": fac_id, "moneda": "USD", "metodo": "EFECTIVO", "monto": "100,00", "fecha_pago": hoy})
@@ -351,7 +375,7 @@ def main() -> int:
             "fecha_emision": hoy,
             "cliente_nombre": "Cliente Contingencia",
             "cliente_rif": "V-12345678-1",
-            "tasa_bcv": "100,00",
+            "tasa_bcv": tasa_base_str,
             "motivo_contingencia": "Falla eléctrica local E2E",
             "lineas": [{"descripcion": "Servicio de contingencia E2E", "cantidad": "1", "precio_usd": "50,00", "alicuota_iva": 16}],
         },

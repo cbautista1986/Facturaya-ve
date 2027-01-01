@@ -208,7 +208,7 @@ test("v7.4.1b (3): UI, manuales, legales y portada mantienen coherencia normativ
   assert.match(inqJs, /id="form-cal-seniat"/);
 
   const informesJs = fs.readFileSync(path.resolve("public/informes.js"), "utf8");
-  assert.match(informesJs, /calendario-2027\.js\?v=20261231v742/);
+  assert.match(informesJs, /calendario-2027\.js\?v=20270101v743/);
   assert.match(informesJs, /id="cal-anio"/);
   assert.match(informesJs, /id="cal2027-digito"/);
   assert.match(informesJs, /id="cal2027-card"/);

@@ -136,6 +136,14 @@ export function validarAceptacionTerminos(valor: unknown): { ok: true; aceptado:
   return { ok: false };
 }
 
+/**
+ * Convierte un indicador booleano recibido en JSON/formulario de forma estricta:
+ * evita que cadenas como "false" o "0" pasen como verdaderas al usar Boolean(...).
+ */
+export function esFlagVerdadero(v: unknown): boolean {
+  return v === true || v === 1 || v === "1" || v === "true" || v === "on";
+}
+
 export const texto = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 export const idParam = (c: Ctx) => { const n = Number(c.req.param("id")); return Number.isInteger(n) && n > 0 ? n : 0; };
 export const comodin = (q: string) => q.replace(/[\\%_]/g, "\\$&"); // para búsquedas LIKE ... ESCAPE '\'

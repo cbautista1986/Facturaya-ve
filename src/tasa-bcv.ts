@@ -3,7 +3,7 @@
 // v5.6: Fuente oficial bcv.org.ve prioritaria con fecha_valor real, validación cruzada (>0.5%),
 // tope de variación anómala (15% con aprobación manual), feriados BCV y bloqueo fiscal en modo REAL.
 import { aTasaE8, aRifSeniat, estadoSemaforoTasaBcv } from "../public/dinero.js";
-import { EMAIL, fechaCaracas, modoActual } from "./comun";
+import { EMAIL, esFlagVerdadero, fechaCaracas, modoActual } from "./comun";
 import { enviarCorreo, leerConfigCorreo } from "./correo";
 import { normalizarTipoContribuyente, reglasRegimen } from "./regimen";
 import { emailSuperAdminConfig, esSuperAdmin } from "./permisos";
@@ -1035,18 +1035,22 @@ export async function sincronizarTasaInquilinoSiAuto(
 // Bloquea con 409 TASA_DESACTUALIZADA si el semáforo está en rojo, salvo override explícito (confirmar_tasa_vieja: true) por ADMIN o SUPER_ADMIN.
 export async function validarTasaFiscalVigente(
   rawDb: D1Database,
-  perfil: { tasa_bcv?: unknown; tasa_bcv_fecha?: unknown } | null | undefined,
+  perfil: { tasa_bcv?: unknown; tasa_bcv_fecha?: unknown; tasa_eur_bcv?: unknown; tasa_eur_fecha?: unknown } | null | undefined,
   modo: string,
   usuario: { rol: string; email?: string },
   envObj: Record<string, unknown>,
   body: Record<string, unknown> = {},
-  ahoraMs: number = Date.now()
+  ahoraMs: number = Date.now(),
+  monedaRef: "USD" | "EUR" = "USD"
 ): Promise<
   | { ok: true; override: boolean; semaforo: ReturnType<typeof estadoSemaforoTasaBcv> }
   | { ok: false; status: 409; codigo: "TASA_DESACTUALIZADA"; error: string; puede_forzar: boolean; semaforo: ReturnType<typeof estadoSemaforoTasaBcv> }
 > {
   const cfg = await leerConfigSemaforoBcv(rawDb);
-  const semaforo = estadoSemaforoTasaBcv(perfil?.tasa_bcv, perfil?.tasa_bcv_fecha, ahoraMs, {
+  const esEur = monedaRef === "EUR";
+  const tasaRef = esEur ? perfil?.tasa_eur_bcv : perfil?.tasa_bcv;
+  const fechaRef = esEur ? perfil?.tasa_eur_fecha : perfil?.tasa_bcv_fecha;
+  const semaforo = estadoSemaforoTasaBcv(tasaRef, fechaRef, ahoraMs, {
     feriados: cfg.feriados,
     sinPublicacionHoy: cfg.sin_publicacion_hoy,
   });
@@ -1059,20 +1063,17 @@ export async function validarTasaFiscalVigente(
     return { ok: true, override: false, semaforo };
   }
 
-  const pideOverride =
-    body?.confirmar_tasa_vieja === true ||
-    body?.confirmar_tasa_vieja === 1 ||
-    body?.confirmar_tasa_vieja === "1" ||
-    body?.confirmar_tasa_vieja === "true";
+  const pideOverride = esFlagVerdadero(body?.confirmar_tasa_vieja);
   const puedeOverride = usuario.rol === "ADMIN" || esSuperAdmin(usuario.rol, usuario.email, envObj);
 
   if (pideOverride && puedeOverride) {
     return { ok: true, override: true, semaforo };
   }
 
+  const etiqueta = esEur ? "BCV EUR" : "BCV";
   const msg = pideOverride && !puedeOverride
-    ? "La tasa oficial BCV está desactualizada. Solo un Administrador puede autorizar la emisión fiscal REAL con tasa de un día anterior."
-    : "La tasa oficial BCV está desactualizada para operaciones fiscales en Modo REAL. Sincroniza la tasa BCV de hoy en Ajustes antes de emitir (o autoriza explícitamente como Administrador).";
+    ? `La tasa oficial ${etiqueta} está desactualizada. Solo un Administrador puede autorizar la emisión fiscal REAL con tasa de un día anterior.`
+    : `La tasa oficial ${etiqueta} está desactualizada para operaciones fiscales en Modo REAL. Sincroniza la tasa ${etiqueta} de hoy en Ajustes antes de continuar (o autoriza explícitamente como Administrador).`;
 
   return {
     ok: false,

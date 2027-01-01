@@ -7,6 +7,7 @@ import {
   RIF,
   auditar,
   comodin,
+  esFlagVerdadero,
   esUnico,
   falla,
   fechaCaracas,
@@ -171,7 +172,7 @@ contingencia.post("/", async (c) => {
       if (diffE8 * 10000n > baseE8 * BigInt(Math.round(tolPct * 100))) {
         const desv = Number((diffE8 * 10000n) / baseE8) / 100;
         const puedeForzar = tiene(u.rol, "admin", u.email, envObj);
-        if (!puedeForzar || !b.confirmar_tasa_distinta) {
+        if (!puedeForzar || !esFlagVerdadero(b.confirmar_tasa_distinta)) {
           return c.json(
             {
               ok: false,

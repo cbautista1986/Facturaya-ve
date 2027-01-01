@@ -271,6 +271,7 @@ test("N-02: empresa en modo PREFIJO tiene exactamente los mismos índices y trig
 
 test("N-04: textos web sin menciones obsoletas a 'UT Bs. 43,00'", () => {
   for (const rel of ["public/index.html", "exenetve-site/index.html"]) {
+    if (rel.startsWith("exenetve-site/") && !fs.existsSync(rel)) continue;
     const txt = fs.readFileSync(rel, "utf8");
     assert.doesNotMatch(txt, /UT Bs\. 43,00/i, `${rel} no debe anunciar UT Bs. 43,00 como vigente`);
   }

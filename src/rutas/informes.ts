@@ -80,7 +80,7 @@ informes.get("/ventas", async (c) => {
           d.numero AS factura_numero, d.es_nota_credito, d.cliente_rif, d.cliente_nombre, d.fecha_emision AS factura_fecha_emision,
           CASE WHEN p.moneda = 'BS' THEN p.monto_recibido ELSE (p.monto_usd * p.tasa_e8 + 50000000) / 100000000 END AS iva_retenido_bs
         FROM pagos p JOIN documentos d ON d.id = p.documento_id
-        WHERE p.estado = 'VIGENTE' AND p.es_retencion_iva = 1 AND d.tipo = 'FACTURA' AND d.modo = ? AND p.fecha_pago BETWEEN ? AND ?
+        WHERE p.estado = 'VIGENTE' AND p.es_retencion_iva = 1 AND p.moneda = 'BS' AND d.tipo = 'FACTURA' AND d.modo = ? AND p.fecha_pago BETWEEN ? AND ?
         ORDER BY p.fecha_pago, p.id`)
       .bind(modo, r.desde, r.hasta).all<Fila>(),
     (!paginado || pagina === 1)
@@ -454,7 +454,7 @@ informes.get("/resumen-iva", async (c) => {
     db.prepare(`SELECT substr(p.fecha_pago, 1, 7) AS mes,
         COALESCE(SUM(CASE WHEN p.moneda = 'BS' THEN p.monto_recibido ELSE (p.monto_usd * p.tasa_e8 + 50000000) / 100000000 END), 0) AS retenido_bs
         FROM pagos p JOIN documentos d ON d.id = p.documento_id
-        WHERE p.estado = 'VIGENTE' AND p.es_retencion_iva = 1 AND d.tipo = 'FACTURA' AND d.modo = ? AND p.fecha_pago BETWEEN ? AND ? GROUP BY mes`)
+        WHERE p.estado = 'VIGENTE' AND p.es_retencion_iva = 1 AND p.moneda = 'BS' AND d.tipo = 'FACTURA' AND d.modo = ? AND p.fecha_pago BETWEEN ? AND ? GROUP BY mes`)
       .bind(modo, r.desde, r.hasta).all<Fila>(),
     db.prepare(`SELECT substr(fecha_retencion, 1, 7) AS mes,
         COALESCE(SUM(CASE WHEN tipo_impuesto = 'IVA' THEN monto_retenido_bs ELSE 0 END), 0) AS iva_practicado_bs,
@@ -735,8 +735,8 @@ informes.get("/cierre-caja", async (c) => {
   const recaudacion = {
     metodos,
     cobrado_bs: pagosVig.filter((p) => p.moneda === "BS" && !p.es_retencion_iva && !p.es_retencion_islr).reduce((s, p) => s + (p.monto_recibido ?? 0), 0),
-    retenciones_iva_bs: pagosVig.filter((p) => p.es_retencion_iva).reduce((s, p) => s + (p.monto_recibido ?? 0), 0),
-    retenciones_islr_bs: pagosVig.filter((p) => p.es_retencion_islr).reduce((s, p) => s + (p.monto_recibido ?? 0), 0),
+    retenciones_iva_bs: pagosVig.filter((p) => p.moneda === "BS" && p.es_retencion_iva).reduce((s, p) => s + (p.monto_recibido ?? 0), 0),
+    retenciones_islr_bs: pagosVig.filter((p) => p.moneda === "BS" && p.es_retencion_islr).reduce((s, p) => s + (p.monto_recibido ?? 0), 0),
     cobrado_divisas_usd: pagosVig.filter((p) => p.moneda === "USD").reduce((s, p) => s + (p.monto_recibido ?? 0), 0),
     total_equiv_bs: suma(metodos, "equiv_bs"),
     total_equiv_usd: suma(pagosVig, "monto_usd"),
@@ -889,7 +889,7 @@ informes.get("/islr", async (c) => {
             d.control_interno, d.control_fiscal, d.fecha_emision, d.cliente_rif, d.cliente_nombre,
             d.subtotal_bs AS base_imponible_bs, d.subtotal_usd AS base_imponible_usd
      FROM pagos p JOIN documentos d ON d.id = p.documento_id
-     WHERE p.modo = ? AND COALESCE(p.es_retencion_islr, 0) = 1 AND p.fecha_pago BETWEEN ? AND ?
+     WHERE p.modo = ? AND COALESCE(p.es_retencion_islr, 0) = 1 AND p.moneda = 'BS' AND p.fecha_pago BETWEEN ? AND ?
      ORDER BY p.fecha_pago ASC, p.id ASC${limiteSql}`
   ).bind(modo, r.desde, r.hasta).all<Fila>();
   if (enFree && results.length > MAX_FILAS_INFORME_FREE) {

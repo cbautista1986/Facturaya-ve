@@ -1,8 +1,8 @@
 // Módulo PAGOS (pantallas): por cobrar, cobros, datos de cobro, registrar un pago y recibos.
 // El saldo siempre lo calcula el servidor (total - pagos vigentes); aquí solo se muestra. Los Bs se convierten con la tasa del día del pago.
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20270101v743";
-import { aTasaE8, aCentavos, bsAEur, bsAUsd, usdABs, eurABs, eurAUsd, usdAEur } from "./dinero.js?v=20270101v743";
-import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20270101v743";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, telefono, puede, ERROR } from "./comun.js?v=20270101v744";
+import { aTasaE8, aCentavos, bsAEur, bsAUsd, usdABs, eurABs, eurAUsd, usdAEur } from "./dinero.js?v=20270101v744";
+import { construirRecibo, nombreRecibo, numeroRecibo, numeroDoc, metodoNombre } from "./pdf.js?v=20270101v744";
 
 const fechaDoc = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
 const hoyCaracas = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(new Date());
@@ -327,9 +327,10 @@ async function formPago(estado, docId) {
   const tipoContrib = estado?.negocio?.tipo_contribuyente || "ORDINARIO";
   const esFormal = tipoContrib === "FORMAL";
   const esEspecial = tipoContrib === "ESPECIAL";
+  const puedeRet = puede("admin");
   const metodosDisp = METODOS_UI.filter(([v]) => {
-    if (v === "RETENCION_IVA") return !esFormal && D.tipo === "FACTURA" && !D.es_nota_credito && (D.iva_bs ?? 0) > 0;
-    if (v === "RETENCION_ISLR") return D.tipo === "FACTURA" && !D.es_nota_credito && (D.subtotal_bs ?? 0) > 0;
+    if (v === "RETENCION_IVA") return puedeRet && !esFormal && D.tipo === "FACTURA" && !D.es_nota_credito && (D.iva_bs ?? 0) > 0;
+    if (v === "RETENCION_ISLR") return puedeRet && D.tipo === "FACTURA" && !D.es_nota_credito && (D.subtotal_bs ?? 0) > 0;
     return true;
   });
   const iva75Bs = Math.round(((D.iva_bs ?? 0) * 75) / 100);

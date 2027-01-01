@@ -1,9 +1,9 @@
 // Módulo FACTURA (pantallas): lista, editor de borradores, vista del documento, IGTF por factura, Notas de Crédito (devoluciones SENIAT) y PDF.
 // Toda la matemática del dinero sale de dinero.js (la misma que usa el servidor).
-import { $, raiz, esc, bs, usd, aTexto, api, aviso, confirmar, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20270101v743";
-import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20270101v743";
-import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20270101v743";
-import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20270101v743";
+import { $, raiz, esc, bs, usd, aTexto, api, aviso, confirmar, campo, enviar, navegacion, activar, descargar, compartir, cargarPdfLib, abrirEnlace, puede, etiquetaProvidencia, ERROR } from "./comun.js?v=20270101v744";
+import { aTasaE8, aCantidadMilli, aCentavos, calcular, cantidadTexto, usdABs } from "./dinero.js?v=20270101v744";
+import { construirPdf, nombreArchivo, numeroDoc, numeroRecibo, metodoNombre } from "./pdf.js?v=20270101v744";
+import { mensajeDocumento, enlaceWhatsApp } from "./pagos.js?v=20270101v744";
 
 const OPCIONES_EXENCION = [
   ["EXENTA", "Exento (E)"],

@@ -207,7 +207,7 @@ test("2. Adaptador Cloudflare API y D1 HTTP (auto-detección de Account ID, cuot
     // Probar adaptador D1 HTTP con migraciones completas (0001..0037) + batch sobre esa base remota
     const dbHttp = crearDbCloudflareHttp("00000000000000000000000000000001", "cf_token_secreto_1234", creada.uuid, mockFetch);
     await migrar(dbHttp);
-    assert.ok(subrequestsQuery <= 44, `Se esperaban <= 44 subrequests en migrar(dbHttp), fueron ${subrequestsQuery}`);
+    assert.ok(subrequestsQuery <= 45, `Se esperaban <= 45 subrequests en migrar(dbHttp), fueron ${subrequestsQuery}`);
     const fila = await dbHttp.prepare("SELECT 1 AS ok, ? AS total").bind(5000).first<{ ok: number; total: number }>();
     assert.equal(fila?.ok, 1);
     assert.equal(fila?.total, 5000);

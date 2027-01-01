@@ -1,8 +1,8 @@
 // Pantallas de INFORMES (Fase 6): menú de informes y cada informe con selector de periodo, vista compacta y exportación CSV / PDF.
 // Todo el contenido sale de informe-tabla.js (mismo modelo para pantalla, CSV y PDF); aquí solo se dibuja y se descarga.
-import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20270101v743";
-import { informesDisponibles, comercialesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas, esErrorRangoExcedidoInforme, quincenasDePeriodo, combinarPaginasLibro } from "./informe-tabla.js?v=20270101v743";
-import { CALENDARIO_BASE_2027, digitoTerminalRif, obtenerCalendarioPorAnioYRif } from "./calendario-2027.js?v=20270101v743";
+import { $, raiz, esc, api, aviso, navegacion, activar, descargar, cargarPdfLib, puede, ERROR } from "./comun.js?v=20270101v744";
+import { informesDisponibles, comercialesDisponibles, construirModelo, aCsv, construirPdfInforme, nombreArchivoInforme, hoyCaracas, esErrorRangoExcedidoInforme, quincenasDePeriodo, combinarPaginasLibro } from "./informe-tabla.js?v=20270101v744";
+import { CALENDARIO_BASE_2027, digitoTerminalRif, obtenerCalendarioPorAnioYRif } from "./calendario-2027.js?v=20270101v744";
 
 let periodo = null; // { preset, desde, hasta }: se recuerda al pasar de un informe a otro
 let pedido = 0;     // contador para ignorar respuestas tardías

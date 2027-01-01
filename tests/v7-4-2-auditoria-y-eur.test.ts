@@ -72,7 +72,7 @@ test("v7.4.2 (H-02): firma HMAC por lote valida integridad y rechaza alteración
 test("v7.4.2 (H-05): triggers de auditoría bloquean UPDATE y DELETE reciente pero permiten DELETE > 12 meses", async () => {
   const db = crearBaseDatosD1(":memory:");
   await migrar(db);
-  assert.equal(TRIGGERS_INMUTABILIDAD.length, 26);
+  assert.equal(TRIGGERS_INMUTABILIDAD.length, 27);
 
   const ahoraIso = new Date().toISOString();
   const viejaIso = new Date(Date.now() - 400 * 86400_000).toISOString();

@@ -275,7 +275,7 @@ test("v7.4.3 (R-03): calcularDesgloseEfectivo soporta las 6 combinaciones USD/EU
 test("v7.4.3 (R-04 + R-06): sw.js limpio, _headers con payment=(), E2E dinámico y CHANGELOG exacto", () => {
   const sw = fs.readFileSync("public/sw.js", "utf8");
   assert.equal(sw.includes("__preview_compat.js"), false);
-  assert.match(sw, /facturaya-shell-v743/);
+  assert.match(sw, /facturaya-shell-v744/);
 
   const headers = fs.readFileSync("public/_headers", "utf8");
   assert.match(headers, /Permissions-Policy:.*payment=\(\)/);

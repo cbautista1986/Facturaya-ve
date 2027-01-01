@@ -209,9 +209,22 @@ pagos.post("/", async (c) => {
     return falla(c, 409, "No se pueden registrar pagos sobre un presupuesto: primero conviértelo en factura y emítela (Art. 13 LIVA · SNAT/2011/0071).");
   }
   if (D.estado !== "EMITIDO") return falla(c, 409, "Solo se registran pagos en documentos emitidos y vigentes.");
-  const esRetencionIva = metodo === "RETENCION_IVA" || b.es_retencion_iva === true ? 1 : 0;
-  const esRetencionIslr = !esRetencionIva && (metodo === "RETENCION_ISLR" || b.es_retencion_islr === true) ? 1 : 0;
+  const envObj = c.env as unknown as Record<string, unknown>;
+  const esRetencionIva = metodo === "RETENCION_IVA" ? 1 : 0;
+  const esRetencionIslr = metodo === "RETENCION_ISLR" ? 1 : 0;
+  if (
+    (esFlagVerdadero(b.es_retencion_iva) && !esRetencionIva) ||
+    (esFlagVerdadero(b.es_retencion_islr) && !esRetencionIslr)
+  ) {
+    return falla(c, 400, "Una retención solo se registra con su método de retención y en bolívares.");
+  }
   const esRetencion = esRetencionIva || esRetencionIslr ? 1 : 0;
+  if (esRetencion && moneda !== "BS") {
+    return falla(c, 400, "Una retención solo se registra con su método de retención y en bolívares.");
+  }
+  if (esRetencion && !tiene(u.rol, "admin", u.email, envObj)) {
+    return falla(c, 403, "Solo un Administrador puede registrar comprobantes de retención.");
+  }
   let comprobanteRetencion: string | null = null;
   let porcentajeRetencion: number | null = null;
 
@@ -406,7 +419,6 @@ pagos.post("/", async (c) => {
   let usoOverrideTasaDistinta = false;
   let detalleTasaDistinta = "";
   let perfilPagoTasa: { tasa_bcv?: string | null; tasa_bcv_fecha?: string | null; tasa_eur_bcv?: string | null; tasa_eur_fecha?: string | null } | null = null;
-  const envObj = c.env as unknown as Record<string, unknown>;
   if (moneda === "BS") {
     perfilPagoTasa = await db.prepare(`SELECT tasa_bcv, tasa_bcv_fecha FROM perfil_emisor WHERE id = 1`).first<{ tasa_bcv?: string | null; tasa_bcv_fecha?: string | null }>();
     if (D.modo === "REAL" && !esRetencion && fecha === hoy) {

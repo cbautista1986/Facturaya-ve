@@ -5,6 +5,23 @@ La documentación operativa y de arquitectura vive en [`README.md`](README.md).
 
 ---
 
+## `v7.4.4` · rev. `2027-01-01` — Corrección crítica de seguridad **`N-05`** (retenciones solo en Bs), migración `0038` y trigger n.º 27
+
+- **`N-05` — Cierre de escalada en registro de retenciones (`src/rutas/pagos.ts`, `public/pagos.js`):**
+  - El servidor ya **no acepta** las banderas del cliente `es_retencion_iva` / `es_retencion_islr` para promover pagos en efectivo o divisas (`USD`/`EUR`) a retenciones.
+  - Se derivan exclusivamente de `metodo` (`RETENCION_IVA` / `RETENCION_ISLR`), se rechaza con HTTP **`400`** cualquier envío cruzado o bandera verdadera (`esFlagVerdadero()`) incompatible con `metodo` o moneda distinta de `BS`, y se restringe el registro de comprobantes de retención en ventas a **`ADMIN` / `SUPER_ADMIN`** (`403` para `CAJERO` y `SUPERVISOR`, manteniendo a `CONTADOR` estrictamente en solo lectura).
+  - La interfaz `public/pagos.js` oculta las opciones `RETENCION_IVA` y `RETENCION_ISLR` para roles sin permiso `admin`.
+- **Defensa en profundidad en informes (`src/rutas/informes.ts`):**
+  - `cierre-caja` (`retenciones_iva_bs`, `retenciones_islr_bs`), `/islr`, `/ventas` (`retenciones_periodo`) y `/resumen-iva` filtran explícitamente por `moneda = 'BS'` para impedir que una fila histórica corrupta en divisas sume como bolívares.
+- **Migración acumulativa `0038_blindaje_retencion_moneda_bs` y trigger n.º 27 (`src/migraciones.ts`, `src/inquilinos-db.ts`, `src/salud-bd.ts`):**
+  - Añade el trigger `pago_retencion_solo_bs` (`BEFORE INSERT ON pagos WHEN (NEW.es_retencion_iva = 1 OR COALESCE(NEW.es_retencion_islr, 0) = 1) AND NEW.moneda <> 'BS'`) con paridad exacta entre la empresa principal y empresas en modo `PREFIJO` (**27/27 triggers**).
+  - `src/salud-bd.ts` verifica y repara automáticamente el trigger, y reporta como **`CRITICO`** (`RETENCION_MONEDA_INVALIDA`) cualquier fila legada marcada como retención en moneda distinta de `BS`.
+- **Pruebas:** Añadida suite de regresión `tests/v7-4-4-n05-retencion-moneda.test.ts` (reproduce el payload exacto `N-05`, variantes, RBAC, informes, trigger en `principal`/`PREFIJO` y diagnóstico/reparación `salud-bd`).
+- **Alcance protegido:** Sin cambios en `src/imprenta-cg*.ts`, `src/imprenta-tfhka*.ts`, `src/rutas/sistema-imprenta.ts`, migraciones `0001`–`0037`, `MT_ESQUEMA_VERSION = "v742"` ni `VALOR_UT_DEFECTO_BS_CENT = 4300`.
+- **Sincronización:** `v7.4.4` (`facturaya-shell-v744` / `?v=20270101v744`).
+
+---
+
 ## `v7.4.3` · rev. `2027-01-01` — Reparaciones de seguridad y flujo EUR (`R-01` a `R-04`, `R-06`)
 
 - **`R-01` — Validación booleana estricta de *overrides* fiscales (`src/comun.ts`, `src/rutas/pagos.ts`, `src/rutas/compras.ts`, `src/rutas/contingencia.ts`, `src/tasa-bcv.ts`, `src/index.ts`):**

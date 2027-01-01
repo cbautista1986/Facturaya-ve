@@ -51,6 +51,7 @@ export const TRIGGERS_CONOCIDOS_INQUILINO = [
   "impuesto_no_borrar",
   "pago_no_borrar",
   "pago_inmutable",
+  "pago_retencion_solo_bs",
   "mov_no_cambiar",
   "mov_no_borrar",
   "compra_no_borrar",

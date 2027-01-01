@@ -194,6 +194,12 @@ export const TRIGGERS_INMUTABILIDAD: { nombre: string; sql: string }[] = [
       BEGIN SELECT RAISE(ABORT, 'Un pago emitido no se puede modificar; solo anularse con motivo'); END`,
   },
   {
+    nombre: "pago_retencion_solo_bs",
+    sql: `CREATE TRIGGER IF NOT EXISTS pago_retencion_solo_bs BEFORE INSERT ON pagos
+      WHEN (NEW.es_retencion_iva = 1 OR COALESCE(NEW.es_retencion_islr, 0) = 1) AND NEW.moneda <> 'BS'
+      BEGIN SELECT RAISE(ABORT, 'Una retención solo puede registrarse en bolívares (BS).'); END`,
+  },
+  {
     nombre: "mov_no_cambiar",
     sql: `CREATE TRIGGER IF NOT EXISTS mov_no_cambiar BEFORE UPDATE ON movimientos_stock WHEN old.modo = 'REAL'
       BEGIN SELECT RAISE(ABORT, 'Un movimiento de existencias no se modifica: se corrige con otro movimiento.'); END`,
@@ -391,12 +397,16 @@ function triggerNecesitaReparacion(
   tieneV58 = false,
   tieneEtapa2 = false,
   tieneV614 = false,
-  tieneV616 = false
+  tieneV616 = false,
+  tieneV744 = false
 ): boolean {
   if (!tieneEtapa2 && (nombre === "guia_no_borrar" || nombre === "guia_inmutable" || nombre === "contingencia_no_borrar" || nombre === "contingencia_inmutable")) {
     return false;
   }
   if (!tieneV614 && (nombre === "ctrl_fiscal_hist_no_borrar" || nombre === "ctrl_fiscal_hist_no_cambiar")) {
+    return false;
+  }
+  if (!tieneV744 && nombre === "pago_retencion_solo_bs") {
     return false;
   }
   if (!sqlActual) return true;
@@ -477,7 +487,7 @@ export async function diagnosticarInquilino(
     });
   }
 
-  // 2) Verificar los 24 triggers de inmutabilidad SENIAT (y vigencia post-0015 / post-0024 / post-0026 / post-0030 / post-0031 / post-0032)
+  // 2) Verificar los 27 triggers de inmutabilidad SENIAT (y vigencia post-0015 / post-0024 / post-0026 / post-0030 / post-0031 / post-0032 / post-0038)
   const triggersPresentes = await listarTriggersPresentes(rawDb, dbInq, codigo, envObj).catch(() => new Map<string, string>());
   const tieneV34 = hechas.has("0015_paquete_v3_4");
   const tieneV56 = hechas.has("0024_igtf_parcial_y_exenciones_iva");
@@ -485,8 +495,9 @@ export async function diagnosticarInquilino(
   const tieneEtapa2 = hechas.has("0030_etapa2_retenciones_guias_contingencia_v6_13");
   const tieneV614 = hechas.has("0031_ajustes_v6_14");
   const tieneV616 = hechas.has("0032_pagos_conciliacion_v6_16");
+  const tieneV744 = hechas.has("0038_blindaje_retencion_moneda_bs");
   const triggersFaltantes = TRIGGERS_INMUTABILIDAD.map((t) => t.nombre).filter((n) =>
-    triggerNecesitaReparacion(n, triggersPresentes.get(n), tieneV34, tieneV56, tieneV58, tieneEtapa2, tieneV614, tieneV616)
+    triggerNecesitaReparacion(n, triggersPresentes.get(n), tieneV34, tieneV56, tieneV58, tieneEtapa2, tieneV614, tieneV616, tieneV744)
   );
   if (triggersFaltantes.length > 0) {
     problemas.push({
@@ -570,7 +581,16 @@ export async function diagnosticarInquilino(
         ),
       },
     ];
-    if (tienePagos) pasos.push({ clave: "pagos", stmt: dbInq.prepare(`SELECT COUNT(*) AS n FROM pagos WHERE modo = 'REAL'`) });
+    if (tienePagos) {
+      pasos.push({ clave: "pagos", stmt: dbInq.prepare(`SELECT COUNT(*) AS n FROM pagos WHERE modo = 'REAL'`) });
+      if (hechas.has("0014_retenciones_iva")) {
+        const condRetIslr = hechas.has("0015_paquete_v3_4") ? " OR COALESCE(es_retencion_islr, 0) = 1" : "";
+        pasos.push({
+          clave: "ret_moneda_invalida",
+          stmt: dbInq.prepare(`SELECT COUNT(*) AS n FROM pagos WHERE (es_retencion_iva = 1${condRetIslr}) AND moneda <> 'BS'`),
+        });
+      }
+    }
     if (tieneExistencias) pasos.push({ clave: "compras", stmt: dbInq.prepare(`SELECT COUNT(*) AS n FROM compras WHERE modo = 'REAL'`) });
     if (tieneRetCompras) {
       pasos.push({
@@ -668,6 +688,16 @@ export async function diagnosticarInquilino(
         nivel: "CRITICO",
         codigo: "DESCUADRE_CENTAVOS",
         mensaje: `${descuadresCentavos} documento(s) en modo REAL tienen diferencia entre subtotal+IVA+IGTF y total (USD o Bs).`,
+        reparable: false,
+      });
+    }
+
+    const retMonedaInvalida = Number(resMap.get("ret_moneda_invalida")?.[0]?.n ?? 0);
+    if (retMonedaInvalida > 0) {
+      problemas.push({
+        nivel: "CRITICO",
+        codigo: "RETENCION_MONEDA_INVALIDA",
+        mensaje: `${retMonedaInvalida} pago(s) marcados como retención están registrados en moneda distinta de Bs (hallazgo N-05). Audítalos contra comprobantes físicos.`,
         reparable: false,
       });
     }
@@ -791,8 +821,9 @@ export async function repararInquilino(
   const tieneEtapa2 = despuesMig.has("0030_etapa2_retenciones_guias_contingencia_v6_13");
   const tieneV614 = despuesMig.has("0031_ajustes_v6_14");
   const tieneV616 = despuesMig.has("0032_pagos_conciliacion_v6_16");
+  const tieneV744 = despuesMig.has("0038_blindaje_retencion_moneda_bs");
   const triggersAReparar = TRIGGERS_INMUTABILIDAD.filter((t) =>
-    triggerNecesitaReparacion(t.nombre, presentes.get(t.nombre), tieneV34, tieneV56, tieneV58, tieneEtapa2, tieneV614, tieneV616)
+    triggerNecesitaReparacion(t.nombre, presentes.get(t.nombre), tieneV34, tieneV56, tieneV58, tieneEtapa2, tieneV614, tieneV616, tieneV744)
   );
   if (triggersAReparar.length) {
     const pasosTriggers: D1PreparedStatement[] = [];

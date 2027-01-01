@@ -1602,6 +1602,16 @@ export const MIGRACIONES: Migracion[] = [
       `CREATE INDEX IF NOT EXISTS idx_compras_modo_fecha ON compras (modo, fecha)`,
     ],
   },
+  // 0038 — N-05 (tercera auditoría): impide a nivel de base de datos insertar retenciones IVA/ISLR en moneda distinta de BS.
+  {
+    id: "0038_blindaje_retencion_moneda_bs",
+    sql: [
+      `DROP TRIGGER IF EXISTS pago_retencion_solo_bs`,
+      `CREATE TRIGGER IF NOT EXISTS pago_retencion_solo_bs BEFORE INSERT ON pagos
+        WHEN (NEW.es_retencion_iva = 1 OR COALESCE(NEW.es_retencion_islr, 0) = 1) AND NEW.moneda <> 'BS'
+        BEGIN SELECT RAISE(ABORT, 'Una retención solo puede registrarse en bolívares (BS).'); END`,
+    ],
+  },
 ];
 
 const dbsMigradasEnIsolate = new WeakSet<D1Database>();
